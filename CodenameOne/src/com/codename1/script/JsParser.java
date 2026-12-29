@@ -25,7 +25,9 @@ package com.codename1.script;
 import com.codename1.script.Lexer.Token;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /// Parses the JavaScript subset into `Node`s.
 final class JsParser extends Parser {
@@ -33,12 +35,46 @@ final class JsParser extends Parser {
         ">>=", ">>>=", "&=", "|=", "^=", "&&=", "||=", "??="};
 
     JsParser(String src) {
-        super(src, false);
+        this(src, start());
+    }
+
+    private JsParser(String src, int[] origin) {
+        super(src, false, origin);
     }
 
     @Override
-    Parser sub(String src) {
-        return new JsParser(src);
+    Parser sub(String src, int[] origin) {
+        return new JsParser(src, origin);
+    }
+
+    /// Refuses a name declared twice in one block when `let` or `const` is one of the two.
+    /// JavaScript finds this before anything runs. It is checked for each script, so
+    /// evaluating a script again on the same engine declares its constants anew.
+    private static void checkDeclarations(List<Node> body) {
+        Map<String, Boolean> lexical = new HashMap<String, Boolean>();
+        for (Node n : body) {
+            if (n instanceof Node.Decl) {
+                Node.Decl d = (Node.Decl) n;
+                for (Node t : d.targets) {
+                    declared(t, !"var".equals(d.kind), d.line, lexical);
+                }
+            }
+        }
+    }
+
+    private static void declared(Node target, boolean lex, int line, Map<String, Boolean> lexical) {
+        if (target instanceof Node.ArrayLit) {
+            for (Node t : ((Node.ArrayLit) target).items) {
+                declared(t, lex, line, lexical);
+            }
+        } else if (target instanceof Node.Name) {
+            String n = ((Node.Name) target).name;
+            Boolean before = lexical.put(n, Boolean.valueOf(lex));
+            if (before != null && (lex || before.booleanValue())) {
+                String m = "Identifier '" + n + "' has already been declared";
+                throw new ScriptException("SyntaxError: " + m, line, new ScriptError("SyntaxError", m));
+            }
+        }
     }
 
     Node program() {
@@ -46,6 +82,7 @@ final class JsParser extends Parser {
         while (peek().type != Lexer.EOF) {
             body.add(statement());
         }
+        checkDeclarations(body);
         return new Node.Block(1, nodes(body), false);
     }
 
@@ -70,6 +107,7 @@ final class JsParser extends Parser {
             body.add(statement());
         }
         next();
+        checkDeclarations(body);
         return new Node.Block(line, nodes(body), true);
     }
 
@@ -203,6 +241,7 @@ final class JsParser extends Parser {
     }
 
     private Node forStatement() {
+        int before = functions;
         int line = next().line;
         expect("(");
         if (is("var") || is("let") || is("const")) {
@@ -227,6 +266,7 @@ final class JsParser extends Parser {
             return new Node.ForEach(line, target, null, items, statement(), keys, null);
         }
         Node init = null;
+        boolean let = is("let");
         if (!is(";")) {
             init = is("var") || is("let") || is("const") ? declaration()
                     : new Node.ExprStmt(line, expression());
@@ -236,8 +276,11 @@ final class JsParser extends Parser {
         expect(";");
         Node update = is(")") ? null : expression();
         expect(")");
-        return new Node.Loop(line, init == null ? new Node.Block(line, new Node[0], false)
+        Node.Loop loop = new Node.Loop(line, init == null ? new Node.Block(line, new Node[0], false)
                 : init, test, update, statement(), false, null);
+        // only a function can tell one turn's variable from the next one's
+        loop.freshTurns = let && functions > before;
+        return loop;
     }
 
     private Node tryStatement() {
@@ -296,6 +339,7 @@ final class JsParser extends Parser {
 
     /// Parameters and body after the name of a function.
     private Node function(int line, String n) {
+        functions++;
         expect("(");
         List<String> params = new ArrayList<String>();
         List<Node> defaults = new ArrayList<Node>();
@@ -347,6 +391,7 @@ final class JsParser extends Parser {
     }
 
     private Node arrow() {
+        functions++;
         int line = line();
         List<String> params = new ArrayList<String>();
         List<Node> defaults = new ArrayList<Node>();
@@ -582,6 +627,7 @@ final class JsParser extends Parser {
     }
 
     private Node primary() {
+        int first = at;
         Token t = next();
         int line = t.line;
         if (t.type == Lexer.NUM || t.type == Lexer.STR) {
@@ -671,7 +717,8 @@ final class JsParser extends Parser {
             expect("}");
             return new Node.MapLit(line, nodes(keys), nodes(values));
         }
-        at--;
+        // back to the token by its place: at the end of input next() did not move
+        at = first;
         throw error("unexpected " + t);
     }
 }

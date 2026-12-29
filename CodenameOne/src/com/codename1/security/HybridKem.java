@@ -41,8 +41,10 @@ package com.codename1.security;
 /// the X-Wing reasoning (draft-connolly-cfrg-xwing-kem): the X25519 half is
 /// not ciphertext-binding on its own, so its transcript goes into the KDF.
 /// Unlike X-Wing it binds the ML-KEM transcript too and uses HKDF-SHA256, so
-/// it is not wire compatible with X-Wing. An all-zero X25519 secret (a low
-/// order point) is refused.
+/// it is not wire compatible with X-Wing. Encapsulation refuses a peer key
+/// that gives an all-zero X25519 secret (a low order point). Decapsulation does
+/// not fail on a bad ciphertext: like ML-KEM it returns a key, one the sender
+/// does not have, and the authenticated decryption that uses it fails.
 public final class HybridKem {
     /// Public key size in bytes.
     public static final int PUBLIC_KEY_BYTES = MlKem768.ENCAPSULATION_KEY_BYTES + 32;

@@ -34,6 +34,7 @@ final class Scope {
     final Map<String, Object> vars = new HashMap<String, Object>();
     private Set<String> consts;
     private Set<String> outer;
+    private Set<String> globals;
 
     Scope(Scope parent, boolean function) {
         this.parent = parent;
@@ -61,6 +62,11 @@ final class Scope {
             if (s.vars.containsKey(name)) {
                 return s;
             }
+            if (s.globals != null && s.globals.contains(name)) {
+                // Python's `global` passes over every function in between
+                Scope g = global();
+                return g.vars.containsKey(name) ? g : null;
+            }
         }
         return null;
     }
@@ -86,7 +92,27 @@ final class Scope {
         }
     }
 
-    /// Marks a Python `global` or `nonlocal` name: assignments go to the scope that has it.
+    boolean isConst(String name) {
+        return consts != null && consts.contains(name);
+    }
+
+    /// A copy of this scope for the next turn of a `for (let ...)` loop, so a function made in
+    /// one turn keeps that turn's variables.
+    Scope nextTurn() {
+        Scope n = new Scope(parent, function);
+        n.vars.putAll(vars);
+        return n;
+    }
+
+    /// Marks a Python `global` name: it is the module's, whatever functions lie between.
+    void markGlobal(String name) {
+        if (globals == null) {
+            globals = new HashSet<String>();
+        }
+        globals.add(name);
+    }
+
+    /// Marks a Python `nonlocal` name: assignments go to the enclosing scope that has it.
     void markOuter(String name) {
         if (outer == null) {
             outer = new HashSet<String>();
@@ -101,7 +127,9 @@ final class Scope {
         Scope target;
         if (py) {
             Scope fn = functionScope();
-            if (fn.outer != null && fn.outer.contains(name)) {
+            if (fn.globals != null && fn.globals.contains(name)) {
+                target = global();
+            } else if (fn.outer != null && fn.outer.contains(name)) {
                 Scope s = fn.parent == null ? null : fn.parent.find(name);
                 target = s == null ? global() : s;
             } else {

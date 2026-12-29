@@ -1,0 +1,73 @@
+[[device-search,On-device search]]
+== Searching on the device
+
+Notes, messages, and downloaded documents should be searchable on a plane, and
+without sending the query to anybody. `com.codename1.search` keeps a full text index on
+the device, and encrypts it when it's saved.
+
+=== Which search to use
+
+[cols="2,3",options="header"]
+|===
+| You want | Use
+| The user's own content, offline and private | `SearchIndex`, this chapter
+| Passages for an AI model to answer from | `KnowledgeBase` in `com.codename1.ai.rag`
+|===
+
+[only=jvm]
+--
+A catalog, or content that many users share, belongs on the server: use `SearchEngine` in the
+backend's `com.codename1.backend.search`, over Elasticsearch, OpenSearch, or the
+server's SQL database.
+--
+
+=== Adding documents and searching
+
+A document has an ID, a title, and passages. The location of a passage is yours: a
+paragraph number, a cell, or anything else that lets you scroll to the hit.
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceSearchSnippets.java[tag=device-search-index,indent=0]
+----
+
+A passage that has more of the query's words ranks above one that repeats a single
+word. A phrase in quotation marks has to occur for a document to be found. The last word
+also matches as the start of a longer one, so results follow the typing, and `*` asks for
+that on any word. Case, accents, and common English endings make no difference.
+
+The best passage decides a document's rank, and a word in a title or a heading
+counts for more than one in the body. `setBoost` changes the weights.
+`searchPassages` returns every matching passage instead of one hit for each document.
+
+Call `put` again when a document changes. It replaces that document only.
+
+=== Saving the index
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceSearchSnippets.java[tag=device-search-save,indent=0]
+----
+
+`deviceKey` keeps a random key in the platform's keychain, and `save` encrypts the
+index with AES-GCM. Where the platform has no secure storage the key is null, and
+the index should stay in memory. `load` returns an empty index when there's none or
+when the key is wrong, so check `size()` and index your documents again.
+
+The whole index is in memory while it's open, which suits thousands of documents, not
+millions.
+
+=== Finding by meaning
+
+An embedding model finds "place to sleep" in a passage about a guest house. The index
+doesn't include a model, but it ranks with the vectors of yours:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceSearchSnippets.java[tag=device-search-hybrid,indent=0]
+----
+
+The weight, 0.5 here, divides the rank between words (0) and meaning (1). Attach the
+vectors again after each `put` of the document. When the model runs on a server, the
+text you embed leaves the device: `SearchDocument.setConfidential` marks documents
+for which your code shouldn't do that.

@@ -42,4 +42,11 @@
 ///
 /// Undo is per replica: `CollabDocument.undo` reverts this replica's own last
 /// step and leaves what others did since.
+///
+/// #### Not the other kinds of sync
+///
+/// This package is for several people editing the inside of one document. Rows of a server's
+/// database kept on the device are `com.codename1.orm.sync`, one person carrying on with a task
+/// on their next device is `com.codename1.continuity`, and a few settings that follow an
+/// account are `com.codename1.continuity.sync`.
 package com.codename1.collab;

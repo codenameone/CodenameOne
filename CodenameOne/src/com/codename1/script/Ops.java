@@ -51,7 +51,8 @@ final class Ops {
         }
         if (v instanceof Double) {
             double d = ((Double) v).doubleValue();
-            return d != 0 && !Double.isNaN(d);
+            // NaN is false in JavaScript only
+            return d != 0 && (py || !Double.isNaN(d));
         }
         if (v instanceof String) {
             return ((String) v).length() > 0;
@@ -135,7 +136,7 @@ final class Ops {
                 return (String) a + (String) b;
             }
             if (a instanceof List && b instanceof List) {
-                chargeConcat(c, line, ((List<?>) a).size() + (long) ((List<?>) b).size());
+                chargeList(c, line, ((List<?>) a).size() + (long) ((List<?>) b).size());
                 List<Object> r = new ArrayList<Object>((List<?>) a);
                 r.addAll((List<?>) b);
                 return r;
@@ -295,6 +296,10 @@ final class Ops {
     }
 
     private static String repeat(Ctx c, int line, String s, long n) {
+        if (s.length() == 0) {
+            // costs nothing to charge, and would still go round the loop n times
+            return "";
+        }
         chargeRepeat(c, line, s.length(), n);
         StringBuilder sb = new StringBuilder();
         for (long i = 0; i < n; i++) {
@@ -303,15 +308,34 @@ final class Ops {
         return sb.toString();
     }
 
-    // What a repeat builds is charged before it is built: the count is the script's.
     /// A concatenation copies both sides, so a loop doubling a string pays for what it builds:
     /// one step per thousand characters or elements, and a small result costs nothing extra.
     static void chargeConcat(Ctx c, int line, long size) {
-        if (size > 1024) {
-            c.charge(size / 1024, line);
+        chargeText(c, line, size, size);
+    }
+
+    /// Pays for adding `added` characters to a text that is `total` long with them.
+    static void chargeText(Ctx c, int line, long added, long total) {
+        c.limitSize(total, line);
+        if (added > 1024) {
+            c.charge(added / 1024, line);
         }
     }
 
+    /// Appends `s` to a text a script is building, paid for first.
+    static void append(Ctx c, int line, StringBuilder sb, String s) {
+        chargeText(c, line, s.length(), sb.length() + (long) s.length());
+        sb.append(s);
+    }
+
+    /// Pays for copying `size` list elements, before they are copied: one step for sixteen,
+    /// as an element is a reference and not a character.
+    static void chargeList(Ctx c, int line, long size) {
+        c.limitSize(size, line);
+        c.charge(size / 16, line);
+    }
+
+    /// What a repeat builds is charged before it is built: the count is the script's.
     static void chargeRepeat(Ctx c, int line, int size, long n) {
         if (n > 0 && size > 0) {
             c.charge(n > Long.MAX_VALUE / size ? Long.MAX_VALUE : n * size, line);
@@ -321,13 +345,20 @@ final class Ops {
     private static List<Object> repeatList(Ctx c, int line, List<?> l, long n) {
         chargeRepeat(c, line, l.size(), n);
         List<Object> r = new ArrayList<Object>();
-        for (long i = 0; i < n; i++) {
+        for (long i = 0; i < n && !l.isEmpty(); i++) {
             r.addAll(l);
         }
         return r;
     }
 
-    static boolean equal(Object a, Object b, boolean strict, boolean py) {
+    static boolean equal(Object a, Object b, boolean strict, Ctx c, int line) {
+        return equal(a, b, strict, c, line, 0);
+    }
+
+    /// Lists and dictionaries compare by content in Python, a step for each element: two
+    /// small graphs that share their parts can have more paths to compare than time allows.
+    private static boolean equal(Object a, Object b, boolean strict, Ctx c, int line, int nest) {
+        boolean py = c.py;
         if (a == null || b == null) {
             return a == null && b == null;
         }
@@ -355,20 +386,47 @@ final class Ops {
             if (x.size() != y.size()) {
                 return false;
             }
+            checkNest(nest, line);
             for (int i = 0; i < x.size(); i++) {
-                if (!equal(x.get(i), y.get(i), true, true)) {
+                if (!equalElement(x.get(i), y.get(i), c, line, nest + 1)) {
                     return false;
                 }
             }
             return true;
         }
         if (py && a instanceof Map && b instanceof Map) {
-            return a.equals(b);
+            Map<?, ?> x = (Map<?, ?>) a;
+            Map<?, ?> y = (Map<?, ?>) b;
+            if (x.size() != y.size()) {
+                return false;
+            }
+            checkNest(nest, line);
+            for (Map.Entry<?, ?> e : x.entrySet()) {
+                if (!y.containsKey(e.getKey())
+                        || !equalElement(e.getValue(), y.get(e.getKey()), c, line, nest + 1)) {
+                    return false;
+                }
+            }
+            return true;
         }
         if (a instanceof String || a instanceof Boolean) {
             return a.equals(b);
         }
         return a == b; //NOPMD CompareObjectsWithEquals - objects compare by identity
+    }
+
+    /// Whether two elements are equal, as Python compares them inside a container: the same
+    /// object is equal to itself without looking into it, a NaN included.
+    private static boolean equalElement(Object a, Object b, Ctx c, int line, int nest) {
+        c.charge(1, line);
+        return a == b || equal(a, b, true, c, line, nest); //NOPMD CompareObjectsWithEquals - identity first, as Python
+    }
+
+    private static void checkNest(int nest, int line) {
+        if (nest >= MAX_NEST) {
+            throw new ScriptException("RecursionError: maximum recursion depth exceeded", line,
+                    new ScriptError("RecursionError", "maximum recursion depth exceeded"));
+        }
     }
 
     private static double dbl(Object o) {
@@ -383,16 +441,22 @@ final class Ops {
 
     /// Negative, zero or positive; NaN comparisons answer `Integer.MIN_VALUE`.
     static int compare(Object a, Object b, Ctx c, int line) {
+        return compare(a, b, c, line, 0);
+    }
+
+    private static int compare(Object a, Object b, Ctx c, int line, int nest) {
         if (a instanceof String && b instanceof String) {
             return ((String) a).compareTo((String) b);
         }
         if (c.py && a instanceof List && b instanceof List) {
             List<?> x = (List<?>) a;
             List<?> y = (List<?>) b;
+            checkNest(nest, line);
             for (int i = 0; i < x.size() && i < y.size(); i++) {
-                int r = compare(x.get(i), y.get(i), c, line);
-                if (r != 0) {
-                    return r;
+                // the first pair that is not equal decides, so equal pairs that have no
+                // order, such as two Nones, are passed over
+                if (!equalElement(x.get(i), y.get(i), c, line, nest + 1)) {
+                    return compare(x.get(i), y.get(i), c, line, nest + 1);
                 }
             }
             return x.size() - y.size();
@@ -668,7 +732,27 @@ final class Ops {
         if (k instanceof Boolean) {
             return Long.valueOf(((Boolean) k).booleanValue() ? 1 : 0);
         }
+        if (k instanceof List) {
+            return listKey((List<?>) k, c, 0);
+        }
+        if (k instanceof Map) {
+            throw c.error("TypeError", "unhashable type: 'dict'", c.lastLine);
+        }
         return k;
+    }
+
+    /// A list as a dictionary key. A tuple is a list in this interpreter, so a list cannot be
+    /// refused as CPython refuses it without refusing `d[(1, 2)]` too. The key is a copy
+    /// instead: changing the list later cannot lose the entry, and making the copy is charged,
+    /// which bounds the hashing Java then does on it.
+    private static Object listKey(List<?> l, Ctx c, int nest) {
+        checkNest(nest, c.lastLine);
+        List<Object> copy = new ArrayList<Object>();
+        for (Object o : l) {
+            c.charge(1, 0);
+            copy.add(o instanceof List ? listKey((List<?>) o, c, nest + 1) : key(o, true, c));
+        }
+        return copy;
     }
 
     static int index(Object idx, int size, Ctx c, int line, boolean wrap) {
@@ -683,7 +767,15 @@ final class Ops {
             throw c.error("TypeError", "indices must be integers, not " + typeName(idx, c.py),
                     line);
         }
-        long i = (long) dbl(idx);
+        if (c.py && !isPyInt(idx)) {
+            throw c.error("TypeError", "indices must be integers, not float", line);
+        }
+        double d = dbl(idx);
+        if (d != Math.floor(d)) {
+            // in JavaScript a[0.5] names a property, which no array has
+            return -1;
+        }
+        long i = idx instanceof Long ? ((Long) idx).longValue() : (long) d;
         if (wrap && i < 0) {
             i += size;
         }
@@ -707,7 +799,7 @@ final class Ops {
         }
         if (o instanceof String) {
             String s = (String) o;
-            if (!c.py && !isNum(idx)) {
+            if (!c.py && !isNum(idx) && !(idx instanceof String && isIndexString((String) idx))) {
                 return Builtins.member(o, toStr(idx, false, c), c, line);
             }
             int i = index(idx, s.length(), c, line, c.py);
@@ -733,7 +825,11 @@ final class Ops {
         if (o instanceof Range) {
             Range r = (Range) o;
             long n = r.size();
-            long i = (long) toDouble(idx, c, line);
+            if (!isPyInt(idx)) {
+                throw c.error("TypeError", "range indices must be integers, not "
+                        + typeName(idx, true), line);
+            }
+            long i = toLong(idx);
             if (i < 0) {
                 i += n;
             }
@@ -743,7 +839,7 @@ final class Ops {
             return Long.valueOf(r.get(i));
         }
         if (o instanceof ScriptObject) {
-            return ((ScriptObject) o).getMember(toStr(idx, c.py, c));
+            return c.engine.fromHost(((ScriptObject) o).getMember(toStr(idx, c.py, c)));
         }
         if (o == null) {
             throw c.error("TypeError", "cannot index " + typeName(null, c.py), line);
@@ -755,8 +851,9 @@ final class Ops {
         return null;
     }
 
+    /// Whether a property name is an index written as JavaScript writes it: `"01"` is not.
     private static boolean isIndexString(String s) {
-        if (s.length() == 0) {
+        if (s.length() == 0 || s.length() > 1 && s.charAt(0) == '0') {
             return false;
         }
         for (int i = 0; i < s.length(); i++) {
@@ -778,6 +875,10 @@ final class Ops {
             if (i < 0) {
                 return;
             }
+            if (i >= l.size()) {
+                // the gap is paid for before it is filled, as growing `length` is
+                c.charge(i + 1L - l.size(), line);
+            }
             while (l.size() <= i) {
                 l.add(null);
             }
@@ -789,7 +890,7 @@ final class Ops {
             return;
         }
         if (o instanceof ScriptObject) {
-            if (!((ScriptObject) o).setMember(toStr(idx, c.py, c), v)) {
+            if (!((ScriptObject) o).setMember(toStr(idx, c.py, c), c.engine.toHost(v))) {
                 throw c.error("TypeError", "cannot assign " + toStr(idx, c.py, c), line);
             }
             return;
@@ -802,6 +903,7 @@ final class Ops {
         List<Object> out = new ArrayList<Object>();
         if (v instanceof List) {
             List<?> l = (List<?>) v;
+            chargeList(c, line, l.size());
             if (keys) {
                 for (int i = 0; i < l.size(); i++) {
                     out.add(String.valueOf(i));
@@ -810,9 +912,11 @@ final class Ops {
                 out.addAll(l);
             }
         } else if (v instanceof Map) {
+            chargeList(c, line, ((Map<?, ?>) v).size());
             out.addAll(((Map<?, ?>) v).keySet());
         } else if (v instanceof String) {
             String s = (String) v;
+            chargeList(c, line, s.length());
             for (int i = 0; i < s.length(); i++) {
                 out.add(keys ? (Object) String.valueOf(i) : String.valueOf(s.charAt(i)));
             }
@@ -820,9 +924,7 @@ final class Ops {
             Range r = (Range) v;
             long n = r.size();
             // made whole only here, so the steps are taken before the list is built
-            if (c != null) {
-                c.charge(n, line);
-            }
+            c.charge(n, line);
             for (long i = 0; i < n; i++) {
                 out.add(Long.valueOf(r.get(i)));
             }
@@ -859,8 +961,9 @@ final class Ops {
                     && k.equals(numStr(d, false));
         }
         if (container instanceof List) {
+            chargeList(c, line, ((List<?>) container).size());
             for (Object o : (List<?>) container) {
-                if (equal(o, item, true, c.py)) {
+                if (o == item || equal(o, item, true, c, line)) { //NOPMD CompareObjectsWithEquals - identity first, as Python
                     return true;
                 }
             }
@@ -886,10 +989,7 @@ final class Ops {
             if (r.step > 0 ? v < r.start || v >= r.stop : v > r.start || v <= r.stop) {
                 return false;
             }
-            // v lies between start and stop here, so v - start overflows only for a range
-            // wider than a long, whose size() overflows as well
-            long diff = v - r.start;
-            return diff % r.step == 0;
+            return r.steps(v);
         }
         if (container instanceof ScriptObject) {
             return ((ScriptObject) container).getMember(toStr(item, c.py, c)) != null;

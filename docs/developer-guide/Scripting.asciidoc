@@ -1,0 +1,78 @@
+[[scripting,Scripting]]
+== Scripting your app with JavaScript and Python
+
+A spreadsheet needs macros, a game needs mods, and a form builder needs rules
+that customers write themselves. `com.codename1.script` runs JavaScript or Python
+source inside the app. The interpreters are plain Java with no reflection and no
+native code, so a script gives the same result on every target.
+
+This is for scripts that arrive while the app is running. To write the app itself in
+Python, use the Python support of the build instead, which compiles your code.
+
+=== Running a script
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/ScriptingSnippets.java[tag=scripting-run,indent=0]
+----
+
+`eval` returns the value of the script's last expression. Variables and functions
+stay in the engine, so `get` and `call` reach them afterward. `compile` only
+checks the syntax, which is what an editor needs while the user types.
+
+Values cross over as Java types: strings, booleans, `Double` for JavaScript
+numbers, `Long` or `Double` for Python ones, `List`, and `Map`. A function the
+script returns is a `ScriptFunction` that Java can call.
+
+=== Giving scripts something to work with
+
+A script can't open files, use the network, or reach a Java class. It sees the
+language's own functions and the values you pass to `set`. Wrap a part of your app
+in a `ScriptObject`, which decides member by member what exists:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/ScriptingSnippets.java[tag=scripting-host,indent=0]
+----
+
+What you expose is your security boundary. Check the arguments of each function as
+you would check a request from the network.
+
+=== Limits and errors
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/ScriptingSnippets.java[tag=scripting-limits,indent=0]
+----
+
+A script runs on the thread that calls `eval`, so on the EDT a long one blocks the
+UI. `setMaxSteps` ends a script that doesn't. Work that's hidden in one call, such as
+repeating a string or sorting a list, counts for as much as it does.
+`setMaxDepth` limits how deep functions can call each other.
+
+A `ScriptException` has the line, the column, and the offsets of the text that
+failed, so an editor can underline it. Its message can contain text from the script,
+so treat it as input when you show it.
+
+=== Debugging
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/ScriptingSnippets.java[tag=scripting-debug,indent=0]
+----
+
+The listener is called before a line with a breakpoint runs, and the script waits
+until it returns `CONTINUE`, one of the step constants, or `STOP`. To wait for a
+button press, show the debugger's UI and block with `CN.invokeAndBlock`. A script
+can't catch a `STOP`.
+
+=== What the languages cover
+
+Both have functions and closures, exceptions, destructuring, and the common methods of
+strings, lists, and dictionaries. JavaScript adds arrow functions, template
+literals, and spread. Python adds f-strings, comprehensions, and the `math`, `json`,
+and `random` modules.
+
+* There are no classes, generators, `async`, or regular expression literals.
+* In JavaScript, `null` and `undefined` are one value.
+* In Python, tuples are lists, and an integer has 64 bits.

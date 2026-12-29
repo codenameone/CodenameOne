@@ -158,7 +158,7 @@ public final class ScriptEngine {
     /// - `ScriptException`: on a syntax or runtime error, or a limit reached
     public Object eval(String source) {
         Node program = parse(source);
-        return toHost(run(program, null, null, null));
+        return run(program, null, null, null);
     }
 
     /// The one entry from Java into a run: `eval`, `call` and a script function called
@@ -169,7 +169,8 @@ public final class ScriptEngine {
     /// never be reached, and the caller's flow and depth come back when it returns.
     ///
     /// Exactly one of `program` and `fn` is non-null; `name` names `fn` in errors, or is
-    /// null to invoke `fn` directly as a `Callable`.
+    /// null to invoke `fn` directly as a `Callable`. The result is already a host value: a
+    /// range is made a list inside the run, on the run's own budget.
     Object run(Node program, Object fn, Object[] args, String name) {
         boolean outer = !running;
         int flow = ctx.flow;
@@ -187,12 +188,12 @@ public final class ScriptEngine {
         }
         try {
             if (program != null) {
-                return program.eval(ctx, globals);
+                return toHost(program.eval(ctx, globals));
             }
             if (name == null && fn instanceof Callable) {
-                return ((Callable) fn).invoke(ctx, null, args, null, null, 0);
+                return toHost(((Callable) fn).invoke(ctx, null, args, null, null, 0));
             }
-            return Node.Call.invoke(ctx, fn, null, args, null, null, 0, name);
+            return toHost(Node.Call.invoke(ctx, fn, null, args, null, null, 0, name));
         } catch (StackOverflowError e) {
             throw new ScriptException("RecursionError: the script recursed too deeply", 0, //NOPMD PreserveStackTrace - script error replaces it
                     new ScriptError("RecursionError", "maximum recursion depth exceeded"));
@@ -246,6 +247,11 @@ public final class ScriptEngine {
     ///
     /// its value, or null when it is not defined
     public Object get(String name) {
+        if (!running) {
+            // making a range a list is counted in steps, and a read on its own is no part of
+            // the run before it: without this, reading one global often enough would fail
+            ctx.steps = 0;
+        }
         return globals.find(name) == null ? null : toHost(globals.get(name));
     }
 
@@ -274,7 +280,7 @@ public final class ScriptEngine {
         for (int i = 0; i < a.length; i++) {
             a[i] = fromHost(args[i]);
         }
-        return toHost(run(null, f, a, name));
+        return run(null, f, a, name);
     }
 
     // ------------------------------------------------------------------ package API

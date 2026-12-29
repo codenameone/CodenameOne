@@ -75,6 +75,19 @@ final class Ctx {
         steps += units > 0 ? units : 0;
     }
 
+    /// Text and lists up to this size are allowed whatever the step limit: a host that gives
+    /// a formula a few hundred steps still hands it ordinary text.
+    private static final long FREE_SIZE = 1 << 20;
+
+    /// Refuses a string or list of `size` characters or elements when the script could not
+    /// have built it one step at a time. Copies are charged a fraction of a step for each
+    /// unit, and doubling reaches gigabytes in thirty of them.
+    void limitSize(long size, int line) {
+        if (size > FREE_SIZE && size > maxSteps) {
+            charge(Long.MAX_VALUE, line);
+        }
+    }
+
     ScriptException error(String type, String message, int line) {
         return new ScriptException(type + ": " + message, line, new ScriptError(type, message));
     }

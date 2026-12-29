@@ -44,6 +44,15 @@ public final class TextAnalyzer {
     private static final String LATIN_1 = "aaaaaa#ceeeeiiiidnooooo*ouuuuy##"
             + "aaaaaa#ceeeeiiiidnooooo*ouuuuy#y";
 
+    // punctuation outside the Latin blocks, as pairs of first and last character: Greek,
+    // Armenian, Hebrew, Arabic, Devanagari, Thai, Myanmar, Ethiopic, Khmer, CJK and the
+    // presentation and full width forms
+    private static final String PUNCTUATION = "\u037e\u037e\u0387\u0387\u055a\u055f\u0589\u058a"
+            + "\u05be\u05be\u05c0\u05c0\u05c3\u05c3\u05c6\u05c6\u05f3\u05f4\u0609\u060d\u061b\u061f"
+            + "\u066a\u066d\u06d4\u06d4\u0964\u0965\u0e4f\u0e4f\u0e5a\u0e5b\u104a\u104f\u1360\u1368"
+            + "\u17d4\u17da\u3000\u3004\u3008\u3020\u3030\u3030\u303d\u303f\u30a0\u30a0\u30fb\u30fb"
+            + "\ufe10\ufe19\ufe30\ufe6b\uff01\uff0f\uff1a\uff20\uff3b\uff40\uff5b\uff65\uffe0\uffff";
+
     private TextAnalyzer() {
     }
 
@@ -82,8 +91,16 @@ public final class TextAnalyzer {
         if (c < 0xC0 || c == 0xD7 || c == 0xF7) {
             return false;
         }
-        // general punctuation and symbols, the ideographic space and the specials block
-        return !(c >= 0x2000 && c <= 0x2BFF) && c != 0x3000 && c < 0xFFF0;
+        // general punctuation and symbols
+        if (c < 0x37E || c >= 0x2000 && c <= 0x2BFF) {
+            return c < 0x37E;
+        }
+        for (int i = 0; i < PUNCTUATION.length(); i += 2) {
+            if (c <= PUNCTUATION.charAt(i + 1)) {
+                return c < PUNCTUATION.charAt(i);
+            }
+        }
+        return true;
     }
 
     private static void fold(char c, StringBuilder out) {

@@ -143,6 +143,14 @@ public final class SearchDocument {
         return title;
     }
 
+    /// A copy the caller's later changes do not reach. Passages themselves never change.
+    SearchDocument copy() {
+        SearchDocument d = new SearchDocument(id, title);
+        d.confidential = confidential;
+        d.passages.addAll(passages);
+        return d;
+    }
+
     /// The passages, in order.
     ///
     /// #### Returns

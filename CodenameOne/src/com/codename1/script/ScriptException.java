@@ -30,6 +30,8 @@ public class ScriptException extends RuntimeException {
     private final int startOffset;
     private final int endOffset;
     private final transient Object value;
+    /// Whether the debugger ended the script: no handler catches this.
+    private boolean stop;
 
     /// An error.
     ///
@@ -67,6 +69,17 @@ public class ScriptException extends RuntimeException {
         this.startOffset = startOffset;
         this.endOffset = endOffset;
         this.value = value;
+    }
+
+    /// The error that ends a script the debugger was told to stop.
+    static ScriptException stopped(int line) {
+        ScriptException e = new ScriptException("Stopped by the debugger", line, null);
+        e.stop = true;
+        return e;
+    }
+
+    boolean isStop() {
+        return stop;
     }
 
     /// The 1-based column on [#getLine()], or 0 when unknown.

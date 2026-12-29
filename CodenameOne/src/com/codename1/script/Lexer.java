@@ -79,7 +79,8 @@ final class Lexer {
         final List<String> text = new ArrayList<String>();
         final List<String> code = new ArrayList<String>();
         final List<String> specs = new ArrayList<String>();
-        final List<Integer> lines = new ArrayList<Integer>();
+        /// Where each piece of code starts in the script: line, column and offset.
+        final List<int[]> starts = new ArrayList<int[]>();
     }
 
     private static final String[] JS_OPS = {">>>=", "===", "!==", "**=", "...", "<<=", ">>=",
@@ -92,39 +93,80 @@ final class Lexer {
     private final boolean py;
     private final List<Token> out = new ArrayList<Token>();
     private int at;
-    private int line = 1;
+    private int line;
+    /// Where `src` starts in the script: line, column and offset. Code inside a template
+    /// is read by a lexer of its own and still reports places in the whole script.
+    private final int[] origin;
+    /// The offset [#columnAt] last answered for and the start of its line.
+    private int seenAt;
+    private int seenLine;
+    /// How many template interpolations [#skipInterpolation] is inside.
+    private int interpolations;
     private int tokStart;
     private int depth;
     private boolean nl = true;
     private final List<Integer> indents = new ArrayList<Integer>();
 
-    private Lexer(String src, boolean py) {
+    private Lexer(String src, boolean py, int[] origin) {
         this.src = src;
+        this.origin = origin;
+        this.line = origin[0];
         this.py = py;
         indents.add(Integer.valueOf(0));
     }
 
-    static List<Token> tokenize(String src, boolean py) {
-        Lexer l = new Lexer(src, py);
+    /// - `origin`: the line, column and offset in the script that `src` starts at
+    static List<Token> tokenize(String src, boolean py, int[] origin) {
+        Lexer l = new Lexer(src, py, origin);
         l.run();
         return l.out;
     }
 
     private ScriptException error(String m) {
-        int c = column(src, at);
-        return new ScriptException("SyntaxError: " + m, line, c, at, Math.min(src.length(), at + 1),
+        int c = columnAt(at);
+        return new ScriptException("SyntaxError: " + m, line, c, origin[2] + at,
+                origin[2] + Math.min(src.length(), at + 1),
                 new ScriptError("SyntaxError", m, line, c));
     }
 
-    /// The 1-based column of a source offset.
-    static int column(String src, int pos) {
+    /// The 1-based column in the script of an offset in `src`. Tokens are asked about in
+    /// order, so the search for the line's start resumes where the last one ended: looking
+    /// back from every token takes quadratic time on a script written on one line.
+    private int columnAt(int pos) {
         int p = Math.min(pos, src.length());
-        return p - (src.lastIndexOf('\n', p - 1) + 1) + 1;
+        int start;
+        if (p < seenAt) {
+            start = src.lastIndexOf('\n', p - 1) + 1;
+        } else {
+            for (; seenAt < p; seenAt++) {
+                if (src.charAt(seenAt) == '\n') {
+                    seenLine = seenAt + 1;
+                }
+            }
+            start = seenLine;
+        }
+        return p - start + (start == 0 ? origin[1] : 1);
+    }
+
+    /// Adds the code of an interpolation, whose first character is at offset `pos` of `src`
+    /// and on line `at`. Leading blanks go, or a Python lexer would read them as indentation.
+    private void addCode(Parts parts, String code, String spec, int pos, int at) {
+        int lead = 0;
+        int codeLine = at;
+        while (lead < code.length() && code.charAt(lead) <= ' ') {
+            if (code.charAt(lead) == '\n') {
+                codeLine++;
+            }
+            lead++;
+        }
+        parts.code.add(code.substring(lead).trim());
+        parts.specs.add(spec);
+        parts.starts.add(new int[] {codeLine, columnAt(pos + lead), origin[2] + pos + lead});
     }
 
     private Token token(int type, String text, Object value, int tokLine, boolean tokNl) {
         int s = Math.min(tokStart, at);
-        return new Token(type, text, value, tokLine, tokNl, s, at, column(src, s));
+        return new Token(type, text, value, tokLine, tokNl, origin[2] + s, origin[2] + at, columnAt(s));
     }
 
     private void add(int type, String text, Object value) {
@@ -426,7 +468,7 @@ final class Lexer {
             }
             if (ch == '\\') {
                 char e = escape();
-                if (e != 0 || src.charAt(at - 1) == '0') {
+                if (e != 0 || src.charAt(at - 1) != '\n') {
                     sb.append(e);
                 }
             } else {
@@ -442,12 +484,24 @@ final class Lexer {
         boolean triple = peek(1) == q && peek(2) == q;
         at += triple ? 3 : 1;
         int startLine = line;
+        int bodyStart = at;
+        // for an f-string, the offset in src of each character of the body
+        int[] from = new int[f ? 32 : 0];
         StringBuilder sb = new StringBuilder();
         while (true) {
             if (at >= src.length()) {
                 throw error("unterminated string");
             }
             char ch = src.charAt(at);
+            if (f) {
+                if (sb.length() + 2 > from.length) {
+                    int[] more = new int[from.length * 2];
+                    System.arraycopy(from, 0, more, 0, from.length);
+                    from = more;
+                }
+                from[sb.length()] = at;
+                from[sb.length() + 1] = at + 1;
+            }
             if (ch == q && (!triple || peek(1) == q && peek(2) == q)) {
                 at += triple ? 3 : 1;
                 break;
@@ -461,7 +515,7 @@ final class Lexer {
             at++;
             if (ch == '\\' && !raw && at < src.length()) {
                 char e = escape();
-                if (e != 0 || src.charAt(at - 1) == '0') {
+                if (e != 0 || src.charAt(at - 1) != '\n') {
                     sb.append(e);
                 }
             } else if (ch == '\\' && raw && at < src.length()) {
@@ -472,22 +526,28 @@ final class Lexer {
         }
         if (!f) {
             Token last = out.isEmpty() ? null : out.get(out.size() - 1);
-            if (last != null && last.type == STR && !nl) {
-                // adjacent literals concatenate
+            if (last != null && last.type == STR && (!nl || depth > 0)) {
+                // adjacent literals concatenate, across lines too inside brackets
                 out.set(out.size() - 1, new Token(STR, last.text, (String) last.value
-                        + sb, last.line, last.nl, last.pos, at, last.col));
+                        + sb, last.line, last.nl, last.pos, origin[2] + at, last.col));
                 return;
             }
             out.add(token(STR, "", sb.toString(), startLine, nl));
             nl = false;
             return;
         }
-        out.add(token(TEMPLATE, "", fParts(sb.toString(), startLine), startLine, nl));
+        out.add(token(TEMPLATE, "", fParts(sb.toString(), from, bodyStart, startLine), startLine, nl));
         nl = false;
     }
 
     /// The parts of an f-string body.
-    private Parts fParts(String body, int startLine) {
+    ///
+    /// - `from`: the offset in `src` of each character of the body
+    ///
+    /// - `bodyStart`: the offset the body starts at, on line `startLine`
+    private Parts fParts(String body, int[] from, int bodyStart, int startLine) {
+        int codeLine = startLine;
+        int counted = bodyStart;
         Parts parts = new Parts();
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < body.length(); i++) {
@@ -544,9 +604,12 @@ final class Lexer {
                     text.setLength(0);
                     code = code.substring(0, code.length() - 1);
                 }
-                parts.code.add(code);
-                parts.specs.add(spec);
-                parts.lines.add(Integer.valueOf(startLine));
+                for (; counted < from[i + 1]; counted++) {
+                    if (src.charAt(counted) == '\n') {
+                        codeLine++;
+                    }
+                }
+                addCode(parts, code, spec, from[i + 1], codeLine);
                 i = j;
             } else {
                 text.append(ch);
@@ -571,18 +634,17 @@ final class Lexer {
             }
             if (ch == '\\') {
                 char e = escape();
-                if (e != 0) {
+                if (e != 0 || src.charAt(at - 1) != '\n') {
                     text.append(e);
                 }
             } else if (ch == '$' && at < src.length() && src.charAt(at) == '{') {
                 at++;
                 int start = at;
+                int codeLine = line;
                 skipInterpolation();
                 parts.text.add(text.toString());
                 text.setLength(0);
-                parts.code.add(src.substring(start, at));
-                parts.specs.add(null);
-                parts.lines.add(Integer.valueOf(line));
+                addCode(parts, src.substring(start, at), null, start, codeLine);
                 at++;
             } else {
                 if (ch == '\n') {
@@ -607,12 +669,18 @@ final class Lexer {
     /// lexer has no regular expression literals, so such code still fails, but with an error
     /// inside the interpolation rather than a template running to the end of the source.
     private void skipInterpolation() {
+        // the parser's bound comes too late: this recursion runs before there is a parser
+        if (interpolations >= Parser.MAX_NESTING) {
+            throw error("the script is nested too deeply");
+        }
+        interpolations++;
         int d = 0;
         // the start of the interpolation expects an operand, as an opening brace does
         char prev = '{';
         while (at < src.length()) {
             char c = src.charAt(at);
             if (c == '}' && d == 0) {
+                interpolations--;
                 return;
             }
             char sig = c;

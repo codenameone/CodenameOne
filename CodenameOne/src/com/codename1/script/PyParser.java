@@ -33,12 +33,16 @@ final class PyParser extends Parser {
         "|=", "^=", "<<=", ">>="};
 
     PyParser(String src) {
-        super(src, true);
+        this(src, start());
+    }
+
+    private PyParser(String src, int[] origin) {
+        super(src, true, origin);
     }
 
     @Override
-    Parser sub(String src) {
-        return new PyParser(src);
+    Parser sub(String src, int[] origin) {
+        return new PyParser(src, origin);
     }
 
     Node program() {
@@ -309,7 +313,7 @@ final class PyParser extends Parser {
                 do {
                     names.add(name());
                 } while (accept(","));
-                return new Node.Outer(line, names.toArray(new String[names.size()]));
+                return new Node.Outer(line, "global".equals(w), names.toArray(new String[names.size()]));
             }
             if ("import".equals(w)) {
                 next();
@@ -364,14 +368,12 @@ final class PyParser extends Parser {
                 targets.add(value);
             }
             targets.remove(targets.size() - 1);
-            Node result = value;
-            for (int i = targets.size() - 1; i >= 0; i--) {
-                if (!isTarget(targets.get(i))) {
+            for (Node target : targets) {
+                if (!isTarget(target)) {
                     throw error("cannot assign to expression");
                 }
-                result = new Node.Assign(line, targets.get(i), null, result);
             }
-            return new Node.ExprStmt(line, result);
+            return new Node.ExprStmt(line, new Node.AssignAll(line, nodes(targets), value));
         }
         if (accept(":")) {
             // an annotated assignment: x: int = 3
@@ -545,6 +547,13 @@ final class PyParser extends Parser {
         return null;
     }
 
+    private boolean compareAhead() {
+        int here = at;
+        boolean found = compareOp() != null;
+        at = here;
+        return found;
+    }
+
     private Node comparison() {
         Node left = bitOr();
         String op = compareOp();
@@ -553,13 +562,19 @@ final class PyParser extends Parser {
         }
         int line = line();
         Node right = bitOr();
-        Node result = new Node.Binary(line, op, left, right);
-        while ((op = compareOp()) != null) {
-            Node next = bitOr();
-            result = new Node.Logical(line, "&&", result, new Node.Binary(line, op, right, next));
-            right = next;
+        if (!compareAhead()) {
+            return new Node.Binary(line, op, left, right);
         }
-        return result;
+        List<Node> operands = new ArrayList<Node>();
+        List<String> ops = new ArrayList<String>();
+        operands.add(left);
+        while (op != null) {
+            operands.add(right);
+            ops.add(op);
+            op = compareOp();
+            right = op == null ? null : bitOr();
+        }
+        return new Node.Compare(line, nodes(operands), ops.toArray(new String[ops.size()]));
     }
 
     private static final String[][] LEVELS = {
@@ -702,6 +717,7 @@ final class PyParser extends Parser {
     }
 
     private Node atom() {
+        int from = at;
         Token t = next();
         int line = t.line;
         if (t.type == Lexer.NUM || t.type == Lexer.STR) {
@@ -817,7 +833,8 @@ final class PyParser extends Parser {
             expect("}");
             return new Node.MapLit(line, nodes(keys), nodes(values));
         }
-        at--;
+        // back to the token by its place: at the end of input next() did not move
+        at = from;
         throw error("unexpected " + t);
     }
 }

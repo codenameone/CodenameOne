@@ -145,7 +145,7 @@ public final class ModelCache {
                 Display.getInstance().callSerially(new Runnable() {
                     @Override
                     public void run() {
-                        download(completion, url, sha256, target, fileName, progress);
+                        download(completion, url, sha256, target, fileName, progress, out);
                     }
                 });
             }
@@ -173,7 +173,8 @@ public final class ModelCache {
     private static void download(final Completion<ModelSource> completion,
                                  String url, final String sha256,
                                  final String target, final String fileName,
-                                 final ActionListener<NetworkEvent> progress) {
+                                 final ActionListener<NetworkEvent> progress,
+                                 final AsyncResource<ModelSource> caller) {
         final FileSystemStorage fs = FileSystemStorage.getInstance();
         final String temporary = target + ".download";
         prepareTemporary(fs, temporary);
@@ -189,8 +190,9 @@ public final class ModelCache {
                 : new ActionListener<NetworkEvent>() {
                     @Override
                     public void actionPerformed(NetworkEvent event) {
-                        // the response coming in, not the request going out
-                        if (event.getConnectionRequest() == request //NOPMD CompareObjectsWithEquals - this download, not an equal one
+                        // the response coming in, not the request going out; a caller that
+                        // cancelled hears no more, though the download goes on for others
+                        if (!caller.isCancelled() && event.getConnectionRequest() == request //NOPMD CompareObjectsWithEquals - this download, not an equal one
                                 && event.getProgressType() == NetworkEvent.PROGRESS_TYPE_INPUT) {
                             progress.actionPerformed(event);
                         }

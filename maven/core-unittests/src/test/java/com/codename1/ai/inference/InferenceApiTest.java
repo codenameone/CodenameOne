@@ -717,4 +717,39 @@ class InferenceApiTest extends UITestBase {
             impl.clearNetworkMocks();
         }
     }
+
+    // Cancelling the returned resource silences its caller, progress included; the shared
+    // download still completes.
+    @com.codename1.junit.FormTest
+    void aCancelledCallerHearsNoProgress() throws Exception {
+        String url = "https://models.example.com/cancelled-" + System.nanoTime() + ".gguf";
+        byte[] body = new byte[300 * 1024];
+        com.codename1.testing.TestCodenameOneImplementation impl =
+                com.codename1.testing.TestCodenameOneImplementation.getInstance();
+        impl.addNetworkMockResponse(url, 200, "OK", body);
+        final java.util.concurrent.atomic.AtomicInteger heard = new java.util.concurrent.atomic.AtomicInteger();
+        String key = "cancelled-" + System.nanoTime();
+        String sha = com.codename1.security.Hash.toHex(com.codename1.security.Hash.sha256(body));
+        try {
+            AsyncResource<ModelSource> first = ModelCache.fetch(url, key, sha,
+                    new com.codename1.ui.events.ActionListener<com.codename1.io.NetworkEvent>() {
+                        @Override
+                        public void actionPerformed(com.codename1.io.NetworkEvent e) {
+                            heard.incrementAndGet();
+                        }
+                    });
+            AsyncResource<ModelSource> second = ModelCache.fetch(url, key, sha);
+            first.cancel(false);
+            for (int budget = 20000; !second.isDone() && budget > 0; budget -= 10) {
+                flushSerialCalls();
+                Thread.sleep(10);
+            }
+            flushSerialCalls();
+            assertTrue(second.isDone(), "the shared download settled");
+            assertEquals(0, heard.get());
+            FileSystemStorage.getInstance().delete(second.get().getPath());
+        } finally {
+            impl.clearNetworkMocks();
+        }
+    }
 }

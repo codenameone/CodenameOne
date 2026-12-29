@@ -32,8 +32,18 @@ abstract class Parser {
     final List<Token> tokens;
     int at;
 
-    Parser(String src, boolean py) {
-        this.tokens = Lexer.tokenize(src, py);
+    /// How many functions were parsed so far: a loop without one inside it cannot have its
+    /// variables captured.
+    int functions;
+
+    /// - `origin`: the line, column and offset in the script that `src` starts at
+    Parser(String src, boolean py, int[] origin) {
+        this.tokens = Lexer.tokenize(src, py, origin);
+    }
+
+    /// The origin of a whole script.
+    static int[] start() {
+        return new int[] {1, 1, 0};
     }
 
     Token peek() {
@@ -132,13 +142,14 @@ abstract class Parser {
                 parts.add(new Node.Lit(t.line, p.text.get(i)));
                 specs.add(null);
             }
-            Parser sub = sub(p.code.get(i).trim());
+            Parser sub = sub(p.code.get(i), p.starts.get(i));
             // a template inside a template inside a template is nesting too
             sub.nesting = nesting;
             Node e = sub.expression();
             if (sub.peek().type != Lexer.EOF && sub.peek().type != Lexer.NEWLINE) {
-                throw error("bad expression in template: " + p.code.get(i));
+                throw sub.error("bad expression in template: " + p.code.get(i));
             }
+            functions += sub.functions;
             parts.add(e);
             specs.add(p.specs.get(i));
         }
@@ -151,7 +162,8 @@ abstract class Parser {
                 specs.toArray(new String[specs.size()]));
     }
 
-    abstract Parser sub(String src);
+    /// A parser of the same language for code at `origin` of the script.
+    abstract Parser sub(String src, int[] origin);
 
     static Node[] nodes(List<Node> l) {
         return l.toArray(new Node[l.size()]);

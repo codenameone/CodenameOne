@@ -754,6 +754,9 @@ independent asynchronous resources. Canceling one caller suppresses only that
 caller's notification; it doesn't cancel the shared download or the other
 callers. When a cache key already has an active download, a request with a
 conflicting URL or digest fails instead of sharing the temporary file.
+A fourth argument to `fetch`, an `ActionListener<NetworkEvent>`, hears how much of
+the model has arrived, which is what a progress bar needs. It isn't called when the
+model is already cached or after its caller canceled.
 
 === On-device language services
 

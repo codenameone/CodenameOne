@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -86,6 +87,12 @@ public final class CollabDocument {
     private final Map<String, Map<Long, Op>> pending = new HashMap<String, Map<Long, Op>>();
     private int pendingCount;
     private final List<CollabListener> listeners = new ArrayList<CollabListener>();
+    // Changes listeners have not heard of yet. They are told once an operation or a snapshot
+    // is wholly applied, never in the middle: a listener may edit the document, and an edit
+    // made before a snapshot's version is in place would reuse a sequence number. What it
+    // changes joins the end, so every listener hears every change in the order it happened.
+    private final LinkedList<Change> changes = new LinkedList<Change>();
+    private boolean delivering;
     private final List<List<Edit>> undoStack = new ArrayList<List<Edit>>();
     private final List<List<Edit>> redoStack = new ArrayList<List<Edit>>();
     // Map stamps an undo or redo replaced: the entry got the value it had under the key's
@@ -277,7 +284,7 @@ public final class CollabDocument {
             if (inverse != null) {
                 recordUndo(inverse);
             }
-            for (CollabListener l : listeners) {
+            for (CollabListener l : new ArrayList<CollabListener>(listeners)) {
                 l.localOperation(op);
             }
             if (groupDepth == 0) {
@@ -286,6 +293,7 @@ public final class CollabDocument {
         } finally {
             remote = wasRemote;
         }
+        deliver();
         return op;
     }
 
@@ -344,6 +352,7 @@ public final class CollabDocument {
             group = null;
             pushHistory(done);
             flushRun();
+            deliver();
         }
     }
 
@@ -488,6 +497,7 @@ public final class CollabDocument {
             if (!batch) {
                 flushRun();
             }
+            deliver();
         }
     }
 
@@ -507,6 +517,7 @@ public final class CollabDocument {
             if (outer) {
                 batch = false;
                 flushRun();
+                deliver();
             }
         }
     }
@@ -723,6 +734,7 @@ public final class CollabDocument {
     /// the snapshot, for `mergeSnapshot` or `fromSnapshot`
     public String snapshot() {
         flushRun();
+        deliver();
         StringBuilder sb = new StringBuilder(256);
         sb.append(SNAPSHOT_HEADER).append('\n');
         List<String> replicas = new ArrayList<String>(version.keySet());
@@ -864,6 +876,7 @@ public final class CollabDocument {
             if (!batch) {
                 flushRun();
             }
+            deliver();
         }
     }
 
@@ -956,9 +969,7 @@ public final class CollabDocument {
             return;
         }
         flushRun();
-        for (CollabListener l : listeners) {
-            l.inserted(o, index, value, remote);
-        }
+        changes.add(new Change(Op.INSERT, o, index, null, null, value, remote));
     }
 
     void fireDeleted(SharedObject o, int index, String value) {
@@ -984,9 +995,7 @@ public final class CollabDocument {
             return;
         }
         flushRun();
-        for (CollabListener l : listeners) {
-            l.deleted(o, index, value, remote);
-        }
+        changes.add(new Change(Op.DELETE, o, index, null, null, value, remote));
     }
 
     void fireEntryChanged(SharedMap m, String key, String oldValue, String newValue) {
@@ -994,9 +1003,7 @@ public final class CollabDocument {
             return;
         }
         flushRun();
-        for (CollabListener l : listeners) {
-            l.entryChanged(m, key, oldValue, newValue, remote);
-        }
+        changes.add(new Change(Op.SET, m, 0, key, oldValue, newValue, remote));
     }
 
     // State kept aside is invisible, so its changes are not reported.
@@ -1013,25 +1020,63 @@ public final class CollabDocument {
         run.append(value);
     }
 
-    /// Delivers the text change being gathered, if any. Consecutive characters
-    /// typed, pasted, deleted or received together reach listeners as one run.
+    /// Ends the text change being gathered, if any. Consecutive characters typed, pasted,
+    /// deleted or received together reach listeners as one run.
     private void flushRun() {
         if (runObject == null) {
             return;
         }
-        SharedText t = runObject;
-        String text = run.toString();
-        boolean insert = runInsert;
-        boolean r = runRemote;
-        int at = runIndex;
+        changes.add(new Change(runInsert ? Op.INSERT : Op.DELETE, runObject, runIndex, null, null,
+                run.toString(), runRemote));
         runObject = null;
         run.setLength(0);
-        for (CollabListener l : listeners) {
-            if (insert) {
-                l.inserted(t, at, text, r);
-            } else {
-                l.deleted(t, at, text, r);
+    }
+
+    /// Tells the listeners what changed. A call from inside a listener returns at once: the
+    /// one already running goes on until nothing is left, so a listener that edits the
+    /// document does not have its own change overtake the one the next listener is due.
+    private void deliver() {
+        if (delivering) {
+            return;
+        }
+        delivering = true;
+        try {
+            while (!changes.isEmpty()) {
+                Change c = changes.removeFirst();
+                for (CollabListener l : new ArrayList<CollabListener>(listeners)) {
+                    if (c.kind == Op.INSERT) {
+                        l.inserted(c.object, c.index, c.value, c.remote);
+                    } else if (c.kind == Op.DELETE) {
+                        l.deleted(c.object, c.index, c.value, c.remote);
+                    } else {
+                        l.entryChanged((SharedMap) c.object, c.key, c.oldValue, c.value, c.remote);
+                    }
+                }
             }
+        } finally {
+            delivering = false;
+        }
+    }
+
+    /// One change waiting to be reported: an `Op` kind and what the listener's method takes.
+    private static final class Change {
+        final int kind;
+        final SharedObject object;
+        final int index;
+        final String key;
+        final String oldValue;
+        final String value;
+        final boolean remote;
+
+        Change(int kind, SharedObject object, int index, String key, String oldValue, String value,
+                boolean remote) {
+            this.kind = kind;
+            this.object = object;
+            this.index = index;
+            this.key = key;
+            this.oldValue = oldValue;
+            this.value = value;
+            this.remote = remote;
         }
     }
 }

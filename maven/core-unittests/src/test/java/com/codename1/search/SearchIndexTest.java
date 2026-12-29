@@ -144,4 +144,47 @@ class SearchIndexTest extends UITestBase {
         assertTrue(wrong.getMessage().indexOf("this key") > 0, wrong.getMessage());
         assertEquals(1, SearchIndex.fromEncryptedBytes(sealed, key).search("soup", 10).size());
     }
+
+    @EdtTest
+    void savingADocumentOverAndOverDoesNotGrowTheIndex() throws Exception {
+        SearchIndex ix = new SearchIndex();
+        for (int i = 0; i < 50; i++) {
+            ix.put(new SearchDocument("d", "Title").add(null, "1", "word" + i).add(null, "2", "other"));
+        }
+        java.lang.reflect.Field f = SearchIndex.class.getDeclaredField("entries");
+        f.setAccessible(true);
+        assertEquals(3, ((List<?>) f.get(ix)).size());
+        assertEquals(1, ix.search("word49", 5).size());
+        assertEquals(0, ix.search("word48", 5).size());
+    }
+
+    @EdtTest
+    void aDocumentChangedAfterPutDoesNotChangeTheIndex() {
+        SearchIndex ix = new SearchIndex();
+        SearchDocument d = new SearchDocument("d", "Title").add(null, "1", "bread");
+        ix.put(d);
+        d.add(null, "2", "soup");
+        d.setConfidential(true);
+        assertEquals(2, ix.getIndexedPassages("d").size());
+        assertFalse(ix.search("bread", 5).get(0).isConfidential());
+    }
+
+    @EdtTest
+    void aKeyTheCipherRefusesLeavesTheSavedIndex() throws Exception {
+        Storage.getInstance().clearStorage();
+        sample().save("cn1-search-keep", KEY);
+        assertThrows(RuntimeException.class, () -> sample().save("cn1-search-keep", new byte[5]));
+        assertEquals(3, SearchIndex.load("cn1-search-keep", KEY).size());
+    }
+
+    @EdtTest
+    void punctuationOfOtherScriptsSeparatesWords() {
+        SearchIndex ix = new SearchIndex();
+        ix.put(new SearchDocument("d", "").add(null, "1", "alpha\u3002beta\uff0cgamma\u060cdelta"));
+        assertEquals(1, ix.search("beta", 5).size());
+        assertEquals(1, ix.search("delta", 5).size());
+        for (char c : new char[] {'\u00e9', '\u0301', '\u03b1', '\u05d0', '\u0627', '\u0915', '\u4e2d', '\u3042', '\uac00', '\uff21'}) {
+            assertTrue(TextAnalyzer.isWordChar(c), Integer.toHexString(c));
+        }
+    }
 }

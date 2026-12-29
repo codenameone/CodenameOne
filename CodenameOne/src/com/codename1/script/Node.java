@@ -203,16 +203,16 @@ abstract class Node {
 
         static Object apply(String op, Object a, Object b, Ctx c, int line) {
             if ("==".equals(op)) {
-                return Boolean.valueOf(Ops.equal(a, b, c.py, c.py));
+                return Boolean.valueOf(Ops.equal(a, b, c.py, c, line));
             }
             if ("!=".equals(op)) {
-                return Boolean.valueOf(!Ops.equal(a, b, c.py, c.py));
+                return Boolean.valueOf(!Ops.equal(a, b, c.py, c, line));
             }
             if ("===".equals(op)) {
-                return Boolean.valueOf(Ops.equal(a, b, true, false));
+                return Boolean.valueOf(Ops.equal(a, b, true, c, line));
             }
             if ("!==".equals(op)) {
-                return Boolean.valueOf(!Ops.equal(a, b, true, false));
+                return Boolean.valueOf(!Ops.equal(a, b, true, c, line));
             }
             if ("is".equals(op)) {
                 return Boolean.valueOf(same(a, b));
@@ -246,6 +246,30 @@ abstract class Node {
                 return a.equals(b);
             }
             return a == b; //NOPMD CompareObjectsWithEquals - Python 'is' is identity
+        }
+    }
+
+    /// Python's `a < b < c`: each operand is evaluated once, and none after a false answer.
+    static final class Compare extends Node {
+        final Node[] operands;
+        final String[] ops;
+
+        Compare(int line, Node[] operands, String[] ops) {
+            super(line);
+            this.operands = operands;
+            this.ops = ops;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object a = operands[0].eval(c, s);
+            Object r = Boolean.TRUE;
+            for (int i = 0; i < ops.length && Ops.truthy(r, c.py); i++) {
+                Object b = operands[i + 1].eval(c, s);
+                r = Binary.apply(ops[i], a, b, c, line);
+                a = b;
+            }
+            return r;
         }
     }
 
@@ -431,9 +455,9 @@ abstract class Node {
                     spec = spec.length() > 3 && spec.charAt(2) == ':' ? spec.substring(3) : null;
                 }
                 if (spec != null) {
-                    sb.append(Builtins.formatSpec(v, spec, c, line));
+                    Ops.append(c, line, sb, Builtins.formatSpec(v, spec, c, line));
                 } else {
-                    sb.append(Ops.toStr(v, c.py, c));
+                    Ops.append(c, line, sb, Ops.toStr(v, c.py, c));
                 }
             }
             return sb.toString();
@@ -500,19 +524,26 @@ abstract class Node {
         Object eval(Ctx c, Scope s) {
             Object self = null;
             Object f;
-            Member m = null;
-            if (fn instanceof Member) {
-                m = (Member) fn;
-            } else if (fn instanceof Opt && ((Opt) fn).target instanceof Member) {
-                // `o.f?.()`: the method still gets its receiver
-                m = (Member) ((Opt) fn).target;
-            }
+            // `o.f?.()`: the method still gets its receiver
+            Node callee = fn instanceof Opt ? ((Opt) fn).target : fn;
+            Member m = callee instanceof Member ? (Member) callee : null;
+            Index ix = callee instanceof Index ? (Index) callee : null;
             if (m != null) {
                 self = m.target.eval(c, s);
                 if (c.shorted) {
                     return null;
                 }
                 f = Builtins.member(self, m.name, c, line);
+                if (f == null && fn instanceof Opt) {
+                    c.shorted = true;
+                }
+            } else if (ix != null) {
+                // `o["f"]()` is a method call as `o.f()` is
+                self = ix.target.eval(c, s);
+                if (c.shorted) {
+                    return null;
+                }
+                f = Ops.getIndex(self, ix.index.eval(c, s), c, line);
                 if (f == null && fn instanceof Opt) {
                     c.shorted = true;
                 }
@@ -617,6 +648,27 @@ abstract class Node {
         }
     }
 
+    /// Python's `a = b = value`: the value once, then the targets from left to right.
+    static final class AssignAll extends Node {
+        final Node[] targets;
+        final Node value;
+
+        AssignAll(int line, Node[] targets, Node value) {
+            super(line);
+            this.targets = targets;
+            this.value = value;
+        }
+
+        @Override
+        Object eval(Ctx c, Scope s) {
+            Object v = value.eval(c, s);
+            for (Node t : targets) {
+                Assign.bind(t, v, c, s, false);
+            }
+            return v;
+        }
+    }
+
     static final class Assign extends Node {
         final Node target;
         final String op;
@@ -673,6 +725,8 @@ abstract class Node {
                     // member read as a copy (a Java array) only changes through the store
                     @SuppressWarnings("unchecked")
                     List<Object> l = (List<Object>) cur;
+                    c.limitSize(l.size() + (long) ((List<?>) rhs).size(), line);
+                    Ops.chargeList(c, line, ((List<?>) rhs).size());
                     l.addAll((List<?>) rhs);
                     v = l;
                 } else {
@@ -856,6 +910,10 @@ abstract class Node {
                     String n = ((Name) targets[i]).name;
                     if (c.py) {
                         s.assign(n, v, true, line);
+                    } else if ("var".equals(kind) && where.isConst(n)) {
+                        // from another block, which the parser's check does not see
+                        throw c.error("SyntaxError", "Identifier '" + n
+                                + "' has already been declared", line);
                     } else if (values[i] != null || !where.vars.containsKey(n)) {
                         where.declare(n, v, "const".equals(kind));
                     }
@@ -901,6 +959,8 @@ abstract class Node {
         final Node body;
         final boolean testAfter;
         final Node orElse;
+        /// Each turn gets its own copy of the variables `let` declares in the loop's head.
+        boolean freshTurns;
 
         Loop(int line, Node init, Node test, Node update, Node body, boolean testAfter,
                 Node orElse) {
@@ -935,6 +995,9 @@ abstract class Node {
                     return null;
                 }
                 c.flow = Ctx.NORMAL;
+                if (freshTurns) {
+                    inner = inner.nextTurn();
+                }
                 if (update != null) {
                     update.eval(c, inner);
                 }
@@ -975,6 +1038,14 @@ abstract class Node {
                 long n = r.size();
                 for (long i = 0; i < n; i++) {
                     if (once(c, s, Long.valueOf(r.get(i)))) {
+                        return null;
+                    }
+                }
+            } else if (src instanceof List && !keys) {
+                // read as the loop goes, because the body may change the list
+                List<?> l = (List<?>) src;
+                for (int i = 0; i < l.size(); i++) { // NOPMD ForLoopCanBeForeach - an iterator fails when the body changes the list
+                    if (once(c, s, l.get(i))) {
                         return null;
                     }
                 }
@@ -1077,47 +1148,70 @@ abstract class Node {
 
         @Override
         Object eval(Ctx c, Scope s) {
-            int depth = c.depth;
+            if (fin == null) {
+                guarded(c, s);
+                return null;
+            }
+            // held rather than left to a Java finally, which would throw it again after a
+            // script's `finally` that returns, breaks or continues, and so replaces it
+            RuntimeException pending = null;
             try {
-                try {
-                    body.eval(c, s);
-                } catch (ScriptException e) {
-                    c.depth = depth;
-                    Object v = e.getValue() == null ? new ScriptError("Error", e.getMessage())
-                            : e.getValue();
-                    for (int i = 0; i < handlers.length; i++) {
-                        if (matches(types[i], v)) {
-                            Scope h = c.py ? s : new Scope(s, false);
-                            if (names[i] != null) {
-                                if (c.py) {
-                                    s.assign(names[i], v, true, line);
-                                } else {
-                                    h.declare(names[i], v, false);
-                                }
-                            }
-                            h.declare("$caught", v, false);
-                            handlers[i].eval(c, h);
-                            return null;
-                        }
-                    }
-                    throw e;
-                }
-                if (orElse != null && c.flow == Ctx.NORMAL) {
-                    orElse.eval(c, s);
-                }
-            } finally {
-                if (fin != null) {
-                    int flow = c.flow;
-                    Object ret = c.ret;
-                    c.flow = Ctx.NORMAL;
-                    fin.eval(c, s);
-                    if (c.flow == Ctx.NORMAL) {
-                        c.flow = flow;
-                        c.ret = ret;
-                    }
-                }
+                guarded(c, s);
+            } catch (RuntimeException e) {
+                pending = e;
+            }
+            int flow = c.flow;
+            Object ret = c.ret;
+            c.flow = Ctx.NORMAL;
+            fin.eval(c, s);
+            if (c.flow != Ctx.NORMAL && !stopped(pending)) {
+                return null;
+            }
+            c.flow = flow;
+            c.ret = ret;
+            if (pending != null) {
+                throw pending;
             }
             return null;
+        }
+
+        /// Whether the debugger ended the script, which no `finally` can take back.
+        private static boolean stopped(RuntimeException e) {
+            return e instanceof ScriptException && ((ScriptException) e).isStop();
+        }
+
+        /// The body with its handlers and `else`, without the `finally`.
+        private void guarded(Ctx c, Scope s) {
+            int depth = c.depth;
+            try {
+                body.eval(c, s);
+            } catch (ScriptException e) {
+                if (e.isStop()) {
+                    throw e;
+                }
+                c.depth = depth;
+                Object v = e.getValue() == null ? new ScriptError("Error", e.getMessage())
+                        : e.getValue();
+                for (int i = 0; i < handlers.length; i++) {
+                    if (matches(types[i], v)) {
+                        Scope h = c.py ? s : new Scope(s, false);
+                        if (names[i] != null) {
+                            if (c.py) {
+                                s.assign(names[i], v, true, line);
+                            } else {
+                                h.declare(names[i], v, false);
+                            }
+                        }
+                        h.declare("$caught", v, false);
+                        handlers[i].eval(c, h);
+                        return;
+                    }
+                }
+                throw e;
+            }
+            if (orElse != null && c.flow == Ctx.NORMAL) {
+                orElse.eval(c, s);
+            }
         }
 
         private static boolean matches(String[] t, Object v) {
@@ -1152,7 +1246,7 @@ abstract class Node {
             Scope inner = new Scope(s, false);
             int start = -1;
             for (int i = 0; i < cases.length && start < 0; i++) {
-                if (cases[i] != null && Ops.equal(v, cases[i].eval(c, inner), true, false)) {
+                if (cases[i] != null && Ops.equal(v, cases[i].eval(c, inner), true, c, line)) {
                     start = i;
                 }
             }
@@ -1181,17 +1275,23 @@ abstract class Node {
 
     /// Python's `global` and `nonlocal`.
     static final class Outer extends Node {
+        final boolean global;
         final String[] names;
 
-        Outer(int line, String[] names) {
+        Outer(int line, boolean global, String[] names) {
             super(line);
+            this.global = global;
             this.names = names;
         }
 
         @Override
         Object eval(Ctx c, Scope s) {
             for (String n : names) {
-                s.functionScope().markOuter(n);
+                if (global) {
+                    s.functionScope().markGlobal(n);
+                } else {
+                    s.functionScope().markOuter(n);
+                }
             }
             return null;
         }
@@ -1239,6 +1339,7 @@ abstract class Node {
         }
 
         @Override
+        @SuppressWarnings("unchecked")
         Object eval(Ctx c, Scope s) {
             if (target instanceof Index) {
                 Index ix = (Index) target;
@@ -1251,8 +1352,16 @@ abstract class Node {
                     }
                     ((Map<?, ?>) o).remove(key);
                 } else if (o instanceof List) {
-                    List<?> l = (List<?>) o;
+                    List<Object> l = (List<Object>) o;
                     int i = Ops.index(k, l.size(), c, line, c.py);
+                    if (!c.py) {
+                        // JavaScript leaves a hole, which reads as undefined; the array
+                        // keeps its length
+                        if (i >= 0 && i < l.size()) {
+                            l.set(i, null);
+                        }
+                        return Boolean.TRUE;
+                    }
                     if (i < 0 || i >= l.size()) {
                         throw c.error("IndexError", "list index out of range", line);
                     }

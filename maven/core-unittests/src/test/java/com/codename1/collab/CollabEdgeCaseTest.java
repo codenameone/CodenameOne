@@ -306,4 +306,127 @@ class CollabEdgeCaseTest {
         assertEquals("1", CollabDocument.fromSnapshot("b", snap + "zz\tfrom a newer writer\n").getMap("m").get("k"));
         assertThrows(IllegalArgumentException.class, () -> CollabDocument.fromSnapshot("b", snap + "c\t1\t2\n"));
     }
+
+    /// Listeners that record what they are told, in order.
+    private static CollabAdapter recorder(final List<String> into) {
+        return new CollabAdapter() {
+            @Override
+            public void inserted(SharedObject o, int index, String value, boolean remote) {
+                into.add("+" + index + value);
+            }
+
+            @Override
+            public void entryChanged(SharedMap m, String key, String oldValue, String newValue, boolean remote) {
+                into.add(key + "=" + newValue);
+            }
+        };
+    }
+
+    @Test
+    void everyListenerHearsChangesInOrder() {
+        CollabDocument d = new CollabDocument("a");
+        final SharedMap m = d.getMap("m");
+        d.addListener(new CollabAdapter() {
+            @Override
+            public void entryChanged(SharedMap map, String key, String oldValue, String newValue, boolean remote) {
+                if ("1".equals(newValue)) {
+                    m.put("k", "2");
+                }
+            }
+        });
+        List<String> heard = new ArrayList<String>();
+        d.addListener(recorder(heard));
+        m.put("k", "1");
+        assertEquals(Arrays.asList("k=1", "k=2"), heard);
+    }
+
+    @Test
+    void textInsertedByAListenerIsReported() {
+        CollabDocument d = new CollabDocument("a");
+        final SharedText t = d.getText("t");
+        final StringBuilder mirror = new StringBuilder();
+        d.addListener(new CollabAdapter() {
+            private boolean done;
+
+            @Override
+            public void inserted(SharedObject o, int index, String value, boolean remote) {
+                if (!done) {
+                    done = true;
+                    t.insert(t.length(), "x");
+                }
+            }
+        });
+        d.addListener(new CollabAdapter() {
+            @Override
+            public void inserted(SharedObject o, int index, String value, boolean remote) {
+                mirror.insert(index, value);
+            }
+        });
+        d.beginGroup();
+        t.insert(0, "a");
+        t.insert(0, "b");
+        d.endGroup();
+        assertEquals("bax", t.toString());
+        assertEquals("bax", mirror.toString());
+    }
+
+    @Test
+    void anEditMadeWhileASnapshotLoadsGetsAFreshNumber() {
+        Peer old = new Peer("a");
+        old.doc.getMap("m").put("k", "1");
+        old.doc.getMap("m").put("j", "1");
+        long used = old.doc.getVersion().get("a").longValue();
+        final CollabDocument back = new CollabDocument("a");
+        final List<Op> sent = new ArrayList<Op>();
+        back.addListener(new CollabAdapter() {
+            @Override
+            public void localOperation(Op op) {
+                sent.add(op);
+            }
+
+            @Override
+            public void entryChanged(SharedMap map, String key, String oldValue, String newValue, boolean remote) {
+                if (remote && "k".equals(key)) {
+                    map.put("seen", "yes");
+                }
+            }
+        });
+        back.mergeSnapshot(old.doc.snapshot());
+        assertEquals(1, sent.size());
+        assertEquals(used + 1, sent.get(0).getSeq());
+        old.doc.receiveAll(sent);
+        assertEquals("yes", back.getMap("m").get("seen"));
+    }
+
+    // The delivery of c's operation from inside the listener used to empty a's waiting
+    // operations and start a new set, which the outer pass then threw away with k4 in it.
+    @Test
+    void aListenerMayDeliverWhileWaitingOperationsApply() {
+        Peer a = new Peer("a");
+        for (int i = 0; i < 5; i++) {
+            a.doc.getMap("m").put("k" + i, "v");
+        }
+        final Peer c = new Peer("c");
+        c.doc.receive(a.outbox.get(0));
+        c.doc.getMap("m").put("c", "v");
+        final List<Op> all = new ArrayList<Op>(a.outbox);
+        assertEquals(6, all.size());
+        final CollabDocument b = new CollabDocument("b");
+        b.addListener(new CollabAdapter() {
+            @Override
+            public void entryChanged(SharedMap map, String key, String oldValue, String newValue, boolean remote) {
+                if ("k1".equals(key)) {
+                    b.receive(c.outbox.get(0));
+                    b.receive(all.get(5));
+                }
+            }
+        });
+        b.receive(all.get(0));
+        b.receive(all.get(2));
+        b.receive(all.get(3));
+        b.receive(all.get(1));
+        b.receive(all.get(4));
+        assertEquals(6, b.getMap("m").keys().size());
+        assertEquals(0, b.getPendingCount());
+    }
 }

@@ -1,0 +1,109 @@
+[[collaboration,Collaborative editing]]
+== Editing one document together
+
+Two people type into the same paragraph, one of them on a train with no signal.
+`com.codename1.collab` lets both keep typing, and gives both the same text once
+their changes have reached each other. No server decides who wins: every device
+applies its own edits at once and merges the others' as they arrive, in any order.
+The technique is known as a conflict-free replicated data type (CRDT).
+
+=== Which kind of sync to use
+
+[cols="2,3",options="header"]
+|===
+| You want | Use
+| Several people editing the inside of one document, live or offline | `com.codename1.collab`, this chapter
+| One person moving from one device to the next in the middle of a task | `Continuity`, see the State Restoration and Continuity chapter
+| A few settings that follow the user's account | `SyncedStore`, in the same chapter
+|===
+
+[only=jvm]
+--
+For rows of the server's database on the device, with rules about who may change them,
+use `EntitySync`, see <<offline-sync>>. The two work together: a document can be a
+row that `EntitySync` lists for the user, while the text inside it is a
+`CollabDocument`.
+--
+
+=== The document
+
+A `CollabDocument` holds any number of named texts, lists, and maps:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CollaborationSnippets.java[tag=collab-edit,indent=0]
+----
+
+The replica ID names this copy of the document. Two copies that are edited at the
+same time must never share one, so use a random ID for each device and keep it with the
+saved document.
+
+Characters that two people insert at the same place both stay. When two people set
+the same key of a map, the later write wins on every device.
+
+=== Sending changes
+
+Every edit produces an operation, an `Op`. Send it with whatever connects your
+users, here a WebSocket:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CollaborationSnippets.java[tag=collab-send,indent=0]
+----
+
+Hand what arrives to the document on the EDT:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CollaborationSnippets.java[tag=collab-receive,indent=0]
+----
+
+Operations can arrive twice or out of order. The document ignores the ones it has,
+and holds back one that depends on another that's still missing
+(`getPendingCount`).
+
+Listeners hear about a change once it's complete, and may edit the document
+themselves. Every listener then hears about every change in the order it happened.
+
+After a time offline, the devices compare versions and exchange what's missing:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CollaborationSnippets.java[tag=collab-catch-up,indent=0]
+----
+
+=== Saving and joining
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CollaborationSnippets.java[tag=collab-snapshot,indent=0]
+----
+
+A snapshot holds the full state, and is shorter than the log of a much-edited
+document. A replica opened from a snapshot can't serve the operations the snapshot
+covers through `opsSince`, so answer a device that needs those with a snapshot, which it
+merges with `mergeSnapshot`.
+
+A snapshot keeps a mark for everything that was deleted, because a device that's
+been offline may still refer to it. Deleted text can be read from a snapshot, so
+don't treat deleting as redaction.
+
+=== Undo
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/CollaborationSnippets.java[tag=collab-undo,indent=0]
+----
+
+Undo takes back this device's own last step and leaves what others did since.
+`beginGroup` and `endGroup` make one step out of several edits.
+
+=== The server
+
+A server only has to pass operations on and store them, and doesn't need to
+understand them: `OpCodec` writes each one as a line of text. The same classes are part
+of the Codename One backend, so a server can also merge the operations into a
+document of its own, store its snapshot, and read the text.
+
+Any replica can change anything in a document it receives. Check who may write
+before you pass an operation on, and limit how much one user can send.

@@ -27,4 +27,9 @@
 /// application supplies. It is persisted sealed with AES-GCM under a key kept in secure
 /// storage, so nothing it holds is readable on disk and nothing is sent anywhere.
 /// [TextAnalyzer] does the folding and stemming without regular expressions or locales.
+///
+/// This is search over what the device itself holds. Search over data many users share belongs
+/// on the server, in the backend's `com.codename1.backend.search`, which speaks to Elasticsearch,
+/// OpenSearch or the server's SQL database. To find passages for a model to answer from, use
+/// [com.codename1.ai.rag.KnowledgeBase], which reads words with the same [TextAnalyzer].
 package com.codename1.search;

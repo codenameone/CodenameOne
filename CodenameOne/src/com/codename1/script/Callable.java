@@ -42,7 +42,12 @@ abstract class Callable implements ScriptFunction {
     /// budget, and from inside a run (a host function calling back) it keeps that run's.
     @Override
     public Object call(Object[] args) {
-        return home().engine.run(null, this, args == null ? new Object[0] : args, null);
+        ScriptEngine engine = home().engine;
+        Object[] a = new Object[args == null ? 0 : args.length];
+        for (int i = 0; i < a.length; i++) {
+            a[i] = engine.fromHost(args[i]);
+        }
+        return engine.run(null, this, a, null);
     }
 
     static Object kw(String[] names, Object[] values, String name) {

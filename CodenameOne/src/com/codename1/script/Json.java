@@ -31,6 +31,8 @@ final class Json {
     private final String s;
     private final boolean py;
     private int at;
+    /// How many arrays and objects the value being read is inside.
+    private int nest;
 
     private Json(String s, boolean py) {
         this.s = s;
@@ -131,6 +133,12 @@ final class Json {
             // as CPython: a range is not JSON, and writing one would build it whole
             throw new ScriptException("TypeError: Object of type range is not JSON serializable", 0,
                     new ScriptError("TypeError", "Object of type range is not JSON serializable"));
+        } else if (py) {
+            String m = "Object of type " + Ops.typeName(v, true) + " is not JSON serializable";
+            throw new ScriptException("TypeError: " + m, 0, new ScriptError("TypeError", m));
+        } else if (v instanceof ScriptFunction) {
+            // an array keeps its length: a function in it becomes null
+            sb.append("null");
         } else {
             write(sb, String.valueOf(v), c, open);
         }
@@ -157,10 +165,21 @@ final class Json {
         return new IllegalArgumentException("Bad JSON at position " + at);
     }
 
+    /// Reads a value. The text is somebody else's, so its depth is bounded as the writer's
+    /// is: running out of stack is a crash on a device, not an error a script can catch.
     private Object value() {
-        if (at >= s.length()) {
+        if (at >= s.length() || nest >= Ops.MAX_NEST) {
             throw bad();
         }
+        nest++;
+        try {
+            return value0();
+        } finally {
+            nest--;
+        }
+    }
+
+    private Object value0() {
         char ch = s.charAt(at);
         if (ch == '{') {
             at++;
@@ -223,6 +242,21 @@ final class Json {
         if (s.startsWith("null", at)) {
             at += 4;
             return null;
+        }
+        if (py) {
+            // not JSON, but what json.dumps writes for them and json.loads takes back
+            if (s.startsWith("NaN", at)) {
+                at += 3;
+                return Double.valueOf(Double.NaN);
+            }
+            if (s.startsWith("Infinity", at)) {
+                at += 8;
+                return Double.valueOf(Double.POSITIVE_INFINITY);
+            }
+            if (s.startsWith("-Infinity", at)) {
+                at += 9;
+                return Double.valueOf(Double.NEGATIVE_INFINITY);
+            }
         }
         // the JSON number grammar, checked before conversion: Java's parsers would also
         // take forms JSON forbids, such as +1, 01, .5 and 1.
@@ -289,6 +323,10 @@ final class Json {
             if (ch == '"') {
                 return sb.toString();
             }
+            if (ch < 0x20) {
+                // JSON has these only as escapes
+                throw bad();
+            }
             if (ch != '\\') {
                 sb.append(ch);
                 continue;
@@ -308,14 +346,19 @@ final class Json {
             } else if (e == 'f') {
                 sb.append('\f');
             } else if (e == 'u' && at + 4 <= s.length()) {
-                try {
-                    sb.append((char) Integer.parseInt(s.substring(at, at + 4), 16));
-                } catch (NumberFormatException ex) {
-                    throw bad();
+                int code = 0;
+                for (int i = 0; i < 4; i++) {
+                    int d = Character.digit(s.charAt(at++), 16);
+                    if (d < 0) {
+                        throw bad();
+                    }
+                    code = code * 16 + d;
                 }
-                at += 4;
-            } else {
+                sb.append((char) code);
+            } else if (e == '"' || e == '\\' || e == '/') {
                 sb.append(e);
+            } else {
+                throw bad();
             }
         }
         throw bad();

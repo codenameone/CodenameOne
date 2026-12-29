@@ -341,8 +341,13 @@ public final class ScriptDebugger {
         int flow = ctx.flow;
         Object ret = ctx.ret;
         int depth = ctx.depth;
+        // a watch gets a budget of its own: it is still bounded, and looking at a program
+        // does not use up the steps the program has left
+        long steps = ctx.steps;
+        int lastLine = ctx.lastLine;
         boolean was = paused;
         paused = true;
+        ctx.steps = 0;
         try {
             Node n = ctx.py ? new PyParser(expression).expression() : new JsParser(expression).expression();
             return show(n.eval(ctx, s));
@@ -352,6 +357,8 @@ public final class ScriptDebugger {
             ctx.flow = flow;
             ctx.ret = ret;
             ctx.depth = depth;
+            ctx.steps = steps;
+            ctx.lastLine = lastLine;
             paused = was;
         }
     }
@@ -434,7 +441,7 @@ public final class ScriptDebugger {
         }
         if (action == STOP) {
             mode = CONTINUE;
-            throw new ScriptException("Stopped by the debugger", line, null);
+            throw ScriptException.stopped(line);
         }
         mode = action;
         stepDepth = depth;

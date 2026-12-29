@@ -111,6 +111,8 @@ public final class SearchIndex {
 
     private final Map<String, Double> boosts = new HashMap<String, Double>();
     private final List<Entry> entries = new ArrayList<Entry>();
+    // places in entries that removed passages left: a document saved over and over reuses them
+    private final List<Integer> free = new ArrayList<Integer>();
     private final Map<String, SearchDocument> docs = new HashMap<String, SearchDocument>();
     private final Map<String, List<Integer>> docSlots = new HashMap<String, List<Integer>>();
     private final Map<String, Map<Integer, Integer>> terms = new HashMap<String, Map<Integer, Integer>>();
@@ -143,15 +145,21 @@ public final class SearchIndex {
     ///
     /// #### Parameters
     ///
-    /// - `doc`: the document
-    public void put(SearchDocument doc) {
+    /// - `document`: the document, copied: adding a passage to it later changes nothing here until
+    ///   it is put again
+    public void put(SearchDocument document) {
+        SearchDocument doc = document.copy();
         remove(doc.getId());
         List<SearchDocument.Passage> list = indexed(doc);
         List<Integer> slots = new ArrayList<Integer>(list.size());
         for (int i = 0; i < list.size(); i++) { // NOPMD ForLoopCanBeForeach - no iterator per word
             Entry e = new Entry(doc.getId(), list.get(i));
-            int slot = entries.size();
-            entries.add(e);
+            int slot = free.isEmpty() ? entries.size() : free.remove(free.size() - 1).intValue();
+            if (slot == entries.size()) {
+                entries.add(e);
+            } else {
+                entries.set(slot, e);
+            }
             slots.add(Integer.valueOf(slot));
             post(terms, e.stems, slot, 1);
             post(surfaces, e.surfaces, slot, 1);
@@ -188,6 +196,7 @@ public final class SearchIndex {
             st[0] -= e.stems.length;
             st[1]--;
             entries.set(slot, null);
+            free.add(slots.get(i));
             live--;
         }
         return true;
@@ -743,9 +752,12 @@ public final class SearchIndex {
     ///
     /// - `IOException`: when the storage cannot be written
     public void save(String storageName, byte[] key) throws IOException {
+        // sealed before the entry is opened, which empties it: a key the cipher refuses
+        // leaves the index saved before in place
+        byte[] sealed = toEncryptedBytes(key);
         OutputStream out = Storage.getInstance().createOutputStream(storageName);
         try {
-            out.write(toEncryptedBytes(key));
+            out.write(sealed);
         } finally {
             out.close();
         }
