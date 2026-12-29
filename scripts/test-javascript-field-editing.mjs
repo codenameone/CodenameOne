@@ -37,10 +37,10 @@ const server = http.createServer((req, res) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}/?review=fieldediting&selection=off`;
 
-async function selectable(page) {
-  await page.goto(base.replace('fieldediting&selection=off', 'selecttext'));
-  await page.waitForFunction(() => !document.getElementById('cn1-splash')
-    && [...document.querySelectorAll('[data-cn1-run]')].some(el => el.textContent === 'Row number 3'), null, { timeout: 60000 });
+async function selectable(page, more = '', row = 'Row number 3') {
+  await page.goto(base.replace('fieldediting&selection=off', 'selecttext' + more));
+  await page.waitForFunction(row => !document.getElementById('cn1-splash')
+    && [...document.querySelectorAll('[data-cn1-run]')].some(el => el.textContent === row), row, { timeout: 60000 });
   await page.waitForTimeout(700);
 }
 // The left edge of a letter of a text, half way down.
@@ -252,6 +252,17 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       await drag(page, 'Alpha beta gamma', 10, 6);
       await selected(page, 'beta');
     }],
+    ['a drag in text of both directions selects what it passes', async page => {
+      await selectable(page, '&mixed=true', 'Row number 1');
+      const text = '\u05e9\u05dc\u05d5\u05dd Alpha beta \u05e2\u05d5\u05dc\u05dd';
+      await drag(page, text, 5, 11);
+      await selected(page, 'Alpha ');
+      await page.mouse.click(600, 5);
+      await selected(page, '');
+      // The left edge of these is where they end.
+      await drag(page, text, 0, 3);
+      await selected(page, text.slice(1, 4));
+    }],
     ['a selection is kept for its menu, and a field copies its own', async page => {
       await selectable(page);
       await drag(page, 'Alpha beta gamma', 6, 10);
@@ -274,9 +285,9 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     }],
     ['the page stays where it is while a drag selects and after it', async page => {
       await selectable(page);
-      const from = await letter(page, 'Alpha beta gamma', 0), to = await letter(page, 'Row number 3', 5);
+      const from = await letter(page, 'Alpha beta gamma', 0), to = await letter(page, 'Row number 1', 5);
       await page.evaluate(() => {
-        const row = [...document.querySelectorAll('[data-cn1-run]')].find(el => el.textContent === 'Row number 3');
+        const row = [...document.querySelectorAll('[data-cn1-run]')].find(el => el.textContent === 'Row number 1');
         window.__tops = new Set();
         (function look() { window.__tops.add(row.getBoundingClientRect().top); requestAnimationFrame(look); })();
       });
@@ -361,12 +372,12 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     }],
     ['a selection does not move the page', async page => {
       await selectable(page);
-      const before = await letter(page, 'Row number 3', 0);
+      const before = await letter(page, 'Row number 1', 0);
       await page.mouse.move(before.x, before.y);
       await page.mouse.down();
       await page.mouse.move(before.x + 40, before.y - 90, { steps: 6 });
       await page.waitForTimeout(400);
-      assert.equal((await letter(page, 'Row number 3', 0)).y, before.y);
+      assert.equal((await letter(page, 'Row number 1', 0)).y, before.y);
       await page.mouse.up();
     }],
     ['stopEditing right after the field opened ends the editing', async page => {
@@ -505,12 +516,12 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
         ...engine === 'chromium' ? [['a long press selects a word, and a swipe that starts on a text scrolls', async page => {
           await selectable(page);
           const touch = await page.context().newCDPSession(page);
-          const at = await letter(page, 'Row number 3', 5);
+          const at = await letter(page, 'Row number 1', 5);
           await touch.send('Input.synthesizeTapGesture', { ...at, duration: 1200, gestureSourceType: 'touch' });
           await selected(page, 'number');
           const top = text => page.evaluate(text => [...document.querySelectorAll('[data-cn1-run]')]
             .find(el => el.textContent === text)?.getBoundingClientRect().top, text);
-          const before = await top('Row number 3');
+          const before = await top('Row number 1');
           const finger = (type, y) => touch.send('Input.dispatchTouchEvent',
             { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 300, y }] });
           await finger('touchStart', at.y);
@@ -521,13 +532,13 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await finger('touchEnd');
           await page.waitForTimeout(800);
           // The texts are still the page's own, not painted: they can be found and selected.
-          assert.ok(await top('Row number 3') < before - 10, 'the page scrolled by ' + (before - await top('Row number 3')));
+          assert.ok(await top('Row number 1') < before - 10, 'the page scrolled by ' + (before - await top('Row number 3')));
           await selected(page, '');
         }],
         ['taps are the application\'s after a selection and after a late answer', async page => {
           await selectable(page);
           const touch = await page.context().newCDPSession(page);
-          const at = await letter(page, 'Row number 3', 5);
+          const at = await letter(page, 'Row number 1', 5);
           await touch.send('Input.synthesizeTapGesture', { ...at, duration: 1200, gestureSourceType: 'touch' });
           await selected(page, 'number');
           const lead = await letter(page, 'Leads its texts', 3);

@@ -106,6 +106,13 @@ class EncodedImageTest extends UITestBase {
         image.asyncLock(placeholder);
         assertTrue(image.isOpaque(), "what is drawn now is opaque");
         image.unlock();
+        // A JPEG is opaque without a look at it, but not while something else is drawn for it.
+        Told jpeg = new Told(new byte[][]{{(byte) 0xff, (byte) 0xd8, (byte) 0xff, (byte) 0xe0}});
+        Image clear = Image.createImage(3, 3);
+        clear.setOpaque(false);
+        jpeg.asyncLock(clear);
+        assertFalse(jpeg.isOpaque(), "the placeholder is what is drawn");
+        assertFalse(opacityIsKept(jpeg));
         Told loaded = new Told(new byte[][]{{0, 9}});
         assertFalse(loaded.isOpaque());
         assertFalse(opacityIsKept(image), "the image itself was not looked at yet");

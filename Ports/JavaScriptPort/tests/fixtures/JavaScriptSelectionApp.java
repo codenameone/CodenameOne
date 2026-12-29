@@ -443,6 +443,9 @@ public class JavaScriptSelectionApp extends Lifecycle {
             com.codename1.components.MultiButton lead = new com.codename1.components.MultiButton("Leads its texts");
             lead.addActionListener(e -> heard.setText("Lead pressed"));
             form.add(own).add(off).add(lead);
+            Label mixed = new Label("\u05e9\u05dc\u05d5\u05dd Alpha beta \u05e2\u05d5\u05dc\u05dd");
+            mixed.setRTL(true);
+            if (query.indexOf("mixed=true") >= 0) form.add(mixed);
             for (int i = 0; i < 40; i++) form.add(new Label("Row number " + i));
         } else if (query.indexOf("review=ignorepointer") >= 0) {
             Label label = new Label("Ignore pointer label");

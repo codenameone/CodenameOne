@@ -50,6 +50,9 @@ class TextAreaTest extends UITestBase {
                 super.repaint();
             }
         };
+        repaints.set(0);
+        area.setMaxSize(20);
+        assertEquals(0, repaints.get(), "nothing to paint before it is shown");
         Container above = new Container(BoxLayout.y());
         above.add(area);
         Form form = new Form("Overlay", BoxLayout.y());
@@ -57,6 +60,7 @@ class TextAreaTest extends UITestBase {
         form.show();
         java.lang.reflect.Field overlay = Component.class.getDeclaredField("nativeOverlay");
         overlay.setAccessible(true);
+        // One without a control may have one from now on, and gets it as it is painted.
         for (boolean has : new boolean[]{false, true}) {
             overlay.set(area, has ? new Object() : null);
             Runnable[] changes = {
@@ -66,7 +70,7 @@ class TextAreaTest extends UITestBase {
             for (int i = 0; i < changes.length; i++) {
                 repaints.set(0);
                 changes[i].run();
-                assertEquals(has ? 1 : 0, repaints.get(), "change " + i + " with an overlay: " + has);
+                assertEquals(1, repaints.get(), "change " + i + " with an overlay: " + has);
             }
         }
         overlay.set(area, null);

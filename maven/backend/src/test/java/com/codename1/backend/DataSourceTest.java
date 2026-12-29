@@ -149,6 +149,11 @@ class DataSourceTest {
             for (int i = 0; i < 12; i++) {
                 assertEquals(i, served.get(i).intValue(), served.toString());
             }
+            List<Integer> again = new ArrayList<Integer>(served.subList(12, served.size()));
+            Collections.sort(again);
+            for (int i = 0; i < 12; i++) {
+                assertEquals(i + 100, again.get(i).intValue(), served.toString());
+            }
             assertEquals(24, served.size());
             assertEquals(0, pool.getPendingCount());
         } finally {
@@ -164,6 +169,7 @@ class DataSourceTest {
         other.execute("CREATE TABLE opened (n INTEGER)", null);
         DataSource pool = DataSource.open(path, 2, 20000, 3000, "INSERT INTO opened VALUES (1)");
         final Database[] got = new Database[1];
+        final IOException[] failed = new IOException[1];
         try {
             Database dead = pool.borrowFromPool();
             Database fine = pool.borrowFromPool();
@@ -173,7 +179,7 @@ class DataSourceTest {
                 try {
                     got[0] = pool.borrowFromPool();
                 } catch (IOException err) {
-                    got[0] = null;
+                    failed[0] = err;
                 }
             });
             waiter.start();
@@ -182,12 +188,18 @@ class DataSourceTest {
             }
             dead.close();
             pool.releaseToPool(dead);
-            Thread.sleep(300);
+            // It leaves the queue when it has the free slot, and then cannot finish opening.
+            for (int i = 0; i < 2000 && pool.getPendingCount() > 0; i++) {
+                Thread.sleep(1);
+            }
+            assertEquals(0, pool.getPendingCount());
+            assertNull(failed[0]);
             assertNull(got[0], "it is still opening");
             pool.releaseToPool(fine);
             assertSame(fine, pool.borrowFromPool());
             other.execute("ROLLBACK", null);
             waiter.join();
+            assertNull(failed[0]);
             assertNotNull(got[0]);
             pool.releaseToPool(got[0]);
             pool.releaseToPool(fine);

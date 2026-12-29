@@ -2630,4 +2630,13 @@ public class TextArea extends Component implements ActionSource, TextHolder {
 
     }
 
+
+    /// A platform that keeps a control over a field makes one as it paints the field, so one that
+    /// may have it from now on has to be painted as well.
+    @Override
+    void nativeOverlayChanged() {
+        if (isInitialized()) {
+            repaint();
+        }
+    }
 }

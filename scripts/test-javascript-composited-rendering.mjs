@@ -524,6 +524,7 @@ async function media(name, browserType, blocked) {
       AudioBufferSourceNode.prototype.start = function(when) {
         const data = this.buffer.getChannelData(0);
         const is = { when, seconds: this.buffer.duration, loudest: data.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
+          sound: (data.findLastIndex((v) => v !== 0) - data.findIndex((v) => v !== 0) + 1) / this.buffer.sampleRate,
           rate: this.playbackRate.value, loop: this.loop, ended: false };
         this.addEventListener('ended', () => { is.ended = true; });
         window.__cn1Audio.push(is);
@@ -647,8 +648,9 @@ async function media(name, browserType, blocked) {
       const blocks = await heardBy();
       check(blocks.every((b) => b.ended), `${label}: closing the context at the end cuts nothing off`,
         `${blocks.filter((b) => !b.ended).length} of ${blocks.length} blocks`);
-      const loud = blocks.filter((b) => b.loudest > 0.2).reduce((n, b) => n + b.seconds, 0);
-      check(loud > 0.25 && loud < 0.36, `${label}: the page played all of the graph's sound`, `${loud} of 0.3 s`);
+      const loud = blocks.filter((b) => b.loudest > 0).reduce((n, b) => n + b.sound, 0);
+      // The least the output hands over is 128 samples, 2.7 ms: missing the last of them has to show.
+      check(Math.abs(loud - 0.3) < 0.0015, `${label}: the page played all of the graph's sound`, `${loud} of 0.3 s`);
       const gaps = blocks.filter((b, i) => i > 0 && Math.abs(b.when - blocks[i - 1].when - blocks[i - 1].seconds) > 0.001).length;
       check(gaps <= 1, `${label}: its blocks join`, `${gaps} gaps in ${blocks.length} blocks`);
     }

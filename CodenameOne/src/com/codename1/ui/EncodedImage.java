@@ -80,8 +80,8 @@ public class EncodedImage extends Image {
     private int width = -1;
     private int height = -1;
     private boolean opaqueChecked = false;
-    /// What asyncLock() was given to draw until the image is decoded.
-    private Image placeholder;
+    /// What asyncLock() was given to draw until the image is decoded, as a reference that does not keep it.
+    private Object placeholder;
     private boolean opaque = false;
     private Object cache;
     private Image hardCache;
@@ -359,6 +359,7 @@ public class EncodedImage extends Image {
             return;
         }
         disposed = true;
+        placeholder = null;
         if (hardCache != null) {
             try {
                 hardCache.dispose();
@@ -505,7 +506,7 @@ public class EncodedImage extends Image {
                 }
             }
             hardCache = internal;
-            placeholder = internal;
+            placeholder = Display.getInstance().createSoftWeakRef(internal);
             Display.getInstance().scheduleBackgroundTask(new Runnable() {
                 @Override
                 public void run() {
@@ -775,6 +776,14 @@ public class EncodedImage extends Image {
     /// {@inheritDoc}
     @Override
     public boolean isOpaque() {
+        // What is so of the one that stands in for this image is not kept, and says nothing of the image.
+        Object standIn = placeholder == null ? null : Display.getInstance().extractHardRef(placeholder);
+        if (standIn != null) {
+            Image shown = getInternalImpl();
+            if (shown == standIn) { //NOPMD CompareObjectsWithEquals - the very one
+                return shown.isOpaque();
+            }
+        }
         if (opaqueChecked) {
             return opaque;
         }
@@ -785,11 +794,7 @@ public class EncodedImage extends Image {
         forgetOtherDensity();
         // A JPEG has no transparency, so there is no need to decode it and look at all of its pixels.
         if (!isJpeg(getImageData())) {
-            Image i = getInternalImpl();
-            if (i == placeholder) { //NOPMD CompareObjectsWithEquals - the very one that stands in for this image
-                return i.isOpaque();
-            }
-            opaque = i.isOpaque();
+            opaque = getInternalImpl().isOpaque();
         } else {
             opaque = true;
         }
