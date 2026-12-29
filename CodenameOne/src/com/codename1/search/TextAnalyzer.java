@@ -217,6 +217,10 @@ public final class TextAnalyzer {
         if (s.endsWith("ied") && n > 4) {
             return s.substring(0, n - 3) + "y";
         }
+        if (s.endsWith("ie") && n > 4) {
+            // "movies" reads as the plural of "movy", as "studies" is of "study"
+            return s.substring(0, n - 2) + "y";
+        }
         if (s.endsWith("ing") && n > 5 && hasVowel(s, n - 3)) {
             return dropE(undouble(s.substring(0, n - 3)));
         }

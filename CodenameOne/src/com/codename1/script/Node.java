@@ -544,6 +544,7 @@ abstract class Node {
                     defaults, fixed, rest, body, expressionBody, arrow, where, c, self);
             if (named) {
                 where.declare(name, f, false);
+                where.self = name;
             }
             return f;
         }
@@ -686,7 +687,8 @@ abstract class Node {
                 }
                 if (ok) {
                     if (m != null) {
-                        m.put(Ops.key(key.eval(c, inner), true, c), value.eval(c, inner));
+                        Object k = Ops.key(key.eval(c, inner), true, c);
+                        Ops.put(c, line, m, k, value.eval(c, inner));
                     } else {
                         out.add(value.eval(c, inner));
                     }
@@ -932,7 +934,8 @@ abstract class Node {
             if (vars != null) {
                 Scope fn = s.functionScope();
                 for (String v : vars) {
-                    if (!fn.vars.containsKey(v)) {
+                    // `var console = console || {}` still finds the built-in one
+                    if (!fn.vars.containsKey(v) && (fn.parent != null || c.engine.builtin(v) == null)) {
                         fn.declare(v, null, false);
                     }
                 }

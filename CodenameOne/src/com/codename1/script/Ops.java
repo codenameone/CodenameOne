@@ -340,7 +340,7 @@ final class Ops {
             if (c.py && x == 0 && y < 0) {
                 throw c.error("ZeroDivisionError", "0.0 cannot be raised to a negative power", line);
             }
-            double r = MathUtil.pow(x, y);
+            double r = c.py ? pyPow(x, y) : MathUtil.pow(x, y);
             if (c.py && x < 0 && Double.isNaN(r) && !Double.isNaN(y)) {
                 throw c.error("ValueError", "a negative number to a fractional power is complex,"
                         + " which is not supported", line);
@@ -402,6 +402,21 @@ final class Ops {
     static void append(Ctx c, int line, StringBuilder sb, String s) {
         chargeText(c, line, s.length(), sb.length() + (long) s.length());
         sb.append(s);
+    }
+
+    /// Puts a value in a map, and pays for the entry when it is a new one.
+    static void put(Ctx c, int line, Map<Object, Object> m, Object key, Object value) {
+        int before = m.size();
+        m.put(key, value);
+        if (m.size() > before) {
+            c.made(100, line);
+        }
+    }
+
+    /// Python's power of two floats: 1 to any power is 1, and so is -1 to an infinite one,
+    /// where IEEE 754 as JavaScript has it answers NaN.
+    static double pyPow(double x, double y) {
+        return x == 1 || x == -1 && Double.isInfinite(y) ? 1 : MathUtil.pow(x, y);
     }
 
     /// Pays for copying `size` list elements, before they are copied: one step for sixteen,
@@ -1054,7 +1069,7 @@ final class Ops {
             return;
         }
         if (o instanceof Map) {
-            ((Map<Object, Object>) o).put(key(idx, c.py, c), v);
+            put(c, line, (Map<Object, Object>) o, key(idx, c.py, c), v);
             return;
         }
         if (o instanceof ScriptObject) {

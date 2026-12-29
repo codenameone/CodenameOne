@@ -31,6 +31,9 @@ import java.util.Set;
 final class Scope {
     final Scope parent;
     final boolean function;
+    /// The name of the function expression this scope was made for. Assigning to it does
+    /// nothing, as in JavaScript outside strict mode.
+    String self;
     final Map<String, Object> vars = new HashMap<String, Object>();
     private Set<String> consts;
     private Set<String> outer;
@@ -142,6 +145,9 @@ final class Scope {
         if (target.consts != null && target.consts.contains(name)) {
             throw new ScriptException("Assignment to constant " + name, line,
                     new ScriptError("TypeError", "Assignment to constant " + name));
+        }
+        if (name.equals(target.self)) {
+            return;
         }
         target.vars.put(name, value);
     }

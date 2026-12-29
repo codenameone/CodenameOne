@@ -537,4 +537,30 @@ class ScriptSemanticsTest {
             assertTrue(turns < 1500000, src + " ran " + turns + " times");
         }
     }
+
+    @Test
+    void entriesOfAGrowingMapCountAsMemory() {
+        ScriptEngine js = ScriptEngine.javascript();
+        ends(js, "", "let a = {}; let i = 0; while (true) { a[i++] = i }");
+        assertTrue(((Number) js.eval("i")).doubleValue() < 2500000);
+        ScriptEngine py = ScriptEngine.python();
+        ends(py, "", "a = {}\ni = 0\nwhile True:\n    a.setdefault(i, i)\n    i += 1");
+        assertTrue(((Number) py.eval("i")).doubleValue() < 2500000);
+    }
+
+    @Test
+    void namesOfBuiltInsAndFunctionsKeepTheirMeaning() {
+        js("function", "var JSON = JSON || {}; typeof JSON.parse");
+        js("function", "let q = function me() { me = 3; return typeof me }; q()");
+        js("2", "Array.from({length: 2.7}).length");
+    }
+
+    @Test
+    void pythonNumbersAtInfinity() {
+        raises("OverflowError", "int(float('inf'))");
+        raises("OverflowError", "'{:c}'.format(-5)");
+        py("[1.0, 1.0]", "[1 ** float('inf'), (-1) ** float('inf')]");
+        py("000,001,234,567|0,000,001,234,567|-00,001,234.50|+1|    1",
+                "'{:015,}|{:016,}|{:014,.2f}|{:+}|{:5}'.format(1234567, 1234567, -1234.5, True, True)");
+    }
 }

@@ -1080,8 +1080,11 @@ public final class CollabDocument {
     /// Tells the listeners what changed. A call from inside a listener returns at once: the
     /// one already running goes on until nothing is left, so a listener that edits the
     /// document does not have its own change overtake the one the next listener is due.
+    ///
+    /// Nothing is told while a group is open, an undo or redo included: a listener that edits
+    /// would be answering a text that the rest of the group goes on to change.
     private void deliver() {
-        if (delivering) {
+        if (delivering || groupDepth > 0) {
             return;
         }
         delivering = true;

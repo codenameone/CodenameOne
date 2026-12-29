@@ -516,4 +516,29 @@ class CollabEdgeCaseTest {
         c.receiveAll(b.outbox);
         assertEquals(0, c.getPendingCount());
     }
+
+    /// A listener that edits hears of an undo or redo once all of it is done, not between two
+    /// of its edits, where it would answer a text that is about to change.
+    @Test
+    void aListenerThatRewritesTextSurvivesUndoAndRedo() {
+        CollabDocument d = new CollabDocument("a");
+        final SharedText t = d.getText("t");
+        d.addListener(new CollabAdapter() {
+            @Override
+            public void inserted(SharedObject object, int index, String value, boolean remote) {
+                int at = t.toString().indexOf("bc");
+                if (at >= 0) {
+                    t.replace(at, 2, "Q");
+                }
+            }
+        });
+        t.insert(0, "a");
+        t.insert(1, "bc");
+        assertEquals("aQ", t.toString());
+        for (int i = 0; i < 4; i++) {
+            d.undo();
+            d.redo();
+            assertEquals("aQ", t.toString());
+        }
+    }
 }

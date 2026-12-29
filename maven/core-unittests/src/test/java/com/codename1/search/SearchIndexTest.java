@@ -106,6 +106,9 @@ class SearchIndexTest extends UITestBase {
         SearchIndex back = SearchIndex.load("cn1-search-test", KEY);
         assertEquals(3, back.size());
         assertEquals("title", back.search("budget", 5).get(0).getDocumentId());
+        List<SearchHit> near = back.search("cooking", new float[]{1, 0}, 0.5, 5);
+        assertEquals(1, near.size());
+        assertEquals("none", near.get(0).getDocumentId());
         byte[] wrong = new byte[32];
         wrong[0] = 1;
         assertEquals(0, SearchIndex.load("cn1-search-test", wrong).size());
@@ -227,5 +230,14 @@ class SearchIndexTest extends UITestBase {
         assertEquals(1, ix.search("caf\u00e9 zzz", 5).size());
         assertEquals(1, ix.search("cafe zzz", 5).size());
         assertEquals(0, ix.search("noir", -1).size());
+    }
+
+    @EdtTest
+    void wordsInIeMatchTheirPlurals() {
+        SearchIndex ix = new SearchIndex();
+        ix.put(new SearchDocument("d", "").add(null, "1", "Two movies and three cookies"));
+        assertEquals(1, ix.search("movie night", 5).size());
+        assertEquals(1, ix.search("\"three cookie\"", 5).size());
+        assertEquals(0, ix.search("\u0301", 5).size());
     }
 }

@@ -427,7 +427,7 @@ final class Builtins {
             return;
         }
         if (!c.py && o instanceof Map) {
-            ((Map<Object, Object>) o).put(name, v);
+            Ops.put(c, line, (Map<Object, Object>) o, name, v);
             return;
         }
         if (!c.py && o instanceof List && "length".equals(name)) {
@@ -1618,12 +1618,12 @@ final class Builtins {
                     throw c.error("ValueError", "dictionary update sequence element has length "
                             + pair.size() + "; 2 is required", line);
                 }
-                m.put(Ops.key(pair.get(0), true, c), pair.get(1));
+                Ops.put(c, line, m, Ops.key(pair.get(0), true, c), pair.get(1));
             }
         }
         if (kn != null) {
             for (int i = 0; i < kn.length; i++) {
-                m.put(kn[i], kv[i]);
+                Ops.put(c, line, m, kn[i], kv[i]);
             }
         }
     }
@@ -1669,7 +1669,7 @@ final class Builtins {
         if ("setdefault".equals(name)) {
             Object k = Ops.key(arg(a, 0), true, c);
             if (!m.containsKey(k)) {
-                m.put(k, arg(a, 1));
+                Ops.put(c, line, m, k, arg(a, 1));
             }
             return m.get(k);
         }
@@ -1807,7 +1807,7 @@ final class Builtins {
             }
             double d = Ops.toDouble(o, c, line);
             if (Double.isNaN(d) || Double.isInfinite(d)) {
-                throw c.error("ValueError", "cannot convert float to integer", line);
+                throw notWhole(c, d, line);
             }
             return Long.valueOf((long) d);
         }
@@ -1998,11 +1998,7 @@ final class Builtins {
             if (p < 0 || p > 0x10FFFF) {
                 throw c.error("ValueError", "chr() arg not in range(0x110000)", line);
             }
-            if (p < 0x10000) {
-                return String.valueOf((char) p);
-            }
-            return new StringBuilder().append((char) (0xD800 + ((p - 0x10000) >> 10)))
-                    .append((char) (0xDC00 + ((p - 0x10000) & 0x3FF))).toString();
+            return character(p);
         }
         if ("ord".equals(name)) {
             String s = str(a, 0, c);
@@ -2042,9 +2038,7 @@ final class Builtins {
         double d = Ops.toDouble(v, c, line);
         if (digits == null) {
             if (Double.isNaN(d) || Double.isInfinite(d)) {
-                throw c.error(Double.isNaN(d) ? "ValueError" : "OverflowError",
-                        "cannot convert float " + (Double.isNaN(d) ? "NaN" : "infinity")
-                        + " to integer", line);
+                throw notWhole(c, d, line);
             }
             return Ops.isPyInt(v) ? Long.valueOf(Ops.toLong(v)) : Long.valueOf(roundHalfEven(d));
         }
@@ -2064,6 +2058,19 @@ final class Builtins {
         double r = Double.isNaN(d) || Double.isInfinite(d) ? d
                 : Math.abs(q) >= 9007199254740992.0 ? d : roundHalfEven(q) * scale;
         return Ops.isPyInt(v) ? (Object) Long.valueOf((long) r) : Double.valueOf(r);
+    }
+
+    private static ScriptException notWhole(Ctx c, double d, int line) {
+        return c.error(Double.isNaN(d) ? "ValueError" : "OverflowError",
+                "cannot convert float " + (Double.isNaN(d) ? "NaN" : "infinity") + " to integer", line);
+    }
+
+    private static String character(long p) {
+        if (p < 0x10000) {
+            return String.valueOf((char) p);
+        }
+        return new StringBuilder().append((char) (0xD800 + ((p - 0x10000) >> 10)))
+                .append((char) (0xDC00 + ((p - 0x10000) & 0x3FF))).toString();
     }
 
     static long roundHalfEven(double d) {
@@ -2248,7 +2255,7 @@ final class Builtins {
             if (arg(a, 0) instanceof Map) {
                 // `{length: n}` with its elements under their numbers
                 Map<?, ?> from = (Map<?, ?>) a[0];
-                double n = Ops.toDouble(from.get("length"), c, line);
+                double n = Math.floor(Ops.toDouble(from.get("length"), c, line));
                 Ops.chargeRepeat(c, line, 1, (long) n);
                 l = new ArrayList<Object>();
                 for (int i = 0; i < n; i++) {
@@ -2341,7 +2348,7 @@ final class Builtins {
         } else if ("round".equals(fn)) {
             r = Math.floor(x + 0.5);
         } else if ("pow".equals(fn)) {
-            r = MathUtil.pow(x, y);
+            r = c.py ? Ops.pyPow(x, y) : MathUtil.pow(x, y);
             if (c.py && (x == 0 && y < 0 || x < 0 && Double.isNaN(r) && !Double.isNaN(y))) {
                 throw c.error("ValueError", "math domain error", line);
             }
@@ -2569,7 +2576,11 @@ final class Builtins {
                 body = groups(body);
             }
         } else if (type == 'c') {
-            body = String.valueOf((char) Ops.toLong(v));
+            long p = Ops.toLong(v);
+            if (p < 0 || p > 0x10FFFF) {
+                throw c.error("OverflowError", "%c arg not in range(0x110000)", line);
+            }
+            body = character(p);
         } else if (type == 'f' || type == 'F' || type == '%') {
             double d = Ops.toDouble(v, c, line);
             if (type == '%') {
@@ -2586,7 +2597,7 @@ final class Builtins {
             if (type == '%') {
                 body += "%";
             }
-        } else if (type == 'd' || number && type == 0 && (comma || v instanceof Boolean && width > 0)) {
+        } else if (type == 'd' || number && type == 0 && (comma || v instanceof Boolean && spec.length() > 0)) {
             body = Ops.isPyInt(v) ? Long.toString(Ops.toLong(v)) : Ops.toStr(v, c.py, c);
             if (comma) {
                 body = groups(body);
@@ -2611,11 +2622,26 @@ final class Builtins {
         if ((plus || space) && number && !body.startsWith("-")) {
             body = (plus ? "+" : " ") + body;
         }
+        if (comma && fill == '0' && align == '=' && !special && number) {
+            // the zeros are part of the number, and are grouped with it
+            int sign = body.length() > 0 && "-+ ".indexOf(body.charAt(0)) >= 0 ? 1 : 0;
+            String digits = replaceAll(body.substring(sign), ",", "");
+            Ops.chargeRepeat(c, line, 1, width - body.length());
+            StringBuilder zeros = new StringBuilder();
+            int point = digits.indexOf('.');
+            int whole = point < 0 ? digits.length() : point;
+            int others = body.length() - sign - whole - (whole - 1) / 3;
+            while (sign + others + whole + (whole - 1) / 3 < width) {
+                zeros.append('0');
+                whole++;
+            }
+            return body.substring(0, sign) + groups(zeros + digits);
+        }
         if (body.length() >= width) {
             return body;
         }
         if (align == 0) {
-            align = numeric ? '>' : '<';
+            align = number ? '>' : '<';
         }
         Ops.chargeRepeat(c, line, 1, width - body.length());
         StringBuilder p = new StringBuilder();
@@ -2802,7 +2828,7 @@ final class Builtins {
             if (t == 'd' || t == 'i' || t == 'u') {
                 double d = Ops.toDouble(v, c, line);
                 if (Double.isNaN(d) || Double.isInfinite(d)) {
-                    throw c.error("ValueError", "cannot convert float to integer", line);
+                    throw notWhole(c, d, line);
                 }
                 v = Long.valueOf(Ops.toLong(v));
                 t = 'd';

@@ -512,8 +512,12 @@ public final class SearchIndex {
                     i++;
                 }
                 boolean star = i < n && query.charAt(i) == '*';
-                q.words.add(TextAnalyzer.fold(query.substring(start, i)));
-                q.prefix.add(star || i == n ? Boolean.TRUE : Boolean.FALSE);
+                String w = TextAnalyzer.fold(query.substring(start, i));
+                if (w.length() > 0) {
+                    // accents alone fold to nothing, which every word starts with
+                    q.words.add(w);
+                    q.prefix.add(star || i == n ? Boolean.TRUE : Boolean.FALSE);
+                }
             } else {
                 i++;
             }
