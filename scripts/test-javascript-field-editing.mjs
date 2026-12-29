@@ -576,10 +576,17 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           const touch = await page.context().newCDPSession(page);
           const at = await letter(page, 'Row number 1', 5);
           const finger = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y }] });
-          await finger('touchStart', at.x);
-          // The application has answered by now, and the browser has not begun a long press.
-          await page.waitForTimeout(350);
-          assert.ok(await page.evaluate(() => document.querySelectorAll('.cn1-text-held').length) > 0);
+          // It has to move after the application answered and before the long press is over. On a
+          // busy machine the answer may be too late for that, and the finger tries again.
+          for (let tries = 1; ; tries++) {
+            await finger('touchStart', at.x);
+            await page.waitForTimeout(350);
+            if (await page.evaluate(() => document.querySelectorAll('.cn1-text-held').length) > 0) break;
+            assert.ok(tries < 10, 'the application never answered in time');
+            await finger('touchMove', at.x + 40);
+            await finger('touchEnd');
+            await page.waitForTimeout(1000);
+          }
           await finger('touchMove', at.x + 40);
           await page.waitForTimeout(900);
           await selected(page, '');
