@@ -66,6 +66,8 @@ class DbDatasourcesTest {
         assertEquals("{\"b\":{}}", resolve("${U:{\"b\":{}}}"));
         assertEquals("pa{ss//data", resolve("${U:pa{ss}/${base}"));
         assertEquals("found", resolve("${key.${name}}"));
+        assertEquals("{\"p\":\"p{w\",\"h\":\"h\"}", resolve("{\"p\":\"${U:p{w}\",\"h\":\"${U:h}\"}"));
+        assertEquals("[{\"b\":\"x\"}]//data", resolve("${U:[{\"b\":\"${set}\"}]}/${base}"));
         assertEquals("/data/i", resolve("${indirect}"));
         assertNull(resolve("${U:${V}/x}"));
         assertNull(resolve("${loop}"));

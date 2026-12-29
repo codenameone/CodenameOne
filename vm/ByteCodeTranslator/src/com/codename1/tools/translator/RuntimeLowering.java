@@ -79,17 +79,8 @@ import java.util.TreeMap;
 /// names, in order. The JavaAPI stub of that class is skipped when parsing
 /// ([#isReplacedStub]) and always regenerated, empty for an application that has no
 /// service files.
-///
-/// #### Object streams
-///
-/// `java.io.ObjectStreamRegistry` answers what the object streams would ask
-/// reflection for about each `Externalizable` class: its `serialVersionUID`, the
-/// class of a name, and a new instance. It is replaced the same way, and dropped
-/// with everything it names from an application that uses no object stream.
 final class RuntimeLowering {
     static final String REGISTRY = "java/util/ServiceLoader$Registry";
-    private static final String OBJECT_STREAMS = "java/io/ObjectStreamRegistry";
-    private static final String EXTERNALIZABLE = "java/io/Externalizable";
     private static final String REF_UPDATER = "java/util/concurrent/atomic/AtomicReferenceFieldUpdater";
     private static final String INT_UPDATER = "java/util/concurrent/atomic/AtomicIntegerFieldUpdater";
     private static final String LONG_UPDATER = "java/util/concurrent/atomic/AtomicLongFieldUpdater";
@@ -111,7 +102,7 @@ final class RuntimeLowering {
     }
 
     static boolean isReplacedStub(String internalName) {
-        return REGISTRY.equals(internalName) || OBJECT_STREAMS.equals(internalName);
+        return REGISTRY.equals(internalName);
     }
 
     /// One resolved updater: the generated class, the class named as the owner, and
@@ -325,7 +316,6 @@ final class RuntimeLowering {
             }
         }
         emitRegistry();
-        emitObjectStreams();
         File out = new File(outputDirectory, GENERATED_C + "." + ByteCodeTranslator.output.extension());
         if (javascript || c.length() == 0) {
             if (out.exists() && !out.delete()) {
@@ -600,159 +590,6 @@ final class RuntimeLowering {
                 cv.visitEnd();
             }
         });
-    }
-
-    /// Every class that implements `Externalizable`, itself or through what it
-    /// extends, sorted by name so that the output does not depend on the order of
-    /// the inputs.
-    private static Map<String, ByteCodeClass> externalizable() {
-        Map<String, ByteCodeClass> out = new TreeMap<String, ByteCodeClass>();
-        for (ByteCodeClass bc : Parser.getClasses()) {
-            if (!bc.isIsInterface() && isExternalizable(bc)) {
-                out.put(bc.getOriginalClassName(), bc);
-            }
-        }
-        return out;
-    }
-
-    private static boolean isExternalizable(ByteCodeClass bc) {
-        for (ByteCodeClass c = bc; c != null; c = c.getBaseClass() == null ? null
-                : Parser.getClassObject(Util.mangle(c.getBaseClass()))) {
-            for (String itf : c.getBaseInterfaces()) {
-                if (Util.mangle(EXTERNALIZABLE).equals(Util.mangle(itf))) {
-                    return true;
-                }
-                ByteCodeClass parent = Parser.getClassObject(Util.mangle(itf));
-                if (parent != null && isExternalizable(parent)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /// The declared number, or null when there is none or the class is one the
-    /// streams must refuse: the JDK writes an enum by its name, and calls
-    /// `writeReplace` and `readResolve`, which nothing here does.
-    private static Long serialVersionUid(ByteCodeClass bc) {
-        for (ByteCodeClass c = bc; c != null; c = c.getBaseClass() == null ? null
-                : Parser.getClassObject(Util.mangle(c.getBaseClass()))) {
-            if ("java_lang_Enum".equals(c.getClsName())) {
-                return null;
-            }
-            for (BytecodeMethod m : c.getMethods()) {
-                if (("writeReplace".equals(m.getMethodName()) || "readResolve".equals(m.getMethodName()))
-                        && m.getArguments().isEmpty() && (c == bc || !m.isPrivate())) {
-                    return null;
-                }
-            }
-        }
-        for (ByteCodeField f : bc.getFields()) {
-            if ("serialVersionUID".equals(f.getFieldName()) && f.isStaticField() && f.isFinal()
-                    && f.getValue() instanceof Number) {
-                return Long.valueOf(((Number) f.getValue()).longValue());
-            }
-        }
-        return null;
-    }
-
-    private static boolean creatable(ByteCodeClass bc) {
-        if (bc.isIsAbstract()) {
-            return false;
-        }
-        for (BytecodeMethod m : bc.getMethods()) {
-            if (m.isDefaultConstructor() && !m.isPrivate()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /// `java.io.ObjectStreamRegistry`: one comparison for each class in each method.
-    private static void emitObjectStreams() {
-        final Map<String, ByteCodeClass> table = externalizable();
-        Parser.parseSynthetic(OBJECT_STREAMS, new Parser.SyntheticEmitter() {
-            @Override
-            public void emit(ClassVisitor cv) {
-                cv.visit(CLASS_VERSION_8, Opcodes.ACC_FINAL | Opcodes.ACC_SYNTHETIC, OBJECT_STREAMS, null,
-                        "java/lang/Object", new String[0]);
-
-                MethodVisitor m = cv.visitMethod(Opcodes.ACC_STATIC, "uid", "(Ljava/lang/Class;)[J", null, null);
-                m.visitCode();
-                for (Map.Entry<String, ByteCodeClass> e : table.entrySet()) {
-                    Long uid = serialVersionUid(e.getValue());
-                    if (uid == null) {
-                        continue;
-                    }
-                    Label next = ifNotClass(m, e.getKey());
-                    m.visitInsn(Opcodes.ICONST_1);
-                    m.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_LONG);
-                    m.visitInsn(Opcodes.DUP);
-                    m.visitInsn(Opcodes.ICONST_0);
-                    m.visitLdcInsn(uid);
-                    m.visitInsn(Opcodes.LASTORE);
-                    m.visitInsn(Opcodes.ARETURN);
-                    m.visitLabel(next);
-                }
-                returnNull(m, 5);
-
-                m = cv.visitMethod(Opcodes.ACC_STATIC, "name", "(Ljava/lang/Class;)Ljava/lang/String;", null, null);
-                m.visitCode();
-                for (String name : table.keySet()) {
-                    Label next = ifNotClass(m, name);
-                    m.visitLdcInsn(name.replace('/', '.'));
-                    m.visitInsn(Opcodes.ARETURN);
-                    m.visitLabel(next);
-                }
-                returnNull(m, 2);
-
-                m = cv.visitMethod(Opcodes.ACC_STATIC, "find", "(Ljava/lang/String;)Ljava/lang/Class;", null, null);
-                m.visitCode();
-                for (String name : table.keySet()) {
-                    Label next = new Label();
-                    m.visitVarInsn(Opcodes.ALOAD, 0);
-                    m.visitLdcInsn(name.replace('/', '.'));
-                    m.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/String", "equals", "(Ljava/lang/Object;)Z", false);
-                    m.visitJumpInsn(Opcodes.IFEQ, next);
-                    m.visitLdcInsn(Type.getObjectType(name));
-                    m.visitInsn(Opcodes.ARETURN);
-                    m.visitLabel(next);
-                }
-                returnNull(m, 2);
-
-                m = cv.visitMethod(Opcodes.ACC_STATIC, "create", "(Ljava/lang/Class;)Ljava/lang/Object;", null, null);
-                m.visitCode();
-                for (Map.Entry<String, ByteCodeClass> e : table.entrySet()) {
-                    if (!creatable(e.getValue())) {
-                        continue;
-                    }
-                    Label next = ifNotClass(m, e.getKey());
-                    m.visitTypeInsn(Opcodes.NEW, e.getKey());
-                    m.visitInsn(Opcodes.DUP);
-                    m.visitMethodInsn(Opcodes.INVOKESPECIAL, e.getKey(), "<init>", "()V", false);
-                    m.visitInsn(Opcodes.ARETURN);
-                    m.visitLabel(next);
-                }
-                returnNull(m, 2);
-                cv.visitEnd();
-            }
-        });
-    }
-
-    /// Compares the first argument with a class; jumps to the label when it is another.
-    private static Label ifNotClass(MethodVisitor m, String name) {
-        Label next = new Label();
-        m.visitVarInsn(Opcodes.ALOAD, 0);
-        m.visitLdcInsn(Type.getObjectType(name));
-        m.visitJumpInsn(Opcodes.IF_ACMPNE, next);
-        return next;
-    }
-
-    private static void returnNull(MethodVisitor m, int stack) {
-        m.visitInsn(Opcodes.ACONST_NULL);
-        m.visitInsn(Opcodes.ARETURN);
-        m.visitMaxs(stack, 1);
-        m.visitEnd();
     }
 
     private static void pushInt(MethodVisitor m, int v) {

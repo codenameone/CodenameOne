@@ -466,7 +466,7 @@ public final class Web {
         int timeout = client == null ? 0 : client.getRequestTimeoutMillis();
         int limit = client == null ? WebClient.DEFAULT_REDIRECTS : client.getFollowRedirects();
         if (limit < 0) {
-            return perform(client, method, url, headers, body, trace, true, timeout);
+            return perform(client, method, url, headers, body, trace, true, false, timeout);
         }
         boolean free = (headers == null || headers.isEmpty()) && (body == null || body.length == 0)
                 && (method == null || "GET".equals(method) || "HEAD".equals(method))
@@ -475,7 +475,7 @@ public final class Web {
         long deadline = timeout > 0 ? System.currentTimeMillis() + timeout : 0;
         String at = url;
         for (int hops = 0 ; ; hops++) {
-            Result result = perform(client, method, at, headers, body, trace, false,
+            Result result = perform(client, method, at, headers, body, trace, false, free && limit > 0,
                     bounded(timeout, deadline, at));
             String location = result.getHeader("Location");
             if (limit == 0 || !free || location == null
@@ -500,15 +500,18 @@ public final class Web {
     /// caller's headers when deciding whether to follow a redirect --
     /// the translated twin's rule, for the translated twin's reason.
     /// @param follow false when the caller handles redirects itself
+    /// @param dropRedirectBody the caller follows a redirect it gets: its body is not
+    /// read, as neither the JDK nor libcurl reads one they follow
     /// @param requestTimeout the whole-request ceiling, 0 for none
     private static Result perform(WebClient client, String method, String url, List headers,
-                                  byte[] body, List trace, boolean follow, int requestTimeout)
+                                  byte[] body, List trace, boolean follow, boolean dropRedirectBody,
+                                  int requestTimeout)
             throws IOException {
         if (client != null && client.isRequireHttp2()) {
             // HttpURLConnection speaks HTTP/1.1 only; the JDK's other client
             // negotiates HTTP/2 and is refused if it does not get it.
             return JdkHttp2.perform(client, ((Transport) client.transport(TRANSPORTS)).http2,
-                    method, url, headers, body, trace, maxResponseBytes(), true, follow,
+                    method, url, headers, body, trace, maxResponseBytes(), true, follow, dropRedirectBody,
                     requestTimeout);
         }
         // On Java 8 there is no java.net.http, so such a verb falls through to
@@ -522,7 +525,7 @@ public final class Web {
             // (issue 6240).
             WebClient sender = client != null ? client : defaultClient();
             return JdkHttp2.perform(sender, ((Transport) sender.transport(TRANSPORTS)).http2,
-                    method, url, headers, body, trace, maxResponseBytes(), false, follow,
+                    method, url, headers, body, trace, maxResponseBytes(), false, follow, dropRedirectBody,
                     requestTimeout);
         }
         int connectTimeout = 30000;
@@ -693,7 +696,9 @@ public final class Web {
             }
             InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            if (in != null) {
+            boolean dropped = dropRedirectBody && HttpProxy.isRedirect(status)
+                    && connection.getHeaderField("Location") != null;
+            if (in != null && !dropped) {
                 // BOUNDED. This arm had no ceiling at all, so an endless or merely
                 // huge upstream response grew this buffer until the JVM died --
                 // and a read timeout is no help when the bytes arrive quickly.
@@ -743,7 +748,7 @@ public final class Web {
                 }
                 all.add(value);
             }
-            if (in != null && client != null && client.isReuseConnections()) {
+            if (in != null && !dropped && client != null && client.isReuseConnections()) {
                 // Read to the end and CLOSED, which is what hands the socket back
                 // to the JDK's keep-alive cache. disconnect() closes the socket
                 // instead, so a pooled client never reused anything on this arm

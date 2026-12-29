@@ -26,6 +26,7 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -88,13 +89,14 @@ final class PathImpl implements Path {
         if (uri.isOpaque()) {
             throw new IllegalArgumentException("URI is not hierarchical");
         }
-        if (present(uri.getRawAuthority())) {
+        // Empty counts as none: the device answers that for file:///x, the JDK null.
+        if (uri.getRawAuthority() != null && uri.getRawAuthority().length() > 0) {
             throw new IllegalArgumentException("URI has an authority component");
         }
-        if (present(uri.getRawFragment())) {
+        if (uri.getRawFragment() != null) {
             throw new IllegalArgumentException("URI has a fragment component");
         }
-        if (present(uri.getRawQuery())) {
+        if (uri.getRawQuery() != null) {
             throw new IllegalArgumentException("URI has a query component");
         }
         String p = uri.getPath();
@@ -104,15 +106,9 @@ final class PathImpl implements Path {
         return of(p);
     }
 
-    /// Whether a URI has the component. An empty one counts as none: the
-    /// device's `URI` answers an empty authority for `file:///x`, where the
-    /// JDK's answers null.
-    private static boolean present(String component) {
-        return component != null && component.length() > 0;
-    }
-
     /// How many leading characters are the root: one for `/`, none for a
-    /// relative path.
+    /// relative path. So it is on Windows too: `java.io.File` here has the one
+    /// separator and knows no drives.
     private static int rootLength(String p) {
         return p.startsWith("/") ? 1 : 0;
     }
@@ -394,7 +390,6 @@ final class PathImpl implements Path {
 
     @Override
     public URI toUri() {
-        // Handed over as a component, which has a space, '#' or '%' escaped.
         String uriPath = toAbsolutePath().toString();
         // A directory's URI ends in '/', as the JDK's does, so that resolving
         // a name against it lands inside the directory rather than beside it.
@@ -402,10 +397,27 @@ final class PathImpl implements Path {
             uriPath = uriPath + "/";
         }
         try {
-            return new URI("file", null, uriPath, null, null);
+            return new URI("file:" + escape(uriPath));
         } catch (URISyntaxException e) {
             throw new IllegalArgumentException(e.getMessage());
         }
+    }
+
+    /// The path of a URI: UTF-8, with everything escaped that would end the path
+    /// or is not allowed in one. The constructor of `URI` that takes components
+    /// leaves a '?' as it is.
+    private static String escape(String p) {
+        StringBuilder sb = new StringBuilder(p.length() + 16);
+        for (byte b : p.getBytes(StandardCharsets.UTF_8)) {
+            char c = (char) (b & 0xff);
+            if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+                    || "/-_.!~*'();:@&=+$,".indexOf(c) >= 0) {
+                sb.append(c);
+            } else {
+                sb.append('%').append("0123456789ABCDEF".charAt(c >> 4)).append("0123456789ABCDEF".charAt(c & 15));
+            }
+        }
+        return sb.toString();
     }
 
     @Override
@@ -415,7 +427,10 @@ final class PathImpl implements Path {
 
     @Override
     public Path toRealPath(LinkOption... options) throws IOException {
-        File file = toFile();
+        if (options.length > 0) {
+            throw new UnsupportedOperationException("Links are always resolved here");
+        }
+        File file = isEmpty() ? new File(".") : toFile();
         if (!file.exists()) {
             throw new NoSuchFileException(path);
         }

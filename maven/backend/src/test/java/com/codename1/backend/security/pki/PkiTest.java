@@ -312,6 +312,8 @@ class PkiTest {
         SignedData ec = SignedData.decode(bytes("signed.p7"));
         assertTrue(ec.verify(leaf));
         assertTrue(ec.verify(rsa, leaf));
+        assertTrue(ec.verify(cert("p384.pem"), leaf));
+        assertFalse(ec.verify(cert("p384.pem")));
         assertFalse(ec.verify(rsa));
         assertFalse(ec.verify(cert("root.pem")));
         assertFalse(ec.verify());

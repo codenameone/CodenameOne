@@ -71,6 +71,9 @@ public class SecretKeySpec implements SecretKey {
         return Arrays.hashCode(key);
     }
 
+    /// Two of this class with one algorithm and the same bytes. The JDK compares
+    /// other classes of key and knows the aliases of algorithms, of ciphers that
+    /// are not here.
     @Override
     public boolean equals(Object other) {
         return other instanceof SecretKeySpec

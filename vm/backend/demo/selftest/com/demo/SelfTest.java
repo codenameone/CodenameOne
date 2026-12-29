@@ -1046,7 +1046,15 @@ public class SelfTest {
                         }
                         ServerSocket.setTimeout(client, 10000);
                         byte[] scratch = new byte[4096];
-                        int n = ServerSocket.read(client, scratch, 0, scratch.length);
+                        int n = 0;
+                        // The whole head: it may come in pieces.
+                        while(n < scratch.length && new String(scratch, 0, n, "UTF-8").indexOf("\r\n\r\n") < 0) {
+                            int more = ServerSocket.read(client, scratch, n, scratch.length - n);
+                            if(more <= 0) {
+                                break;
+                            }
+                            n += more;
+                        }
                         requests.incrementAndGet();
                         // "GET /3 HTTP/1.1"
                         int left = n > 5 ? scratch[5] - '0' : 0;

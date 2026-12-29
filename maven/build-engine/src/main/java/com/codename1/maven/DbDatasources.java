@@ -244,21 +244,37 @@ public final class DbDatasources {
         return b.append(value, i, value.length()).toString();
     }
 
-    /// The brace closing the placeholder whose text starts at `from`, or -1. As in
-    /// the backend's `Config`: plain braces pair up too, unless they do not balance.
+    /// The brace closing the placeholder whose text starts at `from`, or -1, by the
+    /// rule of the backend's `Config`: plain braces pair up only in a default that
+    /// starts as JSON does.
     private static int closingBrace(String value, int from) {
         int end = closingBrace(value, from, true);
         return end >= 0 ? end : closingBrace(value, from, false);
     }
 
-    private static int closingBrace(String value, int from, boolean plainBraces) {
-        int nested = 0;
-        for (int i = from; i < value.length(); i++) {
-            char c = value.charAt(i);
-            if (c == '{' && (plainBraces || i > from && value.charAt(i - 1) == '$')) {
-                nested++;
-            } else if (c == '}' && nested-- == 0) {
-                return i;
+    private static int closingBrace(String value, int from, boolean json) {
+        int open = 0;
+        boolean fallback = false;
+        boolean pairs = false;
+        for (int iter = from ; iter < value.length() ; iter++) {
+            char c = value.charAt(iter);
+            char next = iter + 1 < value.length() ? value.charAt(iter + 1) : 0;
+            if (c == '$' && next == '{') {
+                iter = json ? closingBrace(value, iter + 2) : closingBrace(value, iter + 2, false);
+                if (iter < 0) {
+                    return -1;
+                }
+            } else if (c == ':' && !fallback) {
+                fallback = true;
+                pairs = json && (next == '[' || value.startsWith("{\"", iter + 1)
+                        || value.startsWith("{}", iter + 1));
+            } else if (c == '{' && pairs) {
+                open++;
+            } else if (c == '}') {
+                if (open == 0) {
+                    return iter;
+                }
+                open--;
             }
         }
         return -1;

@@ -56,6 +56,7 @@ public class ThreadPoolExecutor extends AbstractExecutorService {
     /// Set by shutdownNow: workers stop without draining the queue.
     private boolean stop;
     private boolean ended;
+    private boolean ending;
 
     public ThreadPoolExecutor(int corePoolSize, int maximumPoolSize, long keepAliveTime,
                               TimeUnit unit, BlockingQueue<Runnable> workQueue) {
@@ -147,7 +148,9 @@ public class ThreadPoolExecutor extends AbstractExecutorService {
     /// Ends the life of the pool once it is shut down and has nothing left.
     /// Called holding the lock.
     private void endIfDone() {
-        if (shutdown && !ended && workers.isEmpty() && (stop || queue.isEmpty())) {
+        if (shutdown && !ending && workers.isEmpty() && (stop || queue.isEmpty())) {
+            // First, since the hook may call shutdown() itself.
+            ending = true;
             try {
                 terminated();
             } finally {
@@ -277,8 +280,13 @@ public class ThreadPoolExecutor extends AbstractExecutorService {
             completed++;
         }
         if (thrown != null) {
-            JdkHost.get().log(JdkHost.LOG_ERROR,
-                    "Exception in thread \"" + worker.thread.getName() + "\" " + thrown, thrown);
+            try {
+                JdkHost.get().log(JdkHost.LOG_ERROR,
+                        "Exception in thread \"" + worker.thread.getName() + "\" " + thrown, thrown);
+            } catch (Throwable unprintable) {
+                // An exception whose toString() throws must not end the worker.
+                thrown = null;
+            }
         }
     }
 

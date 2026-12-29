@@ -23,21 +23,10 @@
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.EOFException;
-import java.io.Externalizable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.io.InvalidClassException;
-import java.io.NotSerializableException;
-import java.io.ObjectInput;
-import java.io.ObjectInputStream;
-import java.io.ObjectOutput;
-import java.io.ObjectOutputStream;
-import java.io.OptionalDataException;
 import java.io.OutputStreamWriter;
-import java.io.Serializable;
-import java.io.StreamCorruptedException;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
@@ -69,7 +58,7 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /// What issue #6543 found missing for a server: two charsets, bounded thread
-/// pools, HMAC, java.nio.file and the object streams.
+/// pools, HMAC and java.nio.file.
 public final class ServerGapChecks {
     private ServerGapChecks() {
     }
@@ -89,143 +78,6 @@ public final class ServerGapChecks {
             out[i] = (byte) values[i];
         }
         return out;
-    }
-
-    /// Externalizable, as a session store writes one.
-    public static class Note implements Externalizable {
-        private static final long serialVersionUID = 42L;
-        String title;
-        int count;
-        byte[] body = new byte[0];
-        Object link;
-
-        public Note() {
-        }
-
-        Note(String title, int count, byte[] body, Object link) {
-            this.title = title;
-            this.count = count;
-            this.body = body;
-            this.link = link;
-        }
-
-        public void writeExternal(ObjectOutput out) throws IOException {
-            out.writeUTF(title);
-            out.writeInt(count);
-            out.writeInt(body.length);
-            out.write(body);
-            out.writeObject(link);
-            out.writeLong(-2L);
-            out.writeDouble(1.5);
-            out.writeBoolean(true);
-            out.writeChar('\u20ac');
-            out.writeShort(-3);
-            out.writeByte(200);
-            out.writeFloat(0.25f);
-        }
-
-        public void readExternal(ObjectInput in) throws IOException, ClassNotFoundException {
-            title = in.readUTF();
-            count = in.readInt();
-            body = new byte[in.readInt()];
-            in.readFully(body);
-            link = in.readObject();
-            title += in.readLong() + "/" + in.readDouble() + "/" + in.readBoolean() + "/" + in.readChar()
-                    + "/" + in.readShort() + "/" + in.readUnsignedByte() + "/" + in.readFloat();
-        }
-    }
-
-    /// A subclass, whose superclass the stream describes too. Leaves data unread.
-    public static final class Memo extends Note {
-        private static final long serialVersionUID = -7L;
-
-        public Memo() {
-        }
-
-        Memo(String title) {
-            super(title, 1, new byte[0], null);
-        }
-
-        public void writeExternal(ObjectOutput out) throws IOException {
-            super.writeExternal(out);
-            out.writeInt(9);
-            out.writeObject("unread");
-            out.writeInt(10);
-        }
-    }
-
-    /// Has no constructor a stream can call.
-    public static final class Closed implements Externalizable {
-        private static final long serialVersionUID = 1L;
-
-        Closed(int x) {
-        }
-
-        public void writeExternal(ObjectOutput out) {
-        }
-
-        public void readExternal(ObjectInput in) {
-        }
-    }
-
-    /// Declares no serialVersionUID.
-    public static final class Unnumbered implements Externalizable {
-        public Unnumbered() {
-        }
-
-        public void writeExternal(ObjectOutput out) {
-        }
-
-        public void readExternal(ObjectInput in) {
-        }
-    }
-
-    /// The JDK would call its readResolve.
-    public static class Resolved implements Externalizable {
-        private static final long serialVersionUID = 1L;
-
-        public Resolved() {
-        }
-
-        public void writeExternal(ObjectOutput out) {
-        }
-
-        public void readExternal(ObjectInput in) {
-        }
-
-        protected Object readResolve() {
-            return this;
-        }
-    }
-
-    /// Inherits a readResolve.
-    public static final class Inherited extends Resolved {
-        private static final long serialVersionUID = 1L;
-
-        public Inherited() {
-        }
-    }
-
-    /// Serializable by reflection alone.
-    static final class Plain implements Serializable {
-    }
-
-    private static byte[] written(Object... objects) throws IOException {
-        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-        ObjectOutputStream out = new ObjectOutputStream(bytes);
-        for (Object o : objects) {
-            out.writeObject(o);
-        }
-        out.close();
-        return bytes.toByteArray();
-    }
-
-    private static ObjectInputStream reader(byte[] data) throws IOException {
-        return new ObjectInputStream(new ByteArrayInputStream(data));
-    }
-
-    private static void show(String key, Note n) {
-        Bulk.p(key, (n instanceof Memo) + ":" + n.title + ":" + n.count + ":" + n.body.length);
     }
 
     private static void delete(File f) {
@@ -264,7 +116,6 @@ public final class ServerGapChecks {
         pools();
         macs();
         files();
-        objects();
     }
 
     private static void charsets() {
@@ -316,6 +167,19 @@ public final class ServerGapChecks {
                     sb.append((char) c);
                 }
                 Bulk.p(cs + ".read", sb);
+            }
+        });
+        Bulk.check("ServerGap.aPairWrittenInHalves", () -> {
+            for (String cs : new String[] {"UTF-8", "UTF-16BE", "windows-1252"}) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                OutputStreamWriter w = new OutputStreamWriter(out, cs);
+                w.write("a\ud83d");
+                w.write("");
+                w.flush();
+                w.write(0xde00);
+                w.write(new char[] {'b', '\ud83d'});
+                w.close();
+                Bulk.p(cs, hex(out.toByteArray()));
             }
         });
         Bulk.check("ServerGap.writeBytes", () -> {
@@ -427,6 +291,36 @@ public final class ServerGapChecks {
             pool.shutdown();
             pool.awaitTermination(20, TimeUnit.SECONDS);
             Bulk.p("calls", calls);
+        });
+        Bulk.check("ServerGap.poolHooksThatMisbehave", () -> {
+            AtomicInteger ended = new AtomicInteger();
+            AtomicInteger ran = new AtomicInteger();
+            ThreadPoolExecutor p = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>()) {
+                protected void terminated() {
+                    ended.incrementAndGet();
+                    shutdown();
+                    shutdownNow();
+                }
+            };
+            p.execute(ran::incrementAndGet);
+            p.shutdown();
+            Bulk.p("ended", p.awaitTermination(20, TimeUnit.SECONDS) + "," + ended.get() + "," + ran.get());
+        });
+        // The JDK prints such an exception from the thread that it ends.
+        Bulk.cn1Only("ServerGap.poolExceptionThatCannotBePrinted", () -> {
+            AtomicInteger ran = new AtomicInteger();
+            ThreadPoolExecutor p = new ThreadPoolExecutor(1, 1, 1, TimeUnit.SECONDS, new LinkedBlockingQueue<Runnable>());
+            p.execute(() -> {
+                throw new RuntimeException("unprintable") {
+                    public String toString() {
+                        throw new IllegalStateException();
+                    }
+                };
+            });
+            p.execute(ran::incrementAndGet);
+            p.shutdown();
+            Bulk.expect(p.awaitTermination(20, TimeUnit.SECONDS), "ended");
+            Bulk.expect(ran.get() == 1, "ran");
         });
         Bulk.check("ServerGap.poolArguments", () -> {
             Bulk.pThrown("core", IllegalArgumentException.class, () -> pool(-1, 1, 1));
@@ -585,6 +479,52 @@ public final class ServerGapChecks {
             Bulk.p("toNothing", dir.renameTo(new File("")));
             delete(dir);
         });
+        // The harness makes the links: gap-link leads to gap-target, which holds
+        // one file, and gap-dangling nowhere.
+        Bulk.check("ServerGap.filesAndLinks", () -> {
+            Path link = Paths.get("gap-link");
+            Path dangling = Paths.get("gap-dangling");
+            Path target = Paths.get("gap-target");
+            Bulk.p("links", Files.isSymbolicLink(link) + "," + Files.isSymbolicLink(dangling) + ","
+                    + Files.exists(dangling) + "," + Files.exists(dangling, LinkOption.NOFOLLOW_LINKS));
+            Bulk.p("walk", Files.walk(link).count() + "," + Files.walk(dangling).count() + ","
+                    + Files.walk(target).count());
+            Bulk.pThrown("copy", FileAlreadyExistsException.class,
+                    () -> Files.copy(target.resolve("kept.txt"), dangling));
+            Path moved = Paths.get("gap-moved");
+            Files.move(dangling, moved);
+            Bulk.p("moved", Files.isSymbolicLink(moved) + "," + Files.isSymbolicLink(dangling));
+            Files.copy(target.resolve("kept.txt"), moved, StandardCopyOption.REPLACE_EXISTING);
+            Bulk.p("replaced", Files.isSymbolicLink(moved) + "," + Files.size(moved));
+            Path same = Paths.get("gap-file-link");
+            Bulk.pThrown("onto its link", FileAlreadyExistsException.class,
+                    () -> Files.copy(target.resolve("kept.txt"), same));
+            Files.copy(target.resolve("kept.txt"), same, StandardCopyOption.REPLACE_EXISTING);
+            Bulk.p("same", Files.isSymbolicLink(same) + "," + Files.size(same));
+            Files.delete(same);
+            Files.delete(moved);
+            Files.delete(link);
+            Bulk.p("kept", Files.size(target.resolve("kept.txt")));
+            delete(target.toFile());
+        });
+        Bulk.check("ServerGap.filesCreateNew", () -> {
+            Path p = Paths.get("server-gap-new");
+            Files.write(p, new byte[] {1, 2, 3}, StandardOpenOption.CREATE_NEW);
+            Bulk.pThrown("exists", FileAlreadyExistsException.class,
+                    () -> Files.write(p, new byte[1], StandardOpenOption.CREATE_NEW));
+            Bulk.p("again", p.toFile().createNewFile() + "," + Files.size(p));
+            Files.delete(p);
+        });
+        Bulk.check("ServerGap.pathsAndUris", () -> {
+            for (String name : new String[] {"/t/a?b #%\t;:@&=+$,[]~'", "/t/\u20ac \u4e2d", "/t/100%25"}) {
+                java.net.URI uri = Paths.get(name).toUri();
+                Bulk.p("uri", uri.getRawPath() + "," + Paths.get(new java.net.URI(uri.toString())).equals(Paths.get(name)));
+            }
+            for (String bad : new String[] {"file:/x?", "file:/x#", "file:/x?q", "file://h/x"}) {
+                Bulk.pThrown(bad, IllegalArgumentException.class, () -> Paths.get(new java.net.URI(bad)));
+            }
+            Bulk.p("here", Paths.get("").toRealPath().equals(Paths.get(".").toRealPath()));
+        });
         Bulk.check("ServerGap.filesText", () -> {
             if (Bulk.skipOnHotSpot(Bulk.hotSpotIsJava8(), "readString is Java 11")) {
                 return;
@@ -601,76 +541,6 @@ public final class ServerGapChecks {
             Bulk.pThrown("unmappable", CharacterCodingException.class,
                     () -> Files.writeString(p, "\u20ac", StandardCharsets.ISO_8859_1));
             Files.delete(p);
-        });
-    }
-
-    private static void objects() {
-        Bulk.check("ServerGap.objectStreamBytes", () -> {
-            Bulk.p("simple", hex(written("text", null, "", "\u20ac\u0000")));
-            Bulk.p("note", hex(written(new Note("t", 5, bytes(1, 2), null))));
-            Bulk.p("memo", hex(written(new Memo("m"), new Note("n", 1, new byte[0], "s"))));
-            Bulk.p("long", hex(written(new Note("big", 1, new byte[1500], null))));
-            String shared = "shared";
-            Bulk.p("references", hex(written(shared, shared, new Note(shared, 1, new byte[0], shared))));
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            ObjectOutputStream out = new ObjectOutputStream(bytes);
-            out.writeInt(3);
-            out.write(new byte[2000]);
-            out.flush();
-            out.writeUTF("after");
-            out.writeObject(shared);
-            out.reset();
-            out.writeObject(shared);
-            out.writeBytes("ab");
-            out.writeChars("cd");
-            out.close();
-            Bulk.p("mixed", hex(bytes.toByteArray()));
-        });
-        Bulk.check("ServerGap.objectStreamRoundTrip", () -> {
-            Note inner = new Note("inner", 2, new byte[1500], null);
-            ObjectInputStream in = reader(written(new Note("outer", 1, bytes(9), inner), inner, new Memo("memo"), "end"));
-            Note outer = (Note) in.readObject();
-            show("outer", outer);
-            show("inner", (Note) outer.link);
-            Bulk.p("same", in.readObject() == outer.link);
-            show("memo", (Note) in.readObject());
-            Bulk.p("end", in.readObject());
-            Bulk.p("eof", in.read());
-            Bulk.pThrown("past", EOFException.class, () -> in.readObject());
-            char[] many = new char[70000];
-            java.util.Arrays.fill(many, 'x');
-            Bulk.p("longString", ((String) reader(written(new String(many))).readObject()).length());
-        });
-        Bulk.check("ServerGap.objectStreamRefusals", () -> {
-            Bulk.pThrown("plain", NotSerializableException.class, () -> written(new Object()));
-            Bulk.pThrown("header", StreamCorruptedException.class, () -> reader(new byte[8]));
-            Bulk.pThrown("short", EOFException.class, () -> reader(new byte[1]));
-            byte[] good = written(new Note("t", 5, bytes(1, 2), null));
-            byte[] uid = good.clone();
-            // magic 4, TC_OBJECT, TC_CLASSDESC, name length 2, name, then the uid
-            uid[8 + Note.class.getName().length()] ^= 1;
-            Bulk.pThrown("uid", InvalidClassException.class, () -> reader(uid).readObject());
-            byte[] name = good.clone();
-            name[8] = 'Z';
-            Bulk.pThrown("name", ClassNotFoundException.class, () -> reader(name).readObject());
-            byte[] cut = java.util.Arrays.copyOf(good, good.length - 6);
-            Bulk.pThrown("cut", IOException.class, () -> reader(cut).readObject());
-            Bulk.pThrown("constructor", InvalidClassException.class, () -> reader(written(new Closed(1))).readObject());
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            ObjectOutputStream out = new ObjectOutputStream(bytes);
-            out.writeInt(1);
-            out.close();
-            Bulk.pThrown("data", OptionalDataException.class, () -> reader(bytes.toByteArray()).readObject());
-        });
-        Bulk.cn1Only("ServerGap.objectStreamsNeedNoReflection", () -> {
-            Bulk.expectEquals("NotSerializableException",
-                    Bulk.thrown(NotSerializableException.class, () -> written(new Plain())), "a plain Serializable");
-            Bulk.expectEquals("InvalidClassException",
-                    Bulk.thrown(InvalidClassException.class, () -> written(new Unnumbered())), "no serialVersionUID");
-            Bulk.expectEquals("InvalidClassException",
-                    Bulk.thrown(InvalidClassException.class, () -> written(new Resolved())), "readResolve");
-            Bulk.expectEquals("InvalidClassException",
-                    Bulk.thrown(InvalidClassException.class, () -> written(new Inherited())), "inherited readResolve");
         });
     }
 }

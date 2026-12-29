@@ -610,7 +610,7 @@ public class Parser extends ClassVisitor {
             r = new ClassReader(in);
         }
         if (RuntimeLowering.isReplacedStub(r.getClassName())) {
-            // Regenerated from the inputs once everything is parsed.
+            // Regenerated from the inputs' service files once everything is parsed.
             return;
         }
         if (isJvmAgentOnly(r.getClassName())) {

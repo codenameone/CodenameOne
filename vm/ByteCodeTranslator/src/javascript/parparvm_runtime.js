@@ -6873,8 +6873,10 @@ bindNative(["cn1_java_lang_String_bytesToChars_byte_1ARRAY_int_int_java_lang_Str
   let text = "";
   if (typeof TextDecoder !== "undefined") {
     try {
-      // As in Java, a byte order mark is a character of the text.
-      text = new TextDecoder((encoding ? jvm.toNativeString(encoding) : "utf-8"), {ignoreBOM: true}).decode(array);
+      // As in Java, a byte order mark is a character of the text, except in
+      // UTF-16, where it says the byte order.
+      const name = encoding ? jvm.toNativeString(encoding) : "utf-8";
+      text = new TextDecoder(name, {ignoreBOM: !/^utf-?16$/i.test(name)}).decode(array);
     } catch (err) {
       text = new TextDecoder("utf-8", {ignoreBOM: true}).decode(array);
     }
@@ -7240,14 +7242,18 @@ bindNative(["cn1_java_io_File_createNewFileImpl_java_lang_String_R_boolean"], fu
 bindNative(["cn1_java_io_File_deleteImpl_java_lang_String_R_boolean"], function(__cn1ThisObject, path) {
   return cn1Fs().remove(cn1FsPath(path)) ? 1 : 0;
 });
-// Links are not modelled.
+// Only a host with real files has links; the memory file system does not.
+function cn1FsIsLink(abs) {
+  const fs = cn1Fs();
+  return !!fs.isLink && fs.isLink(abs);
+}
 bindNative(["cn1_java_nio_file_NativeFiles_isLink_java_lang_String_R_boolean"], function(path) {
-  return 0;
+  return cn1FsIsLink(cn1FsPath(path)) ? 1 : 0;
 });
 bindNative(["cn1_java_nio_file_NativeFiles_remove_java_lang_String_R_boolean"], function(path) {
   const fs = cn1Fs();
   const abs = cn1FsPath(path);
-  const names = fs.list(abs);
+  const names = cn1FsIsLink(abs) ? null : fs.list(abs);
   return !(names && names.length) && fs.remove(abs) ? 1 : 0;
 });
 bindNative(["cn1_java_io_File_listImpl_java_lang_String_R_java_lang_String_1ARRAY"], function(__cn1ThisObject, path) {

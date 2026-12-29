@@ -147,7 +147,9 @@ public interface Session {
     /// Makes a new entity managed and schedules its insertion at flush. An entity
     /// whose key the database generates is inserted by this call and holds its key
     /// afterwards, unless it cannot be written yet: a required value is missing, or
-    /// it refers to a new entity that is not persisted. It is then inserted at flush.
+    /// it refers to a new entity that is not persisted. It is then inserted at flush,
+    /// as is one a lifecycle callback persists. What was persisted before it and can be
+    /// written is inserted first.
     /// Traverses associations with PERSIST cascade. A to-one reference to an unsaved
     /// entity without that cascade is rejected at flush.
     ///

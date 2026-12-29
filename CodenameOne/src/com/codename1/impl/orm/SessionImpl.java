@@ -81,9 +81,11 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
     /// How many persist calls are on the stack: a callback of one may call
     /// persist itself.
     private int persistDepth;
-    /// New entities whose key the database assigns, registered since the last
+    /// New entities that wait for their INSERT, in the order they were persisted.
+    private final List<Entry> waiting = new ArrayList<Entry>();
+    /// Whether one whose key the database assigns joined them since the last
     /// [#insertGenerated].
-    private final List<Entry> unkeyed = new ArrayList<Entry>();
+    private boolean keyWanted;
     private int deferredFetch;
     private int aliasSequence;
     /// The tenant this session's identity map holds rows of, [#UNSCOPED_BINDING]
@@ -1236,7 +1238,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
         }
         entries.clear();
-        unkeyed.clear();
+        waiting.clear();
+        keyWanted = false;
         identities.clear();
         valueStates.clear();
         forwards.clear();
@@ -1363,29 +1366,44 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         if (persistDepth > 0 || mergeDepth > 0 || flushing) {
             return;
         }
-        List<Entry> candidates = new ArrayList<Entry>(unkeyed);
-        unkeyed.clear();
         Entry own = entries.get(entity);
-        if (own != null && own.fresh && generatedKey(own.model) && !candidates.contains(own)) {
-            candidates.add(own);
-        }
-        if (candidates.isEmpty() || rollbackOnly) {
+        boolean ownWaits = own != null && own.fresh && generatedKey(own.model);
+        // Entities with keys of their own do not get here one by one: a batch of
+        // them is not looked through again for each.
+        if (rollbackOnly || !keyWanted && !ownWaits) {
             return;
         }
+        List<Entry> candidates = new ArrayList<Entry>(waiting);
+        if (ownWaits && !candidates.contains(own)) {
+            candidates.add(own);
+        }
+        waiting.clear();
+        keyWanted = false;
         List<Entry> inserted = new ArrayList<Entry>();
         boolean completed = false;
         // A callback's query must not flush a half-written graph, and what a
         // callback persists is the next flush's, as in flush() itself.
         flushing = true;
         try {
-            for (Entry entry : candidates) {
-                if (insertable(entry, new IdentityHashMap<Object, Boolean>())) {
-                    insert(entry, inserted);
+            int last = candidates.size() - 1;
+            while (last >= 0 && !(generatedKey(candidates.get(last).model) && ready(candidates.get(last)))) {
+                last--;
+            }
+            // What was persisted earlier goes first, whoever assigns its key: the
+            // table may refer to it in a way no relationship of the model shows.
+            for (int i = 0; i <= last; i++) {
+                if (ready(candidates.get(i))) {
+                    insert(candidates.get(i), inserted);
                 }
             }
             for (Entry entry : inserted) {
                 completeInsert(entry);
                 entry.collectionsPending = true;
+            }
+            for (Entry entry : candidates) {
+                if (entry.fresh && managed(entry) && !generatedKey(entry.model)) {
+                    waiting.add(entry);
+                }
             }
             completed = true;
         } finally {
@@ -1394,6 +1412,15 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             }
             flushing = false;
         }
+    }
+    /// A callback may have detached it since it was persisted, and attached the
+    /// entity again under another entry.
+    private boolean managed(Entry entry) {
+        return entries.get(entry.entity) == entry; //NOPMD CompareObjectsWithEquals - the same entry is meant
+    }
+    private boolean ready(Entry entry) {
+        return entry.fresh && !entry.removed && managed(entry)
+                && insertable(entry, new IdentityHashMap<Object, Boolean>());
     }
     /// Whether the database assigns the key and the session can hand it out: an
     /// immutable entity is written by merge(), which returns the keyed copy.
@@ -1492,8 +1519,9 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
         }
         entries.put(entity, e);
         attachState(e, true, null);
-        if (!flushing && generatedKey(model)) {
-            unkeyed.add(e);
+        if (!flushing) {
+            waiting.add(e);
+            keyWanted |= generatedKey(model);
         }
         if (cascade) {
             cascadePersist(e, visited);
@@ -1905,7 +1933,8 @@ public final class SessionImpl implements com.codename1.orm.session.Session {
             return;
         }
         flushing = true;
-        unkeyed.clear();
+        waiting.clear();
+        keyWanted = false;
         boolean completed = false;
         try {
             List<Entry> inserted = new ArrayList<Entry>();

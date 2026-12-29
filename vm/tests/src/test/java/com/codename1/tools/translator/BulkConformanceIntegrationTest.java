@@ -138,6 +138,7 @@ class BulkConformanceIntegrationTest {
         // ParparVM implements the new form.
         Path hotspotHome = referenceJdk(config);
         Path hotspotDir = Files.createDirectories(work.resolve("run-hotspot"));
+        linksForServerGapChecks(hotspotDir);
         String javaExe = hotspotHome.resolve("bin").resolve(CompilerHelper.executableName("java")).toString();
         Run hotspot = run(Arrays.asList(javaExe, "-Dbulk.host=hotspot", "-Duser.language=en",
                 "-Duser.country=US", "-cp", classesDir + java.io.File.pathSeparator + javaApiDir, "BulkApp"),
@@ -198,6 +199,7 @@ class BulkConformanceIntegrationTest {
         Path executable = buildDir.resolve(CompilerHelper.executableName("BulkApp"));
         assertTrue(Files.exists(executable), "ParparVM build should produce " + executable);
         Path parparDir = Files.createDirectories(work.resolve("run-parparvm"));
+        linksForServerGapChecks(parparDir);
         Run parpar = run(Collections.singletonList(executable.toString()), parparDir);
 
         Map<String, List<String>> expected = parse(hotspot.output);
@@ -593,5 +595,14 @@ class BulkConformanceIntegrationTest {
             }
         }
         return fallback.jdkHome;
+    }
+
+    /// Java code here cannot make a link, only meet one.
+    private static void linksForServerGapChecks(Path dir) throws IOException {
+        Path target = Files.createDirectories(dir.resolve("gap-target"));
+        Files.write(target.resolve("kept.txt"), new byte[4]);
+        Files.createSymbolicLink(dir.resolve("gap-link"), java.nio.file.Paths.get("gap-target"));
+        Files.createSymbolicLink(dir.resolve("gap-file-link"), java.nio.file.Paths.get("gap-target/kept.txt"));
+        Files.createSymbolicLink(dir.resolve("gap-dangling"), java.nio.file.Paths.get("gap-nowhere"));
     }
 }

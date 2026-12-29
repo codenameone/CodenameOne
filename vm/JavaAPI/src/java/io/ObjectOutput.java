@@ -23,11 +23,9 @@
 
 package java.io;
 
-/// What an [Externalizable] object writes itself to; see [ObjectOutputStream].
+/**
+ * Here to simplify porting, won't actually work...
+ *
+ */
 public interface ObjectOutput extends DataOutput, AutoCloseable {
-    void writeObject(Object obj) throws IOException;
-
-    void flush() throws IOException;
-
-    void close() throws IOException;
 }

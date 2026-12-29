@@ -227,12 +227,6 @@ the binary on the distribution it will run on before relying on it.
    channels and watching aren't there. `Files.move` with `ATOMIC_MOVE` is one
    rename that replaces an existing target, and `Files.walk` reads the whole tree
    before it returns.
-** `ObjectOutputStream` and `ObjectInputStream` read and write the format of the JVM for
-   primitive data, strings and `Externalizable` objects. The class of such an
-   object declares a `serialVersionUID`. A class that's only `Serializable` is
-   refused with a `NotSerializableException`, since nothing here can read its
-   fields by reflection. An enum, or a class with a `writeReplace` or
-   `readResolve` method, is refused as well.
 ** `Mac` computes HMACs, and `KeyPairGenerator` makes RSA, P-256 and P-384 keys. For
    signatures and encryption use the backend's `Crypto`.
 ** `ThreadPoolExecutor` ends a core thread that has been idle for a minute and starts

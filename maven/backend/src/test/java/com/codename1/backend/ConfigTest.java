@@ -259,6 +259,8 @@ class ConfigTest {
                         + "json=${CN1_UNSET:{\"b\":{}}}\n"
                         + "lone=${CN1_UNSET:pa{ss}/${base}\n"
                         + "keyed=${key.${name}}\n"
+                        + "among={\"p\":\"${CN1_UNSET:{p{w}\",\"h\":\"${CN1_UNSET:h}\"}\n"
+                        + "list=${CN1_UNSET:[{\"b\":\"${set}\"}]}/${base}\n"
                         + "loop=${CN1_UNSET:${loop}}\n");
         Config config = Config.load(dir.getAbsolutePath());
         assertEquals("/data/uploads", config.get("one"));
@@ -268,6 +270,8 @@ class ConfigTest {
         assertEquals("{\"b\":{}}", config.get("json"));
         assertEquals("pa{ss//data", config.get("lone"));
         assertEquals("found", config.get("keyed"));
+        assertEquals("{\"p\":\"{p{w\",\"h\":\"h\"}", config.get("among"));
+        assertEquals("[{\"b\":\"x\"}]//data", config.get("list"));
         assertThrows(IOException.class, () -> config.get("missing"));
         assertThrows(IOException.class, () -> config.get("loop"));
     }

@@ -249,15 +249,28 @@ public final class SignedData {
                 // (RFC 5652, security considerations). Nobody signs such content.
                 return false;
             }
-            boolean rsa = crypto.charAt(0) != 'E';
             for (Certificate certificate : trusted) {
                 byte[] key = certificate.getPublicKey();
-                if (Der.RSA.equals(Der.publicKeyType(key)) == rsa
-                        && Crypto.verify(crypto, key, input, signature)) {
+                if (fits(crypto, key) && Crypto.verify(crypto, key, input, signature)) {
                     return true;
                 }
             }
             return false;
+        }
+
+        /// Whether the algorithm uses keys of this kind. [Crypto] throws for one it
+        /// does not, and an unrelated certificate must not hide the right one.
+        private static boolean fits(String crypto, byte[] key) {
+            try {
+                if (crypto.charAt(0) != 'E') {
+                    return Der.RSA.equals(Der.publicKeyType(key));
+                }
+                return Der.EC.equals(Der.publicKeyType(key))
+                        && (Crypto.ES256.equals(crypto) ? Der.P256 : Der.P384).equals(Der.ecCurve(key));
+            } catch (IOException other) {
+                // A kind of key, or a curve, no algorithm here uses.
+                return false;
+            }
         }
 
         /// Whether `content` is the SET OF signed attributes of some message,

@@ -27,9 +27,11 @@
 #if defined(__APPLE__) && defined(__OBJC__)
 #import <Foundation/Foundation.h>
 // realpath and PATH_MAX, named rather than left to whatever Foundation happens to pull in.
+#include <fcntl.h>
 #include <limits.h>
 #include <stdio.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -115,7 +117,17 @@ JAVA_BOOLEAN java_io_File_createNewFileImpl___java_lang_String_R_boolean(CODENAM
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     BOOL res = NO;
-    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] createFileAtPath:p contents:nil attributes:nil]);
+    // O_EXCL, as in the POSIX arm: createFileAtPath empties a file that is there
+    // and answers YES.
+    char name[PATH_MAX];
+    if ([p getFileSystemRepresentation:name maxLength:sizeof(name)]) {
+        int fd = -1;
+        CN1_PARKED_TS(threadStateData, fd = open(name, O_CREAT | O_EXCL | O_WRONLY, 0666));
+        if (fd >= 0) {
+            close(fd);
+            res = YES;
+        }
+    }
     CN1_KEEP_ALIVE(path);
     [pool release];
     return res;

@@ -748,7 +748,8 @@ public final class Config {
                 }
                 // Only now: a reference inside a fallback that is not used may
                 // be unset. The depth does not grow, since the text gets shorter;
-                // a cycle has to pass through a key, which is counted above.
+                // a cycle has to pass through a key, which is counted above. How
+                // deep a value nests is up to whoever writes the configuration.
                 resolved = expand(fallback, key, depth);
             }
             out.append(resolved);
@@ -760,19 +761,32 @@ public final class Config {
     }
 
     /// The index of the brace that closes a reference whose text starts at
-    /// `from`, or -1. Braces nest, as in Spring: `${a:${b}/x}` ends at the last
-    /// one, and so does a JSON fallback, `${a:{"b":1}}`. A fallback holding a
-    /// lone `{`, a password say, balances only when plain braces do not count.
+    /// `from`, or -1. References nest, so `${a:${b}/x}` ends at the last brace.
+    /// Plain braces pair up in a fallback that starts as JSON does, `${a:{"b":1}}`,
+    /// and nowhere else: a lone `{` in a password would otherwise reach for a
+    /// brace further on and take the references between with it.
     private static int closingBrace(String value, int from) {
         int end = closingBrace(value, from, true);
         return end >= 0 ? end : closingBrace(value, from, false);
     }
 
-    private static int closingBrace(String value, int from, boolean plainBraces) {
+    private static int closingBrace(String value, int from, boolean json) {
         int open = 0;
+        boolean fallback = false;
+        boolean pairs = false;
         for (int iter = from ; iter < value.length() ; iter++) {
             char c = value.charAt(iter);
-            if (c == '{' && (plainBraces || iter > from && value.charAt(iter - 1) == '$')) {
+            char next = iter + 1 < value.length() ? value.charAt(iter + 1) : 0;
+            if (c == '$' && next == '{') {
+                iter = json ? closingBrace(value, iter + 2) : closingBrace(value, iter + 2, false);
+                if (iter < 0) {
+                    return -1;
+                }
+            } else if (c == ':' && !fallback) {
+                fallback = true;
+                pairs = json && (next == '[' || value.startsWith("{\"", iter + 1)
+                        || value.startsWith("{}", iter + 1));
+            } else if (c == '{' && pairs) {
                 open++;
             } else if (c == '}') {
                 if (open == 0) {

@@ -159,7 +159,10 @@ public final class Files {
                 throw new UnsupportedOperationException("Unsupported option: " + option);
             }
         }
-        File from = existing(source);
+        if (notExists(source, LinkOption.NOFOLLOW_LINKS)) {
+            throw new NoSuchFileException(source.toString());
+        }
+        File from = source.toFile();
         File to = target.toFile();
         if (atomic) {
             if (!from.renameTo(to)) {
@@ -168,11 +171,17 @@ public final class Files {
             }
             return target;
         }
-        if (same(source, target)) {
+        // A link is moved itself, so it is not the file it leads to.
+        if (source.equals(target)
+                || !isSymbolicLink(source) && !isSymbolicLink(target) && same(source, target)) {
             return target;
         }
         makeRoom(target, replace);
         if (!from.renameTo(to)) {
+            if (isSymbolicLink(source)) {
+                throw new FileSystemException(source.toString(), target.toString(),
+                        "A link cannot be moved to another volume");
+            }
             if (from.isDirectory()) {
                 throw new FileSystemException(source.toString(), target.toString(),
                         "A directory cannot be moved to another volume");
@@ -183,13 +192,16 @@ public final class Files {
         return target;
     }
 
+    /// Whether both lead to one file. Two hard links of a file count as two files:
+    /// nothing here tells them apart from copies, and a copy between them replaces
+    /// a name and keeps the contents.
     private static boolean same(Path a, Path b) throws IOException {
         return a.equals(b) || b.toFile().exists()
                 && a.toFile().getCanonicalPath().equals(b.toFile().getCanonicalPath());
     }
 
     private static void makeRoom(Path target, boolean replace) throws IOException {
-        if (target.toFile().exists()) {
+        if (exists(target, LinkOption.NOFOLLOW_LINKS)) {
             if (!replace) {
                 throw new FileAlreadyExistsException(target.toString());
             }
@@ -211,7 +223,8 @@ public final class Files {
             }
         }
         File from = existing(source);
-        if (same(source, target)) {
+        // A link at the target is replaced itself, wherever it leads.
+        if (source.equals(target) || !isSymbolicLink(target) && same(source, target)) {
             return target;
         }
         makeRoom(target, replace);
@@ -387,7 +400,9 @@ public final class Files {
         if (options.length > 0) {
             throw new UnsupportedOperationException("Links are not followed");
         }
-        existing(start);
+        if (notExists(start, LinkOption.NOFOLLOW_LINKS)) {
+            throw new NoSuchFileException(start.toString());
+        }
         List<Path> out = new ArrayList<Path>();
         // A stack rather than recursion: a deep tree must not end the thread.
         List<Path> paths = new ArrayList<Path>();
@@ -398,9 +413,7 @@ public final class Files {
             Path path = paths.remove(paths.size() - 1);
             int depth = depths.remove(depths.size() - 1).intValue();
             out.add(path);
-            // The start is entered even when it is a link, as in the JDK.
-            if (depth >= maxDepth || !path.toFile().isDirectory()
-                    || depth > 0 && isSymbolicLink(path)) {
+            if (depth >= maxDepth || !isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
                 continue;
             }
             String[] names;

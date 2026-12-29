@@ -55,6 +55,14 @@ class WebClientRedirectTest {
                 exchange.getResponseHeaders().set("Location",
                         left < 0 ? "ftp://example.invalid/x" : "/" + (left - 1));
             }
+            if (left == 9) {
+                // More than a client reads of any response.
+                exchange.getResponseHeaders().set("Location", "/0");
+                exchange.sendResponseHeaders(302, 1L << 40);
+                exchange.getResponseBody().write(new byte[70000]);
+                exchange.getResponseBody().flush();
+                return;
+            }
             exchange.sendResponseHeaders(left == 0 ? 200 : 302, -1);
             exchange.close();
         });
@@ -74,6 +82,13 @@ class WebClientRedirectTest {
         } finally {
             client.close();
         }
+    }
+
+    /// The rest of the body never comes: a client that reads it fails.
+    @Test
+    void theBodyOfAFollowedRedirectIsNotRead() throws Exception {
+        assertEquals(200, get(new WebClient().setFollowRedirects(3).setReadTimeoutMillis(2000), "/9",
+                Collections.<String>emptyList()).getStatus());
     }
 
     @Test

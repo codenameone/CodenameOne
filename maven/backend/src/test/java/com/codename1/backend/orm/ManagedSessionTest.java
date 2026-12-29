@@ -1773,6 +1773,41 @@ class ManagedSessionTest {
         } finally { em.close(); }
     }
 
+    /// The table refers to a row in a way the model does not show.
+    @Test void whatWasPersistedEarlierIsInsertedFirst() throws Exception {
+        Models.register(new TagModel() {
+            public Attribute[] attributes() { return new Attribute[]{new Attribute("id","id",Attribute.BIGINT,true,false,false,false),new Attribute("name","name",Attribute.TEXT,false,false,false,false)}; }
+        });
+        Models.register(new NodeModel() {
+            public com.codename1.impl.orm.Relationship[] relationships() { return new com.codename1.impl.orm.Relationship[0]; }
+            public Object get(Node value,int index) { return index==0?(Object)Long.valueOf(value.id):Long.valueOf(7); }
+        });
+        EntityManager em=EntityManager.open(Database.open(":memory:"));
+        try {
+            em.database().execute("PRAGMA foreign_keys=ON",new Object[0]);
+            em.database().execute("CREATE TABLE managed_tag (id INTEGER PRIMARY KEY,name TEXT NOT NULL)",new Object[0]);
+            em.database().execute("CREATE TABLE managed_node (id INTEGER PRIMARY KEY AUTOINCREMENT,parent_id INTEGER REFERENCES managed_tag(id))",new Object[0]);
+            Session s=em.openSession();s.beginTransaction();
+            s.persist(new Tag(7,"parent"));Node node=new Node();s.persist(node);
+            assertTrue(node.id>0);s.commitTransaction();s.close();
+        } finally { em.close(); }
+    }
+
+    /// A callback persists another entity and detaches it again.
+    @Test void whatWasDetachedMeanwhileIsNotInserted() throws Exception {
+        Session[] session=new Session[1];Record[] other=new Record[1];
+        EntityManager em=manager();
+        Models.register(new Model() { public void lifecycle(Record record,int event) {
+            if(event==0 && "outer".equals(record.name)) { other[0]=new Record();other[0].name="inner";session[0].persist(other[0]);session[0].detach(other[0]); }
+        } });
+        try {
+            Session s=em.openSession();session[0]=s;s.createTables();s.beginTransaction();
+            Record outer=new Record();outer.name="outer";s.persist(outer);
+            assertTrue(outer.id>0);assertEquals(0,other[0].id);s.commitTransaction();
+            assertEquals(1,s.query(Record.class).count());s.close();
+        } finally { em.close(); }
+    }
+
     @Test void aReferenceToAnUnsavedEntityWaitsForIt() throws Exception {
         Models.register(new NodeModel());
         EntityManager em=EntityManager.open(Database.open(":memory:"));

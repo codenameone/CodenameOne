@@ -176,10 +176,12 @@ final class JdkHttp2 {
     /// @param http2 false sends over HTTP/1.1 and accepts it, which is how a verb
     /// HttpURLConnection refuses (PATCH) is sent on this arm
     /// @param mayFollow false when the caller handles redirects itself
+    /// @param dropRedirectBody whether to leave the body of a redirect unread
     /// @param requestTimeout the whole-request ceiling, 0 for none
     static Web.Result perform(WebClient client, Clients clients, String method, String url,
                               List headers, byte[] body, List trace, long maxBytes,
-                              boolean http2, boolean mayFollow, int requestTimeout)
+                              boolean http2, boolean mayFollow, boolean dropRedirectBody,
+                              int requestTimeout)
             throws IOException {
         String verb = method == null ? "GET" : method;
         boolean safe = "GET".equals(verb) || "HEAD".equals(verb);
@@ -273,6 +275,20 @@ final class JdkHttp2 {
             }
             int status = ((Integer) call(response, responseType, "statusCode",
                     new Class[0])).intValue();
+            Object httpHeaders = call(response, responseType, "headers", new Class[0]);
+            Map all = (Map) call(httpHeaders, type("HttpHeaders"), "map", new Class[0]);
+            Map values = new LinkedHashMap();
+            for (Object entry : all.entrySet()) {
+                Map.Entry e = (Map.Entry) entry;
+                String name = String.valueOf(e.getKey());
+                if (name.startsWith(":")) {
+                    continue;   // a pseudo-header, not a field
+                }
+                values.put(asciiLower(name), new ArrayList((List) e.getValue()));
+            }
+            if (dropRedirectBody && HttpProxy.isRedirect(status) && values.containsKey("location")) {
+                return new Web.Result(status, new byte[0], null, values, "HTTP/2");
+            }
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
             byte[] chunk = new byte[8192];
             long total = 0;
@@ -285,17 +301,6 @@ final class JdkHttp2 {
                             + "MB CN1_WEB_MAX_RESPONSE_MB allows");
                 }
                 buffer.write(chunk, 0, n);
-            }
-            Object httpHeaders = call(response, responseType, "headers", new Class[0]);
-            Map all = (Map) call(httpHeaders, type("HttpHeaders"), "map", new Class[0]);
-            Map values = new LinkedHashMap();
-            for (Object entry : all.entrySet()) {
-                Map.Entry e = (Map.Entry) entry;
-                String name = String.valueOf(e.getKey());
-                if (name.startsWith(":")) {
-                    continue;   // a pseudo-header, not a field
-                }
-                values.put(asciiLower(name), new ArrayList((List) e.getValue()));
             }
             return new Web.Result(status, buffer.toByteArray(), null, values, "HTTP/2");
         } finally {
