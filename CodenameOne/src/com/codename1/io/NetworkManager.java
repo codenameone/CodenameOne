@@ -432,7 +432,7 @@ public final class NetworkManager {
     /// told first, since whoever waits goes on after the kill.
     private void end(NetworkThread thread, ConnectionRequest request, int attempt, boolean tell, String why) {
         if (tell) {
-            request.tellEnd(why);
+            request.tellEnd(why, attempt);
         }
         synchronized (LOCK) {
             // Its thread may wait for that, see awaitEnd.
@@ -1978,7 +1978,6 @@ public final class NetworkManager {
         }
 
         private void runCurrentRequest(@Async.Execute ConnectionRequest req) {
-            over.set(false);
             int frameRate = -1;
             boolean requestWasCompleted = true;
             // What failed the attempt, for the tracer. Both catches below handle the
@@ -2225,6 +2224,8 @@ public final class NetworkManager {
                             currentRequest = null;
                             LOCK.notifyAll();
                         } else {
+                            // With the lock held: from here on it can be given up.
+                            over.set(false);
                             currentRequest.prepare();
                             currentRequest.setId(nextConnectionId++);
                             if (nextConnectionId > 2000000000) {

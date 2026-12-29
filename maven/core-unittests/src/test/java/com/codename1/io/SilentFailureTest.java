@@ -70,7 +70,7 @@ class SilentFailureTest extends UITestBase {
     /// What the network manager does before it kills a request.
     private static void end(ConnectionRequest request, String why) {
         if (request.claimEnd()) {
-            request.tellEnd(why);
+            request.tellEnd(why, request.getId());
         }
     }
 
@@ -1066,7 +1066,7 @@ class SilentFailureTest extends UITestBase {
                 pause(150);
                 early.set(request.complete);
                 ended.set(true);
-                request.tellEnd("The request timed out");
+                request.tellEnd("The request timed out", request.getId());
             }).start();
             connection.respond(200, "OK", new byte[] {1});
         });
@@ -1075,6 +1075,75 @@ class SilentFailureTest extends UITestBase {
         assertEquals(false, early.get());
         assertEquals(Arrays.asList("The request timed out"), request.heard);
         assertTrue(heard.isEmpty());
+    }
+
+    /// The first of its listeners took longer than its thread waited.
+    @EdtTest
+    void theEndOfAnAttemptIsNotToldToTheNext() {
+        final Handler request = new Handler();
+        final List<String> late = new ArrayList<String>();
+        request.addExceptionListener(event -> {
+            request.prepare();
+            request.setId(request.getId() + 1);
+            assertTrue(request.claimEnd());
+        });
+        request.addExceptionListener(event -> late.add("listener"));
+        end(request, "The request timed out");
+        assertTrue(late.isEmpty());
+        assertTrue(request.heard.isEmpty());
+        assertTrue(request.isEnding(), "the next attempt is still being ended");
+    }
+
+    /// It was killed and given up before its thread came to send it.
+    @EdtTest
+    void aRequestThatWasGivenUpIsNotCompletedAgain() throws Exception {
+        final NetworkManager manager = NetworkManager.getInstance();
+        manager.shutdownSync();
+        implementation.setTimeoutSupported(false);
+        java.lang.reflect.Field headers = NetworkManager.class.getDeclaredField("userHeaders");
+        headers.setAccessible(true);
+        Object before = headers.get(manager);
+        final AtomicBoolean reached = new AtomicBoolean();
+        final AtomicBoolean go = new AtomicBoolean();
+        final AtomicBoolean left = new AtomicBoolean();
+        final java.util.concurrent.atomic.AtomicInteger completed = new java.util.concurrent.atomic.AtomicInteger();
+        final ConnectionRequest request = new ConnectionRequest(URL, false) {
+            @Override
+            protected boolean shouldApplyDefaultHeaders() {
+                reached.set(true);
+                while (!go.get()) {
+                    SilentFailureTest.pause(5);
+                }
+                left.set(true);
+                return true;
+            }
+        };
+        com.codename1.ui.events.ActionListener<NetworkEvent> listener = event -> {
+            if (event.getConnectionRequest() == request
+                    && event.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED) {
+                completed.incrementAndGet();
+            }
+        };
+        manager.addDefaultHeader("X-Test", "1");
+        manager.addProgressListener(listener);
+        manager.start();
+        try {
+            manager.addToQueue(request);
+            assertTrue(waitUntil(() -> reached.get()));
+            request.kill();
+            assertTrue(waitUntil(() -> completed.get() == 1));
+            go.set(true);
+            assertTrue(waitUntil(() -> left.get()));
+            TestUtils.waitFor(200);
+            assertEquals(1, completed.get());
+        } finally {
+            go.set(true);
+            manager.removeProgressListener(listener);
+            headers.set(manager, before);
+            manager.shutdownSync();
+            implementation.setTimeoutSupported(true);
+            manager.start();
+        }
     }
 
     private static int errorListeners(NetworkManager manager) throws Exception {

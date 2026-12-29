@@ -245,10 +245,10 @@ class SearchIndexerTest {
     }
 
     /// The older write is under way, and slow, when the newer comes. It may fail
-    /// for good then.
+    /// for good then, or its failure not be logged.
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    void aSlowWriteDoesNotReplaceANewerOne(boolean fails) throws Exception {
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "write", "log"})
+    void aSlowWriteDoesNotReplaceANewerOne(String fails) throws Exception {
         final java.util.concurrent.CountDownLatch begun = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
         final Map<String, Object> stored = new java.util.concurrent.ConcurrentHashMap<String, Object>();
@@ -259,8 +259,11 @@ class SearchIndexerTest {
                         if ("old".equals(name)) {
                             begun.countDown();
                             go.await(60, java.util.concurrent.TimeUnit.SECONDS);
-                            if (fails) {
+                            if ("write".equals(fails)) {
                                 throw new StackOverflowError("on purpose");
+                            }
+                            if ("log".equals(fails)) {
+                                throw new java.io.IOException("on purpose");
                             }
                         }
                         stored.put((String) args[1], name);
@@ -283,16 +286,24 @@ class SearchIndexerTest {
         final Throwable[] thrown = new Throwable[1];
         slow.setUncaughtExceptionHandler((thread, error) -> thrown[0] = error);
         slow.setDaemon(true);
+        if ("log".equals(fails)) {
+            com.codename1.backend.log.Logging.setSink((level, logger, line, error) -> {
+                throw new IllegalStateException("on purpose");
+            });
+        }
         slow.start();
         try {
             org.junit.jupiter.api.Assertions.assertTrue(begun.await(60, java.util.concurrent.TimeUnit.SECONDS));
             indexer.committed(model, changed, com.codename1.impl.orm.CommitObserver.UPDATED, second);
         } finally {
             go.countDown();
+            slow.join(60000);
+            com.codename1.backend.log.Logging.setSink(null);
         }
-        slow.join(60000);
         assertEquals("new", stored.get("7"));
-        assertEquals(fails, thrown[0] instanceof StackOverflowError);
+        assertEquals("write".equals(fails) ? StackOverflowError.class
+                : "log".equals(fails) ? IllegalStateException.class : null,
+                thrown[0] == null ? null : thrown[0].getClass());
     }
 
     /// What somebody outside the transaction finds.

@@ -3362,7 +3362,7 @@ public class ConnectionRequest implements IOProgressListener {
                 failureException = err;
             }
         } else if (told.compareAndSet(OPEN, TOLD)) {
-            tell(err);
+            tell(err, getId());
         } else if (failureException == null && !answered.get()) {
             // It is being ended, and whoever does that is about to say why.
             failureException = err;
@@ -3377,12 +3377,14 @@ public class ConnectionRequest implements IOProgressListener {
         return (failSilently || exceptionListeners != null) && !isKilled() && told.compareAndSet(OPEN, ENDING);
     }
 
-    /// Tells it, after [#claimEnd] said so.
-    void tellEnd(String why) {
+    /// Tells it, after [#claimEnd] said so of the attempt with that number.
+    void tellEnd(String why, int attempt) {
         try {
-            tell(new IOException(why));
+            tell(new IOException(why), attempt);
         } finally {
-            told.compareAndSet(ENDING, ENDED);
+            if (getId() == attempt) {
+                told.compareAndSet(ENDING, ENDED);
+            }
         }
     }
 
@@ -3394,18 +3396,29 @@ public class ConnectionRequest implements IOProgressListener {
 
     /// The threads that call this have other requests to serve, so what a listener or
     /// a handler throws ends here.
-    private void tell(Exception err) {
+    ///
+    /// A listener can take longer than its thread waits for it, and the request be
+    /// under way again: whoever is left then does not hear of the attempt before.
+    private void tell(Exception err, final int attempt) {
+        if (getId() != attempt) {
+            return;
+        }
         failureException = err;
         // The other threads may remove a listener meanwhile.
         EventDispatcher listeners = exceptionListeners;
         if (listeners != null) {
             try {
-                listeners.fireActionEvent(new NetworkEvent(this, err));
+                listeners.fireActionEvent(new NetworkEvent(this, err) {
+                    @Override
+                    public boolean isConsumed() {
+                        return super.isConsumed() || getId() != attempt;
+                    }
+                });
             } catch (RuntimeException thrown) {
                 Log.e(thrown);
             }
         }
-        if (this instanceof HandlesSilentFailure && failSilently) {
+        if (this instanceof HandlesSilentFailure && failSilently && getId() == attempt) {
             listenersTold = true;
             try {
                 if (err instanceof IOException) {
