@@ -93,9 +93,9 @@ class InviteAssociatedDomainTest {
         // path. Declaring only applinks: leaves that person on a Safari page
         // with nothing to attribute the install that follows.
         assertArrayEquals(new String[] {"applinks:h.example", "appclips:h.example"},
-                IPhoneBuilder.inviteAssociatedDomains("h.example", ""));
+                ApplePermissionDecisions.inviteAssociatedDomains("h.example", ""));
         assertArrayEquals(new String[] {"applinks:h.example", "appclips:h.example",
             "applinks:cn1.co", "appclips:cn1.co"},
-                IPhoneBuilder.inviteAssociatedDomains("h.example", "cn1.co"));
+                ApplePermissionDecisions.inviteAssociatedDomains("h.example", "cn1.co"));
     }
 }

@@ -146,6 +146,106 @@ public class BackendTestGeneratorTest {
                 .loadClass("com.example.ApiTestCn1TestContext").newInstance()));
     }
 
+    /// One endpoint answers the devices: the one with the rules of the test.
+    @Test
+    public void aTestReplacesTheSyncRules() throws Exception {
+        Map<String, String> s = securedApplication();
+        s.put("com.example.Rules", rules("Rules", "@Component public"));
+        synced = "com.example.Job";
+        File classes = mainBuild(s);
+        List<String> calls = syncCalls(testBuild(classes, rulesTest("@Primary ")));
+        assertEquals(java.util.Collections.singletonList("Lcom/example/Fake;"), calls);
+        try {
+            testBuild(classes, rulesTest(""));
+            fail("two rules and no telling which");
+        } catch (Exception refused) {
+            assertTrue(String.valueOf(refused.getMessage()),
+                    refused.getMessage().contains("Several beans of this test's application extend"));
+        }
+        // It would be missing without the profile, and nothing would answer then.
+        try {
+            testBuild(classes, rulesTest("@Primary @Profile(\"x\") "));
+            fail("rules that may not be there");
+        } catch (Exception refused) {
+            assertTrue(String.valueOf(refused.getMessage()),
+                    refused.getMessage().contains("can't depend on a profile"));
+        }
+        s.put("com.example.Rules", rules("Rules", "@Component @Primary public"));
+        File preferred = mainBuild(s);
+        try {
+            testBuild(preferred, rulesTest("@Primary "));
+            fail("two that are preferred");
+        } catch (Exception refused) {
+            String message = String.valueOf(refused.getMessage());
+            assertTrue(message, message.contains("and are @Primary: ") && message.contains("com.example.Rules")
+                    && message.contains("fake") && !message.contains("Mark the one"));
+        }
+    }
+
+    private static String rules(String name, String modifiers) {
+        return MAIN + "import com.codename1.orm.session.Session;\nimport java.util.*;\n" + modifiers + " class " + name
+                + " extends com.codename1.backend.sync.SyncRules {\n"
+                + "    public Collection<String> scopesFor(String user, Session s) { return Arrays.asList(user); }\n"
+                + "    public Collection<String> scopesOf(Object row, Session s) { return Arrays.asList(\"x\"); }\n"
+                + "}\n";
+    }
+
+    private static Map<String, String> rulesTest(String annotation) {
+        Map<String, String> t = new LinkedHashMap<String, String>();
+        t.put("com.example.Fake", rules("Fake", "public"));
+        t.put("com.example.RulesTest", "package com.example;\n"
+                + "import com.codename1.backend.annotations.*;\n"
+                + "import com.codename1.backend.test.*;\n"
+                + "@BackendTest public class RulesTest {\n"
+                + "    @TestConfiguration static class Fakes {\n"
+                + "        @Bean " + annotation + "public Fake fake() { return new Fake(); }\n"
+                + "    }\n"
+                + "    @org.junit.jupiter.api.Test void nothing() { }\n"
+                + "}\n");
+        return t;
+    }
+
+    /// The type of the rules each sync endpoint of the generated wiring gets.
+    private static List<String> syncCalls(File tests) throws Exception {
+        final List<String> calls = new ArrayList<String>();
+        for (File f : new File(tests, "com/example").listFiles()) {
+            if (!f.getName().contains("Cn1TestWiring")) {
+                continue;
+            }
+            new org.objectweb.asm.ClassReader(Files.readAllBytes(f.toPath())).accept(
+                    new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public org.objectweb.asm.MethodVisitor visitMethod(int access, String in, String desc,
+                                String signature, String[] exceptions) {
+                            return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                                /// What was put on the stack last: the rules are the last argument.
+                                private String last;
+
+                                @Override
+                                public void visitFieldInsn(int opcode, String owner, String name, String desc) {
+                                    last = desc;
+                                }
+
+                                @Override
+                                public void visitTypeInsn(int opcode, String type) {
+                                    last = "L" + type + ";";
+                                }
+
+                                @Override
+                                public void visitMethodInsn(int opcode, String owner, String name, String desc,
+                                        boolean itf) {
+                                    if (owner.endsWith("/SyncEndpoint")) {
+                                        calls.add(last);
+                                    }
+                                    last = org.objectweb.asm.Type.getReturnType(desc).getDescriptor();
+                                }
+                            };
+                        }
+                    }, 0);
+        }
+        return calls;
+    }
+
     @Test
     public void anInheritedBackendTestGivesEachSubclassItsContext() throws Exception {
         // As @SpringBootTest is: the annotation, the injected fields and the tests
@@ -1300,6 +1400,10 @@ public class BackendTestGeneratorTest {
         }
     }
 
+    /// The synced entity that the pass over the entities found, which [#mainBuild]
+    /// leaves out.
+    private String synced;
+
     /// Compiles and processes the application the way process-annotations does,
     /// wiring record included.
     private File mainBuild(Map<String, String> sources) throws Exception {
@@ -1317,6 +1421,9 @@ public class BackendTestGeneratorTest {
         ProcessorContext ctx = new ProcessorContext(classes, tmp.newFolder(), index,
                 new SystemStreamLog(), project, new Properties(), null,
                 Collections.<String>emptyList(), "UTF-8", cp);
+        if (synced != null) {
+            ctx.setAttribute(OrmAnnotationProcessor.SYNCED_ENTITY, synced);
+        }
         BackendBeanAnnotationProcessor beans = new BackendBeanAnnotationProcessor();
         RestControllerAnnotationProcessor proc = new RestControllerAnnotationProcessor();
         beans.start(ctx);

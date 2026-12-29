@@ -264,11 +264,11 @@ class IPhoneBuilderDependencyConfigTest {
 
     @Test
     void catalogPrivacyDefaultsReachGeneratedPlistMap() throws Exception {
-        Method apply = IPhoneBuilder.class.getDeclaredMethod(
+        Method apply = ApplePermissionDecisions.class.getDeclaredMethod(
                 "applyCatalogPlistEntry", BuildRequest.class,
                 String[].class);
         apply.setAccessible(true);
-        Field privacy = IPhoneBuilder.class.getDeclaredField(
+        Field privacy = ApplePermissionDecisions.class.getDeclaredField(
                 "privacyUsageDescriptions");
         privacy.setAccessible(true);
 

@@ -28,6 +28,7 @@ import com.codename1.impl.backend.BackendApplication;
 import com.codename1.backend.Config;
 import com.codename1.backend.HttpServer;
 import com.codename1.maven.annotations.AnnotatedClass;
+import com.codename1.maven.annotations.AnnotationProcessor;
 import com.codename1.maven.annotations.ClassScanner;
 import com.codename1.maven.annotations.JavaSourceCompiler;
 import com.codename1.maven.annotations.ProcessorContext;
@@ -2626,24 +2627,7 @@ public class BackendBeansTest {
                 + "    }\n"
                 + "}\n");
         File classes = compile(s);
-        // The ORM pass the build runs first: the entity's dao, the repository's
-        // implementation and the bootstrap that registers both.
-        Map<String, AnnotatedClass> index = ClassScanner.scan(classes);
-        List<String> cp = new ArrayList<String>();
-        for (File f : backendClasspath()) {
-            cp.add(f.getAbsolutePath());
-        }
-        ProcessorContext orm = new ProcessorContext(classes, tmp.newFolder(), index,
-                new SystemStreamLog(), null, null, null, Collections.<String>emptyList(), "UTF-8", cp);
-        OrmAnnotationProcessor ormProcessor = new OrmAnnotationProcessor();
-        ormProcessor.start(orm);
-        for (AnnotatedClass cls : index.values()) {
-            if (!cls.getClassAnnotations().isEmpty()) {
-                ormProcessor.processClass(cls, orm);
-            }
-        }
-        ormProcessor.finish(orm);
-        assertNoErrors(orm);
+        ormPass(classes);
         assertNoErrors(process(classes));
         String wiring = new String(java.nio.file.Files.readAllBytes(
                 new File(classes, "com/example/BackendWiring.class").toPath()), "ISO-8859-1");
@@ -5473,6 +5457,10 @@ public class BackendBeansTest {
     /// What the last process() logged as warnings.
     private final List<String> warnings = new ArrayList<String>();
 
+    /// The synced entity that the pass over the entities found, which [#process]
+    /// leaves out.
+    private String synced;
+
     private ProcessorContext process(File classes) throws Exception {
         return process(classes, new RestControllerAnnotationProcessor());
     }
@@ -5497,6 +5485,9 @@ public class BackendBeansTest {
                     }
                 }, tmp.newFolder(), new Properties(), null,
                 Collections.<String>emptyList(), "UTF-8", cp);
+        if (synced != null) {
+            ctx.setAttribute(OrmAnnotationProcessor.SYNCED_ENTITY, synced);
+        }
         BackendBeanAnnotationProcessor beans = new BackendBeanAnnotationProcessor();
         beans.start(ctx);
         proc.start(ctx);
@@ -5702,5 +5693,219 @@ public class BackendBeansTest {
         } finally {
             w.close();
         }
+    }
+
+    /// A SyncRules bean makes the application answer devices, as the signed-in
+    /// user only, with rows a bean stored while the server started included.
+    @Test
+    public void syncRulesMakeASyncServer() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.SecurityConfig", secured().get("com.example.SecurityConfig")
+                .replace("/api/**", "/sync/**"));
+        s.put("com.example.SyncedJob", "package com.example; import com.codename1.annotations.*;"
+                + " import com.codename1.annotations.db.*;"
+                + " @Entity(table = \"jobs\") @Synced public class SyncedJob {"
+                + " @Id(autoIncrement = false) public String id; public String title; public String tech; }");
+        s.put("com.example.Seed", PKG + "import com.codename1.backend.orm.EntityManager;\n"
+                + "import com.codename1.orm.session.Session;\n"
+                + "@Component public class Seed {\n"
+                + "    public Seed(EntityManager entities) {\n"
+                + "        Session s = entities.openSession(); s.beginTransaction();\n"
+                + "        long n = s.createQuery(\"SELECT COUNT(j) FROM SyncedJob j\", Long.class).first().longValue();\n"
+                + "        SyncedJob j = new SyncedJob(); j.id = \"s\" + n; j.title = \"Boiler\" + n; j.tech = \"ada\";\n"
+                + "        s.persist(j); s.commitTransaction(); s.close();\n"
+                + "    }\n}\n");
+        s.put("com.example.Rules", PKG + "import com.codename1.orm.session.Session;\n"
+                + "@Component public class Rules extends com.codename1.backend.sync.SyncRules {\n"
+                + "    static final List<String> TOLD = new ArrayList<String>();\n"
+                + "    public Rules(Seed first) { }\n"
+                + "    public Collection<String> scopesFor(String user, Session s) { return Arrays.asList(user); }\n"
+                + "    public Collection<String> scopesOf(Object row, Session s) { return Arrays.asList(((SyncedJob) row).tech); }\n"
+                + "    public void changed(Collection<String> scopes) { TOLD.addAll(scopes); }\n"
+                + "}\n");
+        File classes = compile(s);
+        ormPass(classes);
+        synced = "com.example.SyncedJob";
+        assertNoErrors(process(classes));
+        URLClassLoader loader = new URLClassLoader(new URL[] {classes.toURI().toURL()},
+                getClass().getClassLoader());
+        String database = new File(tmp.newFolder(), "sync.db").getPath();
+        int port = freePort();
+        Backend backend = null;
+        try {
+            loader.loadClass("cn1app.BackendDaoBootstrap").newInstance();
+            backend = startSync(loader, port, database);
+            assertEquals("HTTP 401: Unauthorized", sync(port, null, "{}"));
+            String answer = sync(port, "ada", "{\"push\":[{\"id\":\"t1\",\"ops\":[{\"e\":\"SyncedJob\","
+                    + "\"k\":\"j2\",\"b\":null,\"a\":{\"title\":\"Pump\",\"tech\":\"ada\"}}]}]}");
+            assertTrue(answer, answer.contains("Boiler0") && answer.contains("Pump")
+                    && answer.contains("\"status\":\"ok\""));
+            assertTrue(sync(port, "ada", "[1]").startsWith("HTTP 400"));
+            Class<?> rules = loader.loadClass("com.example.Rules");
+            java.lang.reflect.Field told = rules.getDeclaredField("TOLD");
+            told.setAccessible(true);
+            assertEquals("[ada]", String.valueOf(told.get(null)));
+
+            // What a bean stores during a later start is not found by looking
+            // through the tables again, so it has to be recorded from the first.
+            Backend first = backend;
+            backend = null;
+            first.stop();
+            port = freePort();
+            backend = startSync(loader, port, database);
+            answer = sync(port, "ada", "{}");
+            assertTrue(answer, answer.contains("Boiler0") && answer.contains("Boiler2"));
+        } finally {
+            try {
+                if (backend != null) {
+                    backend.stop();
+                }
+            } finally {
+                // Both are of the whole process, and later tests start servers too.
+                com.codename1.impl.orm.Models.observeRows(null);
+                clearRegistry(com.codename1.impl.orm.Models.class);
+                clearRegistry(com.codename1.backend.orm.EntityManager.class);
+                loader.close();
+            }
+        }
+    }
+
+    private Backend startSync(ClassLoader loader, int port, String database) throws Exception {
+        Properties settings = new Properties();
+        settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
+        settings.setProperty(Config.DATASOURCE_URL, database);
+        Backend.Builder builder = withApplication(Backend.builder(Config.of(settings, "dev")).quiet()
+                .requiresDataSource(), (BackendApplication) loader
+                        .loadClass("com.example.BackendWiring").newInstance());
+        BackendAccess.get().security(builder);
+        return builder.start();
+    }
+
+    /// Rules that are not always there, or only in a request, would fail the
+    /// server when it starts or a job when it writes a row.
+    @Test
+    public void syncRulesAreAlwaysThere() throws Exception {
+        assertSyncRulesRefused("@Profile(\"prod\") ", true, "can't depend on a profile");
+        assertSyncRulesRefused("@ConditionalOnProperty(\"sync\") ", true, "can't depend on a profile");
+        assertSyncRulesRefused("@Scope(\"request\") ", true, "outside requests");
+        assertSyncRulesRefused("@Scope(\"session\") ", true, "outside requests");
+        assertSyncRulesRefused("", false, "SecurityFilterChain");
+        assertSyncRulesRefused("", true, "no @Synced entity");
+        synced = "com.example.Job";
+        for (String fine : new String[] {"", "@Lazy ", "@Scope(\"prototype\") "}) {
+            assertEquals(fine, "[]", syncRulesErrors(fine, true));
+        }
+    }
+
+    private void assertSyncRulesRefused(String annotation, boolean chain, String why) throws Exception {
+        String errors = syncRulesErrors(annotation, chain);
+        assertTrue(errors, errors.contains(why));
+    }
+
+    private String syncRulesErrors(String annotation, boolean chain) throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        if (chain) {
+            s.put("com.example.SecurityConfig", secured().get("com.example.SecurityConfig"));
+        }
+        s.put("com.example.Rules", PKG + "import com.codename1.orm.session.Session;\n"
+                + "@Component " + annotation + "public class Rules extends com.codename1.backend.sync.SyncRules {\n"
+                + "    public Collection<String> scopesFor(String user, Session s) { return Arrays.asList(user); }\n"
+                + "    public Collection<String> scopesOf(Object row, Session s) { return Arrays.asList(\"x\"); }\n"
+                + "}\n");
+        return String.valueOf(process(compile(s)).getErrors());
+    }
+
+    /// Without rules nothing would record what the server writes, and devices
+    /// would keep old rows for good.
+    @Test
+    public void syncedEntitiesNeedRules() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.Job", "package com.example; import com.codename1.annotations.*;"
+                + " import com.codename1.annotations.db.*;"
+                + " @Entity @Synced public class Job { @Id(autoIncrement = false) public String id; }");
+        File entity = compile(s);
+        s.put("com.example.Api", PKG + "@RestController public class Api {\n"
+                + "    @GetMapping(\"/x\") public String x() { return \"x\"; }\n}\n");
+        String errors = errorsOfAWholeBuild(compile(s));
+        assertTrue(errors, errors.contains("com.example.Job is @Synced, so this server needs a bean"));
+        // As an application has it: the entity is in a module both sides share.
+        s.remove("com.example.Job");
+        errors = errorsOfAWholeBuild(compile(s), entity);
+        assertTrue(errors, errors.contains("com.example.Job is @Synced, so this server needs a bean"));
+        assertEquals("[]", errorsOfAWholeBuild(compile(s)));
+    }
+
+    @Test
+    public void onlyOneBeanHasTheSyncRules() throws Exception {
+        Map<String, String> s = new LinkedHashMap<String, String>();
+        s.put("com.example.SecurityConfig", secured().get("com.example.SecurityConfig"));
+        for (String name : new String[] {"One", "Two"}) {
+            s.put("com.example." + name, PKG + "import com.codename1.orm.session.Session;\n"
+                    + "@Component public class " + name + " extends com.codename1.backend.sync.SyncRules {\n"
+                    + "    public Collection<String> scopesFor(String user, Session s) { return Arrays.asList(user); }\n"
+                    + "    public Collection<String> scopesOf(Object row, Session s) { return Arrays.asList(\"x\"); }\n"
+                    + "}\n");
+        }
+        String errors = errorsOfAWholeBuild(compile(s));
+        assertTrue(errors, errors.contains("Several beans extend"));
+    }
+
+    /// The entities and then the controllers in one context, as a build runs them.
+    private String errorsOfAWholeBuild(File classes, File... dependencies) throws Exception {
+        Map<String, AnnotatedClass> index = ClassScanner.scan(classes);
+        List<String> cp = new ArrayList<String>();
+        for (File f : backendClasspath()) {
+            cp.add(f.getAbsolutePath());
+        }
+        for (File f : dependencies) {
+            cp.add(f.getAbsolutePath());
+        }
+        ProcessorContext ctx = new ProcessorContext(classes, tmp.newFolder(), index, new SystemStreamLog(),
+                tmp.newFolder(), new Properties(), null, Collections.<String>emptyList(), "UTF-8", cp);
+        for (AnnotationProcessor processor : new AnnotationProcessor[] {new OrmAnnotationProcessor(),
+                new BackendBeanAnnotationProcessor(), new RestControllerAnnotationProcessor()}) {
+            processor.start(ctx);
+            for (AnnotatedClass cls : index.values()) {
+                if (!Collections.disjoint(processor.getAnnotationDescriptors(), cls.getAllAnnotationDescriptors())) {
+                    processor.processClass(cls, ctx);
+                }
+            }
+            processor.finish(ctx);
+        }
+        return String.valueOf(ctx.getErrors());
+    }
+
+    private void ormPass(File classes) throws Exception {
+        // The ORM pass the build runs first: the entity's dao, the repository's
+        // implementation and the bootstrap that registers both.
+        Map<String, AnnotatedClass> index = ClassScanner.scan(classes);
+        List<String> cp = new ArrayList<String>();
+        for (File f : backendClasspath()) {
+            cp.add(f.getAbsolutePath());
+        }
+        ProcessorContext orm = new ProcessorContext(classes, tmp.newFolder(), index,
+                new SystemStreamLog(), null, null, null, Collections.<String>emptyList(), "UTF-8", cp);
+        OrmAnnotationProcessor ormProcessor = new OrmAnnotationProcessor();
+        ormProcessor.start(orm);
+        for (AnnotatedClass cls : index.values()) {
+            if (!cls.getClassAnnotations().isEmpty()) {
+                ormProcessor.processClass(cls, orm);
+            }
+        }
+        ormProcessor.finish(orm);
+        assertNoErrors(orm);
+    }
+
+    private static String sync(int port, String user, String body) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/sync").openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json");
+        if (user != null) {
+            c.setRequestProperty("Authorization", "Basic " + com.codename1.backend.Base64.encode(
+                    (user + ":" + user + "-pw").getBytes("UTF-8")));
+        }
+        c.getOutputStream().write(body.getBytes("UTF-8"));
+        return read(c);
     }
 }

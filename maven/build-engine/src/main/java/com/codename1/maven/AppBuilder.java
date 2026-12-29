@@ -1828,7 +1828,7 @@ public class AppBuilder {
      *
      * @param props the settings being prepared for upload, mutated in place
      */
-    static void mirrorSecondaryEntryPointsToBuildArgs(Properties props) {
+    public static void mirrorSecondaryEntryPointsToBuildArgs(Properties props) {
         for (Map.Entry<String, String> entry : SECONDARY_ENTRY_POINTS.entrySet()) {
             String value = props.getProperty(entry.getKey());
             if (value == null || value.trim().length() == 0) {
@@ -2148,21 +2148,7 @@ public class AppBuilder {
                         appendedProps.load(appendedPropsIn);
                     }
 
-                    for (String propName : appendedProps.stringPropertyNames()) {
-                        String propVal = appendedProps.getProperty(propName);
-                        if (!cn1SettingsProps.containsKey(propName)) {
-                            cn1SettingsProps.put(propName, propVal);
-                        } else {
-                            String existing = cn1SettingsProps.getProperty(propName);
-                            // Separator decided by the hint rather than by whatever the library
-                            // baked into its own value -- see LibraryHintMerger for why a bare
-                            // concatenation welds two Gradle statements into one.
-                            if (!LibraryHintMerger.alreadyContains(propName, existing, propVal)) {
-                                cn1SettingsProps.setProperty(propName,
-                                        LibraryHintMerger.append(propName, existing, propVal));
-                            }
-                        }
-                    }
+                    LibraryHintMerger.mergeAppended(cn1SettingsProps, appendedProps);
                 }
             }
             FileObject[] requiredPropsFiles = jarFile.findFiles(new PatternFileSelector(".*\\/codenameone_library_required.properties"));
@@ -2580,14 +2566,14 @@ public class AppBuilder {
         if (!iconFile.isAbsolute()) {
             iconFile = new File(getCN1ProjectDir(), iconPath);
         }
+        String problem = AppIcon.problem(iconFile);
+        if (problem != null) {
+            throw new BuildExecutionException(problem);
+        }
         try {
-            BufferedImage bi = ImageIO.read(iconFile);
-            if(bi.getWidth() != 512 || bi.getHeight() != 512) {
-                throw new BuildExecutionException("The icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
-            }
             r.setIcon(iconFile.getAbsolutePath());
         } catch (IOException ex) {
-            throw new BuildExecutionException("Error reading the icon: the icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
+            throw new BuildExecutionException("Error reading the icon " + iconFile, ex);
         }
 
         r.setVendor(props.getProperty("codename1.vendor"));
@@ -2822,14 +2808,14 @@ public class AppBuilder {
         if (!iconFile.isAbsolute()) {
             iconFile = new File(getCN1ProjectDir(), iconPath);
         }
+        String problem = AppIcon.problem(iconFile);
+        if (problem != null) {
+            throw new BuildExecutionException(problem);
+        }
         try {
-            BufferedImage bi = ImageIO.read(iconFile);
-            if(bi.getWidth() != 512 || bi.getHeight() != 512) {
-                throw new BuildExecutionException("The icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
-            }
             r.setIcon(iconFile.getAbsolutePath());
         } catch (IOException ex) {
-            throw new BuildExecutionException("Error reading the icon: the icon must be a 512x512 pixel PNG image. It will be scaled to the proper sizes for devices");
+            throw new BuildExecutionException("Error reading the icon " + iconFile, ex);
         }
 
         r.setVendor(props.getProperty("codename1.vendor"));
@@ -3005,7 +2991,7 @@ public class AppBuilder {
             } catch (IOException ex) {
                 throw new BuildExecutionException("Error reading the icon at "
                         + iconFile.getAbsolutePath()
-                        + ": it must be a 512x512 pixel PNG, which is scaled to the sizes the "
+                        + ": it must be a " + AppIcon.SIZES + " pixel PNG, which is scaled to the sizes the "
                         + "macOS asset catalog asks for.", ex);
             }
         }

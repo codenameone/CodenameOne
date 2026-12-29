@@ -57,7 +57,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true && github.event_name != 'schedule' }}
     name: iOS builds (${{ matrix.shard }})
     needs: build-ios-port
-    runs-on: macos-15
+    runs-on: macos-15-intel
     env:
       # Off the scarce xcode-27 image: Xcode 26 on macos-15 (see
       # .github/actions/select-xcode).
@@ -89,9 +89,9 @@ jobs:
             ~/.gem
             ~/Library/Caches/CocoaPods
             ~/.cocoapods/repos
-          key: ${{ runner.os }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
           restore-keys: |
-            ${{ runner.os }}-pods-v1-
+            ${{ runner.os }}-${{ runner.arch }}-pods-v1-
 
       - name: Ensure CocoaPods tooling
         run: |
@@ -131,8 +131,6 @@ jobs:
       - name: Restore the built iOS port (and this runner's JDKs)
         uses: ./.github/actions/restore-ios-port-bundle
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
 
       # One step per sample. `!cancelled()` keeps building the rest after one
       # fails; the per-step timeout is the old per-sample budget (25 minutes to

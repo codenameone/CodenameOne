@@ -162,6 +162,13 @@ class TvNativeBuilder {
         return enabled;
     }
 
+    /// Whether the project asks for a tvOS application.
+    static boolean isRequested(BuildRequest request) {
+        return "true".equals(request.getArg("tvNative.enabled", "false"))
+                || request.getArg("tvMain",
+                        request.getArg("tvNative.mainClass", "")).trim().length() > 0;
+    }
+
     /**
      * Parse the {@code tvNative.*} hint family. The tvOS slice auto-enables when
      * the project declares a {@code codename1.tvMain} entry, so the dual app is
@@ -171,8 +178,7 @@ class TvNativeBuilder {
     void parseHints(BuildRequest request) {
         tvMain = request.getArg("tvMain",
                 request.getArg("tvNative.mainClass", "")).trim();
-        enabled = "true".equals(request.getArg("tvNative.enabled", "false"))
-                || tvMain.length() > 0;
+        enabled = isRequested(request);
         if (!enabled) {
             return;
         }
@@ -285,13 +291,8 @@ class TvNativeBuilder {
         // not one, and gets neither key.
         java.util.List<String> bonjour = tvBonjourServices(request);
         if (!bonjour.isEmpty()) {
-            // The EFFECTIVE value, the same one IPhoneBuilder validates:
-            // ios.plistInject wins over the hint, so an app that declared a
-            // perfectly good disclosure there left the hint blank and the
-            // tvOS plist -- reading the hint -- omitted the key entirely.
-            String why = IPhoneBuilder.effectivePurposeString(request,
-                    "ios.NSLocalNetworkUsageDescription");
-            if (why != null && why.trim().length() > 0) {
+            String why = localNetworkPurpose(request);
+            if (why != null) {
                 plistString(sb, "NSLocalNetworkUsageDescription",
                         IPhoneBuilder.plistEscape(why));
             }
@@ -306,6 +307,21 @@ class TvNativeBuilder {
         sb.append("</dict>\n</plist>\n");
         File plist = new File(appSrcDir, request.getMainClass() + "-TV-Info.plist");
         owner.createFile(plist, sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /// The local-network purpose string of the tvOS application's own Info.plist, or null when it
+    /// carries none: only an application that declares Bonjour services has one.
+    static String localNetworkPurpose(BuildRequest request) {
+        if (tvBonjourServices(request).isEmpty()) {
+            return null;
+        }
+        // The EFFECTIVE value, the same one IPhoneBuilder validates:
+        // ios.plistInject wins over the hint, so an app that declared a
+        // perfectly good disclosure there left the hint blank and the
+        // tvOS plist -- reading the hint -- omitted the key entirely.
+        String why = IPhoneBuilder.effectivePurposeString(request,
+                "ios.NSLocalNetworkUsageDescription");
+        return why != null && why.trim().length() > 0 ? why : null;
     }
 
     /// The Bonjour service types the iOS slice ended up declaring.

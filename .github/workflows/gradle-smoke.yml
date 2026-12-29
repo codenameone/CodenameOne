@@ -16,7 +16,8 @@ name: Gradle build smoke
 #                                mapped to the Dart source; removed sources leave nothing
 #   gradle-migrate-test.sh       Ant and Maven to Gradle; legacy .cn1lib refused
 #   gradle-tools-test.sh         Settings opens, and renders, from cn1:settings and
-#                                from ./gradlew settings
+#                                from ./gradlew settings; the App Advisor gives one report
+#                                from both
 #   gradle-ui-diff-test.sh       cn1UiDiff finds every kind of change to a screen, and
 #                                fails only on what expect does not name
 #   gradle-initializr-test.sh    the initializr's Gradle downloads build; the
@@ -40,6 +41,12 @@ on:
       - 'maven/integration-tests/gradle-*.sh'
       - 'maven/integration-tests/ui-diff/**'
       - 'maven/ui-model/**'
+      # gradle-tools-test.sh is the only test that runs the goal, the task and the skill's launcher.
+      - 'maven/app-advisor/**'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/AdvisorSupport.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/UiDiffSupport.java'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/AdvisorMojo.java'
+      - 'scripts/initializr/common/src/main/resources/skill/tools/StoreAudit.java'
       # What cn1UiDiff captures with.
       - 'scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java'
       - 'scripts/initializr/common/src/main/resources/skill/tools/UiShots.java'

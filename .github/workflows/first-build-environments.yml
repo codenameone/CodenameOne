@@ -5,7 +5,7 @@ name: First build environments
 # a healthy build stops) or stop earlier with the reason the launcher reports
 # for it. See scripts/tests/first-build-environment.py.
 on:
-  # Nightly at 00:11 UTC on master (nightly-watchdog.yml opens an issue when it
+  # Nightly at 03:11 UTC on master (nightly-watchdog.yml opens an issue when it
   # fails), and on a pull request only when this workflow's own tree changes.
   # Shared code (core, ports, builders, backend) reaches it through the nightly.
   pull_request:
@@ -17,7 +17,7 @@ on:
   schedule:
     # Nightly: a new JDK, Maven or runner image can break a first build with no
     # change on our side.
-    - cron: '11 0 * * *'
+    - cron: '11 3 * * *'
   workflow_dispatch:
 
 permissions:
@@ -65,7 +65,7 @@ jobs:
           - {os: windows-latest, case: non_ascii, java: '17', package: jdk}
           - {os: windows-latest, case: old_jdk, java: '11', package: jdk}
           - {os: macos-latest, case: baseline, java: '17', package: jdk}
-          - {os: macos-latest, case: non_ascii, java: '17', package: jdk}
+          - {os: macos-15-intel, case: non_ascii, java: '17', package: jdk}
     name: ${{ matrix.case }} (${{ matrix.os }}, ${{ matrix.package }} ${{ matrix.java }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30

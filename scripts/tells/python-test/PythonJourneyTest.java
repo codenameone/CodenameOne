@@ -177,7 +177,12 @@ public class PythonJourneyTest extends AbstractTest {
     }
 
     private void click(final String name) {
-        until(() -> has(name), 20000, "a component called " + name);
+        // pressed() works on a disabled button as well, which no player can press.
+        // "Open a table" is one until the server is ready, and its message was lost.
+        until(() -> {
+            Component c = findByName(name);
+            return c != null && c.isEnabled();
+        }, 20000, "an enabled component called " + name);
         CN.callSeriallyAndWait(() -> {
             Component c = findByName(name);
             if (c instanceof Button) {

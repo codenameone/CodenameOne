@@ -13,3 +13,5 @@ self-hosted-runner:
     # public preview (actions/runner-images#14404). Same situation as the label
     # above: real, hosted, and newer than actionlint's built-in list.
     - xcode-27
+    # GitHub's macOS 15 image on Intel machines, newer than the list as well.
+    - macos-15-intel

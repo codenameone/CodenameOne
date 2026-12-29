@@ -87,6 +87,12 @@ class SecurityJava015Snippet {
         if (DeviceIntegrity.hasUntrustedAccessibilityService("com.google.android.marvin.talkback")) {
             // Likely accessibility-abusing malware -- block the sensitive action.
         }
+
+        // Tell the user which services to review, by the name shown in the device settings.
+        for (String id : services) {
+            String name = DeviceIntegrity.getAccessibilityServiceName(id);
+            Log.p(name != null ? name : "Unknown accessibility service");
+        }
         // end::security-java-015[]
     }
 }

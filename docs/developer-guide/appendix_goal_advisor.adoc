@@ -1,0 +1,154 @@
+[#advisor]
+=== App Advisor (`advisor`)
+
+The App Advisor reviews your app before a store does. It shows the permissions the app will ask for and what in your code is the reason, every build hint in effect and any problem or risk it brings, and one row for each store rule it checks, with a mark, an explanation and a way to fix it.
+
+It covers iOS, Android, watch, TV, Mac, Windows, Linux and the web, and gives the same answer every time you run it on the same project. The permissions come from the code the builders themselves run.
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-advisor.sh[tag=appendix-goal-advisor-bash-001,indent=0]
+----
+
+The goal compiles the project, then opens the window. Nothing leaves your machine, and no build runs the review on its own.
+
+==== Reading the review
+
+The pictures below show a small hiking app. The *Overview* counts what was found, gives each platform and store a verdict, and lists what to fix first.
+
+image::img/app-advisor-overview.png[The Overview with the counts and a verdict for each platform,scaledwidth=90%]
+
+Every rule ends in one of these:
+
+* *Blocker*: the store refuses this, or the app breaks.
+* *Warning*: a common reason for a rejection, or a risk to your users.
+* *Note*: worth knowing before you submit.
+* *Passed*: checked, with what was read to answer it.
+* *Not checked*: the review couldn't tell, with the reason and what would let it.
+* *Not applicable*: the app has nothing the rule is about.
+
+*Permissions* lists what each platform will declare. A permission is either granted without asking, asks the user, or is one the store reviews. One the advisor has no entry for says *Unknown*: read up on it before you submit. Under each one you see what it lets the app do, the text the user will read, the line of code that causes it, and how to do without it.
+
+image::img/app-advisor-permissions.png[The Permissions view with the reason for each permission,scaledwidth=90%]
+
+A Gradle dependency can bring permissions of its own. They're known after you build the Android project locally, or when you pass a merged manifest with `-Dadvisor.manifest`. Until then the review lists them as not checked.
+
+*Build hints* lists every hint in effect, from your settings, your annotations and your libraries, with the place it's set. A hint you give on the command line, or in the `codenameone` block of a Gradle build, wins over the settings file here as it does in a build. The view flags a name no build reads, a value the build doesn't know, an old spelling, two hints that contradict each other, and a value that belongs in development and not in a release.
+
+image::img/app-advisor-hints.png[The Build hints view with two misspelled hints,scaledwidth=90%]
+
+The *Store rules* view covers payments, accounts, AI, content from users, tracking, networking, secrets and the store listing. It holds the icon to what the builds and the stores take: an opaque, square PNG of 512 or 1024 pixels. It also measures the pictures in `cn1-metadata`. The buttons at the top narrow the list.
+
+image::img/app-advisor-rules.png[The Store rules view with passed and failed rules,scaledwidth=90%]
+
+*Confirm yourself* lists what no tool can read, such as your answers in the store consoles. None of it counts as passed.
+
+==== Fixing a finding
+
+Every finding shows the file to change, the line in it and a suggested fix where one is known. When something else is the cause, such as the class that opens the camera, the finding links to that too.
+
+* *Fix it* appears when the suggestion settles the finding by itself, such as a misspelled hint to remove. It makes the change you see in the row.
+* *Fix...* opens the file in the editor, with the suggestion in it, when only you can finish it. A permission text has to say what your app does.
+* Some findings need code that only you can place, such as a button that restores purchases. *Insert at the cursor* puts it where you want it and adds the imports.
+
+image::img/app-advisor-fix.png[The suggested fix above the editor with the settings file,scaledwidth=90%]
+
+The editor completes Java members and the names of build hints, and marks compile errors as you type. *Save and check* writes the file, compiles it and reviews the app again. The finding turns into a check mark only when its rule passes. The undo button puts the file back as it was.
+
+image::img/app-advisor-fixed.png[A finding that has turned into a check mark,scaledwidth=90%]
+
+The window compiles Java into a copy of your classes, so your next build starts from its own. A finding about a Kotlin class stays until you build the project and select *Review again*. *Fix them one by one* on the Overview goes through all findings, the worst first.
+
+For the text of a permission prompt you write the sentence yourself, since only you know what the app does with the access.
+
+A finding can be right about the code and still not apply to your app. *Dismiss...* asks for the reason and writes it to `store-audit-accepted.txt` in the project, where you can also add lines by hand:
+
+[source,text]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-advisor.txt[tag=appendix-goal-advisor-text-001,indent=0]
+----
+
+A line with only the rule dismisses all its findings. A path limits it to one file or directory, and the name of a build hint or a permission to the finding about it.
+
+A dismissed finding no longer fails the review. Its reason goes into the Markdown checklist as a draft for your notes to the reviewer. A line that no longer matches anything is reported, so the file stays true.
+
+==== Command line and continuous integration
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-advisor.sh[tag=appendix-goal-advisor-bash-002,indent=0]
+----
+
+Without the window the goal prints the review and fails on a blocker. A step in a GitHub workflow looks like this:
+
+[source,yaml]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-advisor.yml[tag=appendix-goal-advisor-yaml-001,indent=0]
+----
+
+==== Gradle
+
+[source,bash]
+----
+include::../demos/common/src/main/snippets/developer-guide/appendix-goal-advisor.sh[tag=appendix-goal-advisor-bash-003,indent=0]
+----
+
+The task takes the same settings as `-P` properties.
+
+==== Driving it from an assistant
+
+While the window is open it serves two MCP tools: `advisor_report` answers the review or a part of it, and `advisor_show` puts a view on screen. The port is 8769, or a free one when that's taken, and is written to `common/target/cn1-advisor.port` (`build/cn1-advisor.port` with Gradle). The tools only read. An assistant changes the files itself and asks for the review again.
+
+==== Parameters
+
+`advisor.headless`::
+
+`true` prints the review and opens no window.
+
+`advisor.report`::
+
+`text` (the default), `json` or `md`. Also means headless. The JSON holds everything the window shows.
+
+`advisor.out`::
+
+The file for the report. Without it, JSON and Markdown go to `app-advisor.json` or `app-advisor.md` in `common/target`, or in `build` with Gradle. Naming a file also means headless.
+
+`advisor.failOn`::
+
+The mildest finding that fails the build: `blocker` (the default), `warning`, `note` or `never`. Also means headless.
+
+`advisor.network`::
+
+`true` also fetches the addresses in your listing and looks up the hosts your sources name.
+
+`advisor.urls`::
+
+More addresses to fetch, separated by spaces or commas. Needs `advisor.network`.
+
+`advisor.policy`::
+
+The path of a text file with your privacy policy, such as `-Dadvisor.policy=privacy-policy.txt`. The review reports camera, location, contacts and other personal data that the application asks for and the text never mentions.
+
+`advisor.manifest`::
+
+A merged Android manifest, for the permissions Gradle dependencies bring.
+
+`advisor.metadata`::
+
+The directory of the store listing, when it's not `cn1-metadata`.
+
+`advisor.accepted`::
+
+The file of dismissed findings, when it's not `store-audit-accepted.txt`.
+
+`advisor.capabilities`::
+
+For an app that runs programs its users write: the file that decides which device features they reach. Defaults to `store-capabilities.txt`.
+
+`advisor.mcp.port`::
+
+The port of the MCP tools.
+
+`advisor.spawn`::
+
+`false` keeps the build waiting until the window closes. With Gradle this is `-Pspawn=false`.

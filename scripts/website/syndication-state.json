@@ -4147,6 +4147,35 @@
         "url": "https://dev.to/codenameone/we-moved-our-production-cloud-off-spring-boot-heres-what-broke-4m01",
         "syndicated_at": "2026-12-27T16:02:42+00:00"
       }
+    },
+    "hand-out-a-link-approve-beta-testers-later": {
+      "hashnode": {
+        "url": "https://debugagent.com/hand-out-a-link-approve-your-beta-testers-later",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b31b4a9e0c0f7d6e045e4bb",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-28T01:01:22+00:00"
+      },
+      "devto": {
+        "id": 5395435,
+        "url": "https://dev.to/codenameone/hand-out-a-link-approve-your-beta-testers-later-2m88",
+        "syndicated_at": "2026-12-28T14:01:39+00:00"
+      }
+    },
+    "vibe-code-3d-apps-that-compile": {
+      "hashnode": {
+        "url": "https://debugagent.com/vibe-code-3d-apps-that-compile-a-three-js-api-in-java",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b33061da424a72d196b6a94",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-29T01:01:08+00:00"
+      }
     }
   }
 }

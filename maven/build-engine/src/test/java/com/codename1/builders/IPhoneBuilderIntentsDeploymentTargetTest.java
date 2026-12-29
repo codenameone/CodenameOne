@@ -62,7 +62,7 @@ class IPhoneBuilderIntentsDeploymentTargetTest {
     private static String floorFor(File resDir, BuildRequest request, boolean usesIntents)
             throws Exception {
         IPhoneBuilder b = new IPhoneBuilder();
-        Field uses = IPhoneBuilder.class.getDeclaredField("usesIntents");
+        Field uses = ApplePermissionDecisions.class.getDeclaredField("usesIntents");
         uses.setAccessible(true);
         uses.setBoolean(b, usesIntents);
 

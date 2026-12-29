@@ -35,6 +35,12 @@ class SelectionTest(unittest.TestCase):
         self.assertEqual('', result['android'])
         self.assertEqual('cn1-admob/common', result['modules'])
 
+    def test_the_ios_probe_and_its_installer_compile_every_ios_library(self):
+        for path in ('scripts/ci/check-ios-cn1lib.py', 'scripts/ci/install-xcodegen.sh'):
+            result = selector.select([path])
+            self.assertEqual(set(selector.ADS), set(result['ios_ads'].split(',')))
+            self.assertEqual(set(selector.AI), set(result['ios_ai'].split(',')))
+
     def test_translator_java_only_runs_link_probe(self):
         result = selector.select(['vm/ByteCodeTranslator/src/com/codename1/tools/ByteCodeMethod.java'])
         self.assertEqual('', result['ios_ads'])

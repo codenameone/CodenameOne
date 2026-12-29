@@ -67,6 +67,10 @@ class GraphQLConnectionTest extends UITestBase {
     private GraphQLResponse<NoMapperData> run(int code, String body) {
         TestCodenameOneImplementation.getInstance()
                 .addNetworkMockResponse(ENDPOINT, code, code == 200 ? "OK" : "ERR", utf8(body));
+        return execute();
+    }
+
+    private GraphQLResponse<NoMapperData> execute() {
         final AtomicReference<GraphQLResponse<NoMapperData>> holder =
                 new AtomicReference<GraphQLResponse<NoMapperData>>();
         final CountDownLatch latch = new CountDownLatch(1);
@@ -108,6 +112,39 @@ class GraphQLConnectionTest extends UITestBase {
         assertEquals(500, r.getResponseCode());
         assertNull(r.getData());
         assertTrue(r.getErrors().isEmpty());
+    }
+
+    @Test
+    void anHttpErrorSaysWhatIsWrongWithTheQuery() {
+        GraphQLResponse<NoMapperData> r = run(400, "{\"errors\":[{\"message\":\"no field x\"}]}");
+        assertEquals(400, r.getResponseCode());
+        assertEquals("no field x", r.getResponseErrorMessage());
+        assertTrue(r.hasErrors());
+        r = run(502, "<html>Bad Gateway</html>");
+        assertEquals(502, r.getResponseCode());
+        assertEquals("ERR", r.getResponseErrorMessage());
+        assertEquals(false, r.isOk());
+    }
+
+    @Test
+    void aLostConnectionIsReported() {
+        try {
+            for (final int status : new int[] {0, 200}) {
+                TestCodenameOneImplementation.getInstance().setNetworkMockHandler(connection -> {
+                    if (status == 0) {
+                        throw new IllegalStateException("refused");
+                    }
+                    connection.respond(status, "OK", new byte[] {'{'});
+                    connection.failReading(new java.io.IOException("lost"));
+                });
+                GraphQLResponse<NoMapperData> r = execute();
+                assertEquals(status, r.getResponseCode());
+                assertEquals(status == 0 ? "refused" : "lost", r.getResponseErrorMessage());
+                assertEquals(false, r.isOk());
+            }
+        } finally {
+            TestCodenameOneImplementation.getInstance().clearNetworkMocks();
+        }
     }
 
     @Test

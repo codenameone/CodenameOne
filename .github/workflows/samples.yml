@@ -2907,7 +2907,7 @@ jobs:
     uses: ./.github/workflows/_build-ios-port.yml
   ios-a:
     name: iOS build (simulator) (a)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     needs:
     - select
     - build-ios-port
@@ -2929,9 +2929,9 @@ jobs:
           ~/.gem
           ~/Library/Caches/CocoaPods
           ~/.cocoapods/repos
-        key: ${{ runner.os }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
         restore-keys: |
-          ${{ runner.os }}-pods-v1-
+          ${{ runner.os }}-${{ runner.arch }}-pods-v1-
     - name: Ensure CocoaPods tooling
       run: |
         mkdir -p ~/.codenameone
@@ -2964,8 +2964,6 @@ jobs:
           cn1-binaries-${{ runner.os }}-
     - name: Restore the built iOS port (and this runner's JDKs)
       uses: ./.github/actions/restore-ios-port-bundle
-    - name: Install XcodeGen
-      run: brew install xcodegen
     - name: 'bastion: Generate the Xcode project'
       id: build-ios-app-bastion
       run: ./scripts/build-ios-app.sh -q -DskipTests
@@ -3410,7 +3408,7 @@ jobs:
         CN1_APP_DIR: scripts/plaza
   ios-b:
     name: iOS build (simulator) (b)
-    runs-on: macos-15
+    runs-on: macos-15-intel
     needs:
     - select
     - build-ios-port
@@ -3432,9 +3430,9 @@ jobs:
           ~/.gem
           ~/Library/Caches/CocoaPods
           ~/.cocoapods/repos
-        key: ${{ runner.os }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
+        key: ${{ runner.os }}-${{ runner.arch }}-pods-v1-${{ hashFiles('scripts/setup-workspace.sh') }}
         restore-keys: |
-          ${{ runner.os }}-pods-v1-
+          ${{ runner.os }}-${{ runner.arch }}-pods-v1-
     - name: Ensure CocoaPods tooling
       run: |
         mkdir -p ~/.codenameone
@@ -3467,8 +3465,6 @@ jobs:
           cn1-binaries-${{ runner.os }}-
     - name: Restore the built iOS port (and this runner's JDKs)
       uses: ./.github/actions/restore-ios-port-bundle
-    - name: Install XcodeGen
-      run: brew install xcodegen
     - name: 'bazaar: Generate the Xcode project'
       id: build-ios-app-bazaar
       run: ./scripts/build-ios-app.sh -q -DskipTests

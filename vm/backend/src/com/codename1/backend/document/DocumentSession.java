@@ -78,7 +78,8 @@ public final class DocumentSession implements Closeable {
 
     private <T> void written(EntityModel<T> m, T entity, int event) {
         if (indexer != null) {
-            indexer.committed(m, entity, event);
+            // Written already, whatever becomes of a transaction of the thread.
+            indexer.committed(m, entity, event, indexer.noted(null, m));
         }
     }
 

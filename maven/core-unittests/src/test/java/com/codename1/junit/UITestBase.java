@@ -306,6 +306,17 @@ public abstract class UITestBase {
     }
 
 
+    /// Waits for `done`, on the EDT or not, and returns whether it came. For less
+    /// than a test may take: one that runs out of time on the EDT is reported as
+    /// that, and holds up those after it.
+    protected static boolean waitUntil(java.util.function.BooleanSupplier done) {
+        long end = System.currentTimeMillis() + 2000;
+        while (!done.getAsBoolean() && System.currentTimeMillis() < end) {
+            com.codename1.testing.TestUtils.waitFor(5);
+        }
+        return done.getAsBoolean();
+    }
+
     /**
      * Processes any pending serial calls that were queued via {@link Display#callSerially(Runnable)}.
      */

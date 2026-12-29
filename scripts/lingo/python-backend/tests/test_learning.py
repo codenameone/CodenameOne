@@ -18,6 +18,7 @@
 """``LearningTest``: lessons, experience, the leaderboard, achievements,
 certificates and the tutor."""
 import base64
+import threading
 import time
 
 from api import LEARNER, SECOND_LEARNER, get, learner, ok, post
@@ -25,6 +26,7 @@ from api import LEARNER, SECOND_LEARNER, get, learner, ok, post
 from java.com.codename1.pdf import PdfSignatureInfo
 
 from lingo import db
+from lingo.ai import claude_client
 from lingo.domain import XpEvent
 
 
@@ -137,3 +139,24 @@ def test_the_tutor_says_when_no_cloud_model_is_configured(client):
     answer = ok(post(client, "/api/tutor/reply", who, {"language": "es-ES", "level": "A1", "scenario": "a cafe",
                                                        "turns": [{"role": "user", "text": "Hola"}]}))
     assert answer["available"] is False
+
+
+def test_others_are_served_while_the_tutor_thinks(app, client, monkeypatch):
+    who = learner("patient")
+    others = []
+
+    class Model:
+        def is_live(self):
+            return True
+
+        def message(self, body):
+            other = threading.Thread(
+                target=lambda: others.append(get(app.test_client(), "/api/achievements", SECOND_LEARNER).status_code))
+            other.start()
+            other.join(10)
+            return {"content": [{"type": "text", "text": "Hola"}]}
+
+    monkeypatch.setattr(claude_client, "client", Model)
+    ok(post(client, "/api/tutor/reply", who, {"language": "es-ES", "level": "A1", "scenario": "a cafe",
+                                              "turns": [{"role": "user", "text": "Hola"}]}))
+    assert others == [200]

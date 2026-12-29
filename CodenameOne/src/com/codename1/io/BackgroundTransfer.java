@@ -22,12 +22,15 @@
  */
 package com.codename1.io;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.ui.CN;
 import com.codename1.ui.events.ActionListener;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /// File downloads and uploads with progress and a completion listener.
 ///
@@ -55,6 +58,12 @@ import java.util.List;
 public final class BackgroundTransfer {
     private static final List<Transfer> ACTIVE = new ArrayList<Transfer>();
     private static final ProgressHolder PROGRESS = new ProgressHolder();
+    /// Downloads that are over while their network thread is at the temporary file
+    /// still, which is not used again until it is done.
+    private static final List<Transfer> WRITING = new ArrayList<Transfer>();
+    /// How many temporary files in a row have to be missing before no more of what an
+    /// earlier run of the application left are looked for.
+    private static final int MISSING = 8;
 
     private BackgroundTransfer() {
     }
@@ -78,9 +87,11 @@ public final class BackgroundTransfer {
         ///
         /// - `transfer`: the transfer
         ///
-        /// - `success`: true when the server answered with a 2xx status
+        /// - `success`: true when the server answered with a 2xx status and, for a
+        ///   download, the file is at its path
         ///
-        /// - `status`: the HTTP status, or -1 for a network error or cancel
+        /// - `status`: the HTTP status, or -1 for a network error, a cancel or a file
+        ///   that could not be put in its place
         void onComplete(Transfer transfer, boolean success, int status);
     }
 
@@ -92,6 +103,12 @@ public final class BackgroundTransfer {
         private final Listener listener;
         private ConnectionRequest request;
         private boolean done;
+        /// Where a download goes until it is complete.
+        String part;
+        /// Whether the network thread is at the temporary file.
+        final AtomicBoolean writing = new AtomicBoolean();
+        /// Whether it is over: nothing begins to write then.
+        final AtomicBoolean closed = new AtomicBoolean();
 
         Transfer(String url, String path, boolean upload, Listener listener) {
             this.url = url;
@@ -155,12 +172,17 @@ public final class BackgroundTransfer {
                 return;
             }
             done = true;
+            closed.set(true);
             int status = responseCode;
             boolean ok = status >= 200 && status < 300;
             // A download goes to a temporary file beside the target; only a
             // complete 2xx response replaces the target.
-            if (!upload && !commitDownload(partPath(path), path, ok) && ok) {
+            if (!upload && !commitDownload(part, path, ok) && ok) {
                 status = -1;
+            }
+            if (writing.get()) {
+                // It deletes the file when it is done.
+                WRITING.add(this);
             }
             ACTIVE.remove(this);
             if (ACTIVE.isEmpty() && PROGRESS.listener != null) {
@@ -190,9 +212,13 @@ public final class BackgroundTransfer {
     /// - `url`: the URL to fetch
     ///
     /// - `destinationPath`: the `FileSystemStorage` path to write. The data
-    ///   goes to the same path plus `.part` first and replaces the target only
-    ///   when the response succeeded; a failed or cancelled download leaves
-    ///   the target as it was
+    ///   goes to the same path plus `.part` first, or `.part.2` and so on while
+    ///   another download, or one that was cancelled just now, uses that. Files of
+    ///   these names are taken for what an earlier download left, and deleted. It
+    ///   replaces the target only when the
+    ///   response succeeded; a failed or cancelled download leaves the target
+    ///   as it was. While it is replaced the old file has the same path plus
+    ///   `.part.old`
     ///
     /// - `listener`: progress and completion listener; may be null
     ///
@@ -207,7 +233,10 @@ public final class BackgroundTransfer {
         DownloadRequest r = new DownloadRequest(t);
         r.setUrl(url);
         r.setPost(false);
-        r.setDestinationFile(partPath(destinationPath));
+        recover(destinationPath);
+        t.part = freePart(destinationPath);
+        deleteOldParts(destinationPath);
+        r.setDestinationFile(t.part);
         start(t, r);
         return t;
     }
@@ -246,13 +275,76 @@ public final class BackgroundTransfer {
         return t;
     }
 
-    /// The transfers that have not finished yet.
-    ///
-    /// #### Returns
-    ///
-    /// a copy of the active transfers
     static String partPath(String destinationPath) {
         return destinationPath + ".part";
+    }
+
+    /// Where the old file is while it is replaced. A name of ours: an application
+    /// can keep a `.old` of its own.
+    static String asidePath(String destinationPath) {
+        return partPath(destinationPath) + ".old";
+    }
+
+    /// Puts the old file back when the process ended while it was replaced, or
+    /// deletes it when the new one was there already.
+    private static void recover(String destinationPath) {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        String aside = asidePath(destinationPath);
+        if (fs.exists(aside)) {
+            if (fs.exists(destinationPath)) {
+                fs.delete(aside);
+            } else {
+                fs.rename(aside, nameOf(destinationPath));
+            }
+        }
+    }
+
+    /// A temporary file no other transfer writes: two can have one target.
+    private static String freePart(String destinationPath) {
+        String result = partPath(destinationPath);
+        for (int i = 2; isPart(result); i++) {
+            result = partPath(destinationPath) + "." + i;
+        }
+        return result;
+    }
+
+    /// Deletes what an application that ended left of downloads to this target,
+    /// those behind the first, which the next download overwrites.
+    private static void deleteOldParts(String destinationPath) {
+        FileSystemStorage fs = FileSystemStorage.getInstance();
+        int missing = 0;
+        for (int i = 2; missing < MISSING; i++) {
+            String path = partPath(destinationPath) + "." + i;
+            if (isPart(path)) {
+                missing = 0;
+            } else if (fs.exists(path)) {
+                fs.delete(path);
+                missing = 0;
+            } else {
+                missing++;
+            }
+        }
+    }
+
+    private static boolean isPart(String path) {
+        for (int i = WRITING.size() - 1; i >= 0; i--) {
+            Transfer t = WRITING.get(i);
+            if (!t.writing.get()) {
+                WRITING.remove(i);
+            } else if (path.equals(t.part)) {
+                return true;
+            }
+        }
+        for (Transfer t : ACTIVE) {
+            if (path.equals(t.part)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String nameOf(String path) {
+        return path.substring(path.lastIndexOf('/') + 1);
     }
 
     /// Moves a finished download into place, or deletes what a failed or
@@ -270,18 +362,58 @@ public final class BackgroundTransfer {
             if (!fs.exists(partPath)) {
                 return false;
             }
-            if (fs.exists(destinationPath)) {
-                fs.delete(destinationPath);
+            // Not every port replaces a file by renaming another one to it. The
+            // old one is only put aside, and comes back when that fails.
+            String aside = asidePath(destinationPath);
+            boolean replaces = fs.exists(destinationPath);
+            if (replaces) {
+                if (fs.exists(aside)) {
+                    fs.delete(aside);
+                }
+                fs.rename(destinationPath, nameOf(aside));
             }
-            int slash = destinationPath.lastIndexOf('/');
-            fs.rename(partPath, slash < 0 ? destinationPath : destinationPath.substring(slash + 1));
-            return fs.exists(destinationPath);
+            boolean moved = false;
+            try {
+                fs.rename(partPath, nameOf(destinationPath));
+                moved = !fs.exists(partPath) && fs.exists(destinationPath);
+            } finally {
+                if (moved) {
+                    if (replaces && fs.exists(aside)) {
+                        fs.delete(aside);
+                    }
+                } else {
+                    if (replaces && !fs.exists(destinationPath)) {
+                        fs.rename(aside, nameOf(destinationPath));
+                    }
+                    if (fs.exists(partPath)) {
+                        fs.delete(partPath);
+                    }
+                }
+            }
+            return moved;
         } catch (RuntimeException err) {
             Log.e(err);
+            deletePart(partPath);
             return false;
         }
     }
 
+    private static void deletePart(String path) {
+        try {
+            FileSystemStorage fs = FileSystemStorage.getInstance();
+            if (fs.exists(path)) {
+                fs.delete(path);
+            }
+        } catch (RuntimeException err) {
+            Log.e(err);
+        }
+    }
+
+    /// The transfers that have not finished yet.
+    ///
+    /// #### Returns
+    ///
+    /// a copy of the active transfers
     public static Transfer[] getActiveTransfers() {
         return ACTIVE.toArray(new Transfer[ACTIVE.size()]);
     }
@@ -290,6 +422,8 @@ public final class BackgroundTransfer {
         t.request = r;
         r.setFailSilently(true);
         r.setReadResponseForErrors(false);
+        // A kept answer would end the request without a word to anybody.
+        r.setCacheMode(ConnectionRequest.CachingMode.OFF);
         ACTIVE.add(t);
         if (PROGRESS.listener == null) {
             PROGRESS.listener = new ProgressListener();
@@ -325,7 +459,7 @@ public final class BackgroundTransfer {
         }
     }
 
-    private static final class DownloadRequest extends ConnectionRequest {
+    private static final class DownloadRequest extends ConnectionRequest implements HandlesSilentFailure {
         private final Transfer transfer;
 
         DownloadRequest(Transfer transfer) {
@@ -345,6 +479,24 @@ public final class BackgroundTransfer {
         }
 
         @Override
+        protected void readResponse(InputStream input) throws IOException {
+            transfer.writing.set(true);
+            if (transfer.closed.get()) {
+                // Another download may have the temporary file by now.
+                transfer.writing.set(false);
+                return;
+            }
+            try {
+                super.readResponse(input);
+            } finally {
+                if (transfer.closed.get()) {
+                    deletePart(transfer.part);
+                }
+                transfer.writing.set(false);
+            }
+        }
+
+        @Override
         protected void postResponse() {
             transfer.finish(getResponseCode());
         }
@@ -352,6 +504,14 @@ public final class BackgroundTransfer {
         @Override
         protected void handleErrorResponseCode(int code, String message) {
             CN.callSerially(new Finish(transfer, code));
+        }
+
+        /// Also by the network manager, for one that cannot wait: a request that
+        /// is killed tells nobody.
+        @Override
+        public void kill() {
+            super.kill();
+            CN.callSerially(new Finish(transfer, -1));
         }
 
         @Override
@@ -365,7 +525,7 @@ public final class BackgroundTransfer {
         }
     }
 
-    private static final class UploadRequest extends MultipartRequest {
+    private static final class UploadRequest extends MultipartRequest implements HandlesSilentFailure {
         private final Transfer transfer;
 
         UploadRequest(Transfer transfer) {
@@ -392,6 +552,14 @@ public final class BackgroundTransfer {
         @Override
         protected void handleErrorResponseCode(int code, String message) {
             CN.callSerially(new Finish(transfer, code));
+        }
+
+        /// Also by the network manager, for one that cannot wait: a request that
+        /// is killed tells nobody.
+        @Override
+        public void kill() {
+            super.kill();
+            CN.callSerially(new Finish(transfer, -1));
         }
 
         @Override

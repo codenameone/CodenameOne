@@ -944,7 +944,6 @@ final class BackendBeans {
     /// has none and serves no GraphQL.
     String graphQLSchema;
 
-    /// Whether any bean serves gRPC methods.
     /// The Kotlin type `router { }` returns; a bean of it is mounted as routes.
     static final String ROUTER_FUNCTION = "com/codename1/backend/kotlin/RouterFunction";
 
@@ -958,6 +957,70 @@ final class BackendBeans {
         return false;
     }
 
+    /// The supertype of the bean that says who syncs what.
+    static final String SYNC_RULES = "com/codename1/backend/sync/SyncRules";
+
+    /// The `SyncRules` beans, which make the application a sync server.
+    List<Bean> syncRules() {
+        List<Bean> found = new ArrayList<Bean>();
+        for (Bean b : beans) {
+            if (b.types.contains(SYNC_RULES)) {
+                found.add(b);
+            }
+        }
+        return found;
+    }
+
+    /// Why a `SyncRules` bean can't answer the devices, or null when it can. They are
+    /// asked when a row is written, by a job or at the start as well as by a request,
+    /// and never absent: without rules nothing would record what the server writes,
+    /// and devices would keep old rows.
+    static String refuseSyncRules(Bean bean) {
+        if (bean.isConditional()) {
+            return bean.describe() + " extends SyncRules, which can't depend on a profile or a property."
+                    + " Declare it always, and inject what differs";
+        }
+        if (REQUEST.equals(bean.scope) || SESSION.equals(bean.scope)) {
+            return bean.describe() + " extends SyncRules, which are asked outside requests too, so they"
+                    + " can't have the scope " + bean.scope;
+        }
+        return null;
+    }
+
+    /// Why none of several `SyncRules` beans of a test's application is in use.
+    String noSyncRulesInUse() {
+        StringBuilder primary = new StringBuilder();
+        for (Bean b : syncRules()) {
+            if (b.primary) {
+                primary.append(primary.length() == 0 ? "" : ", ").append(b.describe());
+            }
+        }
+        return "Several beans of this test's application extend com.codename1.backend.sync.SyncRules"
+                + (primary.length() == 0 ? ". Mark the one that answers devices @Primary"
+                : " and are @Primary: " + primary + ". Only the one that answers devices can be");
+    }
+
+    /// The one that answers the devices, or null when there is none or it can't be
+    /// told: an application declares one, and a test may add a `@Primary` one that
+    /// takes its place.
+    Bean syncRulesInUse() {
+        List<Bean> all = syncRules();
+        if (all.size() == 1) {
+            return all.get(0);
+        }
+        Bean primary = null;
+        for (Bean b : all) {
+            if (b.primary) {
+                if (primary != null) {
+                    return null;
+                }
+                primary = b;
+            }
+        }
+        return primary;
+    }
+
+    /// Whether any bean serves gRPC methods.
     boolean hasGrpc() {
         for (Bean b : beans) {
             if (!b.grpc.isEmpty()) {

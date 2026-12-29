@@ -63,10 +63,12 @@ def select(paths, libraries=None):
             result['desktop'].update(libraries)
         if path.startswith('vm/ByteCodeTranslator/') or path in ('vm/pom.xml', 'scripts/check-admob-ios-link.sh'):
             link = True
-        if path in ('scripts/ci/check-ios-cn1lib.py', '.github/workflows/ad-cn1lib-ios-native-check.yml'):
+        if path in ('scripts/ci/check-ios-cn1lib.py', 'scripts/ci/install-xcodegen.sh',
+                    '.github/workflows/ad-cn1lib-ios-native-check.yml'):
             result['ios_ads'].update(ADS)
             link = True
-        if path in ('scripts/ci/check-ios-cn1lib.py', '.github/workflows/ai-cn1lib-native-check.yml'):
+        if path in ('scripts/ci/check-ios-cn1lib.py', 'scripts/ci/install-xcodegen.sh',
+                    '.github/workflows/ai-cn1lib-native-check.yml'):
             result['ios_ai'].update(AI)
         if path in ('scripts/ci/select-cn1lib-checks.py', '.github/workflows/pr.yml'):
             return select(None, libraries)

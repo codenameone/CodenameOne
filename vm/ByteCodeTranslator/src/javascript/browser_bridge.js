@@ -2327,13 +2327,14 @@
     global.addEventListener('touchstart', function(event) {
       var touch = event.touches.length === 1 ? event.touches[0] : null;
       tap = touch && event.target && event.target.id === 'codenameone-canvas'
-          ? { x: touch.clientX, y: touch.clientY, time: Date.now() } : null;
+          ? { x: touch.clientX, y: touch.clientY, time: event.timeStamp } : null;
     }, { capture: true, passive: true });
     global.addEventListener('touchend', function(event) {
       var start = tap, touch = event.changedTouches[0];
       tap = null;
-      // Not a scroll, and not a long press, which selects or opens a menu.
-      if (!start || !touch || fieldSwitch || Date.now() - start.time > 500
+      // Not a scroll, and not a long press, which selects or opens a menu. How long it was is what the
+      // events say: on a busy page the end of a quick tap can be heard of a second later.
+      if (!start || !touch || fieldSwitch || event.timeStamp - start.time > 500
           || Math.abs(touch.clientX - start.x) > 10 || Math.abs(touch.clientY - start.y) > 10) return;
       var field = editableFieldAt(touch.clientX, touch.clientY);
       if (!field) return;

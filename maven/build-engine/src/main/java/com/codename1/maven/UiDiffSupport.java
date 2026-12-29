@@ -122,10 +122,19 @@ public final class UiDiffSupport {
     public static int run(List<String> command, LineSink out) throws IOException, InterruptedException {
         ProcessBuilder pb = new ProcessBuilder(command).redirectErrorStream(true);
         pb.environment().put("CN1_UI_DIFF_PARENT", "1");
+        return drain(pb, null, out);
+    }
+
+    /// Starts a tool and hands on what it prints until it ends.
+    ///
+    /// @param input what it reads from its standard input, or null for one that stays open for as
+    ///        long as this runs, for a tool that ends with it. One that got its input is stopped
+    ///        when the wait is interrupted.
+    static int drain(ProcessBuilder pb, String input, LineSink out) throws IOException, InterruptedException {
         final Process p = pb.start();
         // A read from a pipe cannot be interrupted, and a cancelled build is an interrupt.
         final BlockingQueue<String[]> lines = new LinkedBlockingQueue<String[]>();
-        Thread reader = new Thread("ui-diff output") {
+        Thread reader = new Thread("tool output") {
             @Override
             public void run() {
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(),
@@ -134,7 +143,7 @@ public final class UiDiffSupport {
                         lines.add(new String[]{line});
                     }
                 } catch (IOException e) {
-                    lines.add(new String[]{"the UI diff's output ended early: " + e.getMessage()});
+                    lines.add(new String[]{"the output ended early: " + e.getMessage()});
                 } finally {
                     lines.add(new String[0]);
                 }
@@ -142,11 +151,37 @@ public final class UiDiffSupport {
         };
         reader.setDaemon(true);
         reader.start();
-        try (OutputStream held = p.getOutputStream()) {
+        OutputStream held = p.getOutputStream();
+        try {
+            if (input != null) {
+                try {
+                    held.write(input.getBytes(StandardCharsets.UTF_8));
+                    held.close();
+                } catch (IOException e) {
+                    // It ended without reading: what it printed says why.
+                    out.line("the tool did not read its arguments: " + e.getMessage());
+                }
+            }
             for (String[] line = lines.take(); line.length > 0; line = lines.take()) {
                 out.line(line[0]);
             }
             return p.waitFor();
+        } finally {
+            close(held);
+            if (input != null) {
+                p.destroy();
+            }
+        }
+    }
+
+    /// Closes the input of a tool. On Java 8 that writes what is left in the buffer, and fails once
+    /// more for a tool that has ended: what it printed and its status are the answer all the same.
+    private static boolean close(OutputStream held) {
+        try {
+            held.close();
+            return true;
+        } catch (IOException e) {
+            return false;
         }
     }
 
