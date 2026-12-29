@@ -4175,6 +4175,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-29T01:01:08+00:00"
+      },
+      "devto": {
+        "id": 5406131,
+        "url": "https://dev.to/codenameone/vibe-code-3d-apps-that-compile-a-threejs-api-in-java-497a",
+        "syndicated_at": "2026-12-29T15:00:14+00:00"
       }
     }
   }
