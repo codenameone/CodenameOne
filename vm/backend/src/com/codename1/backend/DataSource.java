@@ -84,6 +84,8 @@ public final class DataSource {
     private final int maxSize;
     private final int busyTimeoutMillis;
     private final long borrowTimeoutMillis;
+    /// How long a connection may be idle before it is asked whether it still works.
+    private static final long RESTED_MILLIS = 500;
     private final Dialect dialect;
     /// A statement run on every connection as it opens, or null. How a pool is
     /// pinned to one schema (`SET search_path`, `USE`) for a schema per tenant.
@@ -328,6 +330,7 @@ public final class DataSource {
         long nap = 1;
         while (true) {
             boolean reserved = false;
+            Database rested = null;
             synchronized (this) {
                 // Checked before the idle list rather than only when it is
                 // empty: close() can run while a borrower still holds a
@@ -340,7 +343,12 @@ public final class DataSource {
                 while (served && !idle.isEmpty()) {
                     Database candidate = (Database) idle.remove(idle.size() - 1);
                     if (candidate.isOpen()) {
-                        return candidate;
+                        if (!mayHaveBeenDropped(candidate)) {
+                            return candidate;
+                        }
+                        rested = candidate;
+                        takeTurn(place);
+                        break;
                     }
                     // A connection the server hung up on, or one closed by an
                     // error it could not resynchronize from. Dropping it here
@@ -348,16 +356,15 @@ public final class DataSource {
                     // failed request and every request that borrows it afterwards.
                     discard(candidate);
                 }
-                if (served && url != null && all.size() + opening < maxSize) {
+                // One that rested is asked below, outside the monitor: it takes a round trip.
+                if (rested == null && served && url != null && all.size() + opening < maxSize) {
                     opening++;
                     reserved = true;
                     // What it waited for is counted in `opening` from here on. In the
                     // queue as well it would count twice, and keep the ones behind it
                     // from a connection that is idle for as long as this one opens.
-                    if (leave(place) && !waiting.isEmpty()) {
-                        notifyAll();
-                    }
-                } else {
+                    takeTurn(place);
+                } else if (rested == null) {
                     if (url == null && all.isEmpty()) {
                         // A pool made by of(): it wraps ONE connection somebody
                         // else opened and has no URL to open another from. Once
@@ -393,6 +400,13 @@ public final class DataSource {
                     nap = ahead < maxSize ? Math.min(2, nap) : nap;
                 }
             }
+            if (rested != null) {
+                Database answered = askRested(rested);
+                if (answered != null) {
+                    return answered;
+                }
+                continue;
+            }
             if (reserved) {
                 return openReserved();
             }
@@ -401,6 +415,48 @@ public final class DataSource {
             HttpServer.napUntil(Math.min(deadline, now + nap));
             nap = Math.min(20, nap * 2);
         }
+    }
+
+    /// Out of the queue, with what this borrower waited for. Called with the monitor held.
+    private void takeTurn(Object place) {
+        if (leave(place) && !waiting.isEmpty()) {
+            notifyAll();
+        }
+    }
+
+    /// Whether a server had the time to hang up on an idle connection. It does not say so to
+    /// anybody who is not reading: a database that was restarted, for an update of the machine
+    /// say, left every connection here open by the look of it, and each of them failed one
+    /// request. One that was used a moment ago is not asked, so a busy pool pays nothing.
+    private boolean mayHaveBeenDropped(Database db) {
+        if (dialect == Dialect.SQLITE) { //NOPMD CompareObjectsWithEquals - the dialects are singletons
+            return false;
+        }
+        long rested = System.currentTimeMillis() - db.restingSince;
+        return rested < 0 || rested >= RESTED_MILLIS;
+    }
+
+    /// The connection if the server still answers on it, else one opened in its place, or null
+    /// for a pool that cannot open any, where the next look finds out what to say.
+    private Database askRested(Database db) throws IOException {
+        boolean answers = false;
+        try {
+            answers = db.answers();
+        } finally {
+            if (!answers) {
+                synchronized (this) {
+                    if (url != null) {
+                        // Its slot is this borrower's, before anybody can take it.
+                        opening++;
+                    }
+                    discard(db);
+                }
+            }
+        }
+        if (answers) {
+            return db;
+        }
+        return url == null ? null : openReserved();
     }
 
     /// Whether it is this borrower's turn: as many connections can be had as there
@@ -511,6 +567,7 @@ public final class DataSource {
             discard(db);
             return;
         }
+        db.restingSince = System.currentTimeMillis();
         idle.add(db);
         notifyAll();
     }
