@@ -76,7 +76,7 @@ public class ChartInteractionTest extends UITestBase {
         int py = ctx.getPlotY() + ctx.getPlotHeight() / 2;
         double before = xAt(c, ctx, px);
         double span = c.getXAxis().getVisibleMax() - c.getXAxis().getVisibleMin();
-        assertTrue(c.mouseWheel(new WheelEvent(c, px, py, 0, -120, false, 0)));
+        assertTrue(c.mouseWheel(new WheelEvent(c, px, py, 0, 120, false, 0)));
         double after = xAt(c, ctx, px);
         double zoomedSpan = c.getXAxis().getVisibleMax() - c.getXAxis().getVisibleMin();
         assertTrue(zoomedSpan < span, "zoomed in");
