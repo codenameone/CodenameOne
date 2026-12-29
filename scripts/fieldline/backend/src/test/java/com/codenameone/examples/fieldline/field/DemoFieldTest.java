@@ -35,7 +35,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /// The demo week, and what a planner run leaves alone in it.
-@BackendTest
+// Its own database, and so its own server: it starts from a week nobody has planned
+// since, and leaves one with a technician taken out.
+@BackendTest(properties = "cn1.datasource.url=:memory:")
 class DemoFieldTest {
     @Autowired
     private DemoAccounts demo;
