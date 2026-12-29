@@ -2199,11 +2199,14 @@
       if (!nativeSelectionElement(event.target)) clear();
       textPress = null;
       textTouched = event.touches.length === 1
-        && { x: event.touches[0].clientX, y: event.touches[0].clientY };
+        && { x: event.touches[0].clientX, y: event.touches[0].clientY, at: Date.now() };
     }, true);
-    // A finger that was lifted without a long press leaves nothing behind.
-    doc.addEventListener('touchend', function() {
-      textTouched = false;
+    // A finger that was lifted without a long press leaves nothing behind. After one the answer may
+    // still be on its way, so its place is kept until the next touch.
+    doc.addEventListener('touchend', function(event) {
+      var t = event.changedTouches[0];
+      if (!textTouched || event.touches.length || Date.now() - textTouched.at < 500
+          || Math.max(Math.abs(t.clientX - textTouched.x), Math.abs(t.clientY - textTouched.y)) > 10) textTouched = false;
       if (textRuns.length && global.getSelection().isCollapsed) forgetTextRuns();
     }, true);
     // A touch is cancelled for a scroll of the page, but also for the selection a long press makes.
@@ -2349,6 +2352,13 @@
     if (touch) {
       // The browser looks for the text under the finger when the long press is over.
       textRuns.forEach(function(run) { run.el.classList.add('cn1-text-held'); });
+      // On a slow phone it looked before this answer came, and the word is selected here.
+      global.setTimeout(function() {
+        if (textTouched !== press || !global.getSelection().isCollapsed) return;
+        var place = textPositionAt(press.x, press.y), word = place && wordAt(place);
+        if (word && word.start < word.end) global.getSelection().setBaseAndExtent(place.node, word.start, place.node, word.end);
+        else forgetTextRuns();
+      }, Math.max(0, 700 - (Date.now() - press.at)));
     } else {
       textPress.ready = true;
       selectPressedText();

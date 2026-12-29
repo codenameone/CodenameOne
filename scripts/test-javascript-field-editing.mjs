@@ -535,6 +535,14 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           assert.ok(await top('Row number 1') < before - 10, 'the page scrolled by ' + (before - await top('Row number 3')));
           await selected(page, '');
         }],
+        ...[1000, 2000].map(duration => ['a press of ' + duration + ' ms selects a word when the answer comes late', async page => {
+          await selectable(page);
+          const touch = await page.context().newCDPSession(page);
+          const at = await letter(page, 'Row number 1', 5);
+          await page.evaluate(() => { window.__lag = 400; });
+          await touch.send('Input.synthesizeTapGesture', { ...at, duration, gestureSourceType: 'touch' });
+          await selected(page, 'number');
+        }]),
         ['taps are the application\'s after a selection and after a late answer', async page => {
           await selectable(page);
           const touch = await page.context().newCDPSession(page);

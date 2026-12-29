@@ -61,7 +61,7 @@ MIN_RUNS = 2
 
 
 def warm_start(rows, runtime):
-    """The fastest start of the warm runs after the first round, as server_medians skips it.
+    """The fastest start after the first round, as server_medians skips it.
 
     The fastest, not the median. A run is one start, so each sample is the
     server's start plus whatever the runner was doing in those milliseconds,
@@ -74,11 +74,15 @@ def warm_start(rows, runtime):
     Those figures, and every start before run.sh's resident poller, were read
     through a poll that forked curl, in steps of one turn of it (about 12 ms on
     CI's runner); the poller reads to under a millisecond. See launch in run.sh.
+
+    Cold starts count as well. A cold start does all that a warm one does and reads
+    its files from the disk besides, so a warm start costs at most that much. One
+    job's warm starts read 38 to 39 against cold ones of 15 to 25, with every phase
+    2.4 times as long, the one before main included: that is the runner.
     """
     starts = [charts.number(fields[2]) for fields in rows if fields[0] == runtime][2:]
     modes = [fields[1] for fields in rows if fields[0] == runtime][2:]
-    warm = [v for v, mode in zip(starts, modes) if mode == "warm"]
-    return min(warm) if warm else None
+    return min(starts) if "warm" in modes else None
 
 
 def main():
