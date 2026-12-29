@@ -1,0 +1,143 @@
+name: App Advisor
+
+# The App Advisor lives outside the Maven reactor (scripts/app-advisor) and PR
+# CI ignores scripts/**, so nothing else compiles or tests it. Its tests drive every
+# view and the MCP tools over a project they write themselves, under xvfb.
+#
+# A pull request runs it only when the advisor's own files change. It is an ordinary
+# application over core and the JavaSE port, whose API stays compatible, so a change
+# there does not run it; the nightly run catches one that breaks it anyway.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '11 0 * * *'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches:
+      - master
+    paths:
+      - '.github/workflows/app-advisor.yml'
+      - 'scripts/app-advisor/**'
+      - 'scripts/app-advisor/pom.xml'
+      - '!scripts/app-advisor/**/*.md'
+      - 'maven/app-advisor/**'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/*Permission*.java'
+      # What the iOS and Mac decisions call. IPhoneBuilder changes too often for that alone.
+      - 'maven/build-engine/src/main/java/com/codename1/builders/SurfacesManifest.java'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/WatchNativeBuilder.java'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/TvNativeBuilder.java'
+      - 'maven/build-engine/src/main/java/com/codename1/builders/MacOS*.java'
+      # The hints it knows, their risks, and how a build merges them.
+      - 'CodenameOne/src/com/codename1/annotations/buildhints/**'
+      - 'maven/build-hint-catalog/**'
+      - 'maven/build-hint-tools/**'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/LibraryHintMerger.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/AnnotationBuildHints.java'
+      - 'maven/codenameone-maven-plugin/src/main/java/com/codename1/maven/AdvisorMojo.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/AdvisorSupport.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/UiDiffSupport.java'
+      - 'maven/build-engine/src/main/java/com/codename1/maven/DesktopTool.java'
+      - 'maven/codenameone-gradle-plugin/src/main/java/com/codename1/gradle/ToolSupport.java'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app-advisor:
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: ghcr.io/codenameone/codenameone/pr-ci-container:latest
+    defaults:
+      run:
+        shell: bash
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Cache Maven dependencies
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            ${{ runner.os }}-m2
+
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
+      - name: Prepare Codename One binaries
+        # The JavaSE port needs jfxrt.jar from cn1-binaries; without it the
+        # build fails with a large, misleading set of missing javafx.* errors.
+        run: |
+          set -euo pipefail
+          rm -rf maven/target/cn1-binaries
+          mkdir -p maven/target
+          cp -r /opt/cn1-binaries maven/target/cn1-binaries
+
+      - name: Install Codename One artifacts (JDK 8)
+        # JAVA_HOME_8 / JAVA_HOME_17 are container image environment variables,
+        # so they are expanded by the shell rather than the env context.
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          # Retried: Central has been answering 403 on this runner pool, and Maven treats a
+          # failed build-extension resolution as permanent -- the job dies in setup having
+          # proved nothing. Same rationale as setup-workspace.sh's mvn_retry.
+          bash ../scripts/ci/retry.sh mvn -B install -Plocal-dev-javase -DskipTests \
+            -Darchetype.test.skip=true -Dmaven.javadoc.skip=true \
+            -Dcn1.binaries="${GITHUB_WORKSPACE}/maven/target/cn1-binaries"
+
+      - name: Test the review engine (JDK 8)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_8}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd maven
+          mvn -B -pl app-advisor test
+          mvn -B -pl build-engine test -Dtest='AdvisorSupportTest,UiDiffSupportTest,*Permission*'
+
+      # JDK 17: the app tests run on the JavaSE port at the runtime level it ships with.
+      - name: Run App Advisor tests (JDK 17)
+        run: |
+          set -euo pipefail
+          git config --global --add safe.directory '*'
+          export JAVA_HOME="${JAVA_HOME_17}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd scripts/app-advisor
+          xvfb-run -a mvn -B -pl javase -am -Pexecutable-jar clean test -Dcodename1.platform=javase
+
+      - name: Package the executable App Advisor (JDK 17)
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="${JAVA_HOME_17}"
+          export PATH="${JAVA_HOME}/bin:${PATH}"
+          cd scripts/app-advisor
+          xvfb-run -a bash ../../scripts/ci/retry.sh \
+            mvn -B -pl javase -am -Pexecutable-jar package \
+            -Dcodename1.platform=javase -Dmaven.test.skip=true
+          ls javase/target/codenameone-app-advisor-window-*.jar
+
+      - name: Upload App Advisor test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-advisor-test-reports
+          path: scripts/app-advisor/javase/target/surefire-reports
+          if-no-files-found: warn
+          retention-days: 14
+
+      # For a look at what the tests saw. The developer guide's pictures are committed
+      # in docs/developer-guide/img and nothing replaces them from here.
+      - name: Upload the pictures of the window
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: app-advisor-screens
+          path: scripts/app-advisor/javase/target/guide-screens
+          if-no-files-found: warn
+          retention-days: 14

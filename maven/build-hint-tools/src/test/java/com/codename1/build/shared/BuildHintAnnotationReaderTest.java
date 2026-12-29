@@ -36,6 +36,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
@@ -101,6 +102,9 @@ public class BuildHintAnnotationReaderTest {
         check(out, at + "enum", expected.enumName(), actual.enumName());
         check(out, at + "aliasOf", expected.aliasOf(), actual.aliasOf());
         check(out, at + "deprecated", expected.deprecated(), actual.deprecated());
+        check(out, at + "risk", expected.risk(), actual.risk());
+        check(out, at + "riskWhen", expected.riskWhen(), actual.riskWhen());
+        check(out, at + "riskBlocksRelease", expected.riskBlocksRelease(), actual.riskBlocksRelease());
         check(out, at + "external", expected.isExternal(), actual.isExternal());
         check(out, at + "enterpriseOnly", expected.isEnterpriseOnly(), actual.isEnterpriseOnly());
         check(out, at + "link", expected.link(), actual.link());
@@ -166,6 +170,7 @@ public class BuildHintAnnotationReaderTest {
                 + "\n    /// A probe attribute that exists only in this test's copy.\n"
                 + "    @Hint(name = \"ios.probeAlias\", aliasOf = \"ios.pods\",\n"
                 + "          deprecated = \"Use ios.pods.\", external = true,\n"
+                + "          risk = \"Drops the pods.\", riskWhen = \"none|off\", riskBlocksRelease = true,\n"
                 + "          enterpriseOnly = true, link = \"https://example.invalid/probe\")\n"
                 + "    String probeAlias() default \"\";\n"
                 + text.substring(lastBrace)).getBytes("UTF-8"));
@@ -181,6 +186,9 @@ public class BuildHintAnnotationReaderTest {
         assertEquals("Use ios.pods.", probe.deprecated());
         assertTrue(probe.isExternal());
         assertTrue(probe.isEnterpriseOnly());
+        assertEquals("Drops the pods.", probe.riskOf(" off "));
+        assertNull(probe.riskOf("Firebase"));
+        assertTrue(probe.riskBlocksRelease());
         assertEquals("https://example.invalid/probe", probe.link());
     }
 

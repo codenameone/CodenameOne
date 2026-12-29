@@ -3,3 +3,15 @@
 #   OLD package@version reason                    why not the current version
 #   UNREAD path: what was not checked | reason    the text of its NOT CHECKED line, copied whole; how it was checked instead
 # A line that is about nothing in the tree is an error: take it out with what it was for.
+OLD com.github.spotbugs:spotbugs-maven-plugin@4.7.3.4 The version of every module on the gate, run on JDK 8; one module on another SpotBugs would be judged by other rules
+OLD org.apache.maven.plugins:maven-gpg-plugin@1.5 The version maven/pom.xml signs the rest of the release with, and it takes the passphrase the way release.yml passes it
+OLD org.sonatype.central:central-publishing-maven-plugin@0.8.0 The version maven/pom.xml stages the rest of the release with; the scripts that publish read the layout it writes
+OLD org.codehaus.mojo:exec-maven-plugin@3.6.4 The newest that runs on Maven 3.6.3; later ones need 3.9, and the framework builds with Maven 3.6 and up
+OLD org.codehaus.mojo:build-helper-maven-plugin@3.6.2 The newest that runs on Maven 3.6.3; later ones need 3.9, and the framework builds with Maven 3.6 and up
+OLD org.codehaus.mojo:properties-maven-plugin@1.3.1 The newest that runs on Maven 3.6.3; later ones need 3.9, and the framework builds with Maven 3.6 and up
+OLD org.apache.maven.plugins:maven-surefire-plugin@3.6.1 The newest that runs on Maven 3.6.3; later ones need 3.9, and the framework builds with Maven 3.6 and up
+OLD org.junit.jupiter:junit-jupiter-api@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8
+OLD org.junit.jupiter:junit-jupiter-engine@5.10.2 JUnit 6 needs Java 17, and the window and its tests are compiled for Java 8
+UNREAD .github/workflows/app-advisor.yml: container: defaults: | The image is pr-ci-container, built in this repository and used by the other workflows
+UNREAD maven/CodeNameOneBuildClient.jar: a binary file, sha256 6365415ddf67c4a9 | Compared entry by entry with the one it replaces: only our own CodeNameOneBuildTask.class differs, which takes a 1024x1024 icon
+UNREAD maven/update-version.sh: [ -f "$f" ] && perl -pi -e "s{<version>\Q$oldVersion\E</version>}{<version>$version</version>}g" "$f" | Writes the version of this release into our own poms, and names no dependency

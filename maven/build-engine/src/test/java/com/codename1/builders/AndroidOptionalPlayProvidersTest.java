@@ -102,15 +102,13 @@ class AndroidOptionalPlayProvidersTest {
 
     @Test
     void theClassScanSetsEachFlagForItsExactClass() throws IOException {
-        String source = new String(Files.readAllBytes(
-                new File("src/main/java/com/codename1/builders/AndroidGradleBuilder.java").toPath()),
-                StandardCharsets.UTF_8);
+        String source = BuilderSources.read("AndroidGradleBuilder");
         assertTrue(source.contains("if (\"com/codename1/system/AppUpdates\".equals(cls)) {\n"
-                + "                        usesAppUpdates = true;"));
+                + "                    usesAppUpdates = true;"));
         assertTrue(source.contains("if (\"com/codename1/media/GoogleCast\".equals(cls)) {\n"
-                + "                        usesGoogleCast = true;"));
+                + "                    usesGoogleCast = true;"));
         assertTrue(source.contains("if (\"com/codename1/payment/PlatformPay\".equals(cls)) {\n"
-                + "                        usesPlatformPay = true;"));
+                + "                    usesPlatformPay = true;"));
     }
 
     private static PlatformFeatureCatalog.Entry entry(String cls) {

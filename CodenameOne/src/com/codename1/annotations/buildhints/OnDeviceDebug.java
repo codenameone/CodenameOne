@@ -49,7 +49,9 @@ public @interface OnDeviceDebug {
     /// Has no effect on builds that don't carry it -- release builds are
     /// unaffected. See the On-Device Debugging (Android) chapter for the full
     /// flow.
-    @Hint(name = "android.onDeviceDebug", platform = "android")
+    @Hint(name = "android.onDeviceDebug", platform = "android", riskWhen = "true", riskBlocksRelease = true,
+            risk = "The application is debuggable: anyone with a cable can read its memory and data, and Play "
+                    + "refuses the upload. Remove it before the store build.")
     Toggle android() default Toggle.DEFAULT;
 
     /// Boolean true/false defaults to false. When `true`, the iOS build links a

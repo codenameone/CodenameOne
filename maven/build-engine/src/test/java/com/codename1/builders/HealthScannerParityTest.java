@@ -24,9 +24,6 @@ package com.codename1.builders;
 
 import org.junit.jupiter.api.Test;
 
-import java.io.File;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -48,13 +45,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 public class HealthScannerParityTest {
 
+    /** What closes the block opened on the line at {@code at}: a brace at its indentation. */
+    private static String blockEnd(String src, int at) {
+        int line = src.lastIndexOf('\n', at) + 1;
+        int text = line;
+        while (src.charAt(text) == ' ') {
+            text++;
+        }
+        return "\n" + src.substring(line, text) + "}";
+    }
+
     private static String source(String simpleName) throws Exception {
-        File f = new File("src/main/java/com/codename1/builders/"
-                + simpleName + ".java");
-        assertTrue(f.exists(), "scanner source must be readable: "
-                + f.getAbsolutePath());
-        return new String(Files.readAllBytes(f.toPath()),
-                StandardCharsets.UTF_8);
+        return BuilderSources.read(simpleName);
     }
 
     /**
@@ -148,7 +150,7 @@ public class HealthScannerParityTest {
             // earlier ones are the facade condition and its comments.
             int at = src.lastIndexOf("startsWith(\"getWorkouts\")");
             assertTrue(at > 0, builder + " must classify getWorkouts");
-            int end = src.indexOf("\n                        }", at);
+            int end = src.indexOf(blockEnd(src, at), at);
             if (end < 0) {
                 end = Math.min(src.length(), at + 1600);
             }
@@ -182,7 +184,7 @@ public class HealthScannerParityTest {
             int at = src.indexOf("\"com/codename1/health/workout/\") == 0");
             assertTrue(at > 0,
                     builder + " must classify the workout package");
-            int end = src.indexOf("\n                        }", at);
+            int end = src.indexOf(blockEnd(src, at), at);
             if (end < 0) {
                 end = Math.min(src.length(), at + 1600);
             }
