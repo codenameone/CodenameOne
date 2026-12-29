@@ -1084,14 +1084,31 @@ public class AppBuilder {
 
     /**
      * Merge a set of jars into a single jar file.
-     * @param dest The destination jar file. Also the first source if it already exists.
+     *
+     * <p>A class that several sources have is taken from the first of them, as a class
+     * path does. The sources do repeat classes: the ORM's enhancer writes its own copy of
+     * an entity from a dependency into the application's classes. With both in the jar,
+     * whoever unpacks it is left with the last, which lacks what the generated code calls.
+     * Other files are merged as they are.</p>
+     *
+     * @param dest The destination jar file, which does not exist yet.
      * @param src The source jar files to be merged into the destination.
      */
-    private  void mergeJars(File dest, File... src) {
+    private  void mergeJars(File dest, File... src) throws IOException {
         Zip task = (Zip)antProject.createTask("zip");
         task.setDestFile(dest);
         task.setUpdate(true);
+        Set<String> merged = new HashSet<String>();
         for (File srcFile : src) {
+            List<String> repeated = new ArrayList<String>();
+            for (String name : classFiles(srcFile)) {
+                if (!merged.add(name)) {
+                    repeated.add(name);
+                }
+            }
+            if (!repeated.isEmpty()) {
+                getLog().debug("Already merged, not taken from " + srcFile + ": " + repeated);
+            }
 
             if (srcFile.isDirectory()) {
                 FileSet fs = new FileSet();
@@ -1100,6 +1117,7 @@ public class AppBuilder {
                 fs.setExcludes("**/META-INF/versions/**");
                 fs.setProject(this.antProject);
                 fs.setDir(srcFile);
+                fs.appendExcludes(repeated.toArray(new String[0]));
                 task.addFileset(fs);
 
             } else {
@@ -1109,10 +1127,32 @@ public class AppBuilder {
                 fileset.setExcludes("**/META-INF/versions/**");
                 fileset.setProject(antProject);
                 fileset.setSrc(srcFile);
+                fileset.appendExcludes(repeated.toArray(new String[0]));
                 task.addZipfileset(fileset);
             }
         }
         task.execute();
+    }
+
+    /** The class files in a directory or a jar, each once, by path with forward slashes. */
+    private static Set<String> classFiles(File source) throws IOException {
+        Set<String> names = new LinkedHashSet<String>();
+        if (source.isDirectory()) {
+            for (File file : FileUtils.listFiles(source, new String[] {"class"}, true)) {
+                names.add(source.toPath().relativize(file.toPath()).toString().replace(File.separatorChar, '/'));
+            }
+            return names;
+        }
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(source)) {
+            Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                String name = entries.nextElement().getName();
+                if (name.endsWith(".class")) {
+                    names.add(name);
+                }
+            }
+        }
+        return names;
     }
 
     /**
@@ -1257,10 +1297,11 @@ public class AppBuilder {
 
     /**
      * The record of what a staged jar was merged from, one absolute path per line in merge
-     * order. Compared, not parsed: any difference means the cached jar is not this build's.
+     * order, after a line on how it was merged: a jar from before that line may hold a class
+     * twice. Compared, not parsed: any difference means the cached jar is not this build's.
      */
     static String describeStagedInputs(List<File> jarsToMerge) {
-        StringBuilder sb = new StringBuilder();
+        StringBuilder sb = new StringBuilder("each class from its first source\n");
         for (File f : jarsToMerge) {
             sb.append(f.getAbsolutePath()).append('\n');
         }
@@ -2070,7 +2111,12 @@ public class AppBuilder {
             getLog().info(jarWithDependencies + " not found.  Generating jar with dependencies now");
             getLog().debug("Merging into jar with dependencies: "+jarsToMerge);
             stagedInputsFile.delete();
-            mergeJars(jarWithDependencies, jarsToMerge.toArray(new File[jarsToMerge.size()]));
+            try {
+                mergeJars(jarWithDependencies, jarsToMerge.toArray(new File[jarsToMerge.size()]));
+            } catch (IOException ex) {
+                throw new BuildExecutionException("Failed to merge the application's classes into "
+                        + jarWithDependencies, ex);
+            }
             writeStringToFile(stagedInputsFile, stagedInputs);
         }
 
