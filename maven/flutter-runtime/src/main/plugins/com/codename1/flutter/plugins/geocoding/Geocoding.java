@@ -23,12 +23,14 @@
  */
 package com.codename1.flutter.plugins.geocoding;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.Util;
 import com.codename1.ui.Display;
 
+import com.codename1.ui.CN;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -95,12 +97,19 @@ public final class Geocoding {
                 for (Object r : results) {
                     Object geo = r instanceof Map ? ((Map<?, ?>) r).get("geometry") : null;
                     Object loc = geo instanceof Map ? ((Map<?, ?>) geo).get("location") : null;
-                    if (loc instanceof Map) {
-                        out.add(new Location(num(((Map<?, ?>) loc).get("lat")), num(((Map<?, ?>) loc).get("lng")),
+                    Object lat = loc instanceof Map ? ((Map<?, ?>) loc).get("lat") : null;
+                    Object lng = loc instanceof Map ? ((Map<?, ?>) loc).get("lng") : null;
+                    // Half a position is another place.
+                    if (lat instanceof Number && lng instanceof Number) {
+                        out.add(new Location(((Number) lat).doubleValue(), ((Number) lng).doubleValue(),
                                 DateTime.now()));
                     }
                 }
-                done.complete(out);
+                if (out.isEmpty()) {
+                    failed(new NoResultFoundException());
+                } else {
+                    done.complete(out);
+                }
             }
 
             @Override
@@ -109,10 +118,6 @@ public final class Geocoding {
             }
         });
         return done.future();
-    }
-
-    private static double num(Object o) {
-        return o instanceof Number ? ((Number) o).doubleValue() : 0;
     }
 
     private static String apiKey() {
@@ -139,39 +144,80 @@ public final class Geocoding {
         if (locale != null) {
             url += "&language=" + Util.encodeUrl(locale.replace('_', '-'));
         }
-        ConnectionRequest req = new ConnectionRequest() {
-            private List<?> found;
-
-            @Override
-            protected void readResponse(InputStream input) throws IOException {
-                Map<String, Object> m = new JSONParser().parseJSON(new InputStreamReader(input, "UTF-8"));
-                Object r = m == null ? null : m.get("results");
-                found = r instanceof List ? (List<?>) r : null;
-            }
-
-            @Override
-            protected void postResponse() {
-                if (found == null || found.isEmpty()) {
-                    answer.failed(new NoResultFoundException());
-                } else {
-                    answer.results(found);
-                }
-            }
-
-            @Override
-            protected void handleException(Exception err) {
-                answer.failed(new NoResultFoundException(String.valueOf(err.getMessage())));
-            }
-
-            @Override
-            protected void handleErrorResponseCode(int code, String message) {
-                answer.failed(new NoResultFoundException("HTTP " + code));
-            }
-        };
+        Lookup req = new Lookup(answer);
         req.setUrl(url);
-        req.setPost(false);
-        req.setFailSilently(true);
         NetworkManager.getInstance().addToQueue(req);
+    }
+
+    /// Answers once, on the EDT, whatever becomes of it.
+    static final class Lookup extends ConnectionRequest implements HandlesSilentFailure {
+        private final Answer answer;
+        private List<?> found;
+        private String status;
+        private boolean over;
+
+        Lookup(Answer answer) {
+            this.answer = answer;
+            // Else an error would be answered twice.
+            setReadResponseForErrors(false);
+            setPost(false);
+            setFailSilently(true);
+        }
+
+        @Override
+        protected void readResponse(InputStream input) throws IOException {
+            Map<String, Object> m = new JSONParser().parseJSON(new InputStreamReader(input, "UTF-8"));
+            Object r = m == null ? null : m.get("results");
+            found = r instanceof List ? (List<?>) r : null;
+            // Last in the answer: without it the connection ended before the answer did.
+            Object s = m == null ? null : m.get("status");
+            status = s instanceof String ? (String) s : "The answer was cut short";
+        }
+
+        @Override
+        protected void postResponse() {
+            if (over) {
+                return;
+            }
+            over = true;
+            if (!"OK".equals(status) && !"ZERO_RESULTS".equals(status)) {
+                answer.failed(new NoResultFoundException(status));
+            } else if (found == null || found.isEmpty()) {
+                answer.failed(new NoResultFoundException());
+            } else {
+                answer.results(found);
+            }
+        }
+
+        @Override
+        protected void handleException(Exception err) {
+            failed(String.valueOf(err.getMessage()));
+        }
+
+        @Override
+        protected void handleErrorResponseCode(int code, String message) {
+            failed("HTTP " + code);
+        }
+
+        /// Nobody else says so of a request that was ended.
+        @Override
+        public void kill() {
+            super.kill();
+            failed("The request was ended");
+        }
+
+        private void failed(final String why) {
+            CN.callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    if (over) {
+                        return;
+                    }
+                    over = true;
+                    answer.failed(new NoResultFoundException(why));
+                }
+            });
+        }
     }
 
     static Placemark placemark(Map<?, ?> r) {

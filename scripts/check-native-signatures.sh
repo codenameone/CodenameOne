@@ -59,14 +59,20 @@ if [[ -d "$REPO_ROOT/vm/backend/impl/parparvm" ]] && command -v javac >/dev/null
   # vm/JavaAPI on the class path: the backend installs the class library's
   # file host (com.codename1.impl.JdkHost, PosixJdkHost), which only JavaAPI
   # has. The JDK still answers java.* -- the class path cannot override it.
+  # The list goes through a file: past 128 KB xargs runs javac a second time, and
+  # neither half compiles without the other.
+  backend_list="$REPO_ROOT/$backend_build.sources"
+  backend_log="$REPO_ROOT/$backend_build.log"
   if { find "$REPO_ROOT/vm/backend/src" "$REPO_ROOT/vm/backend/impl/parparvm" \
               -name '*.java' -print \
        && "$REPO_ROOT/vm/backend/shared-sources.sh"; } \
-       | tr '\n' '\0' | xargs -0 javac -nowarn -cp "$REPO_ROOT/vm/JavaAPI/target/classes" \
-           -d "$REPO_ROOT/$backend_build" >/dev/null 2>&1; then
+       | sed 's/.*/"&"/' > "$backend_list" \
+     && javac -nowarn -cp "$REPO_ROOT/vm/JavaAPI/target/classes" \
+           -d "$REPO_ROOT/$backend_build" "@$backend_list" > "$backend_log" 2>&1; then
     BACKEND_CLASSES="$backend_build"
   else
     echo "check-native-signatures: could not compile the backend's ParparVM sources" >&2
+    tail -n 20 "$backend_log" >&2
   fi
 fi
 

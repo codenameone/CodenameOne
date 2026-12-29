@@ -25,9 +25,11 @@ package com.codename1.io.graphql;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.Data;
 import com.codename1.io.JSONParser;
+import com.codename1.io.NetworkEvent;
 import com.codename1.mapping.Mapper;
 import com.codename1.mapping.Mappers;
 import com.codename1.ui.CN;
+import com.codename1.ui.events.ActionListener;
 import com.codename1.util.OnComplete;
 
 import java.io.IOException;
@@ -270,11 +272,21 @@ public final class GraphQL {
         private int failedCode;
         private String failedMessage;
 
-        GraphQLConnection(Class<T> dataType, OnComplete<GraphQLResponse<T>> callback) {
+        GraphQLConnection(Class<T> dataType, final OnComplete<GraphQLResponse<T>> callback) {
             this.dataType = dataType;
             this.callback = callback;
             setFailSilently(true);
             setReadResponseForErrors(true);
+            // Without a connection there is no response to report it in.
+            addExceptionListener(new ActionListener<NetworkEvent>() {
+                @Override
+                public void actionPerformed(NetworkEvent evt) {
+                    Exception error = evt.getError();
+                    // It may have been lost after the status had arrived.
+                    callback.completed(new GraphQLResponse<T>(getResponseCode(), null,
+                            Collections.<GraphQLError>emptyList(), error.getMessage() == null ? error.toString() : error.getMessage()));
+                }
+            });
         }
 
         @Override
@@ -287,16 +299,15 @@ public final class GraphQL {
         }
 
         @Override
-        protected void handleException(Exception err) {
-            failed = true;
-            failedCode = 0;
-            failedMessage = err.getMessage();
-        }
-
-        @Override
         protected void postResponse() {
             super.postResponse();
             if (failed) {
+                // Many a server says in the body what is wrong with the query.
+                GraphQLResponse<T> said = decodeJson(getResponseData(), failedCode, dataType);
+                if (said.hasErrors()) {
+                    callback.completed(said);
+                    return;
+                }
                 callback.completed(new GraphQLResponse<T>(failedCode, null,
                         Collections.<GraphQLError>emptyList(), failedMessage));
                 return;

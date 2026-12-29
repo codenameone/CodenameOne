@@ -270,6 +270,51 @@ public abstract class BackendAccess {
     /// Whether `db` is the connection a transaction holds on `pool`.
     public abstract boolean isJoined(DataSource pool, Database db);
 
+    /// What [#atCommit] runs: `record` as the last thing before the database
+    /// commits, on its connection, and `committed` once it has.
+    public interface CommitStep {
+        void record() throws IOException;
+
+        void committed();
+    }
+
+    /// The step of the calling thread's transaction, or null when it has none.
+    /// Both this and [#atCommit(CommitStep)] throw outside a transaction.
+    public abstract CommitStep commitStep();
+
+    /// Sets the step of the calling thread's transaction. Unlike a
+    /// synchronization it can still be set while the transaction completes, and
+    /// it is kept when a nested scope rolls back.
+    public abstract void atCommit(CommitStep step);
+
+    /// Whether [#readCommitted] switched `pool` to READ COMMITTED. False as well where
+    /// that is the default anyway.
+    public abstract boolean isReadCommitted(DataSource pool);
+
+    /// Gives transactions on `pool` that ask for no isolation READ COMMITTED, or
+    /// the engine's own default again.
+    public abstract void readCommitted(DataSource pool, boolean on) throws IOException;
+
+    /// Whether reads of the transaction open on `db` can miss what others
+    /// committed since it began, while its writes do not.
+    public abstract boolean readsUncertain(Database db) throws IOException;
+
+    /// Has `work` run outside of any transaction: at once, or when the calling
+    /// thread's transaction has ended if there is one. With `joined` it belongs to
+    /// that transaction and only runs if that commits. What waits for one
+    /// transaction runs in the sequence of `order`.
+    public abstract void afterTransaction(Runnable work, boolean joined, long order);
+
+    /// What tells the database behind `pool`, or behind `db` without one, from
+    /// another.
+    public abstract Object sourceOf(DataSource pool, Database db);
+
+    /// Whether what [#sourceOf] answered is a pool or a connection that was closed.
+    public abstract boolean isClosed(Object source);
+
+    /// The pool a connection was borrowed from, or null for one opened by itself.
+    public abstract DataSource poolOf(Database db);
+
     /// Whether a transaction is active on `pool`.
     public abstract boolean isActiveOn(DataSource pool);
 

@@ -22,6 +22,7 @@
  */
 package com.codename1.art;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
@@ -168,12 +169,14 @@ public final class FigmaClient {
             }
         }
         NetworkManager.getInstance().addToQueueAndWait(r);
-        if (r.failure != null) {
-            IOException e = new IOException("Figma request failed: " + r.failure.getMessage());
+        int code = r.getResponseCode();
+        // What the server said stands, also when the rest of its answer was lost.
+        if (r.failure != null && code < 300) {
+            IOException e = new IOException("Figma request failed: "
+                    + (r.failure.getMessage() == null ? r.failure.toString() : r.failure.getMessage()));
             e.initCause(r.failure);
             throw e;
         }
-        int code = r.getResponseCode();
         byte[] data = r.getResponseData();
         if (code == 403) {
             throw new IOException("Figma refused the token (403)");
@@ -216,7 +219,7 @@ public final class FigmaClient {
         return "Figma asks to wait " + (s / 86400) + " days";
     }
 
-    private static final class Request extends ConnectionRequest {
+    private static final class Request extends ConnectionRequest implements HandlesSilentFailure {
         private Exception failure;
         private String retryAfter;
 

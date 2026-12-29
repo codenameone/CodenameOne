@@ -22,6 +22,7 @@
  */
 package com.codename1.maps.vector;
 
+import com.codename1.impl.HandlesSilentFailure;
 import com.codename1.io.CharArrayReader;
 import com.codename1.io.ConnectionRequest;
 import com.codename1.io.JSONParser;
@@ -152,6 +153,10 @@ public class HttpTileSource implements TileSource {
         req.setUrl(resolve(z, x, y));
         req.setPost(false);
         req.setFailSilently(true);
+        // The status says it all. A body that breaks off would be a second failure.
+        req.setReadResponseForErrors(false);
+        // Two layers can wait for one tile, and a refused duplicate tells neither.
+        req.setDuplicateSupported(true);
         NetworkManager.getInstance().addToQueue(req);
     }
 
@@ -169,7 +174,7 @@ public class HttpTileSource implements TileSource {
     }
 
     private void resolveTileJson() {
-        ConnectionRequest req = new ConnectionRequest() {
+        class TileJsonRequest extends ConnectionRequest implements HandlesSilentFailure {
             private byte[] body;
 
             @Override
@@ -229,10 +234,13 @@ public class HttpTileSource implements TileSource {
                     }
                 });
             }
-        };
+        }
+        TileJsonRequest req = new TileJsonRequest();
         req.setUrl(replace(urlTemplate, "{key}", apiKey));
         req.setPost(false);
         req.setFailSilently(true);
+        // The status says it all. A body that breaks off would be a second failure.
+        req.setReadResponseForErrors(false);
         NetworkManager.getInstance().addToQueue(req);
     }
 
@@ -272,7 +280,7 @@ public class HttpTileSource implements TileSource {
         return src;
     }
 
-    private final class TileRequest extends ConnectionRequest {
+    private final class TileRequest extends ConnectionRequest implements HandlesSilentFailure {
         private final int z;
         private final int x;
         private final int y;

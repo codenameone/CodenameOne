@@ -105,7 +105,7 @@ public final class Transactions {
         Object run() throws Exception;
     }
 
-    /// Runs a REQUIRED transaction with the engine's default isolation.
+    /// Runs a REQUIRED transaction with [Isolation#DEFAULT].
     public static Object execute(Work work) throws Exception {
         return execute(Propagation.REQUIRED, false, -1, Isolation.DEFAULT, work);
     }
@@ -143,6 +143,81 @@ public final class Transactions {
         p.synchronizations.add(new Registration(synchronization));
     }
 
+    /// See `BackendAccess.afterTransaction`.
+    static void afterTransaction(Runnable work, boolean joined, long order) {
+        Physical p = used ? (Physical) CURRENT.get() : null;
+        if (p == null) {
+            work.run();
+            return;
+        }
+        if (p.completed) {
+            runOutside(work);
+            return;
+        }
+        if (p.later == null) {
+            p.later = new java.util.ArrayList();
+        }
+        p.later.add(new Later(work, joined, order));
+    }
+
+    /// Runs `work` while the calling thread's transaction, if any, is set aside.
+    private static void runOutside(final Runnable work) {
+        try {
+            execute(Propagation.NOT_SUPPORTED, false, -1, Isolation.DEFAULT, new Work() {
+                @Override
+                public Object run() {
+                    work.run();
+                    return null;
+                }
+            });
+        } catch (RuntimeException err) {
+            throw err;
+        } catch (Exception err) {
+            throw new TransactionException("Work outside the transaction failed", err);
+        }
+    }
+
+    /// Runs what waited for the transaction to end. The outcome stands, and each
+    /// has its turn whatever another throws.
+    private static void runLater(Physical p, boolean committed) {
+        java.util.List later = p.later;
+        if (later == null) {
+            return;
+        }
+        p.later = null;
+        java.util.Collections.sort(later, new java.util.Comparator() {
+            @Override
+            public int compare(Object a, Object b) {
+                long x = ((Later) a).order;
+                long y = ((Later) b).order;
+                return x < y ? -1 : x > y ? 1 : 0;
+            }
+        });
+        for (int i = 0; i < later.size(); i++) {
+            Later each = (Later) later.get(i);
+            if (committed || !each.joined) {
+                try {
+                    runOutside(each.work);
+                } catch (Throwable err) {
+                    System.err.println("Work after the transaction failed: " + err);
+                }
+            }
+        }
+    }
+
+    /// Work that waits for the transaction to end.
+    private static final class Later {
+        final Runnable work;
+        final boolean joined;
+        final long order;
+
+        Later(Runnable work, boolean joined, long order) {
+            this.work = work;
+            this.joined = joined;
+            this.order = order;
+        }
+    }
+
     /// Binds a non-null value to a non-null key; duplicate bindings are refused.
     /// Bindings belong to the physical transaction, not to a savepoint. They are
     /// cleared after all completion hooks; dispose values in afterCompletion.
@@ -164,6 +239,14 @@ public final class Transactions {
     /// Removes a binding, returning its previous value (or null).
     public static Object unbindResource(Object key) {
         return required().resources.remove(key);
+    }
+
+    static com.codename1.impl.backend.BackendAccess.CommitStep commitStep() {
+        return required().commitStep;
+    }
+
+    static void atCommit(com.codename1.impl.backend.BackendAccess.CommitStep step) {
+        required().commitStep = step;
     }
 
     private static Physical required() {
@@ -191,6 +274,8 @@ public final class Transactions {
         final Isolation isolation;
         final java.util.List synchronizations = new java.util.ArrayList();
         final java.util.Map resources = new java.util.HashMap();
+        /// What waits for the end of this transaction, or null: [Later].
+        java.util.List later;
         boolean completing;
         boolean completed;
         final long deadline;
@@ -212,6 +297,7 @@ public final class Transactions {
         /// changes nothing.
         java.util.List pendingSavepoints;
         com.codename1.orm.session.Session session;
+        com.codename1.impl.backend.BackendAccess.CommitStep commitStep;
         /// Read-write calls currently joined to this read-only transaction. While
         /// one runs, its queries flush first as they would in a read-write
         /// transaction, so it reads its own saves; the read-only skip resumes when
@@ -237,8 +323,12 @@ public final class Transactions {
         final Physical suspended;
         final boolean suspends;
         final String savepoint;
+        /// What the session had written when the savepoint was set, see
+        /// SessionImpl.markWrites. Zero when it had written nothing.
+        long writeMark;
         boolean completed;
         final int synchronizationStart;
+        final int laterStart;
         /// A NESTED call asked, by setRollbackOnly(), to undo its own work.
         boolean rollbackRequested;
         /// A read-write call that joined a read-only transaction; see readWriteJoins.
@@ -252,6 +342,7 @@ public final class Transactions {
             this.suspends = suspends;
             this.savepoint = savepoint;
             this.synchronizationStart = physical == null ? 0 : physical.synchronizations.size();
+            this.laterStart = physical == null || physical.later == null ? 0 : physical.later.size();
         }
 
         /// Whether this call began the physical transaction it runs in.
@@ -448,7 +539,11 @@ public final class Transactions {
             throw new TransactionException("Could not set savepoint " + name + ": "
                     + err.getMessage(), err);
         }
-        return new Transaction(KIND_SAVEPOINT, current, null, false, name);
+        Transaction tx = new Transaction(KIND_SAVEPOINT, current, null, false, name);
+        if (current.session instanceof com.codename1.impl.orm.SessionImpl) {
+            tx.writeMark = ((com.codename1.impl.orm.SessionImpl) current.session).markWrites();
+        }
+        return tx;
     }
 
     /// Ends a call that returned normally. Commits when the call began the
@@ -548,6 +643,12 @@ public final class Transactions {
         for (int i = tx.synchronizationStart; i < tx.physical.synchronizations.size(); i++) {
             ((Registration) tx.physical.synchronizations.get(i)).commitEligible = false;
         }
+        java.util.List later = tx.physical.later;
+        for (int i = later == null ? -1 : later.size() - 1; i >= tx.laterStart; i--) {
+            if (((Later) later.get(i)).joined) {
+                later.remove(i);
+            }
+        }
     }
 
     /// Undoes a NESTED call's work, back to its savepoint; never throws.
@@ -559,6 +660,9 @@ public final class Transactions {
                 // The rows it wrote since the savepoint are gone, so the
                 // instances it still manages would be lying about them.
                 tx.physical.session.clear();
+                if (tx.physical.session instanceof com.codename1.impl.orm.SessionImpl) {
+                    ((com.codename1.impl.orm.SessionImpl) tx.physical.session).forgetWritesSince(tx.writeMark);
+                }
             }
         } catch (Exception err) {
             tx.physical.rollbackOnly = true;
@@ -629,8 +733,19 @@ public final class Transactions {
             if (p.completed) {
                 return;
             }
-            if (p.session != null) {
+            if (p.session instanceof com.codename1.impl.orm.SessionImpl) {
+                // What it wrote is told below: the step can still say no.
+                ((com.codename1.impl.orm.SessionImpl) p.session).prepareCommit();
+            } else if (p.session != null) {
                 p.session.commitTransaction();
+            }
+            if (p.commitStep != null) {
+                p.commitStep.record();
+                // It asks the application, which can have said no meanwhile.
+                checkCommitAllowed(p);
+                if (p.completed) {
+                    return;
+                }
             }
             if (p.db != null) {
                 commitAttempted = true;
@@ -646,7 +761,15 @@ public final class Transactions {
             rollbackPhysical(p, commitAttempted);
             throw new TransactionException("Transaction could not commit: " + err.getMessage(), err);
         }
-        complete(p, Outcome.COMMITTED);
+        Throwable failure = null;
+        if (p.session instanceof com.codename1.impl.orm.SessionImpl) {
+            try {
+                ((com.codename1.impl.orm.SessionImpl) p.session).tellCommitted();
+            } catch (Throwable err) {
+                failure = err;
+            }
+        }
+        complete(p, Outcome.COMMITTED, failure);
     }
 
     private static void checkCommitAllowed(Physical p) {
@@ -696,16 +819,25 @@ public final class Transactions {
                 p.db.close();
             }
         }
-        complete(p, broken ? Outcome.UNKNOWN : Outcome.ROLLED_BACK);
+        complete(p, broken ? Outcome.UNKNOWN : Outcome.ROLLED_BACK, null);
     }
 
-    private static void complete(Physical p, Outcome outcome) {
+    /// `told` is what an observer of the session threw after the commit, or null.
+    private static void complete(Physical p, Outcome outcome, Throwable told) {
         p.completed = true;
-        Throwable failure = null;
+        Throwable failure = told;
         try {
             closeSession(p);
             release(p);
+            runLater(p, outcome == Outcome.COMMITTED);
             if (outcome == Outcome.COMMITTED) {
+                if (p.commitStep != null) {
+                    try {
+                        p.commitStep.committed();
+                    } catch (Throwable err) {
+                        failure = failure == null ? err : failure;
+                    }
+                }
                 for (int i = 0; i < p.synchronizations.size(); i++) {
                     Registration r = (Registration) p.synchronizations.get(i);
                     if (r.commitEligible) {

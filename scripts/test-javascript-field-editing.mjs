@@ -200,8 +200,9 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
         await page.evaluate(lag => { window.__lag = lag; }, lag);
         await page.keyboard.type('abcdefghij', { delay: 15 });
       }
-      await page.waitForFunction(() => document.activeElement.value === 'ABCDEFGHIJABCDEFGHIJ', null, { timeout: 15000 })
-        .catch(() => {});
+      // Every letter takes the worker some round trips: late is fine, never is not.
+      await page.waitForFunction(() => document.activeElement.value === 'ABCDEFGHIJABCDEFGHIJ', null,
+        { timeout: 20000 }).catch(() => {});
       // And stays: no late answer puts an older text back.
       await page.waitForTimeout(500);
       assert.deepEqual(await active(page), { value: 'ABCDEFGHIJABCDEFGHIJ', tag: 'INPUT' });
@@ -543,6 +544,20 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await touch.send('Input.synthesizeTapGesture', { ...at, duration, gestureSourceType: 'touch' });
           await selected(page, 'number');
         }]),
+        ['a finger that moves and stays down selects nothing', async page => {
+          await selectable(page);
+          const touch = await page.context().newCDPSession(page);
+          const at = await letter(page, 'Row number 1', 5);
+          const finger = (type, x) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y: at.y }] });
+          await finger('touchStart', at.x);
+          // The application has answered by now, and the browser has not begun a long press.
+          await page.waitForTimeout(350);
+          assert.ok(await page.evaluate(() => document.querySelectorAll('.cn1-text-held').length) > 0);
+          await finger('touchMove', at.x + 40);
+          await page.waitForTimeout(900);
+          await selected(page, '');
+          await finger('touchEnd');
+        }],
         ['taps are the application\'s after a selection and after a late answer', async page => {
           await selectable(page);
           const touch = await page.context().newCDPSession(page);

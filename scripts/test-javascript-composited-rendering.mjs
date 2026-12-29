@@ -651,6 +651,9 @@ async function media(name, browserType, blocked) {
       const loud = blocks.filter((b) => b.loudest > 0).reduce((n, b) => n + b.sound, 0);
       // The least the output hands over is 128 samples, 2.7 ms: missing the last of them has to show.
       check(Math.abs(loud - 0.3) < 0.0015, `${label}: the page played all of the graph's sound`, `${loud} of 0.3 s`);
+      // The tone peaks at 8000 of 32768. A length alone would accept what nobody can hear.
+      const peak = Math.max(...blocks.map((b) => b.loudest));
+      check(peak > 0.2 && peak < 0.3, `${label}: as loud as it was made`, `a peak of ${peak}`);
       const gaps = blocks.filter((b, i) => i > 0 && Math.abs(b.when - blocks[i - 1].when - blocks[i - 1].seconds) > 0.001).length;
       check(gaps <= 1, `${label}: its blocks join`, `${gaps} gaps in ${blocks.length} blocks`);
     }

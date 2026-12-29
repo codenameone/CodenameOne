@@ -45,6 +45,8 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     /// session's own. Then the session neither sends BEGIN nor COMMIT: the
     /// method's transaction decides, and a rollback here only marks it.
     private boolean joinedTransaction;
+    /// Whether every tenant's rows are read, see [#reading()].
+    private boolean unscoped;
 
     public BackendSqlAccess(DataSource pool, Database supplied, Dialect dialect) {
         this.pool = pool;
@@ -61,7 +63,7 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
 
     @Override
     public boolean isUnscoped() {
-        return com.codename1.backend.tenancy.TenantContext.isUnscoped();
+        return unscoped || com.codename1.backend.tenancy.TenantContext.isUnscoped();
     }
 
     @Override
@@ -457,6 +459,16 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     }
 
     @Override
+    public boolean partialCopy() {
+        return false;
+    }
+
+    @Override
+    public void beginReplica() throws IOException {
+        throw new IOException("A server's database is not a copy");
+    }
+
+    @Override
     public void begin() throws IOException {
         if (transaction != null) {
             throw new IOException("Transaction already active");
@@ -486,6 +498,55 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
     @Override
     public boolean isTransactionActive() {
         return transaction != null && transaction.isInTransaction();
+    }
+
+    /// Whether somebody else commits the open transaction, later than this session
+    /// does: the thread's transaction, as that of a `@Transactional` method, or
+    /// for [#reading()] the session it came from.
+    public boolean isJoined() {
+        return joinedTransaction;
+    }
+
+    /// Another adapter on the connection of the open transaction, for a session
+    /// that sees the rows as they are now, of every tenant. It is good until the
+    /// transaction ends, and is not to be closed: the transaction is not its own.
+    public BackendSqlAccess reading() {
+        BackendSqlAccess result = new BackendSqlAccess(pool, supplied, dialect);
+        result.transaction = transaction;
+        result.joinedTransaction = true;
+        result.unscoped = true;
+        return result;
+    }
+
+    /// The pool behind this session, also when it was given one connection of it.
+    private DataSource owner() {
+        return pool != null ? pool : com.codename1.impl.backend.BackendAccess.get().poolOf(supplied);
+    }
+
+    /// Whether the open transaction can miss what others committed since it began.
+    public boolean readsUncertain() throws IOException {
+        return transaction != null && com.codename1.impl.backend.BackendAccess.get().readsUncertain(transaction);
+    }
+
+    /// What tells the database of this session from another one: its pool, or the
+    /// connection of a session that has none. A second pool on the same address
+    /// counts as another database.
+    public Object source() {
+        return com.codename1.impl.backend.BackendAccess.get().sourceOf(pool, supplied);
+    }
+
+    /// Has transactions of this pool that ask for no isolation read what is
+    /// committed, also on an engine that would show them a snapshot, or do as the
+    /// engine does. Answers which it was.
+    public boolean readCommitted(boolean on) throws IOException {
+        DataSource owner = owner();
+        if (owner == null) {
+            return false;
+        }
+        com.codename1.impl.backend.BackendAccess access = com.codename1.impl.backend.BackendAccess.get();
+        boolean before = access.isReadCommitted(owner);
+        access.readCommitted(owner, on);
+        return before;
     }
 
     @Override

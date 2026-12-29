@@ -28,6 +28,9 @@
  * confused: getOffset takes local STANDARD time fields, while an Instant has to
  * be converted into that frame before it can be asked about.
  */
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Calendar;
 import java.util.TimeZone;
 
@@ -56,5 +59,12 @@ public class TimeZoneOffsetFrameApp {
             }
         }
         System.out.println(sb.toString());
+        // January and July of 2020 in the zone of the machine.
+        StringBuilder own = new StringBuilder("DEFAULT=");
+        for (long second = 1578000000L; second < 1600000000L; second += 15724800L) {
+            own.append(ZonedDateTime.ofInstant(Instant.ofEpochSecond(second), ZoneId.systemDefault())
+                    .getOffset().getTotalSeconds()).append(';');
+        }
+        System.out.println(own.toString());
     }
 }

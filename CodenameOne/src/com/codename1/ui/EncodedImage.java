@@ -32,6 +32,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 
 /// `EncodedImage` is the workhorse of Codename One. Images returned from resource files are
 /// `EncodedImage` and many API's expect it.
@@ -81,7 +82,8 @@ public class EncodedImage extends Image {
     private int height = -1;
     private boolean opaqueChecked = false;
     /// What asyncLock() was given to draw until the image is decoded, as a reference that does not keep it.
-    private Object placeholder;
+    /// Not one of createSoftWeakRef(): a port may clear those to free memory while the image is still drawn.
+    private WeakReference<Image> placeholder;
     private boolean opaque = false;
     private Object cache;
     private Image hardCache;
@@ -506,7 +508,7 @@ public class EncodedImage extends Image {
                 }
             }
             hardCache = internal;
-            placeholder = Display.getInstance().createSoftWeakRef(internal);
+            placeholder = new WeakReference<Image>(internal);
             Display.getInstance().scheduleBackgroundTask(new Runnable() {
                 @Override
                 public void run() {
@@ -777,7 +779,7 @@ public class EncodedImage extends Image {
     @Override
     public boolean isOpaque() {
         // What is so of the one that stands in for this image is not kept, and says nothing of the image.
-        Object standIn = placeholder == null ? null : Display.getInstance().extractHardRef(placeholder);
+        Image standIn = placeholder == null ? null : placeholder.get();
         if (standIn != null) {
             Image shown = getInternalImpl();
             if (shown == standIn) { //NOPMD CompareObjectsWithEquals - the very one

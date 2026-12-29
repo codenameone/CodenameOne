@@ -76,6 +76,7 @@ servers, which only drive a local run. If it is not connected, read
 - `references/snapshot-builds.md` — Edge case: compiling against a Codename One SNAPSHOT from git.
 - `references/debugging.md` — `jdb`-attach workflow for an agent: start the simulator paused, set breakpoints, dump locals, drive the session non-interactively from a script.
 - `references/backend.md` — The **server side** (`backend/` module): Spring-style `@RestController`, `@Component`, `@Autowired`, `@Value`, scopes, `@Transactional`, `@Async`/`@Scheduled` and virtual vs platform threads, sessions, metrics and management endpoints, `@McpTool`, the development MCP tools (`backend_routes`, `backend_call`, `backend_sql`, ...), testing, and what each build error means. Everything is resolved at **build time** — read this before writing backend code, because a few Spring habits (runtime scanning, reflection, `org.springframework` imports) do not apply.
+- `references/offline-sync.md` — **Offline-first data**: `@Synced` entities on the phone and the server, the write queue, conflicts, refused edits, per-user scopes and photos. Read it before writing any queue or merge code of your own.
 - `references/full-stack-loop.md` — A change that spans the app **and** the backend: run the backend, connect its MCP and the simulator's, point the app at it, then drive the UI while checking the requests and rows the server saw.
 - `references/deployment.md` -- Taking the app and its backend to **production**: packaging the backend for Linux (it does not cross-compile from a Mac), a VPS (Linode, DigitalOcean, Hetzner, Vultr, AWS Lightsail/EC2, ...) with systemd, HTTPS through Caddy or the server's own TLS, the database and secrets, health checks, deploy and rollback, containers and AWS, then the browser, mobile and desktop apps pointed at the server. Copy-ready files are in `templates/deploy/`. **Read this whenever the user asks to deploy, host or ship.**
 - `references/mcp-agent-control.md` — Driving the **running** simulator yourself over MCP: start it with `./mvnw cn1:agent &` (Gradle: `./gradlew cn1Agent &`) and use `tools/Sim.java`, or turn the server on from the simulator's `MCP` menu for a human-run session; then read the screen with `ui_snapshot`, find a field with `ui_find`, type with `ui_set_text` and tap with `ui_activate`. Read this when you need to know whether a flow *behaves* correctly, not just how it looks.
@@ -292,7 +293,7 @@ Button.pressed {                      /* state pseudo-class baked as UIID */
 **Key differences from web CSS** (read `references/css.md` before authoring more):
 
 - Selectors target **UIIDs** (Codename One component style names), not arbitrary HTML elements. `Button`, `Form`, `Label`, `Toolbar`, `Title` are the most common.
-- No descendant combinator, no `:hover`, no media queries. State variants are baked: `.pressed`, `.disabled`, `.selected`.
+- No descendant combinator, no `:hover`, and of the media queries only the ones `css.md` lists, such as `@media (prefers-color-scheme: dark)`. State variants are baked: `.pressed`, `.disabled`, `.selected`.
 - Units: prefer `mm` (millimeters) over `px`. CN1 converts `mm` to device pixels via `Display.convertToPixels`. `1mm` ≈ 6-9 px depending on density.
 - `border-radius` works but is rasterized at compile time — animating it at runtime requires programmatic styling.
 - No `transform`, no `flex`, no `grid`. Use CN1 Java layouts for arrangement; CSS is only for *styling*.
@@ -401,7 +402,7 @@ See `references/build-and-run.md` for the local-vs-cloud matrix, automated-build
 ## What NOT to do
 
 - Don't use `java.awt.Color` / `java.awt.Font` / `javax.swing.*` — CN1 has its own `Color` constants (just `int` ARGB), `Font.createTrueTypeFont`, and `Component` hierarchy.
-- Don't add CSS that references web-only properties (`display`, `flex`, `position`, `transform`, `@media`) — the CN1 CSS compiler will silently ignore them or fail.
+- Don't add CSS that references web-only properties (`display`, `flex`, `position`, `transform`, `@media` by width) — the CN1 CSS compiler will silently ignore them or fail.
 - Don't put localization bundles under `src/main/resources/`. The CN1 plugin scans `src/main/l10n/` (or `src/main/i18n/`) of the app directory (`common/` under Maven); bundles placed anywhere else are NOT baked into `theme.res` and `Resources.getL10N("messages", lang)` returns `null` at runtime.
 - Don't spin up `new Thread(...)` for UI work — use `Display.getInstance().callSerially(...)` or `Display.startThread(...)`.
 - Don't mutate UI off the EDT. Symptoms: random repaint glitches, native crashes on iOS.
@@ -463,6 +464,7 @@ Report "could not verify" only after one of these steps actually failed, and quo
 | "Make a promo / demo video" / "record it on a Pixel" / "build a skin for this phone" / "how does it look on a foldable" / record without a window | `references/promo-videos-and-skins.md` |
 | "Add an endpoint / a service / a scheduled job" / `@RestController`, `@Component`, `@Transactional`, `@Scheduled`, `@Async` / "the server side" | `references/backend.md` |
 | "Inspect or exercise the running backend" / `backend_*` MCP tools / "why did this request fail" | `references/backend.md` |
+| "Work offline" / "sync the data" / "queue it until there is a network" / conflicts between devices | `references/offline-sync.md` |
 | "Build this feature end to end" / "the screen should save to the server" / a bug that could be client or server | `references/full-stack-loop.md` |
 | Quick yes/no check: "is this `java.*` class supported", "does my `theme.css` compile" | `tools/` directory — `java tools/IsApiSupported.java <class>` / `java tools/IsCssValid.java <file>` |
 | "Import this Figma/Sketch/PSD/SVG/HTML design as a screen" | `./mvnw cn1:import-design -Dcn1.design=<file> -Dcn1.design.gui=true &`, then drive it with `java tools/Sim.java --design-import call designimport_*` (see `references/mockup-comparison.md`) |

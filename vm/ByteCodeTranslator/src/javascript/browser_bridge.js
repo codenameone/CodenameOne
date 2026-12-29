@@ -2201,6 +2201,11 @@
       textTouched = event.touches.length === 1
         && { x: event.touches[0].clientX, y: event.touches[0].clientY, at: Date.now() };
     }, true);
+    // One that moves on swipes, however long it stays down after that.
+    doc.addEventListener('touchmove', function(event) {
+      var t = event.touches[0];
+      if (textTouched && Math.max(Math.abs(t.clientX - textTouched.x), Math.abs(t.clientY - textTouched.y)) > 10) textTouched = false;
+    }, { capture: true, passive: true });
     // A finger that was lifted without a long press leaves nothing behind. After one the answer may
     // still be on its way, so its place is kept until the next touch.
     doc.addEventListener('touchend', function(event) {
@@ -2254,21 +2259,22 @@
     return out;
   }
 
-  // The letter nearest to a point of the screen.
-  // Whether the letter there runs to the left. Text of the one direction has words and numbers of the
-  // other in it, and what stands between two letters of the same direction goes with them.
-  function runsToLeft(text, at, base) {
-    function strong(i) {
+  // Which letters run to the left. Text of the one direction has words and numbers of the other in
+  // it, and what stands between two letters of the same direction goes with them.
+  function runToLeft(text, base) {
+    var toLeft = [], from = 0, last = 0;
+    for (var i = 0; i <= text.length; i++) {
       var c = text.charAt(i);
-      return /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(c) ? 1 : /[0-9A-Za-z\u00c0-\u058f\u0900-\ufb1c]/.test(c) ? -1 : 0;
+      var strong = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(c) ? 1 : /[0-9A-Za-z\u00c0-\u058f\u0900-\ufb1c]/.test(c) ? -1 : 0;
+      if (!strong && i < text.length) continue;
+      while (from < i) toLeft[from++] = strong && strong === last ? strong === 1 : base;
+      if (strong) toLeft[from++] = strong === 1;
+      last = strong;
     }
-    var before = at, after = at;
-    while (before >= 0 && !strong(before)) before--;
-    while (after < text.length && !strong(after)) after++;
-    var one = before < 0 ? 0 : strong(before), other = after === text.length ? 0 : strong(after);
-    return one && one === other ? one === 1 : base;
+    return toLeft;
   }
 
+  // The letter nearest to a point of the screen.
   function textPositionAt(x, y) {
     var best = null, bestAway = Infinity;
     textRuns.forEach(function(run) {
@@ -2281,10 +2287,11 @@
     if (!best) return null;
     var range = global.document.createRange(), nearest = Infinity;
     best.offset = 0;
+    var toLefts = runToLeft(best.node.data, best.run.el.style.direction === 'rtl');
     for (var i = 0; i < best.node.data.length; i++) {
       range.setStart(best.node, i);
       range.setEnd(best.node, i + 1);
-      var letter = range.getBoundingClientRect(), rtl = runsToLeft(best.node.data, i, best.run.el.style.direction === 'rtl');
+      var letter = range.getBoundingClientRect(), rtl = toLefts[i];
       var toLeft = Math.abs(letter.left - x), toRight = Math.abs(letter.right - x);
       if (toLeft < nearest) { nearest = toLeft; best.offset = rtl ? i + 1 : i; }
       if (toRight < nearest) { nearest = toRight; best.offset = rtl ? i : i + 1; }

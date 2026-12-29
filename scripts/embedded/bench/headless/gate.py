@@ -60,7 +60,7 @@ MAX_PEAK_MB = 32.0
 MIN_RUNS = 2
 
 
-def warm_start(rows, runtime):
+def warm_start(rows, runtime, or_cold=False):
     """The fastest start after the first round, as server_medians skips it.
 
     The fastest, not the median. A run is one start, so each sample is the
@@ -75,14 +75,19 @@ def warm_start(rows, runtime):
     through a poll that forked curl, in steps of one turn of it (about 12 ms on
     CI's runner); the poller reads to under a millisecond. See launch in run.sh.
 
-    Cold starts count as well. A cold start does all that a warm one does and reads
-    its files from the disk besides, so a warm start costs at most that much. One
-    job's warm starts read 38 to 39 against cold ones of 15 to 25, with every phase
-    2.4 times as long, the one before main included: that is the runner.
+    `or_cold` counts cold starts as well, and is for the server that is judged. A
+    cold start does all that a warm one does and reads its files from the disk
+    besides, so a warm start costs at most that much, and a cold one under the
+    ceiling hides nothing. One job's warm starts read 38 to 39 against cold ones of
+    15 to 25, with every phase 2.4 times as long, the one before main included: that
+    is the runner. The one it is compared with is read from its warm starts alone:
+    a lucky cold one would lower the ceiling and fail a server that had none.
     """
-    starts = [charts.number(fields[2]) for fields in rows if fields[0] == runtime][2:]
-    modes = [fields[1] for fields in rows if fields[0] == runtime][2:]
-    return min(starts) if "warm" in modes else None
+    kept = [(fields[1], charts.number(fields[2])) for fields in rows if fields[0] == runtime][2:]
+    warm = [start for mode, start in kept if mode == "warm"]
+    if not warm:
+        return None
+    return min(start for _, start in kept) if or_cold else min(warm)
 
 
 def main():
@@ -125,7 +130,7 @@ def main():
         # of two cold and two warm runs is then the mean of one of each, and moved
         # between 33 and 71 ms with no change to the server. See warm_start for
         # why it is the fastest warm start and not their median.
-        cn1_warm, rust_warm = warm_start(rows, "codenameone"), warm_start(rows, "rust")
+        cn1_warm, rust_warm = warm_start(rows, "codenameone", or_cold=True), warm_start(rows, "rust")
         if cn1_warm is None or rust_warm is None:
             # Enough runs, none of them warm: nothing was measured, which is not a pass.
             check("warm start: no warm run was measured", 0, 0, False)
