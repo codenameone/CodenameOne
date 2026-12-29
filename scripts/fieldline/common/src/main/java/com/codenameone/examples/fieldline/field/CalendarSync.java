@@ -12,6 +12,7 @@ import com.codename1.calendar.CalendarPage;
 import com.codename1.calendar.CalendarSource;
 import com.codename1.calendar.LocalCalendarSource;
 import com.codename1.io.Log;
+import com.codename1.io.Util;
 import com.codenameone.examples.fieldline.Prefs;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.UserDto;
@@ -22,8 +23,10 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// Puts a technician's planned jobs into the phone's own calendar.
 ///
@@ -127,6 +130,7 @@ public final class CalendarSync {
         if (!allowed) {
             return;
         }
+        resume();
         next = null;
         final Run run = new Run(source, jobs);
         current = run;
@@ -149,19 +153,55 @@ public final class CalendarSync {
         current = null;
         next = null;
         WRITTEN.clear();
+        Set<String> left = lines(Prefs.calendarLeft());
+        left.addAll(read().values());
+        left.addAll(lines(Prefs.calendarPast()));
+        // Noted first: a calendar that cannot be reached now is asked again.
+        Prefs.setCalendarLeft(join(left));
+        Prefs.setCalendarEvents("");
+        Prefs.setCalendarPast("");
+        resume();
+    }
+
+    /// Takes out the events that were to go and are still there.
+    public static void resume() {
+        Set<String> left = lines(Prefs.calendarLeft());
         CalendarSource source = LocalCalendarSource.getInstance();
-        if (!source.isAvailable()) {
+        if (left.isEmpty() || !source.isAvailable()) {
             return;
         }
-        for (String kept : read().values()) {
+        for (final String kept : left) {
             String[] parts = parts(kept);
             source.deleteEvent(parts == null ? null : parts[1], event(kept), CalendarMutationScope.THIS_INSTANCE, null)
                     .onResult((ok, err) -> {
-                        if (err != null) {
+                        if (err != null && !isMissing(err)) {
                             Log.e(err);
+                            return;
+                        }
+                        Set<String> now = lines(Prefs.calendarLeft());
+                        if (now.remove(kept)) {
+                            Prefs.setCalendarLeft(join(now));
                         }
                     });
         }
+    }
+
+    private static Set<String> lines(String text) {
+        Set<String> out = new LinkedHashSet<String>();
+        for (String line : Util.split(text, "\n")) {
+            if (line.length() > 0) {
+                out.add(line);
+            }
+        }
+        return out;
+    }
+
+    private static String join(Set<String> lines) {
+        StringBuilder out = new StringBuilder();
+        for (String line : lines) {
+            out.append(line).append('\n');
+        }
+        return out.toString();
     }
 
     /// The user's main calendar, or else one that can be written to. Of several the
@@ -243,7 +283,10 @@ public final class CalendarSync {
                     WRITTEN.put(job.id(), now);
                 } else if (id == null) {
                     // Nobody would know of it.
-                    run.source.deleteEvent(run.calendar, saved.getId(), CalendarMutationScope.THIS_INSTANCE, null);
+                    Set<String> left = lines(Prefs.calendarLeft());
+                    left.add(saved.getId() + '\t' + run.calendar + '\t' + job.plannedEnd());
+                    Prefs.setCalendarLeft(join(left));
+                    resume();
                 }
             }
             then.run();
@@ -264,8 +307,8 @@ public final class CalendarSync {
 
     /// Looks after the events of jobs that are not on this day, one after the
     /// other: one that is gone is taken out of the calendar, and one that moved to
-    /// another day is moved. What is over stays in it, and is not kept track of any
-    /// more.
+    /// another day is moved. What is over stays in it, and is only kept track of for
+    /// [#clear()].
     private static void clean(final Run run, final List<String> left) {
         if (left.isEmpty() || !run.isOn()) {
             done(run);
@@ -281,7 +324,7 @@ public final class CalendarSync {
             if (!run.isOn()) {
                 more.run();
             } else if (over) {
-                forget(id);
+                past(id);
                 more.run();
             } else {
                 delete(run, id, parts == null ? null : parts[1], event(kept), more);
@@ -300,7 +343,7 @@ public final class CalendarSync {
                 more.run();
             } else if ("COMPLETED".equals(job.status()) || isOver(job.plannedEnd())) {
                 if (over || parts == null && isOver(job.plannedEnd())) {
-                    forget(id);
+                    past(id);
                 }
                 more.run();
             } else {
@@ -322,6 +365,13 @@ public final class CalendarSync {
             }
             then.run();
         });
+    }
+
+    private static void past(String job) {
+        Set<String> over = lines(Prefs.calendarPast());
+        over.add(read().get(job));
+        Prefs.setCalendarPast(join(over));
+        forget(job);
     }
 
     private static void forget(String job) {

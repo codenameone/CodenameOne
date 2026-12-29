@@ -48,8 +48,10 @@ import com.codenameone.examples.fieldline.ui.Nav;
 import com.codenameone.examples.fieldline.ui.Ui;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// The dispatcher's board.
 ///
@@ -342,10 +344,12 @@ public final class BoardForm implements Nav.Home {
                 return;
             }
             answered = mine;
+            Set<String> older = new HashSet<String>();
             for (String id : new ArrayList<String>(live.keySet())) {
                 // One that came after the question may be newer than the answer.
                 if (live.get(id).asked < mine) {
                     live.remove(id);
+                    older.add(id);
                 }
             }
             String now = drawn(b);
@@ -357,7 +361,7 @@ public final class BoardForm implements Nav.Home {
             fillKpis(b.kpis());
             fillBanners(b);
             if (same) {
-                catchUp(old);
+                catchUp(old, older);
                 Ui.relayout(form, null);
             } else {
                 render();
@@ -365,15 +369,17 @@ public final class BoardForm implements Nav.Home {
         }, Ui::fail));
     }
 
-    /// A position that was sent while the channel was down came with the board.
-    private void catchUp(BoardDto old) {
+    /// A position that was sent while the channel was down came with the board. Those
+    /// in `moved` were last drawn where the channel said, and not where `old` did.
+    private void catchUp(BoardDto old, Set<String> moved) {
         Map<String, TechnicianDto> were = new HashMap<String, TechnicianDto>();
         for (TechnicianDto t : old.technicians()) {
             were.put(t.id(), t);
         }
         for (TechnicianDto t : board.technicians()) {
             TechnicianDto was = were.get(t.id());
-            if (!live.containsKey(t.id()) && t.lat() != 0 && t.lng() != 0 && (was == null || was.lat() != t.lat() || was.lng() != t.lng())) {
+            if (!live.containsKey(t.id()) && t.lat() != 0 && t.lng() != 0 && (moved.contains(t.id())
+                    || was == null || was.lat() != t.lat() || was.lng() != t.lng())) {
                 place(t.id(), t.lat(), t.lng());
             }
         }

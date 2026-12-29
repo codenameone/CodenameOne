@@ -188,7 +188,9 @@ class AdminTest {
                 + "\"regularMinutesPerWeek\":%d,\"maxMinutesPerWeek\":%d,\"active\":true}";
         for (int[] edge : new int[][] {{15, 70, 37}, {480, 70, 70}, {15, 36, 37}, {15, 1, 1}, {15, 70, 71582790}, {15, 70, 0}}) {
             mvc.perform(People.asTechnician(Http.body(put("/api/my/availability"),
-                    limits(day, edge[0], edge[1], edge[2])), username)).andExpect(status().isOk());
+                    limits(day, edge[0], edge[1], edge[2])), username)).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.maxDriveMinutes").value(edge[0]))
+                    .andExpect(jsonPath("$.maxHoursPerWeek").value(edge[1]));
             // Overtime is paid by these, so they are the office's alone.
             assertEquals(2250, crew.of(username).getRegularMinutesPerWeek());
             assertEquals(edge[1] * 60, crew.of(username).getMaxMinutesPerWeek());

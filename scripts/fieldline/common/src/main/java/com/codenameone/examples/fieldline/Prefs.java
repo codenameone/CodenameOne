@@ -43,6 +43,11 @@ public final class Prefs {
     public static final String AI_ASSIST = "aiAssist";
     /// The ids of the events this device put in the calendar, by job.
     public static final String CALENDAR_EVENTS = "calendarEvents";
+    /// The events whose jobs are over, which stay in the calendar until the account goes.
+    private static final String CALENDAR_PAST = "calendarPast";
+    /// The events still to be taken out of the calendar. They are nobody's settings,
+    /// so they outlast the account they are of.
+    private static final String CALENDAR_LEFT = "calendarLeft";
     private static final String OWNER = "owner";
     /// Set once the server gave the values of the account they belong to.
     private static final String ACCOUNT_SEEN = "accountSeen";
@@ -54,7 +59,7 @@ public final class Prefs {
     private static final String PREFIX = "fieldline.pref.";
     /// The plain values that are a copy of the account's; see [#ownedBy].
     private static final String[] ACCOUNT_OWNED = {NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE,
-        CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS, ACCOUNT_SEEN};
+        CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS, CALENDAR_PAST, ACCOUNT_SEEN};
 
     private static Listener listener;
 
@@ -135,6 +140,24 @@ public final class Prefs {
 
     public static void setCalendarEvents(String lines) {
         Preferences.set(PREFIX + CALENDAR_EVENTS, lines == null ? "" : lines);
+    }
+
+    /// The events of jobs that are over, a line each.
+    public static String calendarPast() {
+        return text(CALENDAR_PAST, "");
+    }
+
+    public static void setCalendarPast(String lines) {
+        Preferences.set(PREFIX + CALENDAR_PAST, lines);
+    }
+
+    /// The events that are to go and have not been deleted yet, a line each.
+    public static String calendarLeft() {
+        return text(CALENDAR_LEFT, "");
+    }
+
+    public static void setCalendarLeft(String lines) {
+        Preferences.set(PREFIX + CALENDAR_LEFT, lines);
     }
 
     /// Says whose device this is now; empty for nobody. When the account

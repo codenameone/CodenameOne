@@ -18,12 +18,16 @@
  */
 package com.codenameone.examples.fieldline;
 
+import com.codename1.ui.CN;
+import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codenameone.examples.fieldline.api.ChecklistDto;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.StatusDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.live.LiveChannel;
+import com.codenameone.examples.fieldline.net.Session;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +37,7 @@ import java.util.List;
 /// Neither is lost without a word, and both are settled on the Sync screen.
 public class SyncTroubleTest extends E2e {
     private TodayDto day;
+    private TodayDto today;
     private String failure;
     private int recorded;
     private int refused;
@@ -96,10 +101,13 @@ public class SyncTroubleTest extends E2e {
         assertEqual("From the tablet", ask(() -> FieldWork.sync().getConflicts().get(0).getServerValue()));
         shot("sync-trouble");
 
+        staysWhereItIs();
         click("discard-0");
         until(() -> !has("discard-0"), 20000, "the refused edit to go");
         click("keepMine-0");
         until(() -> !has("keepMine-0"), 20000, "the conflict to go");
+        until(() -> ask(() -> page().getScrollY()) <= ask(() -> Math.max(0, page().getScrollDimension().getHeight()
+                - page().getHeight())), 5000, "the page not to be scrolled past its end");
         settled();
         assertEqual(since, today().clockedInAt(), "the hours stay when the job is taken back");
         assertEqual("From the phone", Actor.text(Actor.signIn(TECH2).get("/api/jobs/" + both.id()), "notes"));
@@ -111,8 +119,56 @@ public class SyncTroubleTest extends E2e {
         until(() -> refused != 0 || failure != null, 20000, "the job to be gone");
         check();
         assertEqual(403, refused);
+        forgottenMeanwhile();
         signOut();
         return true;
+    }
+
+    /// The copy goes while a request is on its way, and its owner is back before the
+    /// answer is.
+    private void forgottenMeanwhile() {
+        onEdt(() -> {
+            FieldWork.sync().syncNow();
+            assertTrue(FieldWork.sync().isSyncing(), "a request is under way");
+            FieldWork.forget(Session.owner());
+            assertTrue(FieldWork.isForgetting(), "the database waits for the answer");
+            assertFalse(FieldWork.hasCopy(Session.user()), "and is no copy to go on with");
+            FieldWork.start();
+            assertFalse(FieldWork.isLocal(), "nor is it opened again");
+        });
+        until(() -> !ask(FieldWork::isForgetting), 30000, "the copy to go");
+        today = null;
+        onEdt(() -> FieldWork.today(got -> today = got, this::failed));
+        until(() -> today != null || failure != null, 30000, "a new copy");
+        check();
+        assertTrue(ask(FieldWork::isLocal), "it is on the phone");
+        settled();
+    }
+
+    /// The page of the Sync screen.
+    private Container page() {
+        Container out = CN.getCurrentForm().getContentPane();
+        for (Component each = findByName("syncNow"); each != null && each != out; each = each.getParent()) {
+            if (each instanceof Container && each.isScrollableY()) {
+                return (Container) each;
+            }
+        }
+        return out;
+    }
+
+    /// Whoever reads what was refused is not taken back to the top by the next sync.
+    private void staysWhereItIs() {
+        reveal("keepMine-0");
+        waitFor(500);
+        final int at = ask(() -> page().getScrollY());
+        assertTrue(at > 0, "the page is longer than the screen");
+        final Component button = ask(() -> findByName("keepMine-0"));
+        onEdt(() -> FieldWork.sync().syncNow());
+        until(() -> ask(() -> findByName("keepMine-0")) != button, 20000, "the page to be filled in again");
+        settled();
+        waitFor(500);
+        final int now = ask(() -> page().getScrollY());
+        assertEqual(at, now, "it is where it was");
     }
 
     private List<JobDto> open(String techId) {

@@ -76,6 +76,9 @@ public final class JobForm {
     private boolean waking;
     /// Counts what was stored, to tell an answer from before it.
     private int writes;
+    /// Counts the questions for the job, and says which one was last answered.
+    private int reads;
+    private int answered;
     /// How long the button for the next step waits after the one before it.
     private static final int REST = 1000;
     /// Whether the next step was asked for and not answered yet, or only just.
@@ -255,14 +258,19 @@ public final class JobForm {
     }
 
     /// Reads the job, again when something was stored meanwhile: the answer may be
-    /// from before that, and would take it off the screen.
+    /// from before that, and would take it off the screen. One that was overtaken by
+    /// the answer to a later question is older than what is shown, which stands.
     private void read(Net.Ok<JobDto> ok, Net.Failed failed) {
         final int before = writes;
+        final int mine = ++reads;
         FieldWork.job(job.id(), now -> {
-            if (before == writes) {
-                ok.got(now);
-            } else {
+            if (before != writes) {
                 read(ok, failed);
+            } else if (mine < answered) {
+                ok.got(job);
+            } else {
+                answered = mine;
+                ok.got(now);
             }
         }, failed);
     }

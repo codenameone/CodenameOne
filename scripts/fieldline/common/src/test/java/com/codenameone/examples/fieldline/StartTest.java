@@ -38,9 +38,16 @@ public class StartTest extends E2e {
     /// A keychain that is locked at times.
     private static final class Keychain extends MemoryStore {
         private boolean locked;
+        /// One that takes its time: what it was asked and has not answered.
+        private boolean slow;
+        private AsyncResource<OidcTokens> asked;
 
         @Override
         public AsyncResource<OidcTokens> load(String key) {
+            if (slow) {
+                asked = new AsyncResource<OidcTokens>();
+                return asked;
+            }
             if (!locked) {
                 return super.load(key);
             }
@@ -84,6 +91,16 @@ public class StartTest extends E2e {
             }
             settingsMeanwhile();
         }
+        // It has nobody after all, which it says when the day is open already.
+        keychain.slow = true;
+        startAgain();
+        keychain.slow = false;
+        onEdt(() -> keychain.asked.complete(null));
+        waitForForm("Welcome");
+        assertNull(Session.user());
+        assertTrue(Session.remembered() == null, "nor is anybody remembered");
+        signIn(TECH, "Today");
+        until(FieldWork::isLocal, 60000, "the copy");
         startAgain();
         signOut();
         assertTrue(Session.remembered() == null, "nobody is remembered after signing out");

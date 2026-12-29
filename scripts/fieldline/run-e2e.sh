@@ -50,14 +50,28 @@ fi
 # "stalled" is a server that takes every request and answers none.
 CONTROL="$HERE/target/e2e-control"
 DATA="$HERE/target/e2e.db"
-rm -rf "$CONTROL"
-rm -f "$DATA" "$DATA-wal" "$DATA-shm" "$DATA-journal"
-mkdir -p "$CONTROL"
-: >"$LOG"
 
 answers() {
   curl -fs --max-time 5 -o /dev/null "http://localhost:$PORT/oauth2/jwks" 2>/dev/null
 }
+
+# Before anything is deleted: another run in this checkout uses the same files, also
+# while its server is away.
+OTHER="$(cat "$CONTROL/run" 2>/dev/null || true)"
+# In a container each run has the same number, its own.
+if [ -n "$OTHER" ] && [ "$OTHER" != "$$" ] && ps -p "$OTHER" -o args= 2>/dev/null | grep -q "run-e2e.sh"; then
+  echo "[fieldline-e2e] another run is under way, as process $OTHER" >&2
+  exit 1
+fi
+if answers; then
+  echo "[fieldline-e2e] something else answers on port $PORT already" >&2
+  exit 1
+fi
+rm -rf "$CONTROL"
+rm -f "$DATA" "$DATA-wal" "$DATA-shm" "$DATA-journal"
+mkdir -p "$CONTROL"
+echo $$ >"$CONTROL/run"
+: >"$LOG"
 
 serve() {
   # Somebody else's server would pass for ours, and not stop when asked to.

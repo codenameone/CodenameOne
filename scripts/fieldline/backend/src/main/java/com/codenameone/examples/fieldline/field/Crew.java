@@ -310,7 +310,7 @@ public class Crew {
         for (WindowDto w : week) {
             addWindow(tech.getId(), w.day(), w.start(), w.end());
         }
-        // Read again: the statements above cleared what the session held.
+        // Read again: setting the limits cleared what the session held.
         return availabilityOf(of(username));
     }
 

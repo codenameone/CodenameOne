@@ -134,7 +134,8 @@ public final class Session {
         Api.connect(base);
     }
 
-    private static void ended() {
+    /// The session turned out to be over, which is told to [#onSignedOut].
+    public static void ended() {
         user = null;
         session++;
         if (onSignedOut != null) {

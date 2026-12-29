@@ -180,9 +180,31 @@ public class WorkingHoursTest extends E2e {
             CalendarSync.sync(list());
         });
         untilEvents(start + 120000, 0, "nor of an older version");
+        // One that could not be deleted when it was to go is, the next time.
+        onEdt(() -> CalendarSync.sync(list(job("T-7", "SCHEDULED", start + 120000))));
+        untilEvents(start + 120000, 1, "one more");
+        onEdt(() -> {
+            String kept = Prefs.calendarEvents();
+            Prefs.setCalendarLeft(kept.substring(kept.indexOf('=') + 1));
+            Prefs.setCalendarEvents("");
+            CalendarSync.resume();
+        });
+        untilEvents(start + 120000, 0, "it is gone");
+        until(() -> ask(Prefs::calendarLeft).length() == 0, 20000, "and not kept in mind");
         anotherDay(start);
+        // A job that is over keeps its event for as long as the account is here.
+        onEdt(() -> CalendarSync.sync(list(job("T-8", "SCHEDULED", start + 120000))));
+        untilEvents(start + 120000, 1, "the one that will be over");
+        onEdt(() -> {
+            String kept = Prefs.calendarEvents();
+            Prefs.setCalendarEvents(kept.substring(0, kept.lastIndexOf('\t') + 1) + "1\n");
+            CalendarSync.sync(list());
+        });
+        until(() -> ask(Prefs::calendarPast).length() > 0, 20000, "the event to be put aside");
+        untilEvents(start + 120000, 1, "still there");
         // Somebody else has the phone now.
         onEdt(() -> Prefs.ownedBy("somebody else"));
+        untilEvents(start + 120000, 0, "not that one either");
         untilEvents(start, 0, "nothing of the first one's");
         final boolean[] kept = {true};
         onEdt(() -> kept[0] = Prefs.calendarEvents() != null && Prefs.calendarEvents().length() > 0);

@@ -28,6 +28,7 @@ import com.codenameone.examples.fieldline.Telemetry;
 import com.codenameone.examples.fieldline.api.UserDto;
 import com.codenameone.examples.fieldline.dispatch.BoardForm;
 import com.codenameone.examples.fieldline.dispatch.Console;
+import com.codenameone.examples.fieldline.field.CalendarSync;
 import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.field.SyncForm;
 import com.codenameone.examples.fieldline.field.TodayForm;
@@ -104,11 +105,19 @@ public final class Nav {
         starting.getToolbar().hideToolbar();
         starting.show();
         final int mine = ++launches;
-        Session.restore(() -> once(mine, Nav::enter), () -> once(mine, () -> {
-            FieldWork.signedOut(Session.remembered());
-            Session.forget();
-            WelcomeForm.show();
-        }), (status, message) -> once(mine, () -> unreachable(status)));
+        CalendarSync.resume();
+        Session.restore(() -> once(mine, Nav::enter), () -> {
+            if (mine != launches && Session.user() != null && !away) {
+                // It took longer than the wait for it, and the day is open already.
+                Session.ended();
+                return;
+            }
+            once(mine, () -> {
+                FieldWork.signedOut(Session.remembered());
+                Session.forget();
+                WelcomeForm.show();
+            });
+        }, (status, message) -> once(mine, () -> unreachable(status)));
         CN.setTimeout(PATIENCE, () -> {
             if (mine == launches && canWorkOffline()) {
                 once(mine, () -> unreachable(0));
@@ -266,12 +275,15 @@ public final class Nav {
     /// two that were asked for, the last.
     private static Runnable whenLeaving;
     private static Runnable whenEnded;
+    /// The session it was asked in.
+    private static int leavingFrom;
     private static final int SENDING = 1500;
 
     /// Sends what was done here first, and asks when that is not possible.
     private static void beforeLeaving(Runnable leave, Runnable ended) {
         whenLeaving = leave;
         whenEnded = ended;
+        leavingFrom = Session.number();
         if (leaving) {
             return;
         }
@@ -289,6 +301,10 @@ public final class Nav {
                 if (whenEnded != null) {
                     whenEnded.run();
                 }
+                return;
+            }
+            if (leavingFrom != Session.number()) {
+                // It did, and somebody has signed in since, who did not ask for this.
                 return;
             }
             if (FieldWork.isSettled()) {

@@ -202,6 +202,10 @@ public abstract class E2e extends AbstractTest {
                 FieldWork.forget(Session.owner(each));
             }
         });
+        // One with a request under way goes after that.
+        for (int iter = 0; iter < 100 && ask(FieldWork::isForgetting); iter++) {
+            waitFor(200);
+        }
     }
 
     // ------------------------------------------------------------- driving

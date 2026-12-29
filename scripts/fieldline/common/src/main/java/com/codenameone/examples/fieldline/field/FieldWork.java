@@ -88,7 +88,8 @@ public final class FieldWork {
     private static final String ME = "fieldline.work.me.";
     private static final String DAY = "fieldline.work.day.";
     /// The copies to delete once they are settled, a database and its account on
-    /// each line: the app may be closed before that.
+    /// each line: the app may be closed before that. No account means that the copy
+    /// goes whatever is in it.
     private static final String LEFT = "fieldline.work.left";
     /// How often the server is asked who the technician is.
     private static final long REFRESH = 3600000L;
@@ -114,6 +115,10 @@ public final class FieldWork {
     /// The account signed out, so the copy goes if the server has all of it once
     /// what is under way is over.
     private boolean leaving;
+    /// The account is closed, so the copy goes whatever is in it.
+    private boolean forgotten;
+    /// Somebody of that name signed in before it was gone, and gets a new one.
+    private boolean again;
     private long refreshed;
     /// When the day the screens last showed began.
     private long date;
@@ -214,6 +219,12 @@ public final class FieldWork {
         }
         String name = databaseOf(user);
         FieldWork work = OPENED.get(name);
+        if (work != null && work.forgotten) {
+            // Its last request is still under way. The server answers until then.
+            signedOut();
+            work.again = true;
+            return;
+        }
         if (work == null) {
             try {
                 work = new FieldWork(name, user.username(), user.techId());
@@ -266,7 +277,11 @@ public final class FieldWork {
     /// had everything of a copy, or before it was deleted.
     public static void resume() {
         for (Map.Entry<String, String> copy : remembered().entrySet()) {
-            if (current == null || !current.name.equals(copy.getKey())) {
+            if (copy.getValue().length() == 0) {
+                if (!OPENED.containsKey(copy.getKey())) {
+                    delete(copy.getKey());
+                }
+            } else if (current == null || !current.name.equals(copy.getKey())) {
                 leave(copy.getKey(), copy.getValue());
             }
         }
@@ -321,11 +336,14 @@ public final class FieldWork {
         final FieldWork work = current;
         current = null;
         offline = false;
+        for (FieldWork each : OPENED.values()) {
+            each.again = false;
+        }
         if (work == null) {
             return;
         }
         work.leaving = leaving;
-        if (leaving) {
+        if (leaving && !work.forgotten) {
             remember(work.name, work.username);
         }
         work.sync.stop();
@@ -338,12 +356,16 @@ public final class FieldWork {
         if (current == this || sync.isSyncing() || OPENED.get(name) != this) {
             return;
         }
-        boolean settled = leaving && isSettled(sync);
+        boolean settled = forgotten || leaving && isSettled(sync);
         close();
-        // With something unsent in it, it waits for its account to sign in again.
-        remember(name, null);
         if (settled) {
             delete(name);
+        } else {
+            // With something unsent in it, it waits for its account to sign in again.
+            remember(name, null);
+        }
+        if (again) {
+            start();
         }
     }
 
@@ -356,6 +378,16 @@ public final class FieldWork {
         }
     }
 
+    /// Whether a copy that is to go waits for the last request made with it.
+    public static boolean isForgetting() {
+        for (FieldWork each : OPENED.values()) {
+            if (each.forgotten) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /// Deletes the copy of the account `owner` from this phone, which was closed.
     /// See [com.codenameone.examples.fieldline.net.Session#owner(String)].
     public static void forget(String owner) {
@@ -366,21 +398,31 @@ public final class FieldWork {
         // Not only the open one: the copy of somebody who is no technician any
         // more is still here if it had something unsent in it.
         String name = databaseOf(owner);
-        if (current != null && current.name.equals(name)) {
+        FieldWork work = OPENED.get(name);
+        if (work == null) {
+            delete(name);
+            return;
+        }
+        // Not from under a request that is still on its way: its answer is written
+        // to the database, which goes after that. Nobody finds it here any more.
+        work.forgotten = true;
+        forgetCopied(name);
+        remember(name, "");
+        if (current == work) {
             stop();
         }
-        FieldWork work = OPENED.get(name);
-        if (work != null) {
-            work.close();
-        }
-        delete(name);
+        work.left();
+    }
+
+    private static void forgetCopied(String name) {
+        Preferences.delete(COPIED + name);
+        Preferences.delete(ME + name);
+        Preferences.delete(DAY + name);
     }
 
     private static void delete(String name) {
         remember(name, null);
-        Preferences.delete(COPIED + name);
-        Preferences.delete(ME + name);
-        Preferences.delete(DAY + name);
+        forgetCopied(name);
         try {
             if (Database.exists(name)) {
                 Database.delete(name);

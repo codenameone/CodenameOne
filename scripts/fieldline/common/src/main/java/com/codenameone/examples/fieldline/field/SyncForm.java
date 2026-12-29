@@ -30,6 +30,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.layouts.BoxLayout;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.JobCheck;
 import com.codenameone.examples.fieldline.domain.JobPhoto;
@@ -57,12 +58,16 @@ public final class SyncForm implements EntitySyncListener {
 
     private final Form form = Ui.form("Sync", "Sync");
     private final Container page = Ui.page();
+    /// What is filled in anew with each step of a sync. Not the page itself, which
+    /// would go back to its top under somebody who is reading.
+    private final Container rows = new Container(BoxLayout.y());
     private final EntitySync sync;
 
     private SyncForm(final Form previous, EntitySync sync) {
         this.sync = sync;
         Ui.back(form, previous);
         listenWhileShown(form, sync, this, this::fill);
+        page.add(rows);
         form.add(BorderLayout.CENTER, page);
     }
 
@@ -98,41 +103,52 @@ public final class SyncForm implements EntitySyncListener {
             sync.removeListener(this);
             return;
         }
+        redraw();
+    }
+
+    private void redraw() {
         fill();
         Ui.refresh(form);
+        CN.callSerially(() -> {
+            // With less on the page than before its end may be above what is shown.
+            int end = Math.max(0, page.getScrollDimension().getHeight() - page.getHeight());
+            if (page.getScrollY() > end) {
+                page.scrollRectToVisible(0, end, 1, 1, rows);
+            }
+        });
     }
 
     private void fill() {
-        page.removeAll();
+        rows.removeAll();
         int pending = FieldWork.pending();
         String state = FieldWork.isOffline() ? "Working offline"
                 : sync.isSyncing() ? "Syncing..." : sync.getError() != null ? "The last sync failed"
                 : "Connected";
-        page.add(Ui.row(FontImage.MATERIAL_SYNC, state, FieldWork.isAllSent() ? Lang.tr("Everything you did is sent")
+        rows.add(Ui.row(FontImage.MATERIAL_SYNC, state, FieldWork.isAllSent() ? Lang.tr("Everything you did is sent")
                 : unsent(pending), null));
-        page.add(Ui.primary("Sync now", "syncNow", e -> sync.syncNow()));
+        rows.add(Ui.primary("Sync now", "syncNow", e -> sync.syncNow()));
         try {
             List<RefusedEdit> refused = sync.getRefused();
             List<String> pictures = sync.files().getRefused();
             if (!refused.isEmpty() || !pictures.isEmpty()) {
-                Ui.section(page, "Not accepted");
+                Ui.section(rows, "Not accepted");
             }
             for (int iter = 0; iter < pictures.size(); iter++) {
-                page.add(picture(pictures.get(iter), iter));
+                rows.add(picture(pictures.get(iter), iter));
             }
             for (int iter = 0; iter < refused.size(); iter++) {
-                page.add(refused(refused.get(iter), iter));
+                rows.add(refused(refused.get(iter), iter));
             }
             List<EditConflict> conflicts = sync.getConflicts();
             if (!conflicts.isEmpty()) {
-                Ui.section(page, "Changed by the office too");
+                Ui.section(rows, "Changed by the office too");
             }
             for (int iter = 0; iter < conflicts.size(); iter++) {
-                page.add(conflict(conflicts.get(iter), iter));
+                rows.add(conflict(conflicts.get(iter), iter));
             }
         } catch (IOException failed) {
             Log.e(failed);
-            page.add(Ui.text("This phone's copy could not be read.", "WlError"));
+            rows.add(Ui.text("This phone's copy could not be read.", "WlError"));
         }
     }
 
@@ -234,8 +250,7 @@ public final class SyncForm implements EntitySyncListener {
         }
         // What is on the day may have changed with it.
         com.codenameone.examples.fieldline.live.LiveChannel.workChanged();
-        fill();
-        Ui.refresh(form);
+        redraw();
         sync.syncNow();
     }
 

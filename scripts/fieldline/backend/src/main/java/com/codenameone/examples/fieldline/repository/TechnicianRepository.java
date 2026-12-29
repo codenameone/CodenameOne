@@ -35,8 +35,9 @@ public interface TechnicianRepository extends CrudRepository<Technician, String>
     @Query("select t from Technician t where t.active = true order by t.name asc, t.id asc")
     List<Technician> active();
 
-    /// What a technician sets of their own row.
-    @Modifying
+    /// What a technician sets of their own row. What the session held of it is from
+    /// before, so it goes.
+    @Modifying(clearAutomatically = true)
     @Query("update Technician t set t.maxDriveMinutes = :drive, t.maxMinutesPerWeek = :most where t.id = :id")
     int setLimits(@Param("id") String id, @Param("drive") int drive, @Param("most") int most);
 }

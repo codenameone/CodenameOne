@@ -132,4 +132,5 @@ reaches the server: write synced rows through a `Session`.
 Stop the server, restart the app, do the work, start the server, and compare the
 rows on both sides. A test that only mocks a failing request misses what
 matters: the restart, and the first screen without a network. The Fieldline
-sample's `OfflineDayTest` and `SyncTroubleTest` do this.
+sample's `OfflineDayTest` does this. Its `SyncTroubleTest` covers a refused edit
+and a conflict.
