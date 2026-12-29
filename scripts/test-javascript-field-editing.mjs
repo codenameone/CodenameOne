@@ -77,7 +77,9 @@ async function run(browser, label, options, cases) {
         }, true);
       });
       await page.goto(base);
-      await page.waitForFunction(() => !document.getElementById('cn1-splash'), null, { timeout: 60000 });
+      // The fields can come well after the loading screen went, on a machine that is busy.
+      await page.waitForFunction(() => !document.getElementById('cn1-splash')
+        && document.querySelector('#cn1-accessibility-tree [role="textbox"]'), null, { timeout: 60000 });
       await page.waitForTimeout(700);
       await body(page);
       console.log('PASS', label, name);

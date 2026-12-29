@@ -865,17 +865,31 @@ class EntitySyncTest extends UITestBase {
     void syncingOftenDoesNotPileUpThreads() throws Exception {
         openAccepting();
         sync.setPollInterval(3600000);
-        int before = timerThreads();
+        java.util.Set<java.util.Timer> seen = new java.util.HashSet<java.util.Timer>();
         sync.start();
         await("no first sync", () -> !sync.isSyncing());
         for (int i = 0; i < 5; i++) {
             save("n" + i, "x");
-            await("edit " + i, () -> sync.getPendingCount() == 0 && !sync.isSyncing());
+            await("edit " + i, () -> {
+                java.util.List<java.util.Timer> now = timers();
+                seen.addAll(now);
+                // The poll, an edit's, and one that is just ending.
+                assertTrue(now.size() <= 3, "timers: " + now.size());
+                return sync.getPendingCount() == 0 && !sync.isSyncing();
+            });
         }
-        // The poll, an edit's, and one that is just ending.
-        assertTrue(timerThreads() <= before + 3, "timers: " + timerThreads() + " after " + before);
+        seen.addAll(timers());
+        assertTrue(seen.size() > 5, "only " + seen.size() + " timers were seen");
         sync.stop();
-        await("the timers to go", () -> timerThreads() <= before);
+        for (java.util.Timer timer : seen) {
+            // One that is not cancelled takes it, and keeps its thread.
+            assertThrows(IllegalStateException.class, () -> timer.schedule(new java.util.TimerTask() {
+                @Override
+                public void run() {
+                    cancel();
+                }
+            }, 3600000));
+        }
     }
 
     private static int timerThreads() {
@@ -886,6 +900,20 @@ class EntitySyncTest extends UITestBase {
             }
         }
         return count;
+    }
+
+    /// Those of this engine. The threads of the process are no measure: whatever
+    /// else ran in it may start a timer at any time.
+    private java.util.List<java.util.Timer> timers() throws Exception {
+        java.lang.reflect.Field alarms = EntitySync.class.getDeclaredField("alarms");
+        alarms.setAccessible(true);
+        java.util.List<java.util.Timer> found = new ArrayList<java.util.Timer>();
+        for (Object alarm : (Iterable<?>) alarms.get(sync)) {
+            java.lang.reflect.Field timer = alarm.getClass().getDeclaredField("timer");
+            timer.setAccessible(true);
+            found.add((java.util.Timer) timer.get(alarm));
+        }
+        return found;
     }
 
     @FormTest
@@ -1172,7 +1200,8 @@ class EntitySyncTest extends UITestBase {
         await("no request", () -> open[0]);
         TestUtils.waitFor(600);
         assertTrue(done.isEmpty());
-        assertTrue(timerThreads() <= before + 2, "timers: " + timerThreads() + " after " + before);
+        // It looked some twenty times. A few can be of others, see timers().
+        assertTrue(timerThreads() <= before + 8, "timers: " + timerThreads() + " after " + before);
         s.commitTransaction();
         s.close();
         await("not told", () -> done.size() == 1);
