@@ -18,7 +18,7 @@ explains how the project is built and what to change to make it yours.
 
 The Python edition of Fieldline is the same project with its app and its server written in Python. The app is in `scripts/fieldline/python`, the server in `scripts/fieldline/python-backend`, and the Java edition's `shared` module, which holds the REST contract and what the app and the server both compute, stays Java: Python imports it under the `java.` prefix (`from java.com.codenameone.examples... import ...`), so the app, the server and the Java edition run the same code for the same rules. `scripts/python-template.py` assembles the edition from the Java project, with the Python app in place of the Java client. The Java server stays in the project, and it's the one the app builds and tests against by default.
 
-The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file.
+The rest of this chapter names Java classes, because that's where its explanations started. In the Python edition, read each backend class as the module of the same name in `python-backend`: the package tree is the Java one, with snake_case file names, so the two can be compared file by file. Two things are elsewhere. The entities that the Java app keeps on the phone, and `Catalog`, are in the Java edition's `shared` module. The Python server has its own: the tables in `domain.py`, and the catalog in `field/catalog.py`.
 
 ==== Running the Python edition
 
@@ -80,7 +80,7 @@ The first command assembles the edition, builds the Java server and runs the app
 | The database: one engine for the process, a session per request.
 
 | `domain.py`
-| The tables: `domain` and `db/migration` of the Java server, as SQLAlchemy models.
+| The tables as SQLAlchemy models: the entities in the `domain` packages of the Java server and of `shared`.
 
 | `field/`
 | `catalog`, `crew`, `demo_field`, `dispatch_endpoint`, `field_endpoint`, `horizon`, `java_random`, `jobs`, `notices`, `planner`, `scheduler`, `timekeeping`
@@ -184,7 +184,8 @@ The project has three modules:
 | The data classes (`api/*Dto`) and the `@RestClient` interfaces, such as
   `AdminApi` and `GeoApi`, that both sides build from, and the scheduling
   engine, package `scheduler`, which depends on nothing outside `java.lang` and
-  `java.util`.
+  `java.util`. Package `domain` has the entities, the `Catalog`, and the rules of
+  the work.
 
 | `common`
 | The app, for every platform. Its pom depends on `shared`.
@@ -203,8 +204,7 @@ The server is in packages by subject:
 | Accounts, preferences, closing an account and the demo accounts.
 
 | `field`
-| Jobs, the crew, the catalog of skills and equipment, the planner, timekeeping
-  and the demo company.
+| Jobs, the crew, the planner, timekeeping and the demo company.
 
 | `ai`
 | The assistant: photo diagnosis, report drafting, the chat and the equipment
@@ -220,7 +220,7 @@ The server is in packages by subject:
 | The admin's endpoint.
 
 | `domain`, `repository`
-| The tables and their repositories.
+| The tables that only the server has, and the repositories of all.
 |===
 
 Roles are `TECHNICIAN`, `DISPATCHER` and `ADMIN`, in `Roles`. A technician works the
@@ -319,6 +319,11 @@ urgent and routine job gets (4 and 72 hours), the rush-hour windows and their ex
 percentage, and the clock's rounding and automatic clock-out. `Planner` copies the
 row into `Weights` before each run.
 
+[only=jvm]
+--
+Phones get only the clock's rounding and automatic clock-out, as `ClockRules`.
+--
+
 A new soft rule is a field in `Weights`, a cost where `Schedule.evaluate` adds up a
 schedule and, if admins should tune it, a column of `PlannerPolicy` and a migration. A new
 hard rule is a reason in `Problem.blocked`, which the plan's explanations then
@@ -370,7 +375,18 @@ image::img/fieldline-intake-board.png["The intake board on a phone",scaledwidth=
 
 === Time and pay
 
-`Timekeeping` holds the labor rates, the clock and the timesheets. A technician
+[only=jvm]
+--
+`Timekeeping` holds the labor rates and the timesheets, and `TimeClock`, in the
+`shared` module, the clock.
+--
+
+[only=python]
+--
+`field/timekeeping.py` holds the labor rates, the timesheets, and the clock.
+--
+
+A technician
 clocks a shift in and out, and the job flow records the rest without being asked:
 setting off opens a travel span, arriving closes it and opens a job span, and
 finishing closes that. A technician who sets off without clocking in is clocked in then.
@@ -394,8 +410,7 @@ become zero.
 
 === The live channel
 
-The app keeps a WebSocket open, and `LiveHub` sends three kinds of frame down it,
-each a small JSON object:
+The app keeps a WebSocket open, and `LiveHub` sends small JSON objects down it:
 
 * `job`, with the job's id and status, when a job changed. It goes to the job's
   technician and the dispatchers, who then read the job from the API. The frame
@@ -404,6 +419,12 @@ each a small JSON object:
 * `schedule`, when a new plan was published. It goes to everyone connected.
 * `tech`, with a position, when a technician moved. It goes to the dispatchers.
 
+[only=jvm]
+--
+* `sync`, when rows that phones keep a copy of changed. It goes to the technicians
+  who have those rows, whose apps then sync, and to the dispatchers.
+--
+
 A browser's WebSocket can't carry a bearer token, and a token in the address ends up
 in access logs. The app therefore asks for a ticket over the authenticated API and presents
 that instead (`LiveTickets`). A ticket is random, names nothing, opens one
@@ -411,7 +432,41 @@ connection and goes stale in half a minute.
 
 The connections are those of one process. Running more than one server instance
 needs a channel between them, such as a database's `LISTEN` and `NOTIFY` or a
-message broker, feeding the same three methods.
+message broker, feeding the same methods.
+
+[only=jvm]
+--
+=== Working without a signal
+
+The technician's side runs on the phone's own database. The entities it needs,
+`Job`, `JobCheck`, `JobPhoto`, `Signature`, `TimeEntry`, `Site` and
+`ClockRules`, are in the `shared` module's `domain` package and marked
+`@Synced`, and <<offline-sync>> keeps the phone and the server in step.
+
+`FieldWork`, in the app's `field` package, is where the screens get their data. Once
+the phone has a copy, it reads and writes that and never waits for the server.
+Before the first copy, in a browser that can't keep one, and against a server
+without `/api/sync`, it calls the REST API. Each account has a database of its own, so
+two technicians can share a phone.
+
+`FieldSync`, in the server's `field` package, has the rules. A technician's phone holds
+their jobs of the previous, the current and the next month. It may change a job's
+status and notes, answer the checklist, and add photos, a signature and clocked
+time. When the dispatcher gives a job to somebody else, it leaves the phone.
+
+The rules both sides apply are in `Work` and `TimeClock`, also in `domain`: the order of the
+statuses, what a job needs before it's completed, what a signature seals, and how
+the clock runs. The phone applies them right away, and the server applies them again to
+what arrives.
+
+Photos and signatures are `@SyncedFile` references, so a job's status reaches the
+dispatcher before its pictures do. The server diagnoses a photo when it has
+arrived.
+
+The *Sync* screen, `SyncForm`, lists edits that the server refused, and fields
+that both sides changed. The *Sync* item of the menu opens it, and so does the line
+that the day shows while something waits or needs a look.
+--
 
 === Settings and services
 
@@ -539,6 +594,12 @@ under another name and package and builds it. The server's own tests run with
 `@BackendTest` on the `test` profile, which takes fewer search steps so a run stays
 quick. CI runs them in `.github/workflows/samples.yml`.
 
+[only=jvm]
+--
+`OfflineDayTest`, part of `run-e2e.sh`, stops the server, starts the app again, works
+through a whole day, and compares both databases after the server is back.
+--
+
 === Making it yours
 
 * *Your name and package.* Start from the *Field service* card in the Initializr,
@@ -549,7 +610,8 @@ quick. CI runs them in `.github/workflows/samples.yml`.
 * *Your brand.* Change `--brand` and its variants in `theme.css`, and the text in
   the bundles.
 * *Your trade.* Skills, certifications, territories and kinds of job are lists in
-  `Catalog`, in the server's `field` package. Each row of `Catalog.ASSETS` is a kind
+  `Catalog`, in the `domain` package of `shared`. The Python server reads its own copy,
+  `python-backend/src/fieldline/field/catalog.py`: change both. Each row of `Catalog.ASSETS` is a kind
   of equipment, the skill its work needs and the lines its checklist inspects. An
   elevator or solar contractor replaces those rows, the calls in `DemoField` and the
   equipment manuals the assistant cites.

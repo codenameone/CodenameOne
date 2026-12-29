@@ -23,6 +23,7 @@ import com.codename1.io.JSONParser;
 import com.codename1.io.WebSocket;
 import com.codename1.io.WebSocketState;
 import com.codename1.ui.CN;
+import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.net.Api;
 import com.codename1.appkit.Net;
 import com.codenameone.examples.fieldline.net.Session;
@@ -38,11 +39,11 @@ import java.util.Timer;
 /// The WebSocket the server pushes changes down: a job moved on, a new plan
 /// was published, a technician moved.
 ///
-/// It only ever says *that* something changed. What the job or the plan now is, the app
-/// asks for over the REST API, which stays the one source of truth -- so a
-/// frame that is lost, or a socket that is down, costs a few seconds and
-/// nothing else. Every screen that listens here also polls, slowly while the
-/// socket is up and faster while it is not ([#connected] says which).
+/// It only ever says *that* something changed. What the job or the plan now is, a
+/// dispatcher's screen asks the REST API. A technician's phone syncs its copy of
+/// the work ([FieldWork]), and its screens are told when that has changed. What
+/// was not heard while the socket was down is made up for when it is back: the
+/// phone syncs, and every screen that listens here is told that the work changed.
 ///
 /// A WebSocket handshake cannot carry the bearer token on every platform, so
 /// the connection is let in by a ticket: the app asks for one over the
@@ -50,11 +51,17 @@ import java.util.Timer;
 public final class LiveChannel {
     /// What a screen wants to hear about. All of it arrives on the EDT.
     public interface Listener {
-        /// A job changed: its status, or (`PHOTO`) its evidence.
+        /// A job changed: its status, or (`PHOTO`) its evidence. Not on a
+        /// technician's phone with a copy of the work, where [#workChanged]
+        /// follows once the copy has the change.
         void jobChanged(String id, String status);
 
         /// The scheduler published a new plan.
         void scheduleChanged(String runId, String summary);
+
+        /// The phone's copy of the work changed, or, for a dispatcher, work
+        /// done on a phone arrived at the server.
+        void workChanged();
 
         /// A technician reported where they are. Dispatchers only.
         void technicianMoved(String techId, double lat, double lng);
@@ -71,6 +78,10 @@ public final class LiveChannel {
         }
 
         @Override
+        public void workChanged() {
+        }
+
+        @Override
         public void technicianMoved(String techId, double lat, double lng) {
         }
     }
@@ -84,13 +95,15 @@ public final class LiveChannel {
     private static final Map<Object, Listener> LISTENERS = new LinkedHashMap<Object, Listener>();
     private static final Object HOME = new Object();
     private static boolean wanted;
-    private static boolean connected;
+    /// Whether there may be news that no connection was open for.
+    private static boolean missed;
     private static int attempts;
     /// Counts the connections made, so that what a closed or replaced one
     /// still has to say -- its `onClose`, a frame already on its way -- is
     /// recognised as stale and dropped.
     private static int generation;
     private static Timer pinger;
+    private static boolean telling;
 
     private LiveChannel() {
     }
@@ -101,13 +114,15 @@ public final class LiveChannel {
             return;
         }
         wanted = true;
+        // The screens load before the first connection opens.
+        missed = true;
         attempts = 0;
         connect();
     }
 
     public static void stop() {
         wanted = false;
-        connected = false;
+        missed = false;
         LISTENERS.clear();
         generation++;
         if (pinger != null) {
@@ -120,7 +135,6 @@ public final class LiveChannel {
         }
     }
 
-    /// The one screen that is listening: the one on display.
     /// The home screen's listener; a later home screen replaces it.
     public static void listen(Listener current) {
         listen(HOME, current);
@@ -140,15 +154,19 @@ public final class LiveChannel {
         LISTENERS.remove(owner);
     }
 
-    public static boolean connected() {
-        return connected;
-    }
-
     private static void connect() {
-        if (!wanted || !WebSocket.isSupported()) {
+        if (!wanted) {
             return;
         }
         final int mine = ++generation;
+        Session.unlock(() -> {
+            if (mine == generation && wanted && WebSocket.isSupported()) {
+                ticket(mine);
+            }
+        }, () -> lost(mine));
+    }
+
+    private static void ticket(final int mine) {
         Api.account().liveTicket(Net.to(ticket -> {
             if (mine == generation && wanted) {
                 open(ticket.ticket(), mine);
@@ -174,8 +192,14 @@ public final class LiveChannel {
         if (mine != generation) {
             return;
         }
-        connected = true;
         attempts = 0;
+        // The server is there, which a sync that failed would find out much
+        // later, and what it said meanwhile was not heard.
+        FieldWork.nudge();
+        if (missed) {
+            missed = false;
+            soon();
+        }
         if (pinger != null) {
             pinger.cancel();
         }
@@ -208,7 +232,7 @@ public final class LiveChannel {
         if (mine != generation || !wanted) {
             return;
         }
-        connected = false;
+        missed = true;
         final int waiting = ++generation;
         if (socket != null) {
             socket.close();
@@ -227,6 +251,26 @@ public final class LiveChannel {
         }));
     }
 
+    /// Tells every screen that the work changed.
+    public static void workChanged() {
+        for (Listener listener : new ArrayList<Listener>(LISTENERS.values())) {
+            listener.workChanged();
+        }
+    }
+
+    /// The same a second from now, once for all that arrives until then: a
+    /// phone back from a day without a network sends many changes.
+    private static void soon() {
+        if (telling) {
+            return;
+        }
+        telling = true;
+        CN.setTimeout(1000, () -> CN.callSerially(() -> {
+            telling = false;
+            workChanged();
+        }));
+    }
+
     private static void frame(String text, int mine) {
         if (mine != generation || LISTENERS.isEmpty()) {
             return;
@@ -238,6 +282,24 @@ public final class LiveChannel {
             return;
         }
         Object type = json.get("type");
+        boolean work = "sync".equals(type) || "job".equals(type) || "schedule".equals(type);
+        // A dispatcher who is a technician too has a copy as well, but the board
+        // shows everybody's work and asks the server.
+        boolean local = FieldWork.isLocal() && Nav.isField();
+        if (work && FieldWork.isLocal()) {
+            FieldWork.nudge();
+        }
+        if ("sync".equals(type)) {
+            if (!local) {
+                soon();
+            }
+            return;
+        }
+        if (local && "job".equals(type)) {
+            // The screens show the phone's copy, so the job comes there first
+            // and they are told when it has.
+            return;
+        }
         // A copy: a listener may stop listening, or open a screen that starts.
         List<Listener> all = new ArrayList<Listener>(LISTENERS.values());
         for (Listener listener : all) {

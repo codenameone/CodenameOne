@@ -21,11 +21,14 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
+import com.codename1.annotations.db.Synced;
+import com.codename1.annotations.db.Version;
 
 /// A visit to a site. Its plan -- technician, start, the drive before it, its
 /// place in the day -- is written by the scheduler; its progress by the
 /// technician. Times are epoch milliseconds, 0 for none.
 @Entity
+@Synced
 public class Job {
     @Id(autoIncrement = false)
     @Column(nullable = false, type = "VARCHAR(40)")
@@ -93,6 +96,12 @@ public class Job {
 
     @Column(nullable = false)
     private long updatedAt;
+
+    /// Counts the writes, so that of two at once the second is refused and does
+    /// not undo the first.
+    @Version
+    @Column(nullable = false)
+    private long version;
 
     @Column(nullable = false)
     private long dueAt;
@@ -278,6 +287,14 @@ public class Job {
 
     public void setCreatedAt(long createdAt) {
         this.createdAt = createdAt;
+    }
+
+    public long getVersion() {
+        return version;
+    }
+
+    public void setVersion(long version) {
+        this.version = version;
     }
 
     public long getUpdatedAt() {

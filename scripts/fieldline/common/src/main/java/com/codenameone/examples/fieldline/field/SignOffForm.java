@@ -1,11 +1,11 @@
 package com.codenameone.examples.fieldline.field;
 
-import com.codename1.appkit.Net;
 import com.codename1.components.SignatureComponent;
 import com.codename1.components.SpanLabel;
 import com.codename1.io.Log;
 import com.codename1.maps.LatLng;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
 import com.codename1.ui.Form;
@@ -19,7 +19,6 @@ import com.codenameone.examples.fieldline.api.CheckDto;
 import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.SignatureDto;
 import com.codenameone.examples.fieldline.map.Locator;
-import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Ui;
 import java.io.ByteArrayOutputStream;
@@ -28,11 +27,11 @@ import java.io.IOException;
 /// The customer signs for the work.
 ///
 /// The screen first shows what they are signing -- the checklist results, in
-/// a summary they can read in ten seconds -- then their name and the pad. The
-/// server seals the record: it hashes the job, every answer, the photos, the
-/// notes, the signer, the time, the place and the signature together, and
-/// answers with the hash. Anyone can later ask it to hash the record again
-/// and say whether it still matches.
+/// a summary they can read in ten seconds -- then their name and the pad.
+/// Signing seals the record: the job, every answer, the photos, the notes, the
+/// signer, the time, the place and the signature are hashed together, on the
+/// phone when it has a copy of the job and by the server otherwise. Anyone can
+/// later have the record hashed again and see whether it still matches.
 public final class SignOffForm {
     private SignOffForm() {
     }
@@ -53,7 +52,7 @@ public final class SignOffForm {
                 pass++;
             } else if ("FAIL".equals(c.result())) {
                 fail++;
-            } else {
+            } else if ("NA".equals(c.result())) {
                 na++;
             }
         }
@@ -114,16 +113,18 @@ public final class SignOffForm {
             submit.setEnabled(false);
             error.setText("");
             JobForm.touched();
-            Api.field().sign(job.id(), request, Net.to(sealed -> {
+            FieldWork.sign(job.id(), request, sealed -> {
                 Telemetry.signed();
                 Ui.say("Signed and sealed");
-                previous.showBack();
+                if (CN.getCurrentForm() == form) {
+                    previous.showBack();
+                }
                 signed.run();
             }, (status, message) -> {
                 submit.setEnabled(true);
-                error.setText(message);
+                error.setText(Lang.words(message));
                 Ui.refresh(form);
-            }));
+            });
         });
         page.add(error).add(submit);
         form.add(BorderLayout.CENTER, page);

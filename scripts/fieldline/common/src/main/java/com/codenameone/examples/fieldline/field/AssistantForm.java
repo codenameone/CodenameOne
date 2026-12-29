@@ -2,7 +2,6 @@ package com.codenameone.examples.fieldline.field;
 
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
-import com.codename1.ui.CN;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
@@ -45,7 +44,6 @@ public final class AssistantForm {
     private final List<ChatTurnDto> history = new ArrayList<ChatTurnDto>();
     private final TextField input = new TextField("", "", 20, TextField.ANY);
     private final Container suggestions = new Container(new FlowLayout());
-    private Component typing;
 
     private AssistantForm(Form on, String jobId) {
         this.jobId = jobId;
@@ -143,22 +141,23 @@ public final class AssistantForm {
         input.setText("");
         suggestions.removeAll();
         thread.add(bubble(message, true));
-        typing = typingBubble();
+        // Its own: another question may be asked before this one is answered.
+        final Component typing = typingBubble();
         thread.add(typing);
         scrollToEnd();
         Telemetry.assistantAsked(jobId == null ? "general" : "job");
         AssistantRequestDto request = new AssistantRequestDto(message,
                 new ArrayList<ChatTurnDto>(history), jobId);
         history.add(new ChatTurnDto("user", message));
-        Api.field().ask(request, Net.to(this::answered, (status, message2) -> {
-            dropTyping();
+        FieldWork.afterSending(JobForm.SENDING, () -> Api.field().ask(request, Net.to(reply -> answered(reply, typing), (status, message2) -> {
+            typing.remove();
             thread.add(bubble(Lang.tr("I could not answer that: {0}", message2), false));
             scrollToEnd();
-        }));
+        })));
     }
 
-    private void answered(AssistantReplyDto reply) {
-        dropTyping();
+    private void answered(AssistantReplyDto reply, Component typing) {
+        typing.remove();
         history.add(new ChatTurnDto("assistant", reply.reply()));
         thread.add(bubble(reply.reply(), false));
         if (reply.run() != null) {
@@ -202,13 +201,6 @@ public final class AssistantForm {
         row.add(BorderLayout.WEST, bubble);
         row.setName("typing");
         return row;
-    }
-
-    private void dropTyping() {
-        if (typing != null) {
-            typing.remove();
-            typing = null;
-        }
     }
 
     private void scrollToEnd() {

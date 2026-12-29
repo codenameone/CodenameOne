@@ -4,6 +4,7 @@ import com.codename1.appkit.Net;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.MapView;
 import com.codename1.maps.Marker;
+import com.codename1.mapping.Mappers;
 import com.codename1.scheduling.DefaultScheduleModel;
 import com.codename1.scheduling.GanttTask;
 import com.codename1.scheduling.ProjectModel;
@@ -95,6 +96,24 @@ public final class BoardForm implements Nav.Home {
     private final Map<String, Marker> people = new HashMap<String, Marker>();
     private final List<Marker> open = new ArrayList<Marker>();
     private boolean busy;
+    /// Whether news came while it was.
+    private boolean missed;
+    /// Counts the requests for the board.
+    private int asked;
+    /// The one whose answer is shown: that of an earlier one is out of date.
+    private int answered;
+    /// The job drawn where it was dragged to, not where it is, or null.
+    private String proposed;
+    /// Counts what was shown in the panel, to tell whether it still is.
+    private int panels;
+    /// Counts the moves that were asked about: only the last one is shown.
+    private int moves;
+    /// Where technicians said they are since the board on the screen was asked for.
+    private final Map<String, Position> live = new HashMap<String, Position>();
+    /// What the view on the screen was made from, see [#drawn(BoardDto)].
+    private String drawn;
+    /// Whether to make the view again even if that is the same.
+    private boolean redraw;
     /// Whether the inspector shows something picked, not the overview.
     private boolean shown;
 
@@ -261,43 +280,168 @@ public final class BoardForm implements Nav.Home {
         LiveChannel.listen(new LiveChannel.Adapter() {
             @Override
             public void jobChanged(String id, String status) {
-                if (Nav.isHome(form) && !busy) {
-                    load();
-                }
+                news();
+            }
+
+            @Override
+            public void workChanged() {
+                news();
             }
 
             @Override
             public void scheduleChanged(String runId, String summary) {
-                if (Nav.isHome(form) && !busy) {
-                    load();
-                }
+                news();
             }
 
             @Override
             public void technicianMoved(String techId, double lat, double lng) {
-                Marker m = people.get(techId);
-                if (m != null && map != null && board != null) {
-                    map.removeMarker(m);
-                    TechnicianDto t = tech(techId);
-                    if (t != null) {
-                        people.put(techId, person(t, lat, lng));
-                    } else {
-                        people.remove(techId);
-                    }
-                }
+                live.put(techId, new Position(lat, lng, asked));
+                place(techId, lat, lng);
             }
         });
         content.add(BorderLayout.CENTER, Ui.label("Loading the board...", "WlMuted"));
         load();
     }
 
+    /// A position from the channel, which came when `asked` boards had been asked for.
+    private static final class Position {
+        private final double lat;
+        private final double lng;
+        private final int asked;
+
+        Position(double lat, double lng, int asked) {
+            this.lat = lat;
+            this.lng = lng;
+            this.asked = asked;
+        }
+    }
+
+    /// Moves a technician on the map, when that is what is showing.
+    private void place(String techId, double lat, double lng) {
+        Marker m = people.get(techId);
+        if (m != null && map != null && board != null) {
+            map.removeMarker(m);
+            TechnicianDto t = tech(techId);
+            if (t != null) {
+                people.put(techId, person(t, lat, lng));
+            } else {
+                people.remove(techId);
+            }
+        }
+    }
+
     void load() {
+        redraw = true;
+        fetch();
+    }
+
+    private void fetch() {
+        final int mine = ++asked;
         Api.dispatch().board(0, 0, Net.to(b -> {
+            if (mine < answered) {
+                return;
+            }
+            answered = mine;
+            for (String id : new ArrayList<String>(live.keySet())) {
+                // One that came after the question may be newer than the answer.
+                if (live.get(id).asked < mine) {
+                    live.remove(id);
+                }
+            }
+            String now = drawn(b);
+            boolean same = !redraw && now.equals(drawn);
+            redraw = false;
+            drawn = now;
+            BoardDto old = board;
             board = b;
             fillKpis(b.kpis());
             fillBanners(b);
-            render();
+            if (same) {
+                catchUp(old);
+                Ui.relayout(form, null);
+            } else {
+                render();
+            }
         }, Ui::fail));
+    }
+
+    /// A position that was sent while the channel was down came with the board.
+    private void catchUp(BoardDto old) {
+        Map<String, TechnicianDto> were = new HashMap<String, TechnicianDto>();
+        for (TechnicianDto t : old.technicians()) {
+            were.put(t.id(), t);
+        }
+        for (TechnicianDto t : board.technicians()) {
+            TechnicianDto was = were.get(t.id());
+            if (!live.containsKey(t.id()) && t.lat() != 0 && t.lng() != 0 && (was == null || was.lat() != t.lat() || was.lng() != t.lng())) {
+                place(t.id(), t.lat(), t.lng());
+            }
+        }
+    }
+
+    /// Something changed in the field. Often it is nothing the board shows, such
+    /// as an answer in a checklist, and then the dispatcher's place on it stays.
+    private void news() {
+        if (busy) {
+            missed = true;
+        } else if (Nav.isHome(form)) {
+            fetch();
+        }
+    }
+
+    /// What the dispatcher asked for is done, and the board is loaded next. The
+    /// news of it came before the answer.
+    private void applied() {
+        busy = false;
+        missed = false;
+    }
+
+    /// An answer the dispatcher waited for is here, and changed nothing.
+    private void done() {
+        busy = false;
+        if (missed) {
+            missed = false;
+            news();
+        }
+    }
+
+    /// What the views draw of a board. Where a technician is moves by itself, see
+    /// [#catchUp(BoardDto)].
+    private static String drawn(BoardDto b) {
+        StringBuilder out = new StringBuilder();
+        out.append(b.dayStart()).append('/').append(b.days());
+        for (TechnicianDto t : b.technicians()) {
+            add(out, t.id(), t.name(), t.color(), t.status(), String.valueOf(t.skills()));
+            out.append(t.jobsToday()).append('/').append(t.utilizationPct());
+        }
+        for (JobDto j : b.jobs()) {
+            add(out, j.id(), j.title(), j.kind(), j.status(), j.siteName(), j.techId(), j.territory(),
+                    j.unassignedReason());
+            for (long number : new long[] {j.priority(), j.durationMinutes(), j.windowStart(), j.windowEnd(),
+                    j.plannedStart(), j.plannedEnd(), j.travelBefore(), j.sequence(), j.actualStart(),
+                    j.actualEnd(), j.dueAt()}) {
+                out.append(number).append('/');
+            }
+        }
+        for (TimeOffDto t : b.timeOff()) {
+            add(out, Mappers.toJson(t));
+        }
+        if (b.breaks() != null) {
+            for (BreakDto t : b.breaks()) {
+                add(out, Mappers.toJson(t));
+            }
+        }
+        if (b.lastRun() != null) {
+            // The bars of where the jobs were before it.
+            add(out, Mappers.toJson(b.lastRun()));
+        }
+        return out.toString();
+    }
+
+    private static void add(StringBuilder out, String... words) {
+        for (String word : words) {
+            out.append('|').append(word);
+        }
     }
 
     private void fillKpis(KpiDto k) {
@@ -350,6 +494,7 @@ public final class BoardForm implements Nav.Home {
         if (board == null) {
             return;
         }
+        proposed = null;
         content.removeAll();
         if (map != null && !MAP.equals(view)) {
             map = null;
@@ -381,7 +526,7 @@ public final class BoardForm implements Nav.Home {
                 first = j.plannedStart();
             }
         }
-        if (first == Long.MAX_VALUE || first < day + 86400000L) {
+        if (first == Long.MAX_VALUE || first < board.dayEnd()) {
             return day;
         }
         return first;
@@ -455,7 +600,6 @@ public final class BoardForm implements Nav.Home {
         scheduler.setEditable(true);
         scheduler.setDragEdits(true);
         scheduler.setOpenOnTap(true);
-        scheduler.setCurrentTime(System.currentTimeMillis());
         scheduler.setCompactToolbar(true);
         scheduler.addSchedulerListener(new SchedulerAdapter() {
             @Override
@@ -551,7 +695,6 @@ public final class BoardForm implements Nav.Home {
         gantt.setLoadVisible(false);
         gantt.setTableVisible(Layouts.wide());
         gantt.set24Hours(true);
-        gantt.setCurrentTime(System.currentTimeMillis());
         gantt.addGanttListener(new GanttAdapter() {
             @Override
             public void taskOpened(Gantt g, GanttTask task) {
@@ -611,15 +754,15 @@ public final class BoardForm implements Nav.Home {
         open.clear();
         List<LatLng> all = new ArrayList<LatLng>();
         for (TechnicianDto t : board.technicians()) {
-            double lat = t.lat() != 0 ? t.lat() : t.homeLat();
-            double lng = t.lng() != 0 ? t.lng() : t.homeLng();
+            Position now = live.get(t.id());
+            double lat = now != null ? now.lat : t.lat() != 0 ? t.lat() : t.homeLat();
+            double lng = now != null ? now.lng : t.lng() != 0 ? t.lng() : t.homeLng();
             people.put(t.id(), person(t, lat, lng));
             all.add(new LatLng(lat, lng));
         }
-        long dayEnd = board.dayStart() + 24L * 3600000L;
         for (final JobDto j : board.jobs()) {
             boolean waiting = j.techId() == null || j.techId().length() == 0;
-            boolean today = j.plannedStart() > 0 && j.plannedStart() < dayEnd;
+            boolean today = j.plannedStart() > 0 && j.plannedStart() < board.dayEnd();
             if (!waiting && !today) {
                 continue;
             }
@@ -694,16 +837,16 @@ public final class BoardForm implements Nav.Home {
         peek.add(skills);
         Button absent = Ui.danger("Out today: cover their jobs", "markAbsent", e -> {
             long now = System.currentTimeMillis();
-            long end = board.dayStart() + 24L * 3600000L;
+            long end = board.dayEnd();
             busy = true;
             Api.dispatch().absence(new com.codenameone.examples.fieldline.api.AbsenceDto(t.id(),
                     now, end, "SICK"), Net.to(run -> {
-                        busy = false;
+                        applied();
                         Telemetry.absenceCovered();
                         showRun(run);
                         load();
                     }, (status, message) -> {
-                        busy = false;
+                        done();
                         Ui.fail(status, message);
                     }));
         });
@@ -714,6 +857,8 @@ public final class BoardForm implements Nav.Home {
     /// Where something picked is shown, emptied: the sheet's peek on a
     /// phone, the inspector on a wide board.
     private Container panel() {
+        panels++;
+        putBack();
         if (desk) {
             inspector.removeAll();
             shown = true;
@@ -721,6 +866,18 @@ public final class BoardForm implements Nav.Home {
         }
         sheet.reset();
         return sheet.peek();
+    }
+
+    /// Draws a job that was dragged where it is, once nothing asks about it any
+    /// more. Later: this may be an event of the view that goes.
+    private void putBack() {
+        if (proposed != null) {
+            CN.callSerially(() -> {
+                if (proposed != null) {
+                    render();
+                }
+            });
+        }
     }
 
     private void reveal() {
@@ -734,6 +891,7 @@ public final class BoardForm implements Nav.Home {
     }
 
     private void closeSheet() {
+        putBack();
         if (desk) {
             shown = false;
             overview();
@@ -804,11 +962,29 @@ public final class BoardForm implements Nav.Home {
     /// apply or put back.
     private void propose(final JobDto j, final String techId, final long start) {
         busy = true;
+        // Another that was dragged before goes back with the sheet that asked
+        // about it, and takes this one along.
+        final boolean alone = proposed == null || proposed.equals(j.id());
+        proposed = j.id();
+        final int mine = ++moves;
         Api.dispatch().move(new MoveDto(j.id(), techId, start, false), Net.to(check -> {
-            busy = false;
+            if (mine != moves) {
+                return;
+            }
+            done();
+            String there = proposed;
+            if (alone) {
+                proposed = null;
+            }
             moveSheet(j, techId, start, check);
+            if (alone) {
+                proposed = there;
+            }
         }, (status, message) -> {
-            busy = false;
+            if (mine != moves) {
+                return;
+            }
+            done();
             Ui.fail(status, message);
             render();
         }));
@@ -842,14 +1018,27 @@ public final class BoardForm implements Nav.Home {
         if (check.ok()) {
             buttons.add(Ui.primary("Apply", "applyMove", e -> {
                 busy = true;
-                Api.dispatch().move(new MoveDto(j.id(), techId, start, true), Net.to(done -> {
-                    busy = false;
+                final int mine = moves;
+                final int asking = panels;
+                Api.dispatch().move(new MoveDto(j.id(), techId, start, true), Net.to(moved -> {
+                    // Another may have been dragged meanwhile, and is asked about
+                    // by now or is still being checked.
+                    String other = mine == moves ? null : proposed;
+                    if (mine == moves) {
+                        applied();
+                    }
                     Telemetry.jobMoved(true);
-                    closeSheet();
+                    if (asking == panels) {
+                        proposed = null;
+                        closeSheet();
+                    }
+                    proposed = other;
                     Ui.say(Lang.tr("{0} moved", j.title()));
                     load();
                 }, (status, message) -> {
-                    busy = false;
+                    if (mine == moves) {
+                        done();
+                    }
                     Ui.fail(status, message);
                 }));
             }));
@@ -867,12 +1056,12 @@ public final class BoardForm implements Nav.Home {
                 "Adaptive search over every route, window and skill", null));
         reveal();
         Api.dispatch().optimize(Net.to(run -> {
-            busy = false;
+            applied();
             Telemetry.optimized();
             showRun(run);
             load();
         }, (status, message) -> {
-            busy = false;
+            done();
             closeSheet();
             Ui.fail(status, message);
         }));

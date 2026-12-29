@@ -29,7 +29,7 @@ import java.util.List;
 /// The photos of each job.
 @Repository(entity = JobPhoto.class, key = String.class)
 public interface JobPhotoRepository extends CrudRepository<JobPhoto, String> {
-    @Query("select p from JobPhoto p where p.jobId = :job order by p.takenAt asc")
+    @Query("select p from JobPhoto p where p.jobId = :job order by p.takenAt asc, p.id asc")
     List<JobPhoto> ofJob(@Param("job") String jobId);
 
     long countByJobId(String jobId);

@@ -52,9 +52,13 @@ import java.util.Set;
 /// Store the content, and the reference in a `@SyncedFile` field:
 ///
 /// ```java
+/// @Entity
+/// @Synced
 /// class Photo {
+///     @Id(autoIncrement = false)
 ///     String id;
-///     String image;   // @SyncedFile
+///     @SyncedFile
+///     String image;
 /// }
 ///
 /// void store(EntitySync sync, Session session, byte[] jpeg) throws IOException {
