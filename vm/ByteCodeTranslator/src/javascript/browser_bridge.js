@@ -2180,9 +2180,16 @@
       forgetTextRuns();
     }
     doc.addEventListener('mousedown', function(event) {
-      if (!event.target || event.target.id !== 'codenameone-canvas') return;
       // With the control key it is the right button of a Mac.
-      if (event.button !== 0 || event.ctrlKey) return;
+      if (!event.target || event.button !== 0 || event.ctrlKey) return;
+      // A browser that was late to hear of a finger takes its long press for a tap, and makes
+      // the press of a mouse of it as the finger leaves. The long press has the text by then.
+      if (textTouched && event.timeStamp - textTouched.up < 100) return;
+      if (event.target.id !== 'codenameone-canvas') {
+        // An answer that is still on its way is to a press that is over.
+        textPress = null;
+        return;
+      }
       clear();
       textPress = { x: event.clientX, y: event.clientY, toX: event.clientX, toY: event.clientY,
         clicks: event.detail, down: true };
@@ -2198,8 +2205,9 @@
     doc.addEventListener('touchstart', function(event) {
       if (!nativeSelectionElement(event.target)) clear();
       textPress = null;
+      // The times are those of the finger: a page that is busy hears of it late.
       textTouched = event.touches.length === 1
-        && { x: event.touches[0].clientX, y: event.touches[0].clientY, at: Date.now() };
+        && { x: event.touches[0].clientX, y: event.touches[0].clientY, at: event.timeStamp };
     }, true);
     // One that moves on swipes, however long it stays down after that.
     doc.addEventListener('touchmove', function(event) {
@@ -2210,9 +2218,10 @@
     // still be on its way, so its place is kept until the next touch.
     doc.addEventListener('touchend', function(event) {
       var t = event.changedTouches[0];
-      if (!textTouched || event.touches.length || Date.now() - textTouched.at < 500
+      if (!textTouched || event.touches.length || event.timeStamp - textTouched.at < 500
           || Math.max(Math.abs(t.clientX - textTouched.x), Math.abs(t.clientY - textTouched.y)) > 10) textTouched = false;
-      if (textRuns.length && global.getSelection().isCollapsed) forgetTextRuns();
+      else textTouched.up = event.timeStamp;
+      if (!textTouched && textRuns.length && global.getSelection().isCollapsed) forgetTextRuns();
     }, true);
     // A touch is cancelled for a scroll of the page, but also for the selection a long press makes.
     doc.addEventListener('touchcancel', function() {
@@ -2365,7 +2374,7 @@
         var place = textPositionAt(press.x, press.y), word = place && wordAt(place);
         if (word && word.start < word.end) global.getSelection().setBaseAndExtent(place.node, word.start, place.node, word.end);
         else forgetTextRuns();
-      }, Math.max(0, 700 - (Date.now() - press.at)));
+      }, Math.max(0, 700 - (global.performance.now() - press.at)));
     } else {
       textPress.ready = true;
       selectPressedText();

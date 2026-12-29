@@ -130,10 +130,12 @@ class TimeZoneOffsetFrameTest {
         assertEquals(jdkResult, vmResult, firstDifference(jdkResult, vmResult));
 
         // A machine may be told the rules of its zone in place of a name, which java.time cannot parse as one.
-        for (String zone : new String[]{"America/New_York", "EST5EDT,M3.2.0/2,M11.1.0/2"}) {
+        String[][] zones = {{"America/New_York", "-18000;-14400;"}, {"EST5EDT,M3.2.0/2,M11.1.0/2", "-18000;-14400;"},
+            {"GMT0BST,M3.5.0/1,M10.5.0", "0;3600;"}, {"UTC+5EDT,M3.2.0/2,M11.1.0/2", "-18000;-14400;"}};
+        for (String[] zone : zones) {
             String own = CleanTargetIntegrationTest.runCommand(
-                    Arrays.asList("env", "TZ=" + zone, executable.toString()), buildDir);
-            assertTrue(own.contains("DEFAULT=-18000;-14400;"), "TZ=" + zone + ": " + own);
+                    Arrays.asList("env", "TZ=" + zone[0], executable.toString()), buildDir);
+            assertTrue(own.contains("DEFAULT=" + zone[1]), "TZ=" + zone[0] + ": " + own);
         }
     }
 

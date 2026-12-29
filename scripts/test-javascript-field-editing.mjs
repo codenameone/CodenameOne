@@ -70,7 +70,8 @@ async function selected(page, text) {
 
 const failures = [];
 async function run(browser, label, options, cases) {
-  await Promise.all(cases.map(async ([name, body]) => {
+  const only = process.env.CN1_JS_CASE;
+  await Promise.all(cases.filter(([name]) => !only || name.includes(only)).map(async ([name, body]) => {
     const context = await browser.newContext(options);
     try {
       const page = await context.newPage();
@@ -247,6 +248,19 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       await page.evaluate(() => { window.__lag = 400; });
       await drag(page, 'Alpha beta gamma', 0, 10);
       await selected(page, 'Alpha beta');
+    }],
+    ['a drag answered after a field was pressed selects nothing', async page => {
+      await selectable(page);
+      await page.evaluate(() => { window.__lag = 1000; });
+      await drag(page, 'Alpha beta gamma', 0, 10);
+      await page.evaluate(() => {
+        const field = document.body.appendChild(document.createElement('input'));
+        field.style.cssText = 'position:fixed;left:600px;top:5px;width:80px;z-index:99999';
+      });
+      await page.mouse.click(620, 15);
+      assert.equal(await page.evaluate(() => document.activeElement.tagName), 'INPUT');
+      await page.waitForTimeout(8000);
+      await selected(page, '');
     }],
     ['a drag backwards selects as well', async page => {
       await selectable(page);
@@ -544,6 +558,19 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await touch.send('Input.synthesizeTapGesture', { ...at, duration, gestureSourceType: 'touch' });
           await selected(page, 'number');
         }]),
+        ['a long press selects a word when the page was busy as it began', async page => {
+          await selectable(page);
+          const touch = await page.context().newCDPSession(page);
+          const at = await letter(page, 'Row number 1', 5);
+          // The finger touches while the page is busy, and the page hears of it 800 ms later.
+          const busy = page.evaluate(() => { const end = performance.now() + 900; while (performance.now() < end); });
+          await page.waitForTimeout(100);
+          const down = touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [at] });
+          await page.waitForTimeout(1000);
+          await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+          await Promise.all([busy, down]);
+          await selected(page, 'number');
+        }],
         ['a finger that moves and stays down selects nothing', async page => {
           await selectable(page);
           const touch = await page.context().newCDPSession(page);

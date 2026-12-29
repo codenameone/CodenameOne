@@ -447,6 +447,11 @@ public final class DataSource {
 
     /// The connection if the server still answers on it, else one opened in its place, or null
     /// for a pool that cannot open any, where the next look finds out what to say.
+    ///
+    /// The borrow timeout is for the wait until a connection is free, and ends before this, as it
+    /// does before a connection is opened. How long a server may take to answer is said by the
+    /// `socketTimeout` of the URL, which holds here as well. Without one a server that is
+    /// connected and silent stops the borrower's own statement on the same socket just the same.
     private Database askRested(Database db) throws IOException {
         boolean answers = false;
         try {

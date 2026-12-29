@@ -415,6 +415,11 @@ public abstract class TimeZone implements java.io.Serializable {
      */
     private static boolean isOffsetIdAttempt(String ID) {
         int index;
+        if (ID.indexOf(',') >= 0) {
+            // The rules of a zone, as a Unix system has them in TZ. Only an
+            // abbreviation of theirs reads like the start of an offset.
+            return false;
+        }
         if (ID.regionMatches(true, 0, "GMT", 0, 3) || ID.regionMatches(true, 0, "UTC", 0, 3)) {
             index = 3;
         } else if (ID.regionMatches(true, 0, "UT", 0, 2)) {

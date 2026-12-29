@@ -83,7 +83,8 @@ public class EncodedImage extends Image {
     private boolean opaqueChecked = false;
     /// What asyncLock() was given to draw until the image is decoded, as a reference that does not keep it.
     /// Not one of createSoftWeakRef(): a port may clear those to free memory while the image is still drawn.
-    private WeakReference<Image> placeholder;
+    /// Raw, as the class has no type parameter in CLDC11.
+    private WeakReference placeholder;
     private boolean opaque = false;
     private Object cache;
     private Image hardCache;
@@ -508,7 +509,7 @@ public class EncodedImage extends Image {
                 }
             }
             hardCache = internal;
-            placeholder = new WeakReference<Image>(internal);
+            placeholder = new WeakReference(internal);
             Display.getInstance().scheduleBackgroundTask(new Runnable() {
                 @Override
                 public void run() {
@@ -779,7 +780,7 @@ public class EncodedImage extends Image {
     @Override
     public boolean isOpaque() {
         // What is so of the one that stands in for this image is not kept, and says nothing of the image.
-        Image standIn = placeholder == null ? null : placeholder.get();
+        Image standIn = placeholder == null ? null : (Image) placeholder.get();
         if (standIn != null) {
             Image shown = getInternalImpl();
             if (shown == standIn) { //NOPMD CompareObjectsWithEquals - the very one
