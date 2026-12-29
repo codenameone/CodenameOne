@@ -684,12 +684,18 @@ public final class Config {
     /// back, and the failure of an unbounded expansion is a stack overflow at
     /// start-up rather than a message naming the two keys.
     private String expand(String value, String key, int depth) throws IOException {
+        return expand(value, key, key, depth);
+    }
+
+    /// `label` is what messages call `key`: a key whose name was put together from
+    /// values is not named in them.
+    private String expand(String value, String key, String label, int depth) throws IOException {
         int at = value.indexOf("${");
         if (at < 0) {
             return value;
         }
         if (depth > 8) {
-            throw new IOException(key + " expands through more than eight references, "
+            throw new IOException(label + " expands through more than eight references, "
                     + "so two of them refer to each other");
         }
         StringBuilder out = new StringBuilder(value.length() + 16);
@@ -708,7 +714,7 @@ public final class Config {
                 // quote what they were given, and that is deliberate -- the value
                 // of a key declared to be a number or a flag is what the operator
                 // needs to see, and is not a credential.
-                throw new IOException(key + " holds a '${' at index " + at
+                throw new IOException(label + " holds a '${' at index " + at
                         + " that is never closed");
             }
             out.append(value, from, at);
@@ -731,22 +737,22 @@ public final class Config {
             // give it as written: what was put in may be a credential.
             String written = reference;
             boolean computed = written.indexOf("${") >= 0;
-            reference = expand(reference, key, depth);
+            reference = expand(reference, key, label, depth);
             String resolved = environment(reference);
             if (resolved == null) {
                 resolved = System.getProperty(reference);
             }
             if (resolved == null || resolved.length() == 0) {
                 String nested = raw(reference);
-                resolved = nested == null ? null : expand(nested,
-                        computed ? "The key ${" + written + "} names in " + key : reference, depth + 1);
+                resolved = nested == null ? null : expand(nested, reference,
+                        computed ? "The key ${" + written + "} names in " + label : reference, depth + 1);
             }
             if (resolved == null) {
                 if (fallback == null) {
                     // LOUDLY. Left alone, the caller opens a database named
                     // "${DATABASE_URL}" -- or, worse, a SQLite file by that name,
                     // which succeeds and is empty.
-                    throw new UnsetReference(key + " refers to ${" + written + "}, which is "
+                    throw new UnsetReference(label + " refers to ${" + written + "}, which is "
                             + "not set in the environment or the configuration. Set it, or "
                             + "give it a fallback as ${" + written + ":value}.");
                 }
@@ -754,7 +760,7 @@ public final class Config {
                 // be unset. The depth does not grow, since the text gets shorter;
                 // a cycle has to pass through a key, which is counted above. How
                 // deep a value nests is up to whoever writes the configuration.
-                resolved = expand(fallback, key, depth);
+                resolved = expand(fallback, key, label, depth);
             }
             out.append(resolved);
             from = end + 1;

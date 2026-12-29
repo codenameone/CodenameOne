@@ -263,6 +263,8 @@ class ConfigTest {
                         + "list=${CN1_UNSET:[{\"b\":\"${set}\"}]}/${base}\n"
                         + "secret=hunter2\nleak=${${secret}}\n"
                         + "hunter3=${CN1_UNSET_B}\nother=hunter3\nleak2=${${other}}\n"
+                        + "cn1.tenancy.datasource.url=jdbc:x/${tenant}\n"
+                        + "selector=cn1.tenancy.datasource.url\nalias=${${selector}}\n"
                         + "loop=${CN1_UNSET:${loop}}\n");
         Config config = Config.load(dir.getAbsolutePath());
         assertEquals("/data/uploads", config.get("one"));
@@ -274,6 +276,7 @@ class ConfigTest {
         assertEquals("found", config.get("keyed"));
         assertEquals("{\"p\":\"{p{w\",\"h\":\"h\"}", config.get("among"));
         assertEquals("[{\"b\":\"x\"}]//data", config.get("list"));
+        assertEquals("jdbc:x/${tenant}", config.get("alias"));
         assertThrows(IOException.class, () -> config.get("missing"));
         // A name made from a value is not repeated: the value may be a credential.
         for (String key : new String[] {"leak", "leak2"}) {

@@ -494,6 +494,9 @@ public final class ServerGapChecks {
             Files.move(link, Paths.get("./gap-link"), StandardCopyOption.REPLACE_EXISTING);
             Files.move(dangling, Paths.get("gap-target/../gap-dangling"), StandardCopyOption.REPLACE_EXISTING);
             Bulk.p("onto itself", Files.isSymbolicLink(link) + "," + Files.isSymbolicLink(dangling));
+            Bulk.pThrown("copied onto itself", FileAlreadyExistsException.class,
+                    () -> Files.copy(link, Paths.get("./gap-link")));
+            Files.copy(target.resolve("kept.txt"), Paths.get("gap-target/./kept.txt"));
             Path moved = Paths.get("gap-moved");
             Files.move(dangling, moved);
             Bulk.p("moved", Files.isSymbolicLink(moved) + "," + Files.isSymbolicLink(dangling));

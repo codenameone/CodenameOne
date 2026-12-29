@@ -233,7 +233,11 @@ public final class Files {
         }
         File from = existing(source);
         // A link at the target is replaced itself, wherever it leads.
-        if (sameName(source, target) || !isSymbolicLink(target) && same(source, target)) {
+        boolean link = isSymbolicLink(target);
+        if (link && !replace) {
+            throw new FileAlreadyExistsException(target.toString());
+        }
+        if (sameName(source, target) || !link && same(source, target)) {
             return target;
         }
         makeRoom(target, replace);
