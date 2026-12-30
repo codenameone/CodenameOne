@@ -70,6 +70,16 @@ class CodeViewHelpersTest extends UITestBase {
         }
     }
 
+    private static int scrollX(CodeView v) {
+        try {
+            java.lang.reflect.Field f = EditorView.class.getDeclaredField("scrollX");
+            f.setAccessible(true);
+            return f.getInt(v);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private CodeView show(String text) {
         CodeView v = new CodeView(new Host());
         Form f = new Form("Code", new BorderLayout());
@@ -172,5 +182,66 @@ class CodeViewHelpersTest extends UITestBase {
         assertEquals(0, h.tokenize("\\begin{verbatim}$\\end{verbatim}", 0).endState);
         assertEquals(0, LatexSyntax.validate("\\begin{verbatim}\nif (a) {\n\\end{verbatim}\n", null).size());
         assertEquals(1, LatexSyntax.validate("\\begin{verbatim}\n{\n\\end{verbatim}\n}", null).size());
+    }
+
+    @FormTest
+    void anAnswerAboutTheTextBeforeAnEditIsDropped() {
+        CodeView v = show("foo()");
+        v.setSignatureHelpEnabled(true);
+        v.setSelectionRange(4, 4);
+        v.requestSignatureHelp();
+        int asked = signature;
+        v.replaceRange(0, 4, "bar(");
+        v.showSignature(asked, "foo(x)");
+        assertNull(v.getSignatureText());
+        v.showSignature(signature, "bar(y)");
+        assertEquals("bar(y)", v.getSignatureText(), "it was asked again");
+        v.setSelectionRange(0, 0);
+        assertNull(v.getSignatureText(), "the platform moved the caret out of the call");
+    }
+
+    @FormTest
+    void escapeDropsHelpThatIsStillOnItsWay() {
+        CodeView v = show("foo()");
+        v.setSignatureHelpEnabled(true);
+        v.setSelectionRange(4, 4);
+        v.requestSignatureHelp();
+        int asked = signature;
+        v.keyReleased(27);
+        v.showSignature(asked, "foo(x)");
+        assertNull(v.getSignatureText());
+        v.requestSignatureHelp();
+        v.showSignature(signature, "foo(x)");
+        v.keyReleased(27);
+        assertNull(v.getSignatureText(), "and what is shown");
+    }
+
+    @FormTest
+    void typeArgumentsAreOneArgument() {
+        String s = "f(new HashMap<String, Integer>(), ";
+        assertEquals(1, CodeView.callArgumentIndex(s, s.length()));
+        s = "f(new HashMap<String, List<Integer>>(), ";
+        assertEquals(1, CodeView.callArgumentIndex(s, s.length()));
+        s = "f(a < b, c > d, ";
+        assertEquals(2, CodeView.callArgumentIndex(s, s.length()));
+        s = "f(a<b, c>(d), ";
+        assertEquals(2, CodeView.callArgumentIndex(s, s.length()));
+    }
+
+    @FormTest
+    void revealingTheEndOfALongLineScrollsToIt() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 400; i++) {
+            b.append("word ");
+        }
+        CodeView v = show(b.toString());
+        v.setSelectionRange(0, 0);
+        assertEquals(0, scrollX(v));
+        v.revealOffset(b.length());
+        int x = scrollX(v);
+        assertTrue(x > 0);
+        assertEquals(0, v.getSelectionEnd());
+        v.revealOffset(b.length());
+        assertEquals(x, scrollX(v), "in view already");
     }
 }

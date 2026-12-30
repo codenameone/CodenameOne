@@ -524,7 +524,9 @@ public class DataGrid extends ScrollSurface {
             // there is no position to follow. With the same rows, as when a
             // workbook recalculates or defines a name, the selection stays:
             // refresh() keeps it by key, as it does for a cell event, and
-            // drops it itself when the row count moved.
+            // drops it itself when the row count moved. The model is changed on
+            // the event thread and its event arrives before the next change, so
+            // equal counts here never hide a removal behind an insertion.
             refresh();
             return;
         }
@@ -561,8 +563,8 @@ public class DataGrid extends ScrollSurface {
         leadKey = shiftKey(leadKey, at, delta);
         Object anchorKey = shiftKey(anchor >= 0 && anchor < rows.size() ? rows.key(anchor) : null, at, delta);
         rows.rebuild();
-        restoreSelection(keys, leadKey, all);
-        anchor = anchorKey == null ? lead : rows.find(anchorKey);
+        // before the selection is restored: that tells the selection listeners, and one that
+        // commits the edit has to write it to the row it was typed in
         if (editor != null && editMoved != null) {
             editKey = editMoved;
             editRow = rows.find(editKey);
@@ -572,6 +574,8 @@ public class DataGrid extends ScrollSurface {
                 editorHolder.revalidate();
             }
         }
+        restoreSelection(keys, leadKey, all);
+        anchor = anchorKey == null ? lead : rows.find(anchorKey);
     }
 
     // Whether a change to a value of the model column can move rows: it is
@@ -1202,6 +1206,12 @@ public class DataGrid extends ScrollSurface {
         if (row < 0 || row >= rows.size() || column < 0 || column >= vis.length) {
             return;
         }
+        // under a merge the cell that shows is its top left one, as for a tap
+        int[] m = selectsWholeRows() ? null : mergeAt(row, column);
+        if (m != null) {
+            row = m[0];
+            column = m[1];
+        }
         leadColumn = column;
         anchorColumn = column;
         setSelectedRow(row);
@@ -1272,6 +1282,8 @@ public class DataGrid extends ScrollSurface {
     /// Selects every row; in `SelectionMode.CELL_RANGE`, every cell.
     public void selectAll() {
         if (rows.size() > 0) {
+            // the visible columns are counted with the layout, which may not have run yet
+            refreshLayout();
             if (selectionMode == SelectionMode.CELL_RANGE && vis.length > 0) {
                 // the keyboard on the first cell, so the view does not jump to the last
                 selectCells(rows.size() - 1, vis.length - 1, 0, 0);
@@ -3167,7 +3179,13 @@ public class DataGrid extends ScrollSurface {
             boolean back = Display.getInstance().isShiftKeyDown();
             commitEdit();
             if (editor == null && vis.length > 0) {
-                moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (back ? -1 : 1))), false);
+                TopLevelContainer top = getTopLevelContainer();
+                if (consumesTab(back) || top == null) {
+                    moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (back ? -1 : 1))), false);
+                } else {
+                    // no cell that way: entered, and Tab leaves the grid as it does from there
+                    top.asContainer().keyPressed(keyCode);
+                }
             }
             return;
         }
@@ -3315,18 +3333,36 @@ public class DataGrid extends ScrollSurface {
                 }
                 break;
             case KEY_PAGE_DOWN:
-                moveLead(Math.min(rows.size() - 1, row + rowsInView()), c, extend);
+                moveLead(Math.min(rows.size() - 1, pageDown(row)), c, extend);
                 break;
             default:
-                moveLead(Math.max(0, row - rowsInView()), c, extend);
+                moveLead(pageUp(row), c, extend);
                 break;
         }
         return true;
     }
 
-    // How many rows of the default height fit below the header and the frozen rows
-    private int rowsInView() {
-        return Math.max(1, (getHeight() - headerH - frozenRowsH) / Math.max(1, rowH));
+    // The height below the header and the frozen rows, which a page key moves by
+    private int pageHeight() {
+        return Math.max(0, getHeight() - headerH - frozenRowsH);
+    }
+
+    // The row a page below, by the heights the rows have; at least the next one
+    private int pageDown(int row) {
+        return Math.max(row + 1, rowAtOffset(rowTop(row) + pageHeight()));
+    }
+
+    // The row a page above, by the heights the rows have; at least the one before
+    private int pageUp(int row) {
+        long top = rowTop(row) - pageHeight();
+        if (top <= 0) {
+            return 0;
+        }
+        int r = rowAtOffset(top);
+        if (rowTop(r) < top) {
+            r++;
+        }
+        return Math.max(0, Math.min(row - 1, r));
     }
 
     // The last visible column of a row that holds a value, or -1
@@ -3379,7 +3415,7 @@ public class DataGrid extends ScrollSurface {
     // starts an edit that replaces the content with that character, F2 edits in place, and
     // Delete or Backspace clears the selected cells. Enter reaches the same edit as FIRE.
     private boolean typeToEdit(int keyCode) {
-        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length || !isCellEditable(lead, leadColumn)) {
+        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length) {
             return false;
         }
         Display d = Display.getInstance();
@@ -3387,11 +3423,16 @@ public class DataGrid extends ScrollSurface {
             // a shortcut, never a character
             return false;
         }
+        boolean clear = keyCode == 127 || keyCode == 8;
+        if (!isCellEditable(lead, leadColumn)) {
+            // the keyboard's cell is read-only; others of the range may not be
+            return clear && clearSelectedCells();
+        }
         if (keyCode == KEY_CODE_F2) {
             editCellAt(lead, leadColumn);
             return true;
         }
-        if (keyCode == 127 || keyCode == 8) {
+        if (clear) {
             clearSelectedCells();
             return true;
         }
@@ -3549,32 +3590,38 @@ public class DataGrid extends ScrollSurface {
         showTyped(typedAhead);
     }
 
-    private void clearSelectedCells() {
-        int r1 = lead;
-        int r2 = lead;
-        if (selectionMode == SelectionMode.CELL_RANGE && anchor >= 0 && !selectedAll) {
-            r1 = Math.min(anchor, lead);
-            r2 = Math.max(anchor, lead);
+    // Empties the selected cells that may be edited; whether there was one to empty.
+    private boolean clearSelectedCells() {
+        // the rows that show selected, which after a sort are not the ones between the anchor
+        // and the lead any more
+        int[] sel = selectionMode == SelectionMode.CELL_RANGE ? selection.toArray() : new int[0];
+        if (sel.length == 0) {
+            sel = new int[] {lead};
         }
         int[] cols = getSelectedColumnRange();
-        // the records and columns are taken first: clearing a value the grid sorts or filters
-        // by moves the rows at once, and the next row number is then another record
-        Object[] keys = new Object[r2 - r1 + 1];
-        for (int r = r1; r <= r2; r++) {
-            keys[r - r1] = rows.key(r);
-        }
-        GridColumn[] cleared = new GridColumn[cols[1] - cols[0] + 1];
-        System.arraycopy(vis, cols[0], cleared, 0, cleared.length);
-        for (Object key : keys) {
-            for (GridColumn c : cleared) {
-                int r = rows.find(key);
-                if (r >= 0 && !rows.isGroup(r) && c.isEditable() && rows.isEditable(r, c.getModelColumn())
+        // the records and columns are taken first and written by record: clearing a value the
+        // grid sorts or filters by moves the rows at once, or takes one out of the view
+        // before its other cells were cleared
+        ArrayList<Object> keys = new ArrayList<Object>();
+        ArrayList<GridColumn> cleared = new ArrayList<GridColumn>();
+        for (int r : sel) {
+            if (r < 0 || r >= rows.size() || rows.isGroup(r)) {
+                continue;
+            }
+            for (int i = cols[0]; i <= cols[1]; i++) {
+                GridColumn c = vis[i];
+                if (c.isEditable() && rows.isEditable(r, c.getModelColumn())
                         && rows.value(r, c.getModelColumn()) != null) {
-                    rows.setValue(r, c.getModelColumn(), null);
+                    keys.add(rows.key(r));
+                    cleared.add(c);
                 }
             }
         }
+        for (int i = 0; i < keys.size(); i++) {
+            rows.setValueOf(keys.get(i), cleared.get(i).getModelColumn(), null);
+        }
         repaint();
+        return !keys.isEmpty();
     }
 
     /// Tab goes to the next cell of the row where single cells are selected, and leaves the
@@ -3603,12 +3650,15 @@ public class DataGrid extends ScrollSurface {
                 && isCellEditable(lead, leadColumn);
     }
 
+    private boolean selectsWholeRows() {
+        return selectionMode == SelectionMode.SINGLE_ROW || selectionMode == SelectionMode.MULTIPLE_ROWS;
+    }
+
     // Where the keyboard lands when it moves to a cell: on the top left cell of a merge,
     // the one that shows, and past the far side of a merge it is leaving. Where whole rows
     // are selected a merge hides nothing, and each of its rows can be reached.
     private int[] landing(int row, int col) {
-        boolean wholeRows = selectionMode == SelectionMode.SINGLE_ROW || selectionMode == SelectionMode.MULTIPLE_ROWS;
-        int[] m = wholeRows ? null : mergeAt(row, col);
+        int[] m = selectsWholeRows() ? null : mergeAt(row, col);
         if (m == null) {
             return new int[] {row, col};
         }
@@ -3668,7 +3718,14 @@ public class DataGrid extends ScrollSurface {
         if (selectionMode != SelectionMode.CELL_RANGE) {
             return new int[] {leadColumn, leadColumn};
         }
-        return new int[] {Math.min(anchorColumn, leadColumn), Math.max(anchorColumn, leadColumn)};
+        int from = Math.min(anchorColumn, leadColumn);
+        int to = Math.max(anchorColumn, leadColumn);
+        if (vis.length > 0) {
+            // columns may have been hidden since they were selected
+            to = Math.min(to, vis.length - 1);
+            from = Math.min(from, to);
+        }
+        return new int[] {from, to};
     }
 
     /// Selects a rectangle of cells, the keyboard on the `row2`, `column2` corner. Outside

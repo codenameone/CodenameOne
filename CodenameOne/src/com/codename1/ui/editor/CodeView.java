@@ -478,6 +478,7 @@ public class CodeView extends EditorView {
         if (completionVisible) {
             refilterCompletion();
         }
+        helpDocumentChanged();
     }
 
     // ---- diagnostics ----
@@ -746,12 +747,9 @@ public class CodeView extends EditorView {
     // ---- completion ----
 
     private void onTypedChar(char c) {
-        if (docTooltip) {
-            hideHover();
-        }
         if (signatureEnabled) {
             if (c == '(' || c == ',' || c == ')' || signatureText != null) {
-                requestSignature();
+                refreshSignature();
             }
         }
         if (!completionEnabled) {
@@ -903,6 +901,9 @@ public class CodeView extends EditorView {
     private int signatureSeq;
     private int signaturePending = -1;
     private String signatureText;
+    // what the last request was about: the caret then, and whether the text changed since
+    private int signatureAskedAt = -1;
+    private boolean signatureEdited;
 
     /// Asks the host for the documentation of the word at `offset`, shown as a tooltip at the
     /// given component-local point when the answer arrives.
@@ -982,12 +983,44 @@ public class CodeView extends EditorView {
     void caretMoved() {
         // an answer still on its way is for the place the caret has left
         if (signatureText != null || signaturePending >= 0) {
+            refreshSignature();
+        }
+    }
+
+    // An answer on its way, or shown, is about the text as it was. The caret may stand at the
+    // same offset after an edit, so its move alone does not say so.
+    private void helpDocumentChanged() {
+        if (docTooltip || hoverPending >= 0) {
+            hideHover();
+        }
+        signatureEdited = true;
+        if (signatureEnabled && (signatureText != null || signaturePending >= 0)) {
             requestSignature();
         }
     }
 
+    // Asks again unless it was asked for this text and place already: an edit is heard of as
+    // a change of the text, of the caret and as a typed character.
+    private void refreshSignature() {
+        if (signatureEdited || signatureAskedAt != getCaretOffset()) {
+            requestSignature();
+        }
+    }
+
+    // Escape closes the help shown, and drops an answer still on its way; whether it had any.
+    private boolean dismissHelp() {
+        if (signatureText == null && signaturePending < 0 && hoverTooltip == null && hoverPending < 0) {
+            return false;
+        }
+        hideSignature();
+        hideHover();
+        return true;
+    }
+
     private void requestSignature() {
         int caret = getCaretOffset();
+        signatureEdited = false;
+        signatureAskedAt = caret;
         if (callArgumentIndex(getText(), caret) < 0) {
             hideSignature();
             return;
@@ -1067,6 +1100,8 @@ public class CodeView extends EditorView {
             }
             if (ch == '"' || ch == '\'' || ch == '`') {
                 quote = ch;
+            } else if (ch == '<') {
+                i = pastTypeArguments(text, lineStart, i, end);
             } else if (ch == '(' || ch == '[' || ch == '{') {
                 if (depth == opens.length) {
                     return -1;
@@ -1090,6 +1125,38 @@ public class CodeView extends EditorView {
             return -1;
         }
         return commas[depth - 1];
+    }
+
+    // The closing bracket of the generic type arguments that open at `at`, whose commas
+    // separate no arguments; `at` itself for a comparison. Type arguments stand right after a
+    // name with a capital, or a dot, hold nothing but types, and are followed by what may
+    // follow a type.
+    private static int pastTypeArguments(String text, int lineStart, int at, int end) {
+        int s = at;
+        while (s > lineStart && Character.isJavaIdentifierPart(text.charAt(s - 1))) {
+            s--;
+        }
+        boolean type = s < at ? text.charAt(s) >= 'A' && text.charAt(s) <= 'Z'
+                : at > lineStart && text.charAt(at - 1) == '.';
+        if (!type) {
+            return at;
+        }
+        int depth = 0;
+        for (int i = at; i < end; i++) {
+            char c = text.charAt(i);
+            if (c == '<') {
+                depth++;
+            } else if (c == '>') {
+                depth--;
+                if (depth == 0) {
+                    char next = i + 1 < text.length() ? text.charAt(i + 1) : ')';
+                    return next == '\n' || "([{:.,) ".indexOf(next) >= 0 || s == at ? i : at;
+                }
+            } else if (!Character.isJavaIdentifierPart(c) && " ,.?[]&".indexOf(c) < 0) {
+                return at;
+            }
+        }
+        return at;
     }
 
     private static boolean followsName(String text, int from, int at) {
@@ -1495,6 +1562,9 @@ public class CodeView extends EditorView {
                 return;
             }
         }
+        if (keyCode == 27 && dismissHelp()) {
+            return;
+        }
         super.keyReleased(keyCode);
     }
 
@@ -1544,9 +1614,7 @@ public class CodeView extends EditorView {
                 return;
             }
         }
-        if (command == KEY_ESCAPE && (signatureText != null || hoverTooltip != null)) {
-            hideSignature();
-            hideHover();
+        if (command == KEY_ESCAPE && dismissHelp()) {
             return;
         }
         super.onKeyCommand(command, modifiers);

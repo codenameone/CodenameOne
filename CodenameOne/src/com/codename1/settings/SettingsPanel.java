@@ -124,6 +124,8 @@ public class SettingsPanel extends Container {
     ///
     /// - `p`: `LIST`, `TABS` or `NAVIGATION`
     public void setPresentation(int p) {
+        int oldPresentation = presentation;
+        String oldSection = section;
         presentation = p;
         if (p == TABS && section == null) {
             List<String> g = sections();
@@ -132,6 +134,9 @@ public class SettingsPanel extends Container {
             section = null;
         }
         rebuild();
+        if (p != oldPresentation || !(section == null ? oldSection == null : section.equals(oldSection))) {
+            fireSection();
+        }
     }
 
     /// The presentation, `LIST`, `TABS` or `NAVIGATION`.
@@ -153,6 +158,10 @@ public class SettingsPanel extends Container {
     public void setSection(String name) {
         section = name;
         rebuild();
+        fireSection();
+    }
+
+    private void fireSection() {
         ActionEvent e = new ActionEvent(this);
         for (ActionListener l : new ArrayList<ActionListener>(sectionListeners)) {
             l.actionPerformed(e);
@@ -246,6 +255,7 @@ public class SettingsPanel extends Container {
             for (String g : sections()) {
                 list.add(sectionRow(g));
             }
+            addHideDebug();
             list.add(versionRow());
             refreshLayout();
             return;
@@ -300,7 +310,16 @@ public class SettingsPanel extends Container {
                 list.add(rowOf("Show advanced settings", null, sw));
             }
         }
-        if (Settings.isDebugUnlocked() && !searching
+        if (!searching) {
+            addHideDebug();
+        }
+        list.add(versionRow());
+        refreshLayout();
+    }
+
+    // The row that locks the debug settings again, when taps unlocked them.
+    private void addHideDebug() {
+        if (Settings.isDebugUnlocked()
                 && Settings.getDebugUnlock().getMode() == DebugUnlock.TAPS) {
             Button hide = actionButton("Hide debug settings");
             hide.addActionListener(new ActionListener() {
@@ -312,8 +331,6 @@ public class SettingsPanel extends Container {
             });
             list.add(rowOf(hide, null, null));
         }
-        list.add(versionRow());
-        refreshLayout();
     }
 
     private void refreshLayout() {
@@ -395,7 +412,7 @@ public class SettingsPanel extends Container {
     private void buildTabs() {
         tabBar.removeAll();
         List<String> groups = sections();
-        if (section != null && !groups.contains(section)) {
+        if (!groups.contains(section)) {
             section = groups.isEmpty() ? null : groups.get(0);
         }
         for (final String g : groups) {
@@ -847,6 +864,8 @@ public class SettingsPanel extends Container {
     static final class Stepper extends Container {
         private final IntSetting setting;
         private final TextField field;
+        // the text the setting was last shown as, which an untouched field still holds
+        private String shown;
         private final Button up;
         private final Button down;
 
@@ -943,6 +962,12 @@ public class SettingsPanel extends Container {
         /// Takes the value typed into the field.
         void commit() {
             String t = field.getText().trim();
+            if (t.equals(shown)) {
+                // nothing was typed: a value off the steps is a valid one, an untouched
+                // default stays the default, and a value set elsewhere since is not undone
+                refresh();
+                return;
+            }
             long v;
             try {
                 v = Long.parseLong(t);
@@ -951,8 +976,7 @@ public class SettingsPanel extends Container {
                 return;
             }
             if (v == setting.get()) {
-                // nothing was typed: a value off the steps is a valid one, and an untouched
-                // default stays the default
+                // the value it has, typed another way
                 refresh();
                 return;
             }
@@ -965,6 +989,7 @@ public class SettingsPanel extends Container {
         private void refresh() {
             int v = setting.get();
             String t = String.valueOf(v);
+            shown = t;
             if (!t.equals(field.getText())) {
                 field.setText(t);
             }

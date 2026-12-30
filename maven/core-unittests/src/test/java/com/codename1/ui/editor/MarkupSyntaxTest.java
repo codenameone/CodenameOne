@@ -71,4 +71,73 @@ class MarkupSyntaxTest {
         assertEquals(SyntaxToken.STRING, inside.tokens.get(0).kind);
         assertEquals(0, h.tokenize("----", inside.endState).endState);
     }
+
+    @Test
+    void aBlockIsClosedOnlyByTheFenceThatOpenedIt() {
+        SyntaxHighlighter md = highlighter(MarkupSyntax.MARKDOWN);
+        SyntaxHighlighter ad = highlighter(MarkupSyntax.ASCIIDOC);
+        assertEquals(0, stateAfter(md, "````", "```", "code", "````"));
+        assertNotEquals(0, stateAfter(md, "````", "```"));
+        assertNotEquals(0, stateAfter(md, "```", "~~~"));
+        assertNotEquals(0, stateAfter(md, "```", "``` java"));
+        assertEquals(0, stateAfter(md, "```x``` is a span"));
+        assertEquals(0, stateAfter(ad, "----", "....", "----"));
+        assertNotEquals(0, stateAfter(ad, "----", "...."));
+        assertTrue(MarkupSyntax.validate("````\n```\n````\n", MarkupSyntax.MARKDOWN).isEmpty());
+    }
+
+    @Test
+    void codeSpansAndEscapesAreNotProse() {
+        assertTrue(MarkupSyntax.validate("`**`", MarkupSyntax.MARKDOWN).isEmpty());
+        assertTrue(MarkupSyntax.validate("`[x](y`", MarkupSyntax.MARKDOWN).isEmpty());
+        assertTrue(MarkupSyntax.validate("``a ` b``", MarkupSyntax.MARKDOWN).isEmpty());
+        assertTrue(MarkupSyntax.validate("\\** two stars", MarkupSyntax.MARKDOWN).isEmpty());
+        assertEquals(1, MarkupSyntax.validate("**bold", MarkupSyntax.MARKDOWN).size());
+        assertEquals(1, MarkupSyntax.validate("`x", MarkupSyntax.MARKDOWN).size());
+        assertEquals(1, MarkupSyntax.validate("`c` [x](y", MarkupSyntax.MARKDOWN).size());
+    }
+
+    @Test
+    void whatACommentHoldsDefinesNothing() {
+        assertEquals(2, MarkupSyntax.validate("////\n:hidden: value\n[[dead]]\n////\n{hidden} <<dead>>\n",
+                MarkupSyntax.ASCIIDOC).size());
+        assertTrue(MarkupSyntax.validate("====\n:shown: value\n[[live]]\n====\n{shown} <<live>>\n",
+                MarkupSyntax.ASCIIDOC).isEmpty());
+    }
+
+    @Test
+    void latexCodeIsReadAsWritten() {
+        assertTrue(LatexSyntax.validate("\\verb|{| and \\verb*+}+", null).isEmpty());
+        LatexSyntax.register();
+        SyntaxHighlighter tex = highlighter(LatexSyntax.LATEX);
+        assertEquals(0, stateAfter(tex, "\\verb|$|"));
+        assertNotEquals(0, stateAfter(tex, "\\begin{lstlisting}", "\\end{verbatim}"));
+        assertEquals(0, stateAfter(tex, "\\begin{lstlisting}", "\\end{verbatim} $", "\\end{lstlisting}"));
+        int end = 0;
+        for (SyntaxToken k : tex.tokenize("\\alpha \\]", 0).tokens) {
+            assertTrue(k.start >= end, "tokens do not overlap");
+            end = k.start + k.length;
+        }
+    }
+
+    @Test
+    void aCitationWithAPageIsChecked() {
+        java.util.List<String> none = new java.util.ArrayList<String>();
+        assertEquals(1, LatexSyntax.validate("\\cite{missing}", none).size());
+        assertEquals(1, LatexSyntax.validate("\\cite[p. 2]{missing}", none).size());
+        assertEquals(1, LatexSyntax.validate("\\citep*[see][p. 2] {missing}", none).size());
+    }
+
+    private static SyntaxHighlighter highlighter(String language) {
+        MarkupSyntax.register();
+        return com.codename1.ui.CodeEditor.getRegisteredSyntaxHighlighter(language);
+    }
+
+    private static int stateAfter(SyntaxHighlighter h, String... lines) {
+        int state = 0;
+        for (String l : lines) {
+            state = h.tokenize(l, state).endState;
+        }
+        return state;
+    }
 }

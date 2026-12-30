@@ -167,4 +167,13 @@ class ProofingTest extends UITestBase {
                 "SET UTF-8\nTRY esianrtolcdugmphbyfvkwz\u00e9\u00e8\n".getBytes("UTF-8"), dic.getBytes("UTF-8")));
         assertFalse(accented.isCorrect("caf\u00e9"), "a language with accents of its own tells them apart");
     }
+
+    @Test
+    void anAccentedSpellingTheListForbidsIsWrong() throws Exception {
+        SpellChecker c = SpellChecker.create(HunspellDictionary.fromBytes(
+                "SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyz\nFORBIDDENWORD !\n".getBytes("UTF-8"),
+                "3\ncafe\ncaf\u00e9/!\nnaive\n".getBytes("UTF-8")));
+        assertFalse(c.isCorrect("caf\u00e9"));
+        assertTrue(c.isCorrect("na\u00efve"), "one it does not list is a variant");
+    }
 }

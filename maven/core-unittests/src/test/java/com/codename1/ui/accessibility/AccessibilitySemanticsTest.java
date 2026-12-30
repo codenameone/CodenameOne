@@ -106,9 +106,12 @@ class AccessibilitySemanticsTest extends UITestBase {
                     assertEquals(2, list.getSelectedIndex());
                     assertEquals(2, changes[0]);
                 }
+                // off its last choice, where adjusting changes nothing even when enabled
+                list.setSelectedIndex(1);
                 int previousChanges = changes[0];
                 list.setEnabled(false);
                 assertFalse(choose.perform(list, null));
+                assertEquals(1, list.getSelectedIndex());
                 assertEquals(previousChanges, changes[0]);
                 list.remove();
             }
@@ -483,11 +486,14 @@ class AccessibilitySemanticsTest extends UITestBase {
         assertEquals(1, removed[0]);
         chip.setRemovable(false);
         AccessibilityTreeSnapshot fixed = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot fixedChip = null;
         for (AccessibilityNodeSnapshot n : fixed.getNodes().values()) {
             if ("Draft".equals(n.getLabel())) {
-                assertNull(n.getAction(AccessibilityAction.DISMISS), "a chip that cannot be removed says so");
+                fixedChip = n;
             }
         }
+        assertNotNull(fixedChip, "it is still there to be read");
+        assertNull(fixedChip.getAction(AccessibilityAction.DISMISS), "a chip that cannot be removed says so");
     }
 
     @FormTest
@@ -919,5 +925,73 @@ class AccessibilitySemanticsTest extends UITestBase {
     private boolean hasIssue(List<AccessibilityIssue> issues, String code) {
         for (AccessibilityIssue issue : issues) if (code.equals(issue.getCode())) return true;
         return false;
+    }
+
+    @FormTest
+    void aHeadingThatNamesAFieldIsStillAHeading() {
+        Form form = form();
+        Label heading = new Label("Address");
+        heading.getSemantics().setRole(AccessibilityRole.HEADING).setHeadingLevel(2);
+        com.codename1.ui.TextField street = new com.codename1.ui.TextField();
+        street.setLabelForComponent(heading);
+        Label plain = new Label("City");
+        com.codename1.ui.TextField city = new com.codename1.ui.TextField();
+        city.setLabelForComponent(plain);
+        form.addAll(heading, street, plain, city);
+        form.show();
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertEquals(AccessibilityRole.HEADING, find(tree, heading).getRole());
+        boolean said = false;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            said |= n.getComponent() == plain;
+        }
+        assertFalse(said, "a plain caption is said with its field alone");
+    }
+
+    @FormTest
+    void theSideMenuCanBeDismissed() {
+        Form form = form();
+        boolean top = com.codename1.ui.Toolbar.isOnTopSideMenu();
+        com.codename1.ui.Toolbar.setOnTopSideMenu(true);
+        try {
+            com.codename1.ui.Toolbar tb = new com.codename1.ui.Toolbar();
+            form.setToolbar(tb);
+            tb.addCommandToSideMenu("Home", null, e -> { });
+            form.show();
+            tb.openSideMenu();
+            flushSerialCalls();
+            AccessibilityAction close = null;
+            for (AccessibilityNodeSnapshot n : AccessibilityInspector.snapshot(form).getNodes().values()) {
+                if (n.isModal() && n.getAction(AccessibilityAction.DISMISS) != null) {
+                    close = n.getAction(AccessibilityAction.DISMISS);
+                }
+            }
+            assertNotNull(close);
+            assertTrue(close.perform(form, null));
+        } finally {
+            com.codename1.ui.Toolbar.setOnTopSideMenu(top);
+        }
+    }
+
+    @FormTest
+    void anObscuredDrawnFieldKeepsItsTextToItself() {
+        class Drawn extends Component implements com.codename1.ui.TextHolder {
+            public String getText() {
+                return "hunter2";
+            }
+
+            public void setText(String text) {
+            }
+        }
+        Form form = form();
+        Drawn open = new Drawn();
+        open.getSemantics().setRole(AccessibilityRole.TEXT_FIELD).setLabel("Name");
+        Drawn secret = new Drawn();
+        secret.getSemantics().setRole(AccessibilityRole.TEXT_FIELD).setLabel("PIN").setObscured(Boolean.TRUE);
+        form.addAll(open, secret);
+        form.show();
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertEquals("hunter2", find(tree, open).getValue());
+        assertNull(find(tree, secret).getValue());
     }
 }

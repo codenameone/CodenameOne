@@ -51,8 +51,48 @@ public final class MarkupSyntax implements SyntaxHighlighter {
     public static final String ASCIIDOC = "asciidoc";
 
     private static final int NORMAL = 0;
-    private static final int CODE = 1;
     private static final int COMMENT_BLOCK = 2;
+
+    // A code block's state is the fence that opened it, its length and its character, since
+    // only that fence closes it.
+    private static final int CODE = 4;
+    private static final String FENCES = "-.+`~";
+
+    // the state inside a block that a line of `length` times `c` opens
+    private static int fenceState(char c, int length) {
+        return CODE + length * FENCES.length() + FENCES.indexOf(c);
+    }
+
+    // The state a Markdown fence opens, or 0 for any other line. What follows backticks may
+    // hold none: ```x``` on one line is a code span.
+    private static int markdownFence(String t) {
+        if (!t.startsWith("```") && !t.startsWith("~~~")) {
+            return 0;
+        }
+        char c = t.charAt(0);
+        int len = run(t, 0);
+        return c == '`' && t.indexOf('`', len) >= 0 ? 0 : fenceState(c, len);
+    }
+
+    // The opening character, at least as many of them, and nothing after.
+    private static boolean closesMarkdownFence(String t, int state) {
+        if (t.length() == 0) {
+            return false;
+        }
+        char c = t.charAt(0);
+        int len = run(t, 0);
+        return len == t.length() && FENCES.indexOf(c) == (state - CODE) % FENCES.length()
+                && len >= (state - CODE) / FENCES.length();
+    }
+
+    // how many times the character at `at` stands there in a row
+    private static int run(String t, int at) {
+        int i = at;
+        while (i < t.length() && t.charAt(i) == t.charAt(at)) {
+            i++;
+        }
+        return i - at;
+    }
 
     private final boolean asciidoc;
 
@@ -78,9 +118,10 @@ public final class MarkupSyntax implements SyntaxHighlighter {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.COMMENT));
                 return new SyntaxHighlightResult(out, "////".equals(t) ? NORMAL : COMMENT_BLOCK);
             }
-            if (state == CODE) {
+            if (state >= CODE) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.STRING));
-                return new SyntaxHighlightResult(out, isListingFence(t) ? NORMAL : CODE);
+                boolean closes = isListingFence(t) && fenceState(t.charAt(0), t.length()) == state;
+                return new SyntaxHighlightResult(out, closes ? NORMAL : state);
             }
             if ("////".equals(t)) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.COMMENT));
@@ -88,7 +129,7 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
             if (isListingFence(t)) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.STRING));
-                return new SyntaxHighlightResult(out, CODE);
+                return new SyntaxHighlightResult(out, fenceState(t.charAt(0), t.length()));
             }
             if (t.startsWith("//")) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.COMMENT));
@@ -113,13 +154,14 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
             return new SyntaxHighlightResult(out, NORMAL);
         }
-        if (state == CODE) {
+        if (state >= CODE) {
             out.add(new SyntaxToken(0, line.length(), SyntaxToken.STRING));
-            return new SyntaxHighlightResult(out, t.startsWith("```") || t.startsWith("~~~") ? NORMAL : CODE);
+            return new SyntaxHighlightResult(out, closesMarkdownFence(t, state) ? NORMAL : state);
         }
-        if (t.startsWith("```") || t.startsWith("~~~")) {
+        int fence = markdownFence(t);
+        if (fence > 0) {
             out.add(new SyntaxToken(0, line.length(), SyntaxToken.STRING));
-            return new SyntaxHighlightResult(out, CODE);
+            return new SyntaxHighlightResult(out, fence);
         }
         if (t.startsWith("#")) {
             out.add(new SyntaxToken(0, line.length(), SyntaxToken.KEYWORD));
@@ -203,6 +245,11 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             SyntaxToken last = out.get(out.size() - 1);
             from = last.start + last.length;
         }
+        // where the next closing brace is, n when there is none: found once for all the
+        // opening ones before it, or a line of them is read again for each
+        int brace = -1;
+        boolean moreXrefs = true;
+        boolean moreLinks = true;
         for (int i = from; i < n; i++) {
             char c = line.charAt(i);
             if (!asciidoc && c == '|') {
@@ -216,19 +263,25 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             } else if (c == strong || c == em) {
                 out.add(new SyntaxToken(i, 1, SyntaxToken.TYPE));
             } else if (asciidoc && c == '{') {
-                int e = line.indexOf('}', i + 1);
-                if (e > i && isWord(line, i + 1, e)) {
+                if (brace <= i) {
+                    brace = line.indexOf('}', i + 1);
+                    brace = brace < 0 ? n : brace;
+                }
+                int e = brace;
+                if (e < n && isWord(line, i + 1, e)) {
                     out.add(new SyntaxToken(i, e - i + 1, SyntaxToken.PROPERTY));
                     i = e;
                 }
-            } else if (asciidoc && c == '<' && line.startsWith("<<", i)) {
+            } else if (asciidoc && moreXrefs && c == '<' && line.startsWith("<<", i)) {
                 int e = line.indexOf(">>", i + 2);
+                moreXrefs = e >= 0;
                 if (e > i) {
                     out.add(new SyntaxToken(i, e - i + 2, SyntaxToken.PROPERTY));
                     i = e + 1;
                 }
-            } else if (!asciidoc && c == ']' && i + 1 < n && line.charAt(i + 1) == '(') {
+            } else if (!asciidoc && moreLinks && c == ']' && i + 1 < n && line.charAt(i + 1) == '(') {
                 int e = line.indexOf(')', i + 2);
+                moreLinks = e >= 0;
                 if (e > i) {
                     out.add(new SyntaxToken(i + 1, e - i, SyntaxToken.PROPERTY));
                     i = e;
@@ -279,15 +332,20 @@ public final class MarkupSyntax implements SyntaxHighlighter {
 
     private static void validateMarkdown(List<String> lines, List<CodeDiagnostic> out) {
         int fence = -1;
+        int fenceState = 0;
         int tableCols = -1;
         for (int i = 0; i < lines.size(); i++) {
             String l = lines.get(i);
             String t = l.trim();
-            if (t.startsWith("```") || t.startsWith("~~~")) {
-                fence = fence < 0 ? i : -1;
+            if (fence >= 0) {
+                if (closesMarkdownFence(t, fenceState)) {
+                    fence = -1;
+                }
                 continue;
             }
-            if (fence >= 0) {
+            fenceState = markdownFence(t);
+            if (fenceState > 0) {
+                fence = i;
                 continue;
             }
             if (t.startsWith("#") && headingLevel(t, '#') == 0 && t.length() > 1 && t.charAt(1) != '#') {
@@ -303,6 +361,8 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             } else {
                 tableCols = -1;
             }
+            // what a code span holds, or a backslash escapes, is text and not markup
+            t = withoutCode(t);
             if (unbalanced(t, "`")) {
                 out.add(diag(i, l, CodeDiagnostic.WARNING, "Unclosed code span: the rest of the line is shown as code"));
             } else if (unbalanced(t, "**")) {
@@ -319,6 +379,50 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         if (fence >= 0) {
             out.add(diag(fence, lines.get(fence), CodeDiagnostic.ERROR, "Code block is never closed: everything after it is code"));
         }
+    }
+
+    // The line with its code spans and escaped characters blanked. A span opened by some
+    // backticks ends at as many of them.
+    private static String withoutCode(String t) {
+        if (t.indexOf('`') < 0 && t.indexOf('\\') < 0) {
+            return t;
+        }
+        StringBuilder b = new StringBuilder();
+        int n = t.length();
+        int i = 0;
+        while (i < n) {
+            char c = t.charAt(i);
+            if (c == '\\' && i + 1 < n && !Character.isLetterOrDigit(t.charAt(i + 1))) {
+                b.append("  ");
+                i += 2;
+                continue;
+            }
+            if (c != '`') {
+                b.append(c);
+                i++;
+                continue;
+            }
+            int len = run(t, i);
+            int close = i + len;
+            while (close < n) {
+                close = t.indexOf('`', close);
+                if (close < 0) {
+                    close = n;
+                } else {
+                    int r = run(t, close);
+                    if (r == len) {
+                        break;
+                    }
+                    close += r;
+                }
+            }
+            int end = close < n ? close + len : i + len;
+            for (int k = i; k < end; k++) {
+                b.append(close < n ? ' ' : '`');
+            }
+            i = end;
+        }
+        return b.toString();
     }
 
     private static int countCells(String t, char sep) {
@@ -359,8 +463,23 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         for (String a : BUILTIN_ATTRIBUTES) {
             attrs.add(a);
         }
+        // what a comment or a listing holds defines nothing
+        String skipped = null;
         for (String l : lines) {
             String t = l.trim();
+            if (skipped != null) {
+                if (t.equals(skipped)) {
+                    skipped = null;
+                }
+                continue;
+            }
+            if (isListingFence(t) || "////".equals(t)) {
+                skipped = t;
+                continue;
+            }
+            if (t.startsWith("//")) {
+                continue;
+            }
             if (t.startsWith(":") && t.indexOf(':', 1) > 1) {
                 String name = t.substring(1, t.indexOf(':', 1));
                 attrs.add(name.startsWith("!") ? name.substring(1) : name);
@@ -424,8 +543,14 @@ public final class MarkupSyntax implements SyntaxHighlighter {
                 out.add(diag(i, l, CodeDiagnostic.WARNING, "Unclosed code span: the rest of the line is shown as code"));
             }
             int b = t.indexOf('{');
+            int e = -1;
             while (b >= 0) {
-                int e = t.indexOf('}', b);
+                if (e < b) {
+                    e = t.indexOf('}', b);
+                    if (e < 0) {
+                        break;
+                    }
+                }
                 if (e > b + 1 && isWord(t, b + 1, e) && !attrs.contains(t.substring(b + 1, e))
                         && (b == 0 || t.charAt(b - 1) != '\\')) {
                     out.add(diag(i, l, CodeDiagnostic.WARNING, "Attribute {" + t.substring(b + 1, e) + "} is not defined in this file"));
@@ -434,7 +559,7 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
             int x = t.indexOf("<<");
             while (x >= 0) {
-                int e = t.indexOf(">>", x);
+                e = t.indexOf(">>", x);
                 if (e < 0) {
                     out.add(diag(i, l, CodeDiagnostic.ERROR, "Cross reference is missing its closing '>>'"));
                     break;

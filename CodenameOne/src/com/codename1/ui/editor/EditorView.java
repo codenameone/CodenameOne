@@ -788,8 +788,20 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             y = bottom - contentHeight() + margin;
         }
         y = clampInt(y, 0, maxScroll());
-        if (y != scrollY) {
+        String line = doc.getLineText(cl);
+        int col = Math.min(line.length(), doc.clamp(offset) - doc.getLineStart(cl));
+        int at = lineContentOffsetX(cl) + measureColumnX(cl, line, col, getEditorFont());
+        int side = Math.min(getEditorFont().charWidth('m') * 2, contentWidth() / 4);
+        int x = scrollX;
+        if (at < scrollX) {
+            x = at - side;
+        } else if (at > scrollX + contentWidth()) {
+            x = at - contentWidth() + side;
+        }
+        x = clampInt(x, 0, Math.max(maxScrollX(), scrollX));
+        if (y != scrollY || x != scrollX) {
             scrollY = y;
+            scrollX = x;
             repaint();
         }
     }
@@ -2604,6 +2616,8 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         resetBlink();
         scrollCaretVisible();
         repaint();
+        // the platform chose it, so it is told the application and not the platform
+        reportCaret();
     }
 
     @Override

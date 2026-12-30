@@ -20560,6 +20560,9 @@ void com_codename1_impl_ios_IOSNative_announceForAccessibility___java_lang_Strin
 @interface CN1AccessibilityElement : UIAccessibilityElement
 @property(nonatomic, assign) long long cn1NodeId;
 @property(nonatomic, retain) NSArray *cn1Actions;
+/* The open menu or dialog that VoiceOver's escape gesture closes, 0 for none. The gesture
+ * goes to the element being read, which is seldom the menu itself. */
+@property(nonatomic, assign) long long cn1EscapeNodeId;
 @end
 #endif
 
@@ -20606,7 +20609,11 @@ static void CN1PerformAccessibilityAction(long long nodeId, NSString *actionId, 
 
 - (BOOL)accessibilityPerformEscape {
     NSString *action = CN1AccessibilityActionId(self.cn1Actions, @"dismiss");
-    if (action == nil) return NO;
+    if (action == nil) {
+        if (self.cn1EscapeNodeId == 0) return NO;
+        CN1PerformAccessibilityAction(self.cn1EscapeNodeId, @"dismiss", nil);
+        return YES;
+    }
     CN1PerformAccessibilityAction(self.cn1NodeId, action, nil);
     return YES;
 }
@@ -20809,6 +20816,15 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
                 }
                 [cn1AccessibilityLiveValues setObject:newValue forKey:nodeId];
             }
+        }
+        long long escapeNode = 0;
+        for (CN1AccessibilityElement *element in elements) {
+            if (element.accessibilityViewIsModal && CN1AccessibilityActionId(element.cn1Actions, @"dismiss") != nil) {
+                escapeNode = element.cn1NodeId;
+            }
+        }
+        for (CN1AccessibilityElement *element in elements) {
+            element.cn1EscapeNodeId = escapeNode;
         }
         container.isAccessibilityElement = NO;
         container.accessibilityElements = elements;

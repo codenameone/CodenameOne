@@ -779,12 +779,21 @@ public final class AccessibilityManager {
     private static void dropCaptions(List<BuildNode> nodes, List<Component> captions) {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             BuildNode n = nodes.get(i);
-            if (n.builder.actions.isEmpty() && n.children.isEmpty() && isCaption(n.component, captions)) {
+            if (isPlainText(n.builder) && n.children.isEmpty() && isCaption(n.component, captions)) {
                 nodes.remove(i);
             } else {
                 dropCaptions(n.children, captions);
             }
         }
+    }
+
+    // Text with nothing else said about it: a heading, a live region or a hint is lost with
+    // the node, and is not on the field the caption names.
+    private static boolean isPlainText(AccessibilityNodeSnapshot.Builder b) {
+        return b.actions.isEmpty() && b.headingLevel < 0
+                && (b.role == AccessibilityRole.STATIC_TEXT || b.role == AccessibilityRole.GENERIC)
+                && b.liveRegion == AccessibilityLiveRegion.OFF && isEmpty(b.hint) && isEmpty(b.description)
+                && isEmpty(b.validationError);
     }
 
     private static boolean isCaption(Component c, List<Component> captions) {
@@ -1429,7 +1438,8 @@ public final class AccessibilityManager {
         if (isDrawnField(component, builder)) {
             // read as a field is, by its name and then what is typed in it
             String content = ((TextHolder) component).getText();
-            if (builder.value == null && !isEmpty(content) && !content.equals(builder.label)) {
+            // a secret stays one: the value reaches every reader of the tree
+            if (builder.value == null && !Boolean.TRUE.equals(builder.obscured) && !isEmpty(content) && !content.equals(builder.label)) {
                 builder.value = content;
             }
             return;

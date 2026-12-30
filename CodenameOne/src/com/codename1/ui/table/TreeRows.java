@@ -359,6 +359,11 @@ public final class TreeRows extends GridRows {
     }
 
     @Override
+    void setValueOf(Object key, int modelColumn, Object value) {
+        model.setValueAt(key, modelColumn, value);
+    }
+
+    @Override
     Object node(int row) {
         return nodes[row];
     }

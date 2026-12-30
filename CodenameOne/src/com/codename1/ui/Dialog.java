@@ -3582,30 +3582,37 @@ public class Dialog extends Form implements AbstractDialog {
             getTitleArea().setPreferredSize(new Dimension(0, 0));
         }
         inferHost(anchor.getTopLevelContainer());
+        Container cp = getContentPane();
+        if (!(cp.getLayout() instanceof BorderLayout)) {
+            // more items than the window is high are reached by scrolling
+            cp.setScrollableY(true);
+        }
         revalidate();
         Rectangle a = anchor.getSelectedRect();
         a.setX(a.getX() - anchor.getScrollX());
         a.setY(a.getY() - anchor.getScrollY());
         Style ds = getDialogStyle();
-        Container cp = getContentPane();
-        int w = cp.getPreferredW() + ds.getHorizontalPadding();
-        int h = cp.getPreferredH() + ds.getVerticalPadding();
+        // the whole dialog: its padding, a title and the margins around the items
+        Container body = super.getContentPane();
+        int w = body.getPreferredW();
+        int h = body.getPreferredH();
+        int above = h - ds.getVerticalPadding() - cp.getOuterPreferredH();
         int availW = hostWidth();
         int availH = hostHeight();
-        int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds));
+        int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds.getPaddingTop() + above));
         Command result = show(pos[1], availH - pos[3] - pos[1], pos[0], availW - pos[2] - pos[0], false, true);
         return result == popupBack ? null : result; //NOPMD CompareObjectsWithEquals
     }
 
     // where the middle of `current` lies below the top of the menu, or -1
-    private static int currentOffset(Container cp, Component current, Style ds) {
+    private static int currentOffset(Container cp, Component current, int top) {
         if (current == null || current.getParent() != cp) { //NOPMD CompareObjectsWithEquals
             return -1;
         }
-        int y = ds.getPaddingTop() + cp.getStyle().getPaddingTop() + cp.getStyle().getMarginTop();
+        int y = top + cp.getStyle().getPaddingTop() + cp.getStyle().getMarginTop();
         for (Component c : cp) {
             if (c == current) { //NOPMD CompareObjectsWithEquals
-                return y + c.getOuterPreferredH() / 2;
+                return y + c.getStyle().getMarginTop() + c.getPreferredH() / 2;
             }
             y += c.getOuterPreferredH();
         }

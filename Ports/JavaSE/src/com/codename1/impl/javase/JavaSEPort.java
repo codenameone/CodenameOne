@@ -5779,6 +5779,10 @@ public class JavaSEPort extends CodenameOneImplementation {
 
         // F2's virtual key code, 113, is also a lowercase q and the right soft key; a grid
         // takes it as "edit the selected cell", as a spreadsheet does
+        // the code each key went down with, so its release carries the same one: focus may have
+        // left the grid in between, and an arrow whose release is dropped repeats
+        private final HashMap<Integer, Integer> pressedKeyCodes = new HashMap<Integer, Integer>();
+
         private int gridKeyCode(KeyEvent e, int code) {
             if (e.getKeyCode() == KeyEvent.VK_F2) {
                 if (isGridFocused()) {
@@ -5807,6 +5811,15 @@ public class JavaSEPort extends CodenameOneImplementation {
 
         // A grid's arrows, Home and End with Control or Command held go to the edge of the
         // data, as a spreadsheet's do, so they are not blocked as other modified keys are
+        // Whether this is the release of an arrow or page key whose press was delivered.
+        private boolean isPressedNavigation(KeyEvent e, Integer pressedCode) {
+            int vk = e.getKeyCode();
+            return pressedCode != null && (isGridPageKey(e) || vk == KeyEvent.VK_UP || vk == KeyEvent.VK_DOWN
+                    || vk == KeyEvent.VK_LEFT || vk == KeyEvent.VK_RIGHT);
+        }
+
+        // The modifiers are read from the port's last event when the press is dispatched, as
+        // every shortcut of this port reads them: Display queues a key as its code alone.
         private boolean isGridNavigationChord(KeyEvent e) {
             int vk = e.getKeyCode();
             boolean nav = isGridPageKey(e) || vk == KeyEvent.VK_UP || vk == KeyEvent.VK_DOWN
@@ -6007,6 +6020,9 @@ public class JavaSEPort extends CodenameOneImplementation {
                 }
             }
             code = gridKeyCode(e, code);
+            if (e.getKeyCode() != KeyEvent.VK_UNDEFINED) {
+                pressedKeyCodes.put(e.getKeyCode(), code);
+            }
             if (testRecorder != null) {
                 testRecorder.eventKeyPressed(code);
             }
@@ -6020,6 +6036,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             // modifiers here typed the shortcut's letter into the focused field. Stale records are
             // cleared by the next unblocked press of the same key instead.
             boolean ignore = ignorePressedKeys.remove(e.getKeyCode());
+            Integer pressedCode = e.getKeyCode() == KeyEvent.VK_UNDEFINED ? null : pressedKeyCodes.remove(e.getKeyCode());
             if (!isEnabled()) {
                 return;
             }
@@ -6029,9 +6046,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                 return;
             }
             // block key combos that might generate unreadable events, unless a pure editor is focused
-            // (a grid's navigation was pressed with them, and an arrow whose release is dropped repeats)
+            // (a grid's navigation was pressed with them, and an arrow whose release is dropped
+            // repeats, also when the grid has lost the focus since)
             if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())
-                    && !isGridNavigationChord(e)) {
+                    && !isGridNavigationChord(e) && !isPressedNavigation(e, pressedCode)) {
                 return;
             }
             if (editorFocused && !editorHandlesKey(e)) {
@@ -6049,7 +6067,11 @@ public class JavaSEPort extends CodenameOneImplementation {
                     code = 27;
                 }
             }
-            code = gridKeyCode(e, code);
+            if (pressedCode != null) {
+                code = pressedCode.intValue();
+            } else {
+                code = gridKeyCode(e, code);
+            }
             if (testRecorder != null) {
                 testRecorder.eventKeyReleased(code);
             }

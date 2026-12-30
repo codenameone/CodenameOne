@@ -182,6 +182,16 @@ final class FlatRows extends GridRows {
     }
 
     @Override
+    void setValueOf(Object key, int modelColumn, Object value) {
+        if (key instanceof Integer) {
+            int r = ((Integer) key).intValue();
+            if (r >= 0 && r < model.getRowCount()) {
+                model.setValueAt(r, modelColumn, value);
+            }
+        }
+    }
+
+    @Override
     int modelRow(int row) {
         return view[row];
     }

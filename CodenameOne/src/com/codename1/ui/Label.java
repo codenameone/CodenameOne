@@ -127,6 +127,7 @@ public class Label extends Component implements IconHolder, TextHolder {
     private char staticIcon;
     private float staticIconSize = -1;
     private Image staticIconImage;
+    private Image[] staticStateIcons;
     private boolean glyphRefresh;
     private String badgeText;
     private Component badgeStyleComponent;
@@ -565,7 +566,10 @@ public class Label extends Component implements IconHolder, TextHolder {
             if (staticIcon != 0 && getIcon() == staticIconImage) { //NOPMD CompareObjectsWithEquals - still the icon the static helper made
                 // set through FontImage.setMaterialIcon(label, ...): the icon was drawn in the old
                 // theme's colour, so a light/dark switch left it dark on dark
+                // An image the application gave a button's state itself stays.
+                Image[] own = ownStateIcons();
                 FontImage.setFontIcon(this, staticIconFont, staticIcon, staticIconSize);
+                restoreStateIcons(own);
             }
             return;
         }
@@ -588,6 +592,48 @@ public class Label extends Component implements IconHolder, TextHolder {
         staticIcon = c;
         staticIconSize = size;
         staticIconImage = getIcon();
+        staticStateIcons = stateIcons();
+    }
+
+    // The images of a button's states: rollover, pressed, pressed while rolled over, disabled.
+    private Image[] stateIcons() {
+        if (!(this instanceof SelectableIconHolder)) {
+            return null;
+        }
+        SelectableIconHolder b = (SelectableIconHolder) this;
+        return new Image[] {b.getRolloverIcon(), b.getPressedIcon(), b.getRolloverPressedIcon(), b.getDisabledIcon()};
+    }
+
+    // The state images the static helper did not draw, null in place of those it did.
+    private Image[] ownStateIcons() {
+        Image[] now = stateIcons();
+        if (now != null && staticStateIcons != null) {
+            for (int i = 0; i < now.length; i++) {
+                if (now[i] == staticStateIcons[i]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+                    now[i] = null;
+                }
+            }
+        }
+        return now;
+    }
+
+    private void restoreStateIcons(Image[] own) {
+        if (own == null) {
+            return;
+        }
+        SelectableIconHolder b = (SelectableIconHolder) this;
+        if (own[0] != null) {
+            b.setRolloverIcon(own[0]);
+        }
+        if (own[1] != null) {
+            b.setPressedIcon(own[1]);
+        }
+        if (own[2] != null) {
+            b.setRolloverPressedIcon(own[2]);
+        }
+        if (own[3] != null) {
+            b.setDisabledIcon(own[3]);
+        }
     }
 
     private void localize() {

@@ -490,6 +490,12 @@ public final class HunspellDictionary {
         return false;
     }
 
+    /// Whether the dictionary lists a word, or its lower case, in order to forbid it.
+    boolean rejects(String word) {
+        String w = convert(iconv, word);
+        return isForbidden(w) || isForbidden(lower(w));
+    }
+
     private boolean isForbidden(String w) {
         List<String[]> list = roots.get(w);
         if (list == null || forbidden == null) {

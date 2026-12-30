@@ -629,4 +629,16 @@ class LabelTest extends UITestBase {
         assertEquals(0x00ff00, label.getIconStyleComponent().getUnselectedStyle().getFgColor(),
                 "the icon UIID's component is outside the tree; the label refreshes it before the glyph");
     }
+
+    @FormTest
+    void aThemeRefreshKeepsAStateImageOfTheApplications() {
+        Button b = new Button("x");
+        FontImage.setMaterialIcon(b, FontImage.MATERIAL_INFO, 4);
+        Image own = Image.createImage(5, 5, 0xff00ff00);
+        b.setPressedIcon(own);
+        Image before = b.getIcon();
+        b.refreshTheme(true);
+        assertNotSame(before, b.getIcon(), "the glyph is drawn again");
+        assertSame(own, b.getPressedIcon());
+    }
 }

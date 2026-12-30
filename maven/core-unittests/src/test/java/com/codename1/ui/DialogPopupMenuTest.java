@@ -125,4 +125,54 @@ class DialogPopupMenuTest extends UITestBase {
         }
         return null;
     }
+
+    @FormTest
+    void aMenuTallerThanTheWindowScrolls() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog("Choices", BoxLayout.y());
+        final Button item = new Button(new Command("0"));
+        menu.add(item);
+        for (int i = 1; i < 200; i++) {
+            menu.add(new Button("Item " + i));
+        }
+        final int[] height = new int[2];
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                height[0] = menu.getContentPane().getHeight();
+                height[1] = item.getHeight();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(menu.getContentPane().isScrollableY(), "the later items are reached by scrolling");
+        assertTrue(height[1] > 0 && height[0] <= f.getHeight());
+    }
+
+    @FormTest
+    void aTitledMenuHasRoomForItsItems() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog("Choices", BoxLayout.y());
+        menu.add(new Button("One"));
+        menu.add(new Button("Two"));
+        final int[] got = new int[2];
+        // it is placed as it shows, not before
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                got[0] = Display.getInstance().getDisplayHeight() - menu.getDialogStyle().getMarginTop()
+                        - menu.getDialogStyle().getMarginBottom() - menu.getDialogStyle().getVerticalPadding();
+                got[1] = menu.getTitleComponent().getOuterPreferredH() + menu.getContentPane().getOuterPreferredH();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(got[1] > 0 && got[0] >= got[1], "room for " + got[1] + ", got " + got[0]);
+    }
 }

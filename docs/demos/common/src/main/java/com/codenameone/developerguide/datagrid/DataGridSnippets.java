@@ -338,6 +338,7 @@ public final class DataGridSnippets {
         // tag::grid-zoom[]
         grid.setZoom(1.5f);
         grid.setZoomGestures(true);
+        status.setText(Math.round(grid.getZoom() * 100) + "%");
         grid.addZoomListener(e -> status.setText(Math.round(grid.getZoom() * 100) + "%"));
         // end::grid-zoom[]
     }

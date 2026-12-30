@@ -22,6 +22,8 @@
  */
 package com.codename1.ui.table;
 
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Button;
@@ -217,5 +219,210 @@ class DataGridSheetTest extends UITestBase {
         g.setZoomGestures(true);
         g.zoomBy(2f, 1, 1);
         assertEquals(2f, g.getZoom(), 0.001f);
+    }
+
+    @FormTest
+    void clearingAfterASortClearsOnlyTheRowsThatShowSelected() {
+        DefaultTableModel m = new DefaultTableModel(new String[] {"A"},
+                new Object[][] {{"A"}, {"D"}, {"C"}, {"B"}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.selectCells(0, 0, 1, 0);
+        g.sortBy(g.getColumn(0), true);
+        g.refreshLayout();
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 0));
+        assertNull(m.getValueAt(1, 0));
+        assertEquals("C", m.getValueAt(2, 0));
+        assertEquals("B", m.getValueAt(3, 0));
+    }
+
+    @FormTest
+    void aRowTheFilterDropsMidClearIsClearedWhole() {
+        DefaultTableModel m = numbers();
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.setFilter(new GridFilter() {
+            @Override
+            public boolean accept(GridRow row) {
+                return row.getValue(0) != null;
+            }
+        });
+        g.refreshLayout();
+        g.selectCells(1, 0, 1, 1);
+        g.keyPressed(8);
+        assertNull(m.getValueAt(1, 0));
+        assertNull(m.getValueAt(1, 1));
+        assertEquals("y", m.getValueAt(1, 2));
+    }
+
+    @FormTest
+    void deleteReachesTheEditableCellsOfARangeThatEndsOnAReadOnlyOne() {
+        DefaultTableModel m = numbers();
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.getColumn(1).setEditable(false);
+        g.selectCells(0, 0, 0, 1);
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 0));
+        assertEquals("a", m.getValueAt(0, 1));
+    }
+
+    @FormTest
+    void everythingIsSelectedBeforeTheFirstLayoutToo() {
+        DataGrid g = new DataGrid(numbers());
+        g.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
+        g.setWidth(400);
+        g.setHeight(400);
+        g.selectAll();
+        assertEquals(0, g.getSelectedColumnRange()[0]);
+        assertEquals(3, g.getSelectedColumnRange()[1]);
+        assertEquals(4, g.getSelectedRowCount());
+    }
+
+    @FormTest
+    void selectingAHiddenPartOfAMergeSelectsTheMerge() {
+        DataGrid g = show(numbers(), DataGrid.SelectionMode.CELL_RANGE);
+        g.setMergedCells(new int[][] {{1, 1, 2, 2}});
+        g.setSelectedCell(2, 2);
+        assertEquals(1, g.getSelectedRow());
+        assertEquals(1, g.getSelectedColumn());
+    }
+
+    @FormTest
+    void aColumnHiddenUnderTheSelectionLeavesTheRangeInside() {
+        DefaultTableModel m = numbers();
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.selectCells(0, 3, 0, 0);
+        g.getColumn(3).setVisible(false);
+        g.refreshColumns();
+        g.refreshLayout();
+        assertEquals(2, g.getSelectedColumnRange()[1]);
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 2));
+        assertEquals("1", m.getValueAt(0, 3), "a hidden column is not cleared");
+    }
+
+    @FormTest
+    void aPageIsMeasuredByTheHeightsTheRowsHave() {
+        Object[][] data = new Object[2000][1];
+        for (int i = 0; i < data.length; i++) {
+            data[i][0] = String.valueOf(i);
+        }
+        DataGrid g = show(new DefaultTableModel(new String[] {"A"}, data, true), DataGrid.SelectionMode.CELL_RANGE);
+        g.setSelectedCell(0, 0);
+        g.keyPressed(-34);
+        int plain = g.getSelectedRow();
+        assertTrue(plain > 3, "several rows fit: " + plain);
+        for (int i = 0; i < data.length; i++) {
+            g.setRowHeightMM(i, 30f);
+        }
+        g.refreshLayout();
+        g.setSelectedCell(0, 0);
+        g.keyPressed(-34);
+        int tall = g.getSelectedRow();
+        assertTrue(tall >= 1 && tall < plain, "fewer tall rows make a page: " + tall + " of " + plain);
+        g.keyPressed(-33);
+        assertEquals(0, g.getSelectedRow(), "and back");
+    }
+
+    @FormTest
+    void tabOutOfTheLastCellLeavesTheGridWhileTyping() {
+        DefaultTableModel m = numbers();
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.setSelectedCell(0, 3);
+        Form form = Display.getInstance().getCurrent();
+        g.keyPressed('7');
+        g.keyReleased('7');
+        assertTrue(g.isEditing());
+        implementation.setDesktop(true);
+        try {
+            form.keyPressed(9);
+        } finally {
+            implementation.setDesktop(false);
+        }
+        assertEquals("7", m.getValueAt(0, 3), "what was typed is entered");
+        assertSame(after, form.getFocused(), "and the one Tab leaves the grid");
+    }
+
+    @FormTest
+    void aListenerThatCommitsWhenRowsMoveWritesToTheRowTyped() {
+        final DefaultTableModel m = numbers();
+        final DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.setSelectedCell(2, 1);
+        g.keyPressed('7');
+        g.keyReleased('7');
+        assertTrue(g.isEditing());
+        g.addSelectionListener(new com.codename1.ui.events.SelectionListener() {
+            @Override
+            public void selectionChanged(int oldSelected, int newSelected) {
+                g.commitEdit();
+            }
+        });
+        m.insertRow(0, "0", "new", "n", "0");
+        assertEquals("b", m.getValueAt(2, 1), "the record that moved into the edited row's place");
+        assertEquals("7", m.getValueAt(3, 1));
+    }
+
+    @FormTest
+    void aCheckBoxFollowsZoomAndTheStylersAlignment() {
+        DefaultTableModel m = new DefaultTableModel(new String[] {"On"}, new Object[][] {{Boolean.TRUE}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        final int[] box = new int[3];
+        DefaultGridCellRenderer r = new DefaultGridCellRenderer() {
+            @Override
+            protected void paintCheck(com.codename1.ui.Graphics gr, GridCell cell, int x, int y, int size, boolean on) {
+                box[0] = x;
+                box[1] = y;
+                box[2] = size;
+            }
+        };
+        g.getColumn(0).setRenderer(r);
+        g.setRowHeightMM(0, 20f);
+        g.refreshLayout();
+        Image out = Image.createImage(g.getWidth(), g.getHeight(), 0);
+        g.paintComponent(out.getGraphics(), true);
+        int size = box[2];
+        int middle = box[1];
+        int x = box[0];
+        g.getColumn(0).setStyler(new GridCellStyler() {
+            @Override
+            public int getAlignment(DataGrid grid, int row, GridColumn c) {
+                return com.codename1.ui.Component.LEFT;
+            }
+
+            @Override
+            public int getTextStyle(DataGrid grid, int row, GridColumn c) {
+                return 0;
+            }
+
+            @Override
+            public int getTextColor(DataGrid grid, int row, GridColumn c) {
+                return -1;
+            }
+
+            @Override
+            public int getFillColor(DataGrid grid, int row, GridColumn c) {
+                return -1;
+            }
+
+            @Override
+            public int getVerticalAlignment(DataGrid grid, int row, GridColumn c) {
+                return com.codename1.ui.Component.TOP;
+            }
+        });
+        g.paintComponent(out.getGraphics(), true);
+        assertTrue(box[1] < middle, "at the top");
+        assertTrue(box[0] < x, "and at the left: " + box[0] + " was " + x);
+        g.setZoom(2f);
+        g.refreshLayout();
+        g.paintComponent(out.getGraphics(), true);
+        assertEquals(size * 2, box[2], 1);
+    }
+
+    @FormTest
+    void anEmptyLineOfAWrappedCellIsKept() {
+        DataGrid g = show(new DefaultTableModel(new String[] {"A"}, new Object[][] {{"a\n\nb"}}, true),
+                DataGrid.SelectionMode.CELL_RANGE);
+        assertEquals(3, DefaultGridCellRenderer.wrap("a\n\nb", com.codename1.ui.Font.getDefaultFont(), 500, 9).length);
+        assertEquals(2, DefaultGridCellRenderer.wrap("a\nb", com.codename1.ui.Font.getDefaultFont(), 500, 9).length);
+        assertNotNull(g);
     }
 }

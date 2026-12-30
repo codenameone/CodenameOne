@@ -530,7 +530,13 @@ public class InteractionDialog extends Container implements AbstractDialog {
         }
         Style s = getUnselectedStyle();
         s.setMargin(BOTTOM, Math.max(0, surface.getHeight() - s.getMarginTop() - popupHeight));
-        s.setMargin(RIGHT, Math.max(0, surface.getWidth() - s.getMarginLeftNoRTL() - popupWidth));
+        // right to left, the layout reads the two side margins the other way round: the one
+        // that keeps the popup's place is the right one
+        if (getParent().isRTL()) {
+            s.setMargin(LEFT, Math.max(0, surface.getWidth() - s.getMarginRightNoRTL() - popupWidth));
+        } else {
+            s.setMargin(RIGHT, Math.max(0, surface.getWidth() - s.getMarginLeftNoRTL() - popupWidth));
+        }
         pane.revalidate();
     }
 

@@ -22,6 +22,7 @@
  */
 package com.codename1.settings;
 
+import com.codename1.ui.events.ActionEvent;
 import com.codename1.io.Preferences;
 import com.codename1.io.Storage;
 import com.codename1.junit.EdtTest;
@@ -481,5 +482,73 @@ class SettingsTest extends UITestBase {
             }
         }
         return n;
+    }
+
+    @com.codename1.junit.FormTest
+    void aSectionOpenedWithNoFormBehindGoesBackToTheList() {
+        Settings.add(new BooleanSetting("back.one", "One", true).setGroup("Network"));
+        SettingsForm f = new SettingsForm(null);
+        f.show();
+        f.getPanel().setPresentation(SettingsPanel.NAVIGATION);
+        assertNull(f.getBackCommand(), "the list has nowhere to go");
+        f.getPanel().setSection("Network");
+        assertNotNull(f.getBackCommand());
+        assertEquals("Network", f.getTitle());
+        f.getBackCommand().actionPerformed(new ActionEvent(f));
+        assertNull(f.getPanel().getSection());
+        assertNull(f.getBackCommand());
+        f.getPanel().setSection("Network");
+        f.getPanel().setPresentation(SettingsPanel.NAVIGATION);
+        assertEquals(Settings.getTitle(), f.getTitle(), "the list again, under its own title");
+    }
+
+    @com.codename1.junit.FormTest
+    void aPanelMadeBeforeItsSettingsSelectsTheFirstTab() {
+        SettingsPanel p = new SettingsPanel();
+        p.setPresentation(SettingsPanel.TABS);
+        Settings.add(new BooleanSetting("tab.one", "One", true).setGroup("Network"));
+        p.rebuild();
+        assertNotNull(p.getSection());
+    }
+
+    @com.codename1.junit.FormTest
+    void anUntouchedFieldKeepsAValueSetElsewhere() {
+        implementation.setDesktop(true);
+        try {
+            IntSetting size = new IntSetting("other", "Other", 10, 0, 100);
+            size.setStep(10);
+            Settings.add(size);
+            SettingsPanel panel = new SettingsPanel();
+            com.codename1.ui.TextField field = (com.codename1.ui.TextField) named(panel, "settingsStepper.other.field");
+            size.set(20);
+            ((SettingsPanel.Stepper) field.getParent()).commit();
+            assertEquals(20, size.get());
+            assertEquals("20", field.getText());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    @com.codename1.junit.FormTest
+    void debugSettingsCanBeHiddenAgainFromTheSectionList() {
+        Settings.add(new BooleanSetting("dbg.one", "One", true).setGroup("Network"));
+        SettingsPanel p = new SettingsPanel();
+        p.setPresentation(SettingsPanel.NAVIGATION);
+        assertFalse(texts(p).contains("Hide debug settings"));
+        Settings.setDebugUnlocked(true);
+        p.rebuild();
+        assertTrue(texts(p).contains("Hide debug settings"));
+    }
+
+    private static String texts(com.codename1.ui.Container c) {
+        StringBuilder b = new StringBuilder();
+        for (com.codename1.ui.Component x : c) {
+            if (x instanceof com.codename1.ui.Label) {
+                b.append(((com.codename1.ui.Label) x).getText()).append('\n');
+            } else if (x instanceof com.codename1.ui.Container) {
+                b.append(texts((com.codename1.ui.Container) x));
+            }
+        }
+        return b.toString();
     }
 }

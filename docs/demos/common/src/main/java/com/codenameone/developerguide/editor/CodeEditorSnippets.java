@@ -66,11 +66,32 @@ public final class CodeEditorSnippets {
     static void help(CodeEditor editor) {
         // tag::code-editor-help[]
         editor.setHoverProvider((ed, code, offset, result) -> {
-            boolean onRound = code.startsWith("round", Math.max(0, code.lastIndexOf(' ', offset) + 1));
+            int from = offset;
+            while (from > 0 && Character.isLetterOrDigit(code.charAt(from - 1))) {
+                from--;
+            }
+            int to = offset;
+            while (to < code.length() && Character.isLetterOrDigit(code.charAt(to))) {
+                to++;
+            }
+            boolean onRound = "round".equals(code.substring(from, to));
             result.onSucess(onRound ? "round(number, digits)\nRounds to a number of decimals." : null);
         });
-        editor.setSignatureHelpProvider((ed, code, offset, argument, result) ->
-                result.onSucess(argument == 0 ? "round(NUMBER, digits)" : "round(number, DIGITS)"));
+        editor.setSignatureHelpProvider((ed, code, offset, argument, result) -> {
+            // The parenthesis the caret is inside, past the calls that already closed.
+            int open = offset - 1;
+            int closed = 0;
+            while (open > 0 && (code.charAt(open) != '(' || closed > 0)) {
+                char c = code.charAt(open--);
+                closed += c == ')' ? 1 : c == '(' ? -1 : 0;
+            }
+            int from = open;
+            while (from > 0 && Character.isLetterOrDigit(code.charAt(from - 1))) {
+                from--;
+            }
+            boolean inRound = open > 0 && "round".equals(code.substring(from, open));
+            result.onSucess(!inRound ? null : argument == 0 ? "round(NUMBER, digits)" : "round(number, DIGITS)");
+        });
         // end::code-editor-help[]
     }
 
