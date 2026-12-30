@@ -3706,6 +3706,26 @@ public class JavaSEPort extends CodenameOneImplementation {
         return null;
     }
 
+    /**
+     * The value of a build hint the project lists in {@code appProperties}, or null. A builder
+     * copies each of them into the application's properties; nothing does for the simulator, so
+     * it answers from the hints, and only for a listed name, as a device would.
+     *
+     * @param key the property asked for
+     * @param list the value of the {@code appProperties} hint, or null
+     */
+    static String appPropertyHint(String key, String list) {
+        if (list == null) {
+            return null;
+        }
+        for (String name : list.split(",")) {
+            if (name.trim().equals(key)) {
+                return buildHint(key);
+            }
+        }
+        return null;
+    }
+
     private static Properties cachedCnopProperties;
     private static long cachedCnopMtime = -1L;
 
@@ -18331,6 +18351,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                 return commerce.trim();
             }
             return defaultValue;
+        }
+        String listed = appPropertyHint(key, buildHint("appProperties"));
+        if (listed != null) {
+            return listed;
         }
         if(key.equalsIgnoreCase("cn1_push_prefix") 
                 || key.equalsIgnoreCase("cellId") 

@@ -547,6 +547,8 @@ class WatchNativeBuilder {
                 // The commerce switch, endpoint and signing key, which CommerceManager reads
                 // through Display.getProperty and nothing else puts there.
                 + CommerceBuildHints.stubProperties(request)
+                // Hints the application lists in appProperties (AppPropertyHints).
+                + AppPropertyHints.stubProperties(request)
                 + "        if(!initialized) {\n"
                 + "            initialized = true;\n"
                 // The SAME registry installs the phone stub emits.

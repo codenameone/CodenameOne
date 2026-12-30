@@ -109,6 +109,18 @@ final class BuildHintsGeneral {
                         + "the service signs with its own key; a response that fails the check "
                         + "is ignored and the app falls back to the store's receipts."));
 
+        h.add(new Hint("appProperties")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("A comma separated list of build hint names the builders copy into the "
+                        + "application's properties, read at run time with "
+                        + "`CN.getProperty(name, default)`, for example "
+                        + "`google.clientId,microsoft.clientId`. Only listed hints "
+                        + "are copied, so passwords and other build secrets never reach the "
+                        + "binary; a listed hint the build leaves unset is skipped, and a name "
+                        + "with anything but letters, digits, `.`, `_` or `-` fails the build."));
+
         h.add(new Hint("invite.domain")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)

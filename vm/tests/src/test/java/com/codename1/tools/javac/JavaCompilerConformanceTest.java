@@ -158,6 +158,38 @@ class JavaCompilerConformanceTest {
         });
     }
 
+    /// The debugger shows a local under its name only when the class file has it; without
+    /// the option the output is what it always was.
+    @Test
+    void localsAreNamedOnlyWhenAsked() throws Exception {
+        String src = "class A { static int f(int first, long wide) { String text = \"x\"; return first + text.length(); } }";
+        for (final boolean on : new boolean[] {false, true}) {
+            JavaCompiler.Result r = new JavaCompiler(RuntimeLibraryCompile.RUNTIME).setLocalVariableTable(on)
+                    .addSource("A.java", src).compile();
+            assertTrue(r.isSuccess(), String.valueOf(r.getDiagnostics()));
+            final List<String> named = new ArrayList<String>();
+            new org.objectweb.asm.ClassReader(r.getClasses().get("A")).accept(
+                    new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public org.objectweb.asm.MethodVisitor visitMethod(int access, String name, String desc,
+                                String signature, String[] exceptions) {
+                            if (!"f".equals(name)) {
+                                return null;
+                            }
+                            return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                                @Override
+                                public void visitLocalVariable(String local, String type, String sig,
+                                        org.objectweb.asm.Label start, org.objectweb.asm.Label end, int index) {
+                                    named.add(index + " " + local + " " + type);
+                                }
+                            };
+                        }
+                    }, 0);
+            assertTrue(named.equals(on ? java.util.Arrays.asList("0 first I", "1 wide J",
+                    "3 text Ljava/lang/String;") : new ArrayList<String>()), on + ": " + named);
+        }
+    }
+
     @Test
     void stubLibraryKeepsNonAsciiClassNames() {
         // The JavaSE Playground packs every run's classes through StubLibrary; a name

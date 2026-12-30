@@ -655,6 +655,21 @@ final class BuildHintsIos {
                         "The application can run code it did not ship with. Apple allows that only for teaching or "
                         + "testing code whose source the user can see and edit (2.5.2)."));
 
+        h.add(new Hint("ios.interpHostClasses")
+                .group(HintGroup.IOS)
+                .type(HintType.STRING)
+                .platform("ios")
+                .doc("The scoped form of ios.interpHost: comma-separated classes (com.example.Api, "
+                        + "plus its inner classes) and packages, ending in a dot and without the "
+                        + "packages below them (com.example.), that on-device interpreted code may "
+                        + "call. java.util.ArrayList#add#size lists only those methods of a class, "
+                        + "and -com.example.Secret leaves a class out. Only the listed classes and "
+                        + "their supertypes get invoke thunks and symbol rows; a call through one "
+                        + "still reaches an override in a class that is not listed. And dead code elimination still runs, so an app that "
+                        + "embeds an interpreter for a small API surface (macros) pays nothing for "
+                        + "the whole API. Calls outside the list fail with NoSuchMethodError. "
+                        + "Ignored when ios.interpHost=true, which binds everything."));
+
         h.add(new Hint("ios.optimizationLevel")
                 .group(HintGroup.IOS)
                 .type(HintType.STRING)

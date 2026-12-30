@@ -1,0 +1,125 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.impl.interp;
+
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+
+/// The line hook a debugger uses, and the step budget that applies off the event thread.
+class InterpDebugHookTest {
+    private static InterpRuntime runtime(String src) throws Exception {
+        Path dir = Files.createTempDirectory("interp-hook");
+        Path f = dir.resolve("H.java");
+        Files.write(f, src.getBytes(StandardCharsets.UTF_8));
+        int rc = javax.tools.ToolProvider.getSystemJavaCompiler().run(null, null, null, "-g", "-nowarn",
+                "-XDstringConcat=inline", "-d", dir.toString(), f.toString());
+        assertEquals(0, rc);
+        InterpBundle b = InterpBundleReader.read(new ByteArrayInputStream(
+                InterpTestHarness.buildBundle(dir, "H", src)));
+        ReflectionInterpLinker linker = new ReflectionInterpLinker();
+        ProxyInterpObjectFactory factory = new ProxyInterpObjectFactory(linker);
+        InterpRuntime rt = new InterpRuntime(b, linker, factory);
+        factory.attach(rt);
+        rt.setEdtBudgetMs(0);
+        return rt;
+    }
+
+    @Test
+    void lineHookSeesEveryLineWithFramesAndLocals() throws Throwable {
+        InterpRuntime rt = runtime("public class H {\n"
+                + "  static int sq(int x) {\n"
+                + "    return x * x;\n"
+                + "  }\n"
+                + "  public static void main(String[] a) {\n"
+                + "    int v = 7;\n"
+                + "    int w = sq(v);\n"
+                + "    String s = \"r\" + w;\n"
+                + "  }\n"
+                + "}\n");
+        final List<String> seen = new ArrayList<String>();
+        rt.setLineHook(new InterpRuntime.LineHook() {
+            public boolean line(InterpRuntime r, int line) {
+                seen.add(line + "@" + r.getDebugFrameName(0) + "/" + r.getDebugFrameCount()
+                        + (line == 7 ? r.getDebugFrameLocals(0).get("slot1") : ""));
+                return true;
+            }
+        });
+        rt.runMain(new String[0]);
+        assertEquals("[6@H.main/1, 7@H.main/17, 3@H.sq/2, 8@H.main/1, 9@H.main/1]", seen.toString());
+    }
+
+    @Test
+    void lineHookCanStopTheProgram() throws Throwable {
+        InterpRuntime rt = runtime("public class H {\n"
+                + "  public static void main(String[] a) {\n"
+                + "    for (;;) { }\n"
+                + "  }\n"
+                + "}\n");
+        rt.setLineHook(new InterpRuntime.LineHook() {
+            public boolean line(InterpRuntime r, int line) {
+                return false;
+            }
+        });
+        try {
+            rt.runMain(new String[0]);
+            fail("not stopped");
+        } catch (InterpThrowable it) {
+            assertTrue(it.getThrown() instanceof InterpCancelled);
+        }
+    }
+
+    @Test
+    void stepBudgetStopsAWorkerThreadLoop() throws Throwable {
+        final InterpRuntime rt = runtime("public class H {\n"
+                + "  public static void main(String[] a) {\n"
+                + "    long n = 0; while (true) { n++; }\n"
+                + "  }\n"
+                + "}\n");
+        rt.setStepBudget(100000);
+        final Throwable[] out = new Throwable[1];
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    rt.runMain(new String[0]);
+                } catch (Throwable e) {
+                    out[0] = e;
+                }
+            }
+        });
+        t.start();
+        t.join(20000);
+        assertTrue(!t.isAlive(), "runaway loop was not stopped");
+        assertTrue(out[0] instanceof InterpThrowable
+                && ((InterpThrowable) out[0]).getThrown() instanceof InterpCancelled, String.valueOf(out[0]));
+    }
+}

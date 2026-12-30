@@ -112,6 +112,7 @@ class SupportChatTest extends UITestBase {
         String email;
         String push;
         String lastAuth;
+        boolean signedIn;
 
         synchronized String add(String author, String name, String text) {
             int id = messages.size() + 1;
@@ -122,7 +123,7 @@ class SupportChatTest extends UITestBase {
         }
 
         synchronized String conversation(long after) {
-            StringBuilder b = new StringBuilder("{\"id\":\"c1\",\"human\":" + human
+            StringBuilder b = new StringBuilder("{\"id\":\"c1\",\"signedIn\":" + signedIn + ",\"human\":" + human
                     + ",\"needsEmail\":" + (human && email == null) + ",\"messages\":[");
             boolean first = true;
             for (int i = (int) after; i < messages.size(); i++) {
@@ -159,6 +160,9 @@ class SupportChatTest extends UITestBase {
                 reply = "{\"ok\":true}";
             } else if (path.equals("/api/conversations/c1/email")) {
                 email = (String) parse(body).get("email");
+                reply = "{\"ok\":true}";
+            } else if (path.equals("/api/conversations/c1/account")) {
+                signedIn = lastAuth != null;
                 reply = "{\"ok\":true}";
             } else if (path.equals("/api/conversations/c1/push")) {
                 push = (String) parse(body).get("deviceKey");
@@ -666,6 +670,24 @@ class SupportChatTest extends UITestBase {
     }
 
     @FormTest
+    void aConversationStartedSignedOutMovesToTheAccountWhenReopenedWithAToken() {
+        FakeDesk d = desk();
+        SupportAccount before = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(60000));
+        before.connect().get();
+        before.disconnect().get();
+        assertFalse(before.isSignedIn());
+        // the app signed in meanwhile, and opens the chat with its token: the device still
+        // remembers the anonymous conversation, which must not stay anonymous
+        SupportAccount after = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(60000)
+                .authToken("session-2"));
+        after.connect().get();
+        assertEquals(1, d.conversations, "the conversation is resumed, not restarted");
+        assertTrue(d.requests.contains("POST /api/conversations/c1/account {}"), d.requests.toString());
+        assertTrue(after.isSignedIn());
+        after.disconnect().get();
+    }
+
+    @FormTest
     void registeringPushBeforeAChatDoesNotStartOne() {
         FakeDesk d = desk();
         SupportConfig cfg = new SupportConfig("Notes").server(SERVER).pollMillis(200);
@@ -786,5 +808,13 @@ class SupportChatTest extends UITestBase {
             assertTrue(f.stringWidth(line) <= w, line);
         }
         assertEquals(Collections.singletonList("short"), SupportLauncher.wrap("short", f, w, 3));
+    }
+
+    @org.junit.jupiter.api.Test
+    void anAgentNamedAfterTheTeamIsLabelledOnce() {
+        assertEquals("Acme Support", SupportChat.agentLabel("Acme Support", "Acme Support"));
+        assertEquals("Dana  \u00b7  Acme Support", SupportChat.agentLabel("Dana", "Acme Support"));
+        assertEquals("Acme Support", SupportChat.agentLabel("", "Acme Support"));
+        assertEquals("Dana", SupportChat.agentLabel("Dana", ""));
     }
 }

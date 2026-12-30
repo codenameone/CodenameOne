@@ -44,7 +44,7 @@ public final class SupportMessage {
     private final long id;
     private final String conversationId;
     private final Author author;
-    private final String authorName;
+    private String authorName;
     private String text;
     private final long timestamp;
     private String guardNote;
@@ -92,6 +92,11 @@ public final class SupportMessage {
     /// The name shown.
     public String getAuthorName() {
         return authorName;
+    }
+
+    // For erasing an account: the name was copied here when the message was written.
+    void clearAuthorName() {
+        authorName = "";
     }
 
     /// The text.

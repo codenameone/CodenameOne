@@ -305,13 +305,16 @@ public final class SupportConversation {
         // conversation can both load it unbound, and the second account must
         // not take it (and its history) from the first. The account's name,
         // address and visitor id travel with the binding and are refused too.
-        if (!wholeCopy && (d & D_ACCOUNT) != 0 && target.account != null
+        // Clearing the binding is not taking it: only erasing the account
+        // (SupportService.forgetAccount) sets it back to none, and that lands.
+        if (!wholeCopy && (d & D_ACCOUNT) != 0 && account != null && target.account != null
                 && !target.account.equals(account)) {
             d &= ~(D_ACCOUNT | D_VISITOR_ID | D_NAME | D_EMAIL);
             rejected = true;
         }
-        // One rating per conversation, checked where both racers meet.
-        if (!wholeCopy && (d & D_RATING) != 0 && target.rating > 0) {
+        // One rating per conversation, checked where both racers meet; taking
+        // a rating away (erasure) is not a second one.
+        if (!wholeCopy && (d & D_RATING) != 0 && rating > 0 && target.rating > 0) {
             d &= ~D_RATING;
             rejected = true;
         }

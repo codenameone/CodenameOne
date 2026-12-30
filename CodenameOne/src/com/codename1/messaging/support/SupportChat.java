@@ -704,7 +704,7 @@ public final class SupportChat extends Container {
                 return name + "  \u00b7  " + SupportUi.t("support.chat.aiLabel", "AI assistant");
             }
             if (p.getId() != null && p.getId().startsWith(SupportAccount.AGENT_PREFIX)) {
-                return name + "  \u00b7  " + account.getTeamName();
+                return agentLabel(name, account.getTeamName());
             }
             return name;
         }
@@ -932,5 +932,17 @@ public final class SupportChat extends Container {
         void textColor(int rgb) {
             getBody().getAllStyles().setFgColor(rgb);
         }
+    }
+
+    /// The label above an agent's message: the agent and the team, once each. The greeting
+    /// is sent in the team's own name, and read "Team  -  Team" when both were shown.
+    static String agentLabel(String name, String team) {
+        if (team == null || team.length() == 0 || team.equals(name)) {
+            return name;
+        }
+        if (name.length() == 0) {
+            return team;
+        }
+        return name + "  \u00b7  " + team;
     }
 }

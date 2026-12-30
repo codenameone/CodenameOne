@@ -1371,16 +1371,38 @@ JAVA_OBJECT java_lang_Throwable_getStack___R_java_lang_String(CODENAME_ONE_THREA
     }
     java_lang_StringBuilder_append___java_lang_String_R_java_lang_StringBuilder(threadStateData, bld, newline);
 
+    // The frames fillInStack recorded when the throwable was thrown, three ints a frame,
+    // innermost first. This is what the trace must show: by the time anything reads it the
+    // throw has unwound, and the live stack below is the READER's -- every trace on the EDT
+    // named Log.logThrowable and Display.mainEDTLoop instead of the method that threw. The
+    // live stack is used only for a throwable that was never thrown (nothing recorded).
+    // The array is re-read through the field for each frame, never held across the
+    // appends, which allocate.
+    JAVA_OBJECT recorded = get_field_java_lang_Throwable_frames(me);
+    int recordedCount = recorded == JAVA_NULL ? -1 : ((JAVA_ARRAY)recorded)->length / 3;
     int cn1StackOff = threadStateData->callStackOffset;
     if(cn1StackOff < 0 || cn1StackOff > CN1_MAX_STACK_CALL_DEPTH) {
         fprintf(stderr, "CN1_STACKGUARD bad callStackOffset=%d max=%d\n", cn1StackOff, CN1_MAX_STACK_CALL_DEPTH);
         fflush(stderr);
         cn1StackOff = (cn1StackOff < 0) ? 0 : CN1_MAX_STACK_CALL_DEPTH;
     }
-    for(int iter = cn1StackOff - 1 ; iter >= 0 ; iter--) {
-        int classId = threadStateData->callStackClass[iter];
-        int methodId = threadStateData->callStackMethod[iter];
-        int line = threadStateData->callStackLine[iter];
+    int frameCount = recordedCount >= 0 ? recordedCount : cn1StackOff;
+    for(int k = 0 ; k < frameCount ; k++) {
+        int iter = cn1StackOff - 1 - k;
+        int classId;
+        int methodId;
+        int line;
+        if(recordedCount >= 0) {
+            JAVA_ARRAY_INT* d = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)get_field_java_lang_Throwable_frames(me));
+            classId = d[k * 3];
+            methodId = d[k * 3 + 1];
+            line = d[k * 3 + 2];
+            iter = k;
+        } else {
+            classId = threadStateData->callStackClass[iter];
+            methodId = threadStateData->callStackMethod[iter];
+            line = threadStateData->callStackLine[iter];
+        }
 
         /* Defensive: a corrupt/out-of-range frame id must never crash stack-trace
          * printing (which itself runs while reporting another failure). Skip it. */

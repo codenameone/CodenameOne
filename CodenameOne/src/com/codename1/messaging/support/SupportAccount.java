@@ -188,6 +188,18 @@ public class SupportAccount extends MessagingAccount {
         String id = Preferences.get(key, null);
         Map c = id == null ? null : SupportJson.call("GET", base() + "/" + SupportJson.encode(id)
                 + "?after=0", null, bearer());
+        if (c != null && bearer() != null && !SupportJson.bool(c, "signedIn")) {
+            // Started before the user signed in to the app, and reopened with
+            // the app's token: move it to the account as signIn(token) does,
+            // or it stays anonymous while the app shows the user signed in.
+            String own = base() + "/" + SupportJson.encode(id);
+            if (SupportJson.call("POST", own + "/account", "{}", bearer()) != null) {
+                Map bound = SupportJson.call("GET", own + "?after=0", null, bearer());
+                if (bound != null) {
+                    c = bound;
+                }
+            }
+        }
         if (c == null) {
             String visitor = Preferences.get(PREF + "visitor", null);
             if (visitor == null) {

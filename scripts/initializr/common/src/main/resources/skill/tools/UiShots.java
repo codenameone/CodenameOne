@@ -68,6 +68,13 @@ import javax.imageio.ImageIO;
 ///     java tools/UiShots.java com.example.myapp.MyApp --cp "$CP" [--classes common/target/classes]
 ///          [--out target/ui-shots] [--forms com.example.A,com.example.B]
 ///          [--sizes phone=390x844@6,desktop=1280x800@3.78] [--modes light,dark]
+///          [--tour com.example.myapp.ScreenTour] [--allow RULE:UIID,...]
+///   `--tour` names a class that opens the screens a Form list cannot reach (an
+///   editor with a file in it, dialogs, panels); see `DumpForm`'s `--tour` for the
+///   contract. Put it in the test sources and add their output to `--cp`.
+///   `--allow` is passed to GuiLint: a finding made on purpose, by rule and exact
+///   UIID (see GuiLint). An anonymous or local Form subclass is never a screen of
+///   its own and is not listed.
 ///   A size is `name=WIDTHxHEIGHT@PIXELS_PER_MM`; fixing the density keeps shots
 ///   identical across machines. With `:ios` or `:android` after it the app runs as on a
 ///   device of that platform, native theme included, as under a simulator skin; without,
@@ -85,7 +92,7 @@ import javax.imageio.ImageIO;
 ///   and the index, and `--jobs N` captures N sizes, modes and flows at a time (default: one, since they share the
 ///   application's storage; with `--stable`, where each has its own, half the processors, up to 6).
 ///   `--cp @FILE` reads the class path from a file. `<out>/screens.tsv` lists every
-///   screen: name, start|form|flow, class or flow file, and `ok` or why it is missing.
+///   screen: name, start|form|flow|tour, class, flow file or tour class, and `ok` or why it is missing.
 ///
 /// Exit codes: 0 every screen captured and both linters clean, 1 findings or
 /// skipped screens, 2 usage / boot error.
@@ -98,6 +105,7 @@ public class UiShots {
         int jobs = 0;
         String sizesArg = "phone=390x844@6,desktop=1280x800@3.78", modesArg = "light,dark";
         List<String> forms = null;
+        String tour = null, allow = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--cp": cp = args[++i]; break;
@@ -106,6 +114,8 @@ public class UiShots {
                 case "--tools": tools = args[++i]; break;
                 case "--sizes": sizesArg = args[++i]; break;
                 case "--modes": modesArg = args[++i]; break;
+                case "--tour": tour = args[++i]; break;
+                case "--allow": allow = args[++i]; break;
                 case "--flows": flowsDir = args[++i]; break;
                 case "--stable": stable = true; break;
                 case "--no-lint": lint = false; break;
@@ -202,6 +212,8 @@ public class UiShots {
                     String name = variant + "-" + baseName(flow);
                     work.add(() -> { launch(fc, outDir.resolve(name + ".log")); return null; });
                 }
+                // The tour runs once per size and mode, after the forms; a flow's process has no use for it.
+                if (tour != null) { cmd.add("--tour"); cmd.add(tour); }
                 if (!uiidsAsked) { cmd.add("--uiids-out"); cmd.add(uiids.toString()); uiidsAsked = true; }
                 List<String> every = forms;
                 work.add(() -> {
@@ -240,6 +252,7 @@ public class UiShots {
 
         // screens in a stable order: start first, then by name
         List<String> screens = new ArrayList<>();
+        Set<String> toured = new LinkedHashSet<>();
         screens.add("_start");
         for (String f : forms) screens.add(screenName(f, forms));
         for (Path flow : flows) {
@@ -250,14 +263,38 @@ public class UiShots {
         }
         TreeSet<String> skipped = new TreeSet<>();
         for (String n : notShown) skipped.add(hiddenName(n, forms, notShown) + " " + NOT_SHOWN);
+        if (tour != null) {
+            // the tour's screens, in its order, from every run that listed them; a run that did not
+            // get to the end of the tour has no list
+            for (var size : sizes.keySet()) for (String mode : modes) {
+                Path order = outDir.resolve(size + "-" + mode).resolve("_tour.txt");
+                if (Files.exists(order)) {
+                    for (String l : Files.readAllLines(order)) if (!l.isBlank()) toured.add(l.trim());
+                } else {
+                    skipped.add("_tour (" + size + "/" + mode + ")");
+                }
+            }
+            for (String s : toured) if (!screens.contains(s)) screens.add(s);
+            for (var size : sizes.keySet()) for (String mode : modes) {
+                Path d = outDir.resolve(size + "-" + mode);
+                if (!Files.isDirectory(d)) continue;
+                try (Stream<Path> st = Files.list(d)) {
+                    st.map(p -> p.getFileName().toString())
+                            .filter(n -> n.startsWith("tour-step-") || n.equals("_tour.error.txt"))
+                            .forEach(n -> skipped.add(n.replace(".error.txt", "") + " (" + size + "/" + mode + ")"));
+                }
+            }
+        }
         for (String s : screens) {
             for (var size : sizes.keySet()) for (String mode : modes) {
                 if (!Files.exists(outDir.resolve(size + "-" + mode).resolve(s + ".png"))) skipped.add(s);
             }
         }
-        screenList(outDir, sizes.keySet(), modes, forms, flows, screens, notShown);
+        screenList(outDir, sizes.keySet(), modes, forms, flows, tour, toured, screens, notShown);
         if (!lint) {
-            System.out.println("UiShots: " + (screens.size() - skipped.size() + notShown.size()) + " screens captured, "
+            // A failed tour step is skipped but is no screen.
+            long captured = screens.stream().filter(s -> !skipped.contains(s)).count();
+            System.out.println("UiShots: " + captured + " screens captured, "
                     + skipped.size() + " skipped; list: " + outDir.resolve("screens.tsv"));
             System.exit(skipped.isEmpty() ? 0 : 1);
         }
@@ -273,6 +310,7 @@ public class UiShots {
             st.filter(p -> p.toString().endsWith(".tsv") && !p.endsWith("screens.tsv")).sorted()
                     .forEach(p -> models.add(p.toString()));
         }
+        if (allow != null) { models.add(0, allow); models.add(0, "--allow"); }
         int guiRc = run(report, "GuiLint", java, toolsDir, models);
         List<String> uiArgs = new ArrayList<>(List.of("--theme-uiids", uiids.toString()));
         for (Path dir : classDirs(classes)) uiArgs.add(dir.toString());
@@ -412,13 +450,14 @@ public class UiShots {
 
     /// `screens.tsv`: every screen, and why one has no picture, for the tools that read a capture.
     static void screenList(Path outDir, Iterable<String> sizes, String[] modes, List<String> forms, List<Path> flows,
-            List<String> screens, TreeSet<String> notShown) throws IOException {
+            String tour, Set<String> toured, List<String> screens, TreeSet<String> notShown) throws IOException {
         Map<String, String> source = new HashMap<>();
         source.put("_start", "start\t-");
         for (String f : forms) source.put(screenName(f, forms), "form\t" + f);
         for (Path f : flows) {
             for (String s : screens) if (s.startsWith(baseName(f) + ".")) source.put(s, "flow\t" + f.getFileName());
         }
+        for (String s : toured) source.putIfAbsent(s, "tour\t" + tour);
         StringBuilder b = new StringBuilder();
         for (String s : screens) {
             String state = "ok";
@@ -443,7 +482,7 @@ public class UiShots {
         try (Stream<Path> st = Files.list(dir)) {
             for (Path p : (Iterable<Path>) st::iterator) {
                 String n = p.getFileName().toString();
-                if (n.endsWith(".png") || n.endsWith(".tsv") || n.endsWith(".error.txt")) Files.delete(p);
+                if (n.endsWith(".png") || n.endsWith(".tsv") || n.endsWith(".error.txt") || n.equals("_tour.txt")) Files.delete(p);
             }
         }
     }
@@ -453,8 +492,8 @@ public class UiShots {
 
     static void usage() {
         System.err.println("Usage: java UiShots.java <MainClass> --cp <project-classpath> [--classes DIR] [--out DIR]"
-                + " [--forms A,B] [--sizes name=WxH@ppmm[:ios|:android],...] [--modes light,dark] [--flows DIR]"
-                + " [--stable] [--no-lint] [--jobs N] [--tools DIR]");
+                + " [--forms A,B] [--tour CLASS] [--allow RULE:UIID,...] [--sizes name=WxH@ppmm[:ios|:android],...]"
+                + " [--modes light,dark] [--flows DIR] [--stable] [--no-lint] [--jobs N] [--tools DIR]");
         System.exit(2);
     }
 
@@ -533,6 +572,11 @@ public class UiShots {
         TreeSet<String> needsArgs = new TreeSet<>();
         for (var e : info.entrySet()) {
             if (!app.contains(e.getKey())) continue;
+            // an anonymous or local class (Outer$1, Outer$1Local) has no name to
+            // construct it by: it is a part of the screen its outer class opens
+            String simple = e.getKey().substring(e.getKey().lastIndexOf('/') + 1);
+            int dollar = simple.lastIndexOf('$');
+            if (dollar >= 0 && dollar + 1 < simple.length() && Character.isDigit(simple.charAt(dollar + 1))) continue;
             String s = e.getValue()[0];
             boolean form = false;
             for (int guard = 0; s != null && guard < 32; guard++) {

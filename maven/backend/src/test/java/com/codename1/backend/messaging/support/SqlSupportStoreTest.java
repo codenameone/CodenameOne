@@ -278,4 +278,15 @@ class SqlSupportStoreTest {
         SupportConversation c = d.start(id.toString(), "Ada", null, "web");
         assertEquals(64, store.get(c.getId()).getVisitorId().length());
     }
+
+    @Test
+    void forgettingAnAccountErasesItOnTheLockedRow() throws Exception {
+        SupportDeskTest.forgetsAnAccount(new SupportService(new SqlSupportStore(DataSource.open(":memory:", 1)))
+                .setExecutor(new Executor() {
+                    @Override
+                    public void execute(Runnable r) {
+                        r.run();
+                    }
+                }));
+    }
 }

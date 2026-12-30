@@ -266,6 +266,12 @@ public final class SupportService {
     /// A client can't send one: its own id is replaced.
     static final String ACCOUNT_VISITOR = "account:";
 
+    /// The visitor id an erased conversation is left with, followed by its own id.
+    static final String FORGOTTEN_VISITOR = "forgotten:";
+
+    /// The most conversations [#forgetAccount] erases for one account in a call.
+    private static final int MAX_FORGET = 10000;
+
     /// Starts a conversation, for a signed-in visitor when `user` is set.
     ///
     /// #### Parameters
@@ -1806,6 +1812,70 @@ public final class SupportService {
         store.update(m);
         revised(m);
         return m;
+    }
+
+    /// Erases what an account told the desk, for when the account itself is
+    /// deleted: in each of its conversations every message loses its text and
+    /// attachment, by whoever wrote it, and the conversation loses the name,
+    /// addresses, device, context and rating the visitor gave, and its tags. Each
+    /// conversation stays, closed and tied to no one, so the desk's figures
+    /// still count it; nothing can lead back to the account.
+    ///
+    /// #### Parameters
+    ///
+    /// - `accountId`: the account's id, as [SupportIdentity] reported it
+    ///
+    /// #### Returns
+    ///
+    /// how many conversations were erased
+    public synchronized int forgetAccount(String accountId) {
+        if (accountId == null || accountId.length() == 0) {
+            return 0;
+        }
+        int n = 0;
+        for (SupportConversation c : store.byVisitor(ACCOUNT_VISITOR + accountId, MAX_FORGET)) {
+            for (SupportMessage m : store.messages(c.getId(), 0)) {
+                if (isAttachment(m)) {
+                    Object fid = null;
+                    try {
+                        fid = com.codename1.backend.Json.parseObject(m.getPayload()).get("id");
+                    } catch (java.io.IOException e) {
+                        // a damaged payload names no file
+                    }
+                    if (fid instanceof String) {
+                        store.deleteFile((String) fid);
+                    }
+                }
+                m.setText("");
+                m.setPayload("{\"type\":\"deleted\",\"deleted\":true}");
+                m.setGuardNote(null);
+                if (m.getAuthor() == SupportMessage.Author.VISITOR) {
+                    m.clearAuthorName();
+                }
+                store.update(m);
+            }
+            for (String key : new ArrayList<String>(c.getContext().keySet())) {
+                c.putContext(key, null);
+            }
+            for (String tag : new ArrayList<String>(c.getTags())) {
+                c.removeTag(tag);
+            }
+            c.setVisitorName(null);
+            c.setVerifiedEmail(null);
+            c.setPushTarget(null);
+            c.setRating(0, null);
+            c.setLastPreview("");
+            c.setAccount(null);
+            c.setVisitorId(FORGOTTEN_VISITOR + c.getId());
+            c.setStatus(SupportConversation.Status.CLOSED);
+            c.setUpdatedAt(System.currentTimeMillis());
+            store.save(c);
+            synchronized (visitorTyping) {
+                visitorTyping.remove(c.getId());
+            }
+            n++;
+        }
+        return n;
     }
 
     /// Deletes a message: its text and attachment reference are removed

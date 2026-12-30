@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.builders;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+public class AppPropertyHintsTest {
+
+    private static final String BS = "\\";
+
+    private static BuildRequest request(String... pairs) {
+        BuildRequest r = new BuildRequest();
+        for (int i = 0; i < pairs.length; i += 2) {
+            r.putArgument(pairs[i], pairs[i + 1]);
+        }
+        return r;
+    }
+
+    private static String line(String name, String literalBody) {
+        return "        Display.getInstance().setProperty(\"" + name + "\", \"" + literalBody + "\");\n";
+    }
+
+    @Test
+    public void nothingListedEmitsNothing() {
+        assertEquals("", AppPropertyHints.stubProperties(request("office.google.clientId", "abc")));
+        assertEquals("", AppPropertyHints.stubProperties(request("appProperties", " , ")));
+    }
+
+    @Test
+    public void listedHintsAreStampedInListOrderAndUnsetOnesSkipped() {
+        assertEquals(line("office.microsoft.clientId", "m-1") + line("office.google.clientId", "g.apps"),
+                AppPropertyHints.stubProperties(request(
+                        "appProperties", "office.microsoft.clientId, office.google.clientSecret ,office.google.clientId",
+                        "office.google.clientId", " g.apps ",
+                        "office.google.clientSecret", "  ",
+                        "office.microsoft.clientId", "m-1",
+                        "ios.certificatePassword", "never")));
+    }
+
+    @Test
+    public void onlyListedNamesAreCopied() {
+        assertEquals("", AppPropertyHints.stubProperties(request(
+                "appProperties", "a.b", "ios.certificatePassword", "secret")));
+    }
+
+    @Test
+    public void aNameThatCouldBreakTheSourceFailsTheBuild() {
+        String[] bad = {"a\"b", "a b", "a\\b", "a);x(", "caf" + (char) 0xe9};
+        for (String name : bad) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> AppPropertyHints.stubProperties(request("appProperties", name, name, "v")), name);
+        }
+    }
+
+    @Test
+    public void valuesAreEscapedIntoAnAsciiLiteral() {
+        assertEquals(line("k", "a" + BS + "\"b"), AppPropertyHints.stubProperties(
+                request("appProperties", "k", "k", "a\"b")));
+        assertEquals(line("k", "a" + BS + BS + "b"), AppPropertyHints.stubProperties(
+                request("appProperties", "k", "k", "a\\b")));
+        // A value spelling backslash-u stays text: the backslash is doubled first.
+        assertEquals(line("k", BS + BS + "u0041"), AppPropertyHints.stubProperties(
+                request("appProperties", "k", "k", BS + "u0041")));
+        assertEquals(line("k", "a" + BS + "nb"), AppPropertyHints.stubProperties(
+                request("appProperties", "k", "k", "a\nb")));
+        assertEquals(line("k", "caf" + BS + "u00e9"), AppPropertyHints.stubProperties(
+                request("appProperties", "k", "k", "caf" + (char) 0xe9)));
+    }
+}

@@ -101,18 +101,7 @@ public final class BackendLibraries {
     /// @return the number of libraries merged
     public static int merge(List<String> classpath, File output) throws IOException {
         File record = new File(output, RECORD);
-        Map<String, String> previous = read(record);
-        // Undo the last merge first: a file still listed there, with the
-        // content the merge wrote, is a library's, and whatever the libraries
-        // hold now is copied back below. One whose content changed was written
-        // since by the module's own compile, and is the module's.
-        for (Map.Entry<String, String> e : previous.entrySet()) {
-            File stale = new File(output, e.getKey());
-            if (stale.isFile() && (e.getValue() == null || e.getValue().equals(stamp(stale)))
-                    && !stale.delete()) {
-                throw new IOException("Could not remove " + stale);
-            }
-        }
+        undo(output);
         Set<String> merged = new LinkedHashSet<String>();
         int libraries = 0;
         if (classpath != null) {
@@ -146,6 +135,43 @@ public final class BackendLibraries {
             }
         }
         return libraries;
+    }
+
+    /// Removes what the last [#merge] copied into `output`, before the module is
+    /// compiled again.
+    ///
+    /// The merged classes sit in the module's own output, which javac reads ahead
+    /// of every dependency. Left there, an upgraded library's new API was invisible
+    /// to the next compile -- the copy from the build before answered for it -- and
+    /// the module failed to compile against a jar that had exactly the method it
+    /// called. The merge after the compile copies the libraries back.
+    ///
+    /// @param output the module's compiled classes
+    /// @return the number of files removed
+    public static int unmerge(File output) throws IOException {
+        int removed = undo(output);
+        File record = new File(output, RECORD);
+        if (record.isFile() && !record.delete()) {
+            throw new IOException("Could not remove " + record);
+        }
+        return removed;
+    }
+
+    // A file still listed in the record, with the content the merge wrote, is a
+    // library's. One whose content changed was written since by the module's own
+    // compile, and is the module's.
+    private static int undo(File output) throws IOException {
+        int removed = 0;
+        for (Map.Entry<String, String> e : read(new File(output, RECORD)).entrySet()) {
+            File stale = new File(output, e.getKey());
+            if (stale.isFile() && (e.getValue() == null || e.getValue().equals(stamp(stale)))) {
+                if (!stale.delete()) {
+                    throw new IOException("Could not remove " + stale);
+                }
+                removed++;
+            }
+        }
+        return removed;
     }
 
     /// Whether a library entry is copied: class files and resources, but not the

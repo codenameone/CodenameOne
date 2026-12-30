@@ -6047,6 +6047,8 @@ public class AndroidGradleBuilder extends AndroidPermissionDecisions {
                             // Commerce reads its switch, endpoint and signing key through
                             // Display.getProperty; this is the only thing that puts them there.
                             + CommerceBuildHints.stubProperties(request)
+                            // Hints the application lists in appProperties (AppPropertyHints).
+                            + AppPropertyHints.stubProperties(request)
                             + inviteRegisterInstall
                             + svgRegistryInstall
                             + "            i.init(this);\n"

@@ -65,7 +65,13 @@ public final class InterpBundle {
     ///
     /// Bumped to 7 when a trailing section started naming the classes that came
     /// from a cn1lib. Those may run without source; every other class may not.
-    public static final int VERSION = 7;
+    public static final int VERSION = 8;
+
+    /// The format a bundle written without local variable names carries: 8
+    /// minus the per-method local table. Writers emit it by default so a
+    /// runtime installed before 8 still accepts their bundles, and this
+    /// runtime reads both.
+    public static final int VERSION_NO_LOCALS = 7;
 
     /// Extern kinds -- what a reference into the host app names.
     public static final int EXTERN_CLASS = 0;

@@ -511,4 +511,58 @@ class SupportDeskTest {
         assertEquals(9, c.get(java.util.Calendar.HOUR_OF_DAY));
         assertThrows(IllegalArgumentException.class, () -> new SupportHours("Mars/Olympus"));
     }
+
+    @Test
+    void forgettingAnAccountErasesItsWordsAndLeavesNothingThatLeadsBack() throws Exception {
+        forgetsAnAccount(new SupportService(new InMemorySupportStore()).setExecutor(DIRECT));
+    }
+
+    /// The erasure check, run over a store by each store's tests (the SQL store merges what a
+    /// copy changed onto the locked row, and once refused to let a binding go).
+    static void forgetsAnAccount(SupportService desk) throws Exception {
+        desk.setAssistantEnabled(false);
+        SupportConversation c = desk.start("v1", "Ada", null, "app");
+        assertTrue(desk.signIn(c, new SupportUser("ada@example.com", "Ada Lovelace", "ada@example.com")));
+        c.putContext("device", "iPhone 17 Pro");
+        desk.getStore().save(c);
+        desk.visitorMessage(c, "My chart lost its colours, my phone is 555-0100");
+        desk.agentMessage(desk.get(c.getId()), "Dana", "Which chart, Ada?", false);
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 0};
+        SupportMessage pic = desk.attach(desk.get(c.getId()), SupportMessage.Author.VISITOR, "Ada", "shot.png", png);
+        String fid = (String) com.codename1.backend.Json.parseObject(pic.getPayload()).get("id");
+        SupportConversation other = desk.start("v2", "Bob", null, "app");
+        desk.signIn(other, new SupportUser("bob@example.com", "Bob", "bob@example.com"));
+        desk.visitorMessage(other, "Bob stays");
+        desk.close(desk.get(c.getId()), false);
+        desk.rate(desk.get(c.getId()), 5, "Ada says thanks");
+
+        assertEquals(1, desk.forgetAccount("ada@example.com"));
+
+        SupportConversation gone = desk.get(c.getId());
+        assertNull(gone.getAccount());
+        assertTrue(gone.getTags().isEmpty(), gone.getTags().toString());
+        assertNull(gone.getVisitorName());
+        assertNull(gone.getEmail());
+        assertTrue(gone.getContext().isEmpty(), gone.getContext().toString());
+        assertFalse(gone.getVisitorId().contains("ada"), gone.getVisitorId());
+        assertEquals(SupportConversation.Status.CLOSED, gone.getStatus());
+        assertEquals(0, gone.getRating());
+        assertNull(gone.getRatingComment());
+        for (SupportMessage m : desk.getStore().messages(c.getId(), 0)) {
+            assertFalse(m.getText().contains("Ada") || m.getText().contains("555"), m.getText());
+            assertFalse(String.valueOf(m.getPayload()).contains("shot.png"), m.getPayload());
+            if (m.getAuthor() == SupportMessage.Author.VISITOR) {
+                assertEquals("", m.getAuthorName(), "the name each message was written under");
+            }
+        }
+        assertNull(desk.getStore().file(fid));
+        assertTrue(desk.getStore().byVisitor("account:ada@example.com", 10).isEmpty());
+        // nobody else's conversation is touched, and a second call finds nothing
+        boolean kept = false;
+        for (SupportMessage m : desk.getStore().messages(other.getId(), 0)) {
+            kept |= "Bob stays".equals(m.getText());
+        }
+        assertTrue(kept);
+        assertEquals(0, desk.forgetAccount("ada@example.com"));
+    }
 }
