@@ -24,7 +24,7 @@ package com.codename1.impl;
 
 /// Where the characters a reader sees begin and end: a letter with its points or accents, an
 /// emoji of several code points and a flag are each one to the caret and to a deletion.
-@com.codename1.impl.SharedWithBackend
+@SharedWithBackend
 public final class TextClusters {
     private TextClusters() {
     }
