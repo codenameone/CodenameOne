@@ -891,12 +891,12 @@ class JavaScriptRuntimeFacadeTest {
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         assertTrue(html5.contains("inputEl.addEventListener(\"input\", inputHandler);"),
                 "the editor hears what is typed");
-        assertTrue(html5.contains("finalInputEl.removeEventListener(\"input\", inputHandle);"),
+        assertTrue(html5.contains("finalInputEl.removeEventListener(\"input\", inputHandler);"),
                 "and stops when the edit ends");
         int handler = html5.indexOf("private static class EditingInputHandler");
         assertTrue(handler > 0);
-        assertTrue(html5.substring(handler, html5.indexOf("\n    }\n", handler)).contains("instance.applyingBrowserInput = true;"),
-                "the text it copies into the field is not copied back, which would end the edit");
+        assertTrue(html5.substring(handler, html5.indexOf("\n    }\n", handler)).contains("editing.commit();"),
+                "what is typed reaches the field through EditingText, which does not copy it back");
         Path port = Paths.get("..", "..", "Ports", "JavaScriptPort", "src", "main", "java");
         final java.util.List<String> raw = new java.util.ArrayList<String>();
         try (java.util.stream.Stream<Path> files = Files.walk(port)) {

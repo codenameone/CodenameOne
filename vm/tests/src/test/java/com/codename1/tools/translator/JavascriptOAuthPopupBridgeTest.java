@@ -47,10 +47,10 @@ class JavascriptOAuthPopupBridgeTest {
     private static final String BEGIN = "// CN1_OAUTH_POPUP_BEGIN";
     private static final String END = "// CN1_OAUTH_POPUP_END";
 
-    private static final List<String> SCENARIOS = Arrays.asList("supported", "refusesNonHttps",
+    private static final List<String> SCENARIOS = Arrays.asList("supported", "refusesNonHttps", "refusesNoState",
             "openerMessage", "listenersReleased", "pageThroughChannel", "pageTargetsOwnOrigin",
             "timeout", "closedIsCancel", "redirectBeatsGrace", "blockedReported", "tapOpens",
-            "awaitAfterTap", "awaitAfterTheEnd", "refusesNoState", "enterOpens", "awaitBeforeTap",
+            "awaitAfterTap", "awaitAfterTheEnd", "enterOpens", "awaitBeforeTap",
             "blockedTwiceThenRetry");
 
     @Test

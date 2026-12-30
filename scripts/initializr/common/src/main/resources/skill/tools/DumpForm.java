@@ -1048,7 +1048,8 @@ public class DumpForm {
     private static String value(Component c) {
         String v = c instanceof Slider ? String.valueOf(((Slider) c).getProgress())
                 : c instanceof Switch ? ((Switch) c).isValue() ? "on" : "off" : "";
-        return c.isVisible() ? v.isEmpty() ? "-" : v : v.isEmpty() ? "invisible" : "invisible " + v;
+        // hidden is not shown either: setHidden collapses it to nothing where it stands
+        return c.isVisible() && !c.isHidden() ? v.isEmpty() ? "-" : v : v.isEmpty() ? "invisible" : "invisible " + v;
     }
 
     private static String font(com.codename1.ui.Font f) {
