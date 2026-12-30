@@ -193,33 +193,47 @@ public final class DbDatasources {
 
     /// `${NAME}` and `${NAME:default}`, against the environment and then the file's keys.
     /// Null when a placeholder has neither a value nor a default.
+    ///
+    /// A default may hold placeholders of its own, `${A:${B:x}/y}`, as in Spring and in
+    /// the backend's own `Config`.
     static String resolve(String value, Properties p, Map<String, String> env) {
-        if (value == null) {
+        String s = value == null ? null : expand(value, p, env, 0);
+        s = s == null ? null : s.trim();
+        return s == null || s.length() == 0 ? null : s;
+    }
+
+    /// `value` with its placeholders replaced, or null when one has no value.
+    private static String expand(String value, Properties p, Map<String, String> env, int depth) {
+        if (depth > 16) {
+            // A key that refers to itself; the backend refuses to start with one.
             return null;
         }
         StringBuilder b = new StringBuilder();
         int i = 0;
         while (i < value.length()) {
             int open = value.indexOf("${", i);
-            if (open < 0) {
-                b.append(value, i, value.length());
-                break;
-            }
-            int close = value.indexOf('}', open);
+            int close = open < 0 ? -1 : closingBrace(value, open + 2);
             if (close < 0) {
-                b.append(value, i, value.length());
                 break;
             }
             b.append(value, i, open);
             String inner = value.substring(open + 2, close);
-            int colon = inner.indexOf(':');
-            String name = colon < 0 ? inner : inner.substring(0, colon);
+            int colon = fallbackColon(inner);
+            // ${prefix.${name}}: the inner placeholder names part of the key.
+            String name = expand(colon < 0 ? inner : inner.substring(0, colon), p, env, depth);
+            if (name == null) {
+                return null;
+            }
             String v = env.get(name);
-            if (v == null) {
-                v = p.getProperty(name);
+            if (v == null || v.length() == 0) {
+                String configured = p.getProperty(name);
+                v = configured == null ? null : expand(configured, p, env, depth + 1);
+                if (configured != null && v == null) {
+                    return null;
+                }
             }
             if (v == null && colon >= 0) {
-                v = inner.substring(colon + 1);
+                v = expand(inner.substring(colon + 1), p, env, depth);
             }
             if (v == null) {
                 return null;
@@ -227,8 +241,56 @@ public final class DbDatasources {
             b.append(v);
             i = close + 1;
         }
-        String s = b.toString().trim();
-        return s.length() == 0 ? null : s;
+        return b.append(value, i, value.length()).toString();
+    }
+
+    /// The brace closing the placeholder whose text starts at `from`, or -1, by the
+    /// rule of the backend's `Config`: plain braces pair up only in a default that
+    /// starts as JSON does.
+    private static int closingBrace(String value, int from) {
+        int end = closingBrace(value, from, true);
+        return end >= 0 ? end : closingBrace(value, from, false);
+    }
+
+    private static int closingBrace(String value, int from, boolean json) {
+        int open = 0;
+        boolean fallback = false;
+        boolean pairs = false;
+        for (int iter = from ; iter < value.length() ; iter++) {
+            char c = value.charAt(iter);
+            char next = iter + 1 < value.length() ? value.charAt(iter + 1) : 0;
+            if (c == '$' && next == '{') {
+                iter = json ? closingBrace(value, iter + 2) : closingBrace(value, iter + 2, false);
+                if (iter < 0) {
+                    return -1;
+                }
+            } else if (c == ':' && !fallback) {
+                fallback = true;
+                pairs = json && (next == '[' || value.startsWith("{\"", iter + 1)
+                        || value.startsWith("{}", iter + 1));
+            } else if (c == '{' && pairs) {
+                open++;
+            } else if (c == '}') {
+                if (open == 0) {
+                    return iter;
+                }
+                open--;
+            }
+        }
+        return -1;
+    }
+
+    /// The colon between a name and its default, or -1: the first outside braces.
+    private static int fallbackColon(String inner) {
+        int nested = 0;
+        for (int i = 0; i < inner.length(); i++) {
+            char c = inner.charAt(i);
+            if (c == ':' && nested == 0) {
+                return i;
+            }
+            nested += c == '{' ? 1 : c == '}' ? -1 : 0;
+        }
+        return -1;
     }
 
     /// The backend's URL form to JDBC: `mysql://user:pw@host:3306/db?sslMode=...`.

@@ -153,8 +153,8 @@ class TenancyTest {
             s.beginTransaction();
             Doc foreign = new Doc();
             foreign.tenant = "globex";
-            s.persist(foreign);
-            assertThrows(TenantMismatchException.class, s::flush);
+            assertThrows(TenantMismatchException.class, () -> s.persist(foreign));
+            assertTrue(s.isRollbackOnly());
         } finally {
             s.close();
             db.close();

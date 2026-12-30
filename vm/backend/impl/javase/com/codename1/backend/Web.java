@@ -403,7 +403,7 @@ public final class Web {
         int status = -1;
         Throwable failure = null;
         try {
-            Result result = perform(client, method, url, headers, body,
+            Result result = performFollowing(client, method, url, headers, body,
                     Tracing.propagationHeaders(span, headers));
             status = result.getStatus();
             return result;
@@ -457,16 +457,62 @@ public final class Web {
         return defaultClient;
     }
 
+    /// [#perform], with a redirect limit of the client's own applied here: neither
+    /// of the JDK's clients takes one per connection. WHICH requests follow is the
+    /// rule perform() and the packaged arm have.
+    private static Result performFollowing(WebClient client, String method, String url,
+                                           List headers, byte[] body, List trace)
+            throws IOException {
+        int timeout = client == null ? 0 : client.getRequestTimeoutMillis();
+        int limit = client == null ? WebClient.DEFAULT_REDIRECTS : client.getFollowRedirects();
+        if (limit < 0) {
+            return perform(client, method, url, headers, body, trace, true, false, timeout);
+        }
+        boolean free = (headers == null || headers.isEmpty()) && (body == null || body.length == 0)
+                && (method == null || "GET".equals(method) || "HEAD".equals(method))
+                && client.getClientCertificate() == null;
+        // One ceiling for the whole chain, as CURLOPT_TIMEOUT_MS is.
+        long deadline = timeout > 0 ? System.currentTimeMillis() + timeout : 0;
+        String at = url;
+        for (int hops = 0 ; ; hops++) {
+            Result result = perform(client, method, at, headers, body, trace, false, free && limit > 0,
+                    bounded(timeout, deadline, at));
+            String location = result.getHeader("Location");
+            if (limit == 0 || !free || location == null
+                    || !HttpProxy.isRedirect(result.getStatus())) {
+                return result;
+            }
+            if (hops == limit) {
+                throw new IOException("Request to " + Urls.forMessage(url) + " failed: more than "
+                        + limit + " redirects");
+            }
+            try {
+                at = new URL(new URL(at), location).toString();
+            } catch (java.net.MalformedURLException err) {
+                throw new IOException("Request to " + Urls.forMessage(url)
+                        + " failed: it was redirected to something that is not a URL", err);
+            }
+            Urls.requireHttp(at);
+        }
+    }
+
     /// @param trace the trace-context lines, or null. Sent, but not counted as the
     /// caller's headers when deciding whether to follow a redirect --
     /// the translated twin's rule, for the translated twin's reason.
+    /// @param follow false when the caller handles redirects itself
+    /// @param dropRedirectBody the caller follows a redirect it gets: its body is not
+    /// read, as neither the JDK nor libcurl reads one they follow
+    /// @param requestTimeout the whole-request ceiling, 0 for none
     private static Result perform(WebClient client, String method, String url, List headers,
-                                  byte[] body, List trace) throws IOException {
+                                  byte[] body, List trace, boolean follow, boolean dropRedirectBody,
+                                  int requestTimeout)
+            throws IOException {
         if (client != null && client.isRequireHttp2()) {
             // HttpURLConnection speaks HTTP/1.1 only; the JDK's other client
             // negotiates HTTP/2 and is refused if it does not get it.
             return JdkHttp2.perform(client, ((Transport) client.transport(TRANSPORTS)).http2,
-                    method, url, headers, body, trace, maxResponseBytes());
+                    method, url, headers, body, trace, maxResponseBytes(), true, follow, dropRedirectBody,
+                    requestTimeout);
         }
         // On Java 8 there is no java.net.http, so such a verb falls through to
         // the HttpURLConnection path below, which refuses it with an
@@ -479,16 +525,15 @@ public final class Web {
             // (issue 6240).
             WebClient sender = client != null ? client : defaultClient();
             return JdkHttp2.perform(sender, ((Transport) sender.transport(TRANSPORTS)).http2,
-                    method, url, headers, body, trace, maxResponseBytes(), false);
+                    method, url, headers, body, trace, maxResponseBytes(), false, follow, dropRedirectBody,
+                    requestTimeout);
         }
         int connectTimeout = 30000;
         int readTimeout = 30000;
-        int requestTimeout = 0;
         SSLSocketFactory sockets = null;
         if (client != null) {
             connectTimeout = client.getConnectTimeoutMillis();
             readTimeout = client.getReadTimeoutMillis();
-            requestTimeout = client.getRequestTimeoutMillis();
             sockets = ((Transport) client.transport(TRANSPORTS)).sockets;
         }
         // The whole-request ceiling, as libcurl's CURLOPT_TIMEOUT_MS is on the
@@ -584,7 +629,7 @@ public final class Web {
             // the certificate would be presented to the new host; the packaged
             // arm keeps its blob on the handle and restricts it the same way.
             boolean credential = client != null && client.getClientCertificate() != null;
-            connection.setInstanceFollowRedirects((headers == null || headers.isEmpty())
+            connection.setInstanceFollowRedirects(follow && (headers == null || headers.isEmpty())
                     && (body == null || body.length == 0) && safeMethod && !credential);
             connection.setRequestProperty("User-Agent", "codenameone-backend");
             List lines = headers;
@@ -651,7 +696,9 @@ public final class Web {
             }
             InputStream in = status >= 400 ? connection.getErrorStream() : connection.getInputStream();
             ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            if (in != null) {
+            boolean dropped = dropRedirectBody && HttpProxy.isRedirect(status)
+                    && connection.getHeaderField("Location") != null;
+            if (in != null && !dropped) {
                 // BOUNDED. This arm had no ceiling at all, so an endless or merely
                 // huge upstream response grew this buffer until the JVM died --
                 // and a read timeout is no help when the bytes arrive quickly.
@@ -701,7 +748,7 @@ public final class Web {
                 }
                 all.add(value);
             }
-            if (in != null && client != null && client.isReuseConnections()) {
+            if (in != null && !dropped && client != null && client.isReuseConnections()) {
                 // Read to the end and CLOSED, which is what hands the socket back
                 // to the JDK's keep-alive cache. disconnect() closes the socket
                 // instead, so a pooled client never reused anything on this arm

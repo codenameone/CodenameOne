@@ -684,18 +684,24 @@ public final class Config {
     /// back, and the failure of an unbounded expansion is a stack overflow at
     /// start-up rather than a message naming the two keys.
     private String expand(String value, String key, int depth) throws IOException {
+        return expand(value, key, key, depth);
+    }
+
+    /// `label` is what messages call `key`: a key whose name was put together from
+    /// values is not named in them.
+    private String expand(String value, String key, String label, int depth) throws IOException {
         int at = value.indexOf("${");
         if (at < 0) {
             return value;
         }
         if (depth > 8) {
-            throw new IOException(key + " expands through more than eight references, "
+            throw new IOException(label + " expands through more than eight references, "
                     + "so two of them refer to each other");
         }
         StringBuilder out = new StringBuilder(value.length() + 16);
         int from = 0;
         while (at >= 0) {
-            int end = value.indexOf('}', at + 2);
+            int end = closingBrace(value, at + 2);
             if (end < 0) {
                 // THE KEY AND THE POSITION, NEVER THE VALUE. This one is reached
                 // with cn1.datasource.url in hand more often than with anything
@@ -708,7 +714,7 @@ public final class Config {
                 // quote what they were given, and that is deliberate -- the value
                 // of a key declared to be a number or a flag is what the operator
                 // needs to see, and is not a credential.
-                throw new IOException(key + " holds a '${' at index " + at
+                throw new IOException(label + " holds a '${' at index " + at
                         + " that is never closed");
             }
             out.append(value, from, at);
@@ -722,29 +728,39 @@ public final class Config {
                 continue;
             }
             String fallback = null;
-            int colon = reference.indexOf(':');
+            int colon = fallbackColon(reference);
             if (colon >= 0) {
                 fallback = reference.substring(colon + 1);
                 reference = reference.substring(0, colon);
             }
+            // ${prefix.${name}}: the inner reference names part of the key. Messages
+            // give it as written: what was put in may be a credential.
+            String written = reference;
+            boolean computed = written.indexOf("${") >= 0;
+            reference = expand(reference, key, label, depth);
             String resolved = environment(reference);
             if (resolved == null) {
                 resolved = System.getProperty(reference);
             }
             if (resolved == null || resolved.length() == 0) {
                 String nested = raw(reference);
-                resolved = nested == null ? null : expand(nested, reference, depth + 1);
+                resolved = nested == null ? null : expand(nested, reference,
+                        computed ? "The key ${" + written + "} names in " + label : reference, depth + 1);
             }
             if (resolved == null) {
                 if (fallback == null) {
                     // LOUDLY. Left alone, the caller opens a database named
                     // "${DATABASE_URL}" -- or, worse, a SQLite file by that name,
                     // which succeeds and is empty.
-                    throw new UnsetReference(key + " refers to ${" + reference + "}, which is "
+                    throw new UnsetReference(label + " refers to ${" + written + "}, which is "
                             + "not set in the environment or the configuration. Set it, or "
-                            + "give it a fallback as ${" + reference + ":value}.");
+                            + "give it a fallback as ${" + written + ":value}.");
                 }
-                resolved = fallback;
+                // Only now: a reference inside a fallback that is not used may
+                // be unset. The depth does not grow, since the text gets shorter;
+                // a cycle has to pass through a key, which is counted above. How
+                // deep a value nests is up to whoever writes the configuration.
+                resolved = expand(fallback, key, label, depth);
             }
             out.append(resolved);
             from = end + 1;
@@ -752,6 +768,62 @@ public final class Config {
         }
         out.append(value, from, value.length());
         return out.toString();
+    }
+
+    /// The index of the brace that closes a reference whose text starts at
+    /// `from`, or -1. References nest, so `${a:${b}/x}` ends at the last brace.
+    /// Plain braces pair up in a fallback that starts as JSON does, `${a:{"b":1}}`,
+    /// and nowhere else: a lone `{` in a password would otherwise reach for a
+    /// brace further on and take the references between with it.
+    private static int closingBrace(String value, int from) {
+        int end = closingBrace(value, from, true);
+        return end >= 0 ? end : closingBrace(value, from, false);
+    }
+
+    private static int closingBrace(String value, int from, boolean json) {
+        int open = 0;
+        boolean fallback = false;
+        boolean pairs = false;
+        for (int iter = from ; iter < value.length() ; iter++) {
+            char c = value.charAt(iter);
+            char next = iter + 1 < value.length() ? value.charAt(iter + 1) : 0;
+            if (c == '$' && next == '{') {
+                iter = json ? closingBrace(value, iter + 2) : closingBrace(value, iter + 2, false);
+                if (iter < 0) {
+                    return -1;
+                }
+            } else if (c == ':' && !fallback) {
+                fallback = true;
+                pairs = json && (next == '[' || value.startsWith("{\"", iter + 1)
+                        || value.startsWith("{}", iter + 1));
+            } else if (c == '{' && pairs) {
+                open++;
+            } else if (c == '}') {
+                if (open == 0) {
+                    return iter;
+                }
+                open--;
+            }
+        }
+        return -1;
+    }
+
+    /// The colon between a reference's name and its fallback, or -1: the first
+    /// one outside a nested reference.
+    private static int fallbackColon(String reference) {
+        int open = 0;
+        for (int iter = 0 ; iter < reference.length() ; iter++) {
+            char c = reference.charAt(iter);
+            if (c == ':' && open == 0) {
+                return iter;
+            }
+            if (c == '{') {
+                open++;
+            } else if (c == '}') {
+                open--;
+            }
+        }
+        return -1;
     }
 
     /// One properties file, or an empty set when it is not there. Read through

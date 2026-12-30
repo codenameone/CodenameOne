@@ -22,6 +22,7 @@
  */
 package com.codename1.backend;
 
+import com.codename1.backend.security.crypto.Der;
 import com.codename1.impl.JdkHost;
 import com.codename1.security.Hash;
 
@@ -123,6 +124,32 @@ final class ClassLibraryHost extends JdkHost {
             return null;
         }
         return new HashDigest(Hash.create(algorithm));
+    }
+
+    @Override
+    public KeyPairs keyPairs(String algorithm) {
+        return "RSA".equals(algorithm) || "EC".equals(algorithm)
+                ? new Generator("RSA".equals(algorithm)) : null;
+    }
+
+    /// RSA, P-256 and P-384 keys from [Crypto].
+    private static final class Generator implements KeyPairs {
+        private final boolean rsa;
+
+        Generator(boolean rsa) {
+            this.rsa = rsa;
+        }
+
+        @Override
+        public byte[][] generate(int bits) {
+            try {
+                byte[] key = rsa ? Crypto.generateRsaKey(bits)
+                        : Crypto.generateEcKey(bits == 384 ? Crypto.P384 : Crypto.P256);
+                return new byte[][] {key, Der.publicKeyOf(key)};
+            } catch (java.io.IOException failed) {
+                return null;
+            }
+        }
     }
 
     /// A shared core `Hash` as a [JdkHost.Digest].

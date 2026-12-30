@@ -322,7 +322,9 @@ public final class String implements java.lang.CharSequence, Comparable<String>,
             this.count = len;
             return;
         }
-        char[] chars = bytesToChars(bytes, off, len, encoding);
+        char[] chars = com.codename1.impl.JavaCharsets.handles(encoding)
+                ? com.codename1.impl.JavaCharsets.decode(bytes, off, len, encoding)
+                : bytesToChars(bytes, off, len, encoding);
         this.count = chars.length;
         // Scan before packing: text that needs UTF-16 (a dash, a quote, any CJK)
         // keeps the decoder's array, and a Latin-1 array is allocated only when
@@ -758,6 +760,9 @@ public final class String implements java.lang.CharSequence, Comparable<String>,
      */
     public byte[] getBytes(java.lang.String enc) throws java.io.UnsupportedEncodingException{
         enc = knownEncoding(enc);
+        if(com.codename1.impl.JavaCharsets.handles(enc)) {
+            return com.codename1.impl.JavaCharsets.encode(this, enc);
+        }
         if(isLatin1()) {
             byte[] compact = compactBytes(enc);
             if(compact != null) return compact;

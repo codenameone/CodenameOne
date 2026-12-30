@@ -152,9 +152,16 @@ jvm.fileSystem = {
       return false;
     }
   },
+  isLink(abs) {
+    try {
+      return fs.lstatSync(abs).isSymbolicLink();
+    } catch (e) {
+      return false;
+    }
+  },
   remove(abs) {
     try {
-      if (fs.statSync(abs).isDirectory()) {
+      if (fs.lstatSync(abs).isDirectory()) {
         fs.rmdirSync(abs);
       } else {
         fs.unlinkSync(abs);

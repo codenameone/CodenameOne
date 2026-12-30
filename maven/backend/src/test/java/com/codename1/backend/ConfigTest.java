@@ -247,6 +247,46 @@ class ConfigTest {
     }
 
     @Test
+    @DisplayName("a fallback can hold references, resolved only when it is used")
+    void expandsNestedFallbacks(@TempDir File dir) throws Exception {
+        write(dir, "application.properties",
+                "base=/data\nset=x\nname=a\nkey.a=found\n"
+                        + "one=${CN1_UNSET:${base}/uploads}\n"
+                        + "two=${CN1_UNSET:${CN1_UNSET_B:${base}/b}/c}!\n"
+                        + "unused=${set:${CN1_UNSET_B}}\n"
+                        + "missing=${CN1_UNSET:${CN1_UNSET_B}/x}\n"
+                        + "url=${CN1_UNSET:${CN1_UNSET_B:http}://h:80}\n"
+                        + "json=${CN1_UNSET:{\"b\":{}}}\n"
+                        + "lone=${CN1_UNSET:pa{ss}/${base}\n"
+                        + "keyed=${key.${name}}\n"
+                        + "among={\"p\":\"${CN1_UNSET:{p{w}\",\"h\":\"${CN1_UNSET:h}\"}\n"
+                        + "list=${CN1_UNSET:[{\"b\":\"${set}\"}]}/${base}\n"
+                        + "secret=hunter2\nleak=${${secret}}\n"
+                        + "hunter3=${CN1_UNSET_B}\nother=hunter3\nleak2=${${other}}\n"
+                        + "cn1.tenancy.datasource.url=jdbc:x/${tenant}\n"
+                        + "selector=cn1.tenancy.datasource.url\nalias=${${selector}}\n"
+                        + "loop=${CN1_UNSET:${loop}}\n");
+        Config config = Config.load(dir.getAbsolutePath());
+        assertEquals("/data/uploads", config.get("one"));
+        assertEquals("/data/b/c!", config.get("two"));
+        assertEquals("x", config.get("unused"));
+        assertEquals("http://h:80", config.get("url"));
+        assertEquals("{\"b\":{}}", config.get("json"));
+        assertEquals("pa{ss//data", config.get("lone"));
+        assertEquals("found", config.get("keyed"));
+        assertEquals("{\"p\":\"{p{w\",\"h\":\"h\"}", config.get("among"));
+        assertEquals("[{\"b\":\"x\"}]//data", config.get("list"));
+        assertEquals("jdbc:x/${tenant}", config.get("alias"));
+        assertThrows(IOException.class, () -> config.get("missing"));
+        // A name made from a value is not repeated: the value may be a credential.
+        for (String key : new String[] {"leak", "leak2"}) {
+            String message = assertThrows(IOException.class, () -> config.get(key)).getMessage();
+            assertTrue(message.contains(key) && !message.contains("hunter"), message);
+        }
+        assertThrows(IOException.class, () -> config.get("loop"));
+    }
+
+    @Test
     @DisplayName("a reference that leads back to itself is reported, not overflowed")
     void refusesACycle(@TempDir File dir) throws Exception {
         write(dir, "application.properties", "a=${b}\nb=${a}\n");

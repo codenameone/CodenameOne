@@ -573,7 +573,7 @@ public final class HttpProxy {
         return asciiLower(authority);
     }
 
-    private static boolean isRedirect(int status) {
+    static boolean isRedirect(int status) {
         return status == 301 || status == 302 || status == 303 || status == 307
                 || status == 308;
     }

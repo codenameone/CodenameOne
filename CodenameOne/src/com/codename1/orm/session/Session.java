@@ -144,7 +144,12 @@ public interface Session {
     /// @throws PersistenceException if the entity is not managed or a transaction is required
     void lock(Object entity, LockMode mode);
 
-    /// Makes a new entity managed and schedules its insertion at flush.
+    /// Makes a new entity managed and schedules its insertion at flush. An entity
+    /// whose key the database generates is inserted by this call and holds its key
+    /// afterwards, unless it cannot be written yet: a required value is missing, or
+    /// it refers to a new entity that is not persisted. It is then inserted at flush,
+    /// as is one a lifecycle callback persists. What was persisted before it and can be
+    /// written is inserted first.
     /// Traverses associations with PERSIST cascade. A to-one reference to an unsaved
     /// entity without that cascade is rejected at flush.
     ///
@@ -172,7 +177,7 @@ public interface Session {
 
     /// Saves an entity as Spring Data's `save` does: a NEW entity (no key, or a
     /// generated key still unset) is persisted in place, so the argument itself
-    /// becomes managed and receives its generated key and version at flush; any
+    /// becomes managed and holds its generated key, as [#persist] describes; any
     /// other entity is merged. Answers the instance to keep using -- the argument
     /// for a new mutable entity, the merge result otherwise (and the keyed copy
     /// for a record).

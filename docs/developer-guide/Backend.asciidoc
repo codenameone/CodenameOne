@@ -319,6 +319,10 @@ variable is never read. A reference that's read and can't be resolved fails
 with a message naming it, because the alternative is a server that opens a SQLite file
 called `${DATABASE_URL}` and finds it empty.
 
+A fallback may hold references of its own, as in Spring:
+`${UPLOAD_DIR:${DATA_DIR:/var/data}/uploads}`. They resolve only when the
+fallback is used.
+
 Nothing here is required. A binary with no properties file beside it reads its
 whole configuration from the environment, which is the normal shape for a
 container built `FROM scratch`: there is no file next to the binary because
