@@ -30,5 +30,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
       - name: Press the keys
         run: python3 scripts/macos/editor-command-tests/check.py
