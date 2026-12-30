@@ -66,7 +66,9 @@ def engine():
             e = create_engine(url, poolclass=QueuePool, pool_size=1, max_overflow=0,
                               connect_args={"check_same_thread": False})
         else:
-            e = create_engine(url)
+            # What another request stored while this one waited for a row must be
+            # seen after the wait. MySQL shows the data as it was before it otherwise.
+            e = create_engine(url, isolation_level="READ COMMITTED")
         Base.metadata.create_all(e)
         _engine[0] = e
     return _engine[0]

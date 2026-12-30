@@ -26,10 +26,10 @@ import threading
 from sqlalchemy import delete, func, or_, select
 
 from fieldline import clock, config, ids
-from fieldline.domain import (Job, LabourRate, PlannedBreak, PlannerPolicy, ScheduleChange, ScheduleRun, Site,
-                              Technician, TimeOff, WorkWindow)
+from fieldline.domain import (Job, LabourRate, PlannedBreak, PlannerPolicy, Profile, ScheduleChange, ScheduleRun,
+                              Signature, Site, Technician, TimeOff, WorkWindow)
 from fieldline.field import catalog, scheduler
-from fieldline.field.horizon import Horizon, parse_date, start_of_day
+from fieldline.field.horizon import Horizon, end_of_day, parse_date
 from fieldline.web import Status, number
 
 HORIZON_DAYS = 7
@@ -50,7 +50,7 @@ _lock = threading.RLock()
 
 
 def iterations():
-    return int(config.get("fieldline.scheduler.iterations", "2500"))
+    return max(50, int(config.get("fieldline.scheduler.iterations", "2500")))
 
 
 def horizon(days=HORIZON_DAYS):
@@ -151,7 +151,19 @@ def change_policy(s, wanted, actor):
         raise Status(400, "Each rush hour ends after it starts, and the morning one comes first")
     if n("rushExtraPct") < 0 or n("rushExtraPct") > 200:
         raise Status(400, "Rush-hour traffic adds between 0% and 200%")
-    stored = policy(s)
+    # One at a time, or what two of them send could end up mixed.
+    with _lock:
+        out = _store_policy(s, wanted, n, rush)
+        s.commit()
+    repair(s, POLICY, "Re-planned under new rules", actor)
+    return out
+
+
+def _store_policy(s, wanted, n, rush):
+    stored = s.get(PlannerPolicy, POLICY_ID, populate_existing=True)
+    fresh = stored is None
+    if fresh:
+        stored = _default_policy()
     rounding = stored.time_rounding_minutes if n("timeRoundingMinutes") == 0 else n("timeRoundingMinutes")
     auto_out = stored.auto_clock_out_hours if n("autoClockOutHours") == 0 else n("autoClockOutHours")
     if rounding not in (1, 5, 6, 10, 15, 30):
@@ -159,7 +171,6 @@ def change_policy(s, wanted, actor):
     if auto_out < 4 or auto_out > 24:
         raise Status(400, "Close a forgotten shift after 4 to 24 hours")
     p = stored
-    fresh = s.get(PlannerPolicy, POLICY_ID) is None
     p.break_minutes = n("breakMinutes")
     p.break_after_minutes = n("breakAfterMinutes")
     p.break_before_minutes = n("breakBeforeMinutes")
@@ -180,7 +191,6 @@ def change_policy(s, wanted, actor):
     if fresh:
         s.add(p)
     s.flush()
-    repair(s, POLICY, "Re-planned under new rules", actor)
     return policy_dto(p)
 
 
@@ -269,6 +279,9 @@ def model(s, pin, span=None):
                     continue
                 start = h.at(d, w.start_minute)
                 end = h.at(d, w.end_minute)
+                if end <= start:
+                    # All of it is in the hour the clocks skip.
+                    continue
                 available.append((start, end))
                 spans.append((start, end))
                 free = end - start - overlap(away, h, start, end)
@@ -307,6 +320,10 @@ def model(s, pin, span=None):
             continue
         pinned = pin is not None and pin.job_id == job.id
         started = catalog.is_under_way(job.status) and job.tech_id in m.techs
+        if not started and catalog.is_under_way(job.status) and s.get(Signature, job.id) is not None:
+            # Its technician works here no more, but the customer signed for them:
+            # the office closes it.
+            continue
         earliest = max(0, h.minute(job.window_start))
         latest = min(horizon_minutes, h.minute(job.window_end)) - job.duration_minutes
         if not started and not pinned:
@@ -349,8 +366,7 @@ def weekly(per_week, h, worked_so_far):
 def worked_this_week(s, h):
     out = {}
     back = h.weekday(0) - 1
-    monday = h.origin() - back * 24 * 3600000
-    for job in jobs_in_span(s, monday, h.origin() + 24 * 3600000):
+    for job in jobs_in_span(s, h.day_start(-back), h.day_start(1)):
         if len(job.tech_id) == 0 or job.actual_start <= 0:
             continue
         end = job.actual_end if job.actual_end > 0 else clock.wall()
@@ -363,8 +379,7 @@ def lapsed_by(date, millis):
     if not date:
         return False
     try:
-        from datetime import timedelta
-        return start_of_day(parse_date(date) + timedelta(days=1)) <= millis
+        return end_of_day(parse_date(date)) <= millis
     except ValueError:
         return True
 
@@ -377,8 +392,7 @@ def until(date, h):
     if not date:
         return _MAX_INT
     try:
-        from datetime import timedelta
-        end = start_of_day(parse_date(date) + timedelta(days=1), h.zone())
+        end = end_of_day(parse_date(date), h.zone())
     except ValueError:
         return -1
     if end >= h.end():
@@ -453,7 +467,7 @@ def _parse_int(text):
 
 def staffing(s, days):
     from fieldline.field import crew, timekeeping
-    h = horizon(max(1, min(28, days)))
+    h = horizon(days)
     m = model(s, None, h)
     plan, _ = scheduler.replan(m.problem, m.published, 104729, max(200, iterations() // 3))
     n = h.days()
@@ -463,13 +477,13 @@ def staffing(s, days):
     open_ = [0] * n
     skill_demand = {}
     for job in m.jobs.values():
-        d = _day_of(h, max(job.window_start, h.origin()))
+        d = h.day(job.window_start)
         demand[d] += job.duration_minutes
         for skill in catalog.split(job.skills):
             skill_demand[skill] = skill_demand.get(skill, 0) + job.duration_minutes
     per_tech = {}
     for v in plan.visits:
-        d = max(0, min(n - 1, jdiv(v.start, 24 * 60)))
+        d = h.day(h.millis(v.start))
         work[d] += v.end - v.start
         drive[d] += v.travel_before
         t = per_tech.setdefault(v.tech_id, [0, 0, 0])
@@ -479,7 +493,7 @@ def staffing(s, days):
     for job_id in plan.unassigned:
         job = m.jobs.get(job_id)
         if job is not None:
-            open_[_day_of(h, max(job.window_start, h.origin()))] += job.duration_minutes
+            open_[h.day(job.window_start)] += job.duration_minutes
     day_rows = [{"day": h.day_start(d), "capacityMinutes": m.capacity[d], "demandMinutes": demand[d],
                  "workMinutes": work[d], "driveMinutes": drive[d], "unassignedMinutes": open_[d]} for d in range(n)]
     skill_rows = []
@@ -533,10 +547,6 @@ def staffing(s, days):
             "unassigned": unplaced, "reasons": reason_rows, "plannedCostCents": cost}
 
 
-def _day_of(h, millis):
-    return max(0, min(h.days() - 1, jdiv(h.minute(millis), 24 * 60)))
-
-
 # ----------------------------------------------------------------------------- solving and writing
 
 class Outcome:
@@ -571,6 +581,34 @@ def solve(s, pin, from_scratch_too, budget):
     m.problem = p
     o.millis = clock.wall() - t0
     return o
+
+
+def _facts(job):
+    """What a plan was made from."""
+    return (job.status, job.tech_id, job.planned_start, job.planned_end, job.travel_before, job.sequence,
+            job.actual_start, job.site_id, job.duration_minutes, job.priority, job.skills, job.window_start,
+            job.window_end, job.due_at, job.certifications, job.excluded_techs, job.after_job_id)
+
+
+def _outdated(s, o):
+    """Whether somebody changed a job while the plan was made. From here on nobody
+    does until this is over, so a second plan is never outdated."""
+    planned = o.model.jobs
+    if not planned:
+        return False
+    s.flush()
+    before = {job_id: _facts(job) for job_id, job in planned.items()}
+    for job in planned.values():
+        s.expire(job)
+    now = {job.id: _facts(job) for job in s.scalars(
+        select(Job).where(Job.id.in_(sorted(planned))).order_by(Job.id).with_for_update()).all()}
+    return now != before
+
+
+def plan(s, from_scratch_too, budget):
+    """``solve``, from the jobs as they are when it is written."""
+    o = solve(s, None, from_scratch_too, budget)
+    return solve(s, None, from_scratch_too, budget) if _outdated(s, o) else o
 
 
 def write(s, o, kind, summary, actor):
@@ -617,6 +655,9 @@ def write(s, o, kind, summary, actor):
                            end_at=h.millis(br.end)))
     before = kpis(m, o.before)
     after = kpis(m, o.after)
+    # An account that was closed while this was worked out stays out of it.
+    if actor and "@" in actor and s.get(Profile, actor, with_for_update=True, populate_existing=True) is None:
+        actor = ""
     run = ScheduleRun(id="r" + ids.next_id()[:12], ran_at=now, kind=kind, summary=summary[:500],
                       before_kpis=encode(before), after_kpis=encode(after), operators=o.operators[:500],
                       iterations=iterations(), millis=o.millis, actor="" if actor is None else actor)
@@ -701,7 +742,7 @@ def publish(s, body):
 
 def optimize(s, actor):
     def body():
-        o = solve(s, None, True, iterations())
+        o = plan(s, True, iterations())
         return write(s, o, OPTIMIZE, summarize(o, "Optimized the next %d days" % HORIZON_DAYS), actor)
     return publish(s, body)
 
@@ -709,7 +750,7 @@ def optimize(s, actor):
 def repair(s, kind, headline, actor):
     def body():
         s.flush()
-        o = solve(s, None, False, max(200, iterations() // 3))
+        o = plan(s, False, max(200, iterations() // 3))
         return write(s, o, kind, summarize(o, headline), actor)
     return publish(s, body)
 
@@ -728,7 +769,7 @@ def absence(s, wanted, actor):
         end = number(wanted, "end")
         crew.add_time_off(s, tech.id, start, end, reason if isinstance(reason, str) else None, catalog.APPROVED)
         h = horizon()
-        o = solve(s, None, False, max(300, iterations() // 2))
+        o = plan(s, False, max(300, iterations() // 2))
         head = tech.name + " out " + h.label(start) + " to " + h.label(end)
         return write(s, o, ABSENCE, summarize(o, head), actor)
     return publish(s, body)
@@ -751,7 +792,7 @@ def decide(s, off_id, approve, actor):
                               0, 0)
         off.status = catalog.APPROVED
         s.flush()
-        o = solve(s, None, False, max(300, iterations() // 2))
+        o = plan(s, False, max(300, iterations() // 2))
         return write(s, o, TIME_OFF, summarize(o, "Approved " + name + "'s time off from " + h.label(off.start_at)),
                      actor)
     return publish(s, body)
@@ -786,6 +827,8 @@ def _move_now(s, wanted, actor):
         v["message"] = hard
         return v
     o = solve(s, Pin(job.id, tech.id, start), False, max(200, iterations() // 4) if apply else 150)
+    if apply and _outdated(s, o):
+        return _move_now(s, wanted, actor)
     placed = o.after.visit_of(job.id)
     want = h.minute(start)
     if placed is None or placed.tech_id != tech.id or abs(placed.start - want) > 1:
@@ -814,13 +857,9 @@ def _move_now(s, wanted, actor):
     return v
 
 
-def hard_rule(s, job, tech, start, h):
-    if not catalog.is_open(job.status):
-        return "That job is closed"
-    if catalog.is_held(job.status):
-        return "That job is on hold; release it on the intake board first"
-    if catalog.is_under_way(job.status):
-        return "That job has started; it stays with " + job.tech_id
+def unfit(job, tech, start):
+    """Why this technician cannot do the job at any time that day, or None: a
+    skill or a certificate they lack, or the customer's wish."""
     need = catalog.mask(job.skills)
     missing = need & ~catalog.mask(tech.skills)
     if missing != 0:
@@ -837,6 +876,20 @@ def hard_rule(s, job, tech, start, h):
             return tech.name + " has no " + catalog.label(req[0]) + " certificate"
         if lapsed_by(held, start):
             return tech.name + "'s " + catalog.label(req[0]) + " certificate lapses on " + held
+    return None
+
+
+def hard_rule(s, job, tech, start, h):
+    if not catalog.is_open(job.status):
+        return "That job is closed"
+    if catalog.is_held(job.status):
+        return "That job is on hold; release it on the intake board first"
+    if catalog.is_under_way(job.status):
+        theirs = s.get(Technician, job.tech_id)
+        return "That job has started; it stays with " + ("its technician" if theirs is None else theirs.name)
+    cannot = unfit(job, tech, start)
+    if cannot is not None:
+        return cannot
     end = start + job.duration_minutes * 60000
     if start < job.window_start or end > job.window_end:
         return "Outside the customer's window, " + h.label(job.window_start) + " to " + h.time(job.window_end)

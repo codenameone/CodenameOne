@@ -378,6 +378,23 @@ with tempfile.TemporaryDirectory() as tmp:
     check("and here", one(e), 1)
     e.dispose()
 
+# The isolation level is the connection's, so one that replaces another gets it too.
+LEVEL = "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL READ COMMITTED"
+e = pg(isolation_level="read_committed")
+del server.ran[:]
+check("isolation", one(e), 1)
+check("set first", [sql for db, sql in server.ran], [LEVEL, "select 1"])
+server.opened[-1].dead = True
+del server.ran[:]
+check("isolation after a restart", one(e), 1)
+check("set again", [sql for db, sql in server.ran], [LEVEL, "select 1"])
+e.dispose()
+del server.ran[:]
+check("no level", one(pg()), 1)
+check("none set", [sql for db, sql in server.ran], ["select 1"])
+check("unknown level", attempt(lambda: pg(isolation_level="SOME")), "ArgumentError")
+check("sqlite level", attempt(lambda: sa.create_engine("sqlite://", isolation_level="READ COMMITTED")), "ArgumentError")
+
 if failures:
     print("\n".join(failures))
     sys.exit(1)

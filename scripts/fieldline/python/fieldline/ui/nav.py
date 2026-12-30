@@ -26,6 +26,9 @@ DISPATCH = "dispatch"
 # The home screen last built, and the mode it is the home of.
 _homeForm = None
 _homeMode = ""
+# Whether a sign-out is under way: the user is still known, and nothing may open
+# their home and start the live channel again.
+_away = False
 
 
 def isHome(f):
@@ -41,7 +44,9 @@ def _tracker():
 
 
 def _expired():
+    global _away
     from fieldline.ui import welcomeform
+    _away = False
     _tracker().stop()
     livechannel.stop()
     telemetry.signedOut("expired")
@@ -55,7 +60,11 @@ def _welcome():
 
 def launch():
     """The first screen: wherever the stored session leads."""
+    global _away
+    _away = False
     session.onSignedOut(_expired)
+    from fieldline.field import calendarsync
+    calendarsync.resume()
     starting = ui.form("", "Starting")
     starting.getToolbar().hideToolbar()
     starting.show()
@@ -66,6 +75,8 @@ def enter():
     """Someone has just signed in, or been found still signed in: their
     account's settings are fetched, applied, and then their home is shown in
     the language and the colours they chose."""
+    global _away
+    _away = False
     # Where this phone is to be sent notifications, now that there is someone
     # to send them to.
     notifications.signedIn()
@@ -103,8 +114,11 @@ def refreshed():
 def build():
     """Builds the home screen of the mode the user is in, without showing it:
     for a caller that is about to show something on top of it. None, and the
-    welcome screen showing, when nobody is signed in."""
+    welcome screen showing, when nobody is signed in, and None while somebody
+    is signing out."""
     global _homeForm, _homeMode
+    if _away:
+        return None
     user = session.user()
     if user is None:
         _welcome()
@@ -130,9 +144,10 @@ def build():
         else:
             from fieldline.dispatch import boardform
             h = boardform.BoardForm()
-    h.start()
+    # Before it starts: an answer is for the home screen only.
     _homeForm = h.form()
     _homeMode = m
+    h.start()
     return _homeForm
 
 
@@ -172,18 +187,32 @@ def signOut():
     _leave("user", True)
 
 
-def deleted():
-    """The account was closed: signed out, and what the device kept for the
-    usage reports forgotten with it."""
-    # Closing the account already made the server forget its devices.
-    _leave("deleted", False)
-    telemetry.forget()
-    # Nobody is coming back for where that account went.
-    prefs.ownedBy("")
+def deleting():
+    """What to do once the server has closed the account that is signed in now:
+    it is signed out, and what the device kept of it is forgotten. The answer
+    can come when the session has ended, or is somebody else's."""
+    owner = session.owner()
+    number = session.number()
+
+    def deleted():
+        account.forget(owner)
+        appconfig.forgetMode(owner)
+        if session.number() == number:
+            # Closing the account already made the server forget its devices.
+            _leave("deleted", False)
+        elif session.user() is not None:
+            return
+        telemetry.forget()
+        # Nobody is coming back for where that account went.
+        prefs.ownedBy("")
+
+    return deleted
 
 
-def _leave(reason, forgetDevice):
-    global _homeForm, _homeMode
+def _leave(reason, forgetDevice, then=None):
+    global _homeForm, _homeMode, _away
+    # An account that is still loading opens nothing any more.
+    _away = True
     account.flush()
     _tracker().stop()
     livechannel.stop()
@@ -192,9 +221,23 @@ def _leave(reason, forgetDevice):
 
     # The server forgets this phone for the account first, while there is
     # still a session to ask with.
+    number = session.number()
+
     def out():
+        if session.number() != number:
+            # The session ended by itself, which was told and shown, and
+            # somebody may have signed in since.
+            if session.user() is None and then is not None:
+                then()
+            return
+
+        def left():
+            global _away
+            _away = False
+            (_welcome if then is None else then)()
+
         telemetry.signedOut(reason)
-        session.signOut(_welcome)
+        session.signOut(left)
 
     if forgetDevice:
         notifications.signingOut(out)
@@ -205,8 +248,6 @@ def _leave(reason, forgetDevice):
 def changeServer(url):
     """Points the app at another server, which ends the session with this
     one."""
-    global _homeForm, _homeMode
-
     def switchOver():
         appconfig.setServerUrl(url)
         session.start(appconfig.serverUrl())
@@ -221,27 +262,22 @@ def changeServer(url):
     # the tokens on this phone, so the old server would keep a live refresh
     # token and this phone's push registration, and go on notifying it about
     # that account's jobs.
-    account.flush()
-    _tracker().stop()
-    livechannel.stop()
-    _homeForm = None
-    _homeMode = ""
-
-    def out():
-        telemetry.signedOut("server")
-        session.signOut(switchOver)
-
-    notifications.signingOut(out)
+    _leave("server", True, switchOver)
 
 
-def _unreachable():
-    # There is a session, and no server to use it with.
+def _unreachable(status, message):
+    # There is a session, and no server to use it with: it did not answer, or
+    # it did with the error ``status``.
     from fieldline.ui import serverform
     f = ui.form("Fieldline", "Unreachable")
     p = ui.page()
-    p.add(ui.label("No connection", "WlTitle"))
-    p.add(ui.text(lang.tr("The server at {0} did not answer.", session.serverUrl()), "WlText"))
+    if status == 0:
+        p.add(ui.label("No connection", "WlTitle"))
+    p.add(ui.text(lang.tr("The server at {0} did not answer.", session.serverUrl()) if status == 0
+                  else lang.tr("Something went wrong ({0}). Try again.", str(status)), "WlText"))
     p.add(ui.primary("Try again", "retry", lambda e: launch()))
+    # The way on when the session cannot be used again.
+    p.add(ui.secondary("Sign in", "signInAgain", lambda e: _welcome()))
     if appconfig.serverSwitchable():
         p.add(ui.secondary("Server address", "server", lambda e: serverform.show(f)))
     f.add(BorderLayout.CENTER, p)

@@ -17,14 +17,14 @@
 #
 """``Timekeeping``: labour rates, the shift and job clock, rounding, the
 weekly timesheets and their cost, and the demo's past fortnight."""
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 
 from fieldline import clock, ids
 from fieldline.domain import LabourRate, Technician, TimeEntry, WorkWindow
 from fieldline.field import catalog, planner
-from fieldline.field.horizon import local, start_of_day, zone
+from fieldline.field.horizon import local, start_of_day, to_millis, zone
 from fieldline.field.java_random import JavaRandom
 from fieldline.web import Status, number
 
@@ -124,24 +124,41 @@ def job_status(s, tech_id, job_id, status):
         _close_work(s, tech_id, now)
         _open(s, tech_id, JOB, job_id, now)
     elif status == catalog.COMPLETED:
+        # A shift that was forgotten ends its work where it ends.
+        _open_shift(s, tech_id, p)
         _close_work(s, tech_id, now)
 
 
 def _open_shift(s, tech_id, p):
-    shift = None
-    for e in _open_entries(s, tech_id):
-        if e.kind != SHIFT:
-            continue
-        if shift is None:
-            shift = e
+    length = p.auto_clock_out_hours * 3600000
+    now = clock.wall()
+    still_open = []
+    forgotten = 0
+    entries = _open_entries(s, tech_id)
+    shifts = [e for e in entries if e.kind == SHIFT]
+    for e in shifts:
+        # The forgotten ones first: an old one must not take the place of the
+        # shift that is worked now.
+        limit = e.start_at + length
+        if now > limit:
+            e.end_at = limit
+            for work in entries:
+                # What began in a later shift is that one's.
+                if work.kind != SHIFT and work.end_at == 0 and work.start_at <= limit \
+                        and not any(e.start_at < other.start_at <= work.start_at for other in shifts):
+                    work.end_at = limit
+            forgotten = max(forgotten, limit)
         else:
+            still_open.append(e)
+    # Two racing clock-ins can open two shifts; the earliest stands and any other
+    # closes empty.
+    shift = min(still_open, key=lambda e: (e.start_at, e.id), default=None)
+    for e in still_open:
+        if e is not shift:
             e.end_at = e.start_at
-    if shift is None:
-        return None
-    limit = shift.start_at + p.auto_clock_out_hours * 3600000
-    if clock.wall() > limit:
-        _close_all(s, tech_id, limit)
-        return None
+    s.flush()
+    if shift is None and forgotten:
+        _close_work(s, tech_id, forgotten)
     return shift
 
 
@@ -323,11 +340,12 @@ def seed_history(s, t, first_hour, last_hour, index):
         if dow == 7 or (dow == 6 and not saturday):
             d += timedelta(days=1)
             continue
-        base = start_of_day(d, z)
+        # What the clocks show, also on the day they change.
+        base = datetime(d.year, d.month, d.day)
         start = 9 * 60 if saturday else first_hour * 60 - 10 + random.next_int(25)
         end = 13 * 60 if saturday else last_hour * 60 - 20 + random.next_int(110 if index % 3 == 0 else 45)
-        sm = (base + start * 60000) // 60000 * 60000
-        em = (base + end * 60000) // 60000 * 60000
+        sm = to_millis((base + timedelta(minutes=start)).replace(tzinfo=z)) // 60000 * 60000
+        em = to_millis((base + timedelta(minutes=end)).replace(tzinfo=z)) // 60000 * 60000
         _entry(s, t.id, SHIFT, "", sm, em)
         at = sm + (5 + random.next_int(10)) * 60000
         drive = True
