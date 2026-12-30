@@ -977,9 +977,15 @@ class Session:
                     continue
                 ri = _attr_idx(rel.target.__sa_mapper__, rel.remote)
                 had = set([id(x) for x in v._db])
+                li = _attr_idx(m, rel.local)
+                renamed = li in seen and seen[li] != pk
                 for child in v._items:
                     if id(child) in had:
                         had.discard(id(child))
+                        if renamed:
+                            # Its row follows by the database's ON UPDATE.
+                            child._sa_v[ri] = pk
+                            child._sa_state.snapshot[ri] = pk
                     else:
                         self._set_key(child, ri, pk)
                 if had:

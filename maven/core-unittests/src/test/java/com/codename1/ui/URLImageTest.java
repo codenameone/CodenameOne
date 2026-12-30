@@ -103,6 +103,7 @@ class URLImageTest extends UITestBase {
             } catch (InterruptedException e) {}
         }
         assertTrue(com.codename1.io.Storage.getInstance().exists("storageKey2"), "the image was not downloaded");
+        assertTrue(NetworkManager.getInstance().isQueueIdle(), "a request was still on its way");
         com.codename1.ui.DisplayTest.flushEdt();
     }
 

@@ -199,3 +199,26 @@ with Session(engine) as s:
     s.delete(one)
     s.commit()
     print("without a shelf", rows())
+
+# A parent under another key: the children that were read know, and their rows
+# are left to the database's ON UPDATE.
+for loaded in ("list", "object", "added"):
+    with Session(engine, expire_on_commit=False) as s:
+        s.execute(things.delete())
+        s.execute(Box.__table__.delete())
+        s.add_all([Box(id=1), Thing(id=1, box_id=1)])
+        s.commit()
+    with Session(engine, expire_on_commit=False) as s:
+        t = s.get(Thing, 1)
+        b = s.get(Box, 1)
+        if loaded == "object":
+            print("box", t.box.id)
+        else:
+            print("list", [x.id for x in b.things])
+        if loaded == "added":
+            b.things.append(Thing(id=2))
+        b.id = 3
+        s.flush()
+        print("renamed", loaded, t.box_id, stored(s))
+        s.commit()
+        print("  stored", t.box_id, stored(s))

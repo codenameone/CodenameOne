@@ -995,7 +995,7 @@ public final class JobForm {
     /// Saves before the sign-off, so that they sign what is on the screen; again when
     /// that changed while it was stored.
     private void storeToSign() {
-        final String sent = written();
+        final List<String> sent = written();
         saveChecklist(() -> {
             if (open() == 0 && !sent.equals(written())) {
                 storeToSign();
@@ -1014,14 +1014,16 @@ public final class JobForm {
         });
     }
 
-    /// What is on the screen of the record.
-    private String written() {
+    /// What is on the screen of the record, text by text.
+    private List<String> written() {
         takeCheckNotes();
-        StringBuilder out = new StringBuilder();
+        List<String> out = new ArrayList<String>();
         for (CheckDto c : checks) {
-            out.append(c.result()).append('\n').append(Work.note(c.note())).append('\n');
+            out.add(c.result() == null ? "" : c.result());
+            out.add(Work.note(c.note()));
         }
-        return out.append(Work.notes(notes == null ? job.notes() : notes.getText())).toString();
+        out.add(Work.notes(notes == null ? job.notes() : notes.getText()));
+        return out;
     }
 
     private void signed(SignatureDto s) {
