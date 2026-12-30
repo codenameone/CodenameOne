@@ -1,6 +1,7 @@
 # What a flush writes for a relationship: the changes made through it, and
 # nothing for what was only read.
-from sqlalchemy import ForeignKey, Integer, create_engine, select
+from sqlalchemy import ForeignKey, Integer, create_engine, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
 
@@ -300,3 +301,71 @@ for keep in (True, False):
             print("  stored", stored(s))
             s.commit()
             print("  again", stored(s), t in s)
+
+
+# Tables made by somebody else, where the database checks the keys and has the
+# children follow. One child has the key of its parent for its own.
+class Crate(Base):
+    __tablename__ = "crate"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    items: Mapped[list["Item"]] = relationship(order_by="Item.id")
+    labels: Mapped[list["Tag"]] = relationship()
+
+
+class Item(Base):
+    __tablename__ = "item"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    n: Mapped[int] = mapped_column(Integer, default=0)
+    crate_id: Mapped[int | None] = mapped_column(ForeignKey("crate.id"))
+
+
+class Tag(Base):
+    __tablename__ = "tag"
+    id: Mapped[int] = mapped_column(ForeignKey("crate.id"), primary_key=True)
+    n: Mapped[int] = mapped_column(Integer, default=0)
+
+
+strict = create_engine("sqlite://")
+with strict.connect() as c:
+    c.execute(text("PRAGMA foreign_keys = ON"))
+    print("checks", c.execute(text("PRAGMA foreign_keys")).scalar())
+    c.execute(text("CREATE TABLE crate (id INTEGER PRIMARY KEY)"))
+    c.execute(text("CREATE TABLE item (id INTEGER PRIMARY KEY, n INTEGER,"
+                   " crate_id INTEGER REFERENCES crate(id) ON UPDATE CASCADE)"))
+    c.execute(text("CREATE TABLE tag (id INTEGER PRIMARY KEY REFERENCES crate(id) ON UPDATE CASCADE, n INTEGER)"))
+    c.commit()
+items = Item.__table__
+tags = Tag.__table__
+
+
+def kept(s):
+    return ([tuple(r) for r in s.execute(select(items.c.id, items.c.n, items.c.crate_id).order_by(items.c.id))],
+            [tuple(r) for r in s.execute(select(tags.c.id, tags.c.n))])
+
+
+with Session(strict) as s:
+    s.add_all([Crate(id=1), Crate(id=2)])
+    s.flush()
+    s.add_all([Item(id=1, crate_id=1), Item(id=2, crate_id=1), Tag(id=1)])
+    s.commit()
+    # The children are read before their parent.
+    first, tag = s.get(Item, 1), s.get(Tag, 1)
+    crate = s.get(Crate, 1)
+    print(len(crate.items), len(crate.labels))
+    first.n = 5
+    tag.n = 6
+    crate.id = 3
+    s.commit()
+    print("followed", kept(s), first.crate_id)
+with Session(strict) as s:
+    crate = s.get(Crate, 3)
+    first = crate.items[0]
+    crate.id = 2
+    try:
+        s.flush()
+    except IntegrityError:
+        print("taken")
+    s.rollback()
+    first.crate_id = 2
+    s.commit()
+    print("after it failed", kept(s))

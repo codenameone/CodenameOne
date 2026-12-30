@@ -1043,6 +1043,13 @@ class Session:
             if not self._is_deleted(obj):
                 self._sync(obj)
         live = [obj for obj in list(self._active.values()) if not self._is_deleted(obj)]
+        if live:
+            # A row before those that refer to it, whose keys may change with it.
+            if not order:
+                tables = type(live[0]).metadata.sorted_tables
+                for i in range(len(tables)):
+                    order[tables[i].name] = i
+            live = sorted(live, key=lambda o: order.get(type(o).__sa_mapper__.tables[0].name, 0))
         for obj in live:
             self._update(conn, obj)
         done = []
@@ -1174,6 +1181,10 @@ class Session:
             for c, i in changed:
                 st.snapshot[i] = sv[i]
             return
+        for k, c, i in m.pk:
+            if i in followed:
+                # The database gave the row this key with its parent's.
+                st.snapshot[i] = sv[i]
         for t in m.tables:
             ch = {}
             for c, i in changed:
@@ -1255,6 +1266,7 @@ class Session:
     def expire(self, obj, attribute_names=None):
         m = type(obj).__sa_mapper__
         sv = obj._sa_v
+        obj._sa_state.followed = []
         pk = [k for k, c, i in m.pk]
         for k, c, i in m.attrs:
             if k not in pk and (attribute_names is None or k in attribute_names):

@@ -245,3 +245,8 @@ list [1, 2] parent_deleted
   flushed [(1, None), (2, None)] 0
   stored [(1, None), (2, None)]
   again [(1, None), (2, None)] True
+checks 1
+2 1
+followed ([(1, 5, 3), (2, 0, 3)], [(3, 6)]) 3
+taken
+after it failed ([(1, 5, 2), (2, 0, 3)], [(3, 6)])
