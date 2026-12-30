@@ -3309,9 +3309,9 @@ public class DataGrid extends ScrollSurface {
                             break;
                         }
                     }
-                    moveLead(lastRow, lastColumn, extendColumns);
+                    moveLeadTo(lastRow, lastColumn, extendColumns);
                 } else {
-                    moveLead(row, Math.max(0, lastValueColumn(row)), extendColumns);
+                    moveLeadTo(row, Math.max(0, lastValueColumn(row)), extendColumns);
                 }
                 break;
             case KEY_PAGE_DOWN:
@@ -3604,9 +3604,11 @@ public class DataGrid extends ScrollSurface {
     }
 
     // Where the keyboard lands when it moves to a cell: on the top left cell of a merge,
-    // the one that shows, and past the far side of a merge it is leaving.
+    // the one that shows, and past the far side of a merge it is leaving. Where whole rows
+    // are selected a merge hides nothing, and each of its rows can be reached.
     private int[] landing(int row, int col) {
-        int[] m = mergeAt(row, col);
+        boolean wholeRows = selectionMode == SelectionMode.SINGLE_ROW || selectionMode == SelectionMode.MULTIPLE_ROWS;
+        int[] m = wholeRows ? null : mergeAt(row, col);
         if (m == null) {
             return new int[] {row, col};
         }
@@ -3619,6 +3621,13 @@ public class DataGrid extends ScrollSurface {
             }
         }
         return new int[] {m[0], m[1]};
+    }
+
+    // To a cell that was named, rather than one step on from here: under a merge that is
+    // the merge itself, also when the keyboard is on it already.
+    private void moveLeadTo(int row, int col, boolean extend) {
+        int[] m = mergeAt(row, col);
+        moveLead(m == null ? row : m[0], m == null ? col : m[1], extend);
     }
 
     private void moveLead(int row, int col, boolean extend) {

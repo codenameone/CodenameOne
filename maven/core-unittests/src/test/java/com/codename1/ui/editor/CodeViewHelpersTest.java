@@ -112,6 +112,15 @@ class CodeViewHelpersTest extends UITestBase {
         v.moveCaret(1, false);
         flushSerialCalls();
         assertNull(v.getSignatureText(), "the caret has left the call");
+        v.moveCaret(4, false);
+        v.commitText("a");
+        v.commitText(",");
+        flushSerialCalls();
+        int asked = signature;
+        v.moveCaret(0, false);
+        flushSerialCalls();
+        v.showSignature(asked, "foo(a, b)");
+        assertNull(v.getSignatureText(), "an answer that comes after the caret left is dropped");
     }
 
     @FormTest
@@ -120,6 +129,10 @@ class CodeViewHelpersTest extends UITestBase {
         assertEquals(1, CodeView.callArgumentIndex("foo(a, (b + ", 12), "the call around the grouping");
         assertEquals(0, CodeView.callArgumentIndex("foo (", 5));
         assertEquals(0, CodeView.callArgumentIndex("a[0](", 5));
+        String generic = "new HashMap<String, Integer>(16, ";
+        assertEquals(1, CodeView.callArgumentIndex(generic, generic.length()));
+        assertEquals(-1, CodeView.callArgumentIndex("a > (b", 6));
+        assertEquals(0, CodeView.callArgumentIndex("caf\u00e9(", 5));
     }
 
     private static void inOrder(String line, SyntaxHighlightResult r) {
@@ -150,6 +163,13 @@ class CodeViewHelpersTest extends UITestBase {
         for (SyntaxToken k : h.tokenize("5\\% off", 0).tokens) {
             assertTrue(k.kind != SyntaxToken.COMMENT, "an escaped percent sign");
         }
+        int state = h.tokenize("\\begin{verbatim}", 0).endState;
+        SyntaxHighlightResult code = h.tokenize("echo $HOME % {", state);
+        assertEquals(0, code.tokens.size(), "code is shown as written");
+        SyntaxHighlightResult end = h.tokenize("\\end{verbatim} $x$", code.endState);
+        assertEquals(0, end.endState, "and the text after it is text");
+        assertEquals(SyntaxToken.STRING, end.tokens.get(end.tokens.size() - 1).kind);
+        assertEquals(0, h.tokenize("\\begin{verbatim}$\\end{verbatim}", 0).endState);
         assertEquals(0, LatexSyntax.validate("\\begin{verbatim}\nif (a) {\n\\end{verbatim}\n", null).size());
         assertEquals(1, LatexSyntax.validate("\\begin{verbatim}\n{\n\\end{verbatim}\n}", null).size());
     }

@@ -103,7 +103,7 @@ class DialogPopupMenuTest extends UITestBase {
             assertTrue(area.getLayout() instanceof com.codename1.ui.layouts.FlowLayout, "a row, not a grid");
             assertEquals(Component.RIGHT, ((com.codename1.ui.layouts.FlowLayout) area.getLayout()).getAlign());
             Button last = (Button) area.getComponentAt(1);
-            assertSame(ok, last.getCommand(), "the default button is rightmost");
+            assertSame(ok, last.getCommand(), "the buttons keep the order they were given in");
             assertEquals("RaisedButton", last.getUIID(), "the default button is accented");
             assertNotEquals("RaisedButton", area.getComponentAt(0).getUIID());
         } finally {

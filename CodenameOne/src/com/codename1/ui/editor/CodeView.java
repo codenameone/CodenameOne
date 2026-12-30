@@ -980,7 +980,8 @@ public class CodeView extends EditorView {
     // or call, it is asked for again.
     @Override
     void caretMoved() {
-        if (signatureText != null) {
+        // an answer still on its way is for the place the caret has left
+        if (signatureText != null || signaturePending >= 0) {
             requestSignature();
         }
     }
@@ -1009,6 +1010,7 @@ public class CodeView extends EditorView {
         if (reqId != signaturePending) {
             return;
         }
+        signaturePending = -1;
         signatureText = text == null || text.length() == 0 ? null : text;
         repaint();
     }
@@ -1092,10 +1094,18 @@ public class CodeView extends EditorView {
 
     private static boolean followsName(String text, int from, int at) {
         int i = at - 1;
+        if (i >= from && text.charAt(i) == '>') {
+            // new ArrayList<String>(, but not a > (b
+            return true;
+        }
         while (i >= from && text.charAt(i) == ' ') {
             i--;
         }
-        return i >= from && (isIdentPart(text.charAt(i)) || text.charAt(i) == ')' || text.charAt(i) == ']');
+        if (i < from) {
+            return false;
+        }
+        char c = text.charAt(i);
+        return isIdentPart(c) || c > 127 || c == ')' || c == ']';
     }
 
     @Override

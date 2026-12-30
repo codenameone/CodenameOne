@@ -51,6 +51,7 @@ public final class LatexSyntax implements SyntaxHighlighter {
 
     private static final int NORMAL = 0;
     private static final int MATH = 1;
+    private static final int VERBATIM = 2;
 
     private LatexSyntax() {
     }
@@ -78,6 +79,12 @@ public final class LatexSyntax implements SyntaxHighlighter {
         int mathStart = 0;
         int i = 0;
         int n = line.length();
+        if (startState == VERBATIM) {
+            i = codeEnd(line, 0);
+            if (i < 0) {
+                return new SyntaxHighlightResult(out, VERBATIM);
+            }
+        }
         while (i < n) {
             char c = line.charAt(i);
             if (c == '%' && !escaped(line, i)) {
@@ -113,7 +120,15 @@ public final class LatexSyntax implements SyntaxHighlighter {
                 continue;
             }
             if (c == '\\') {
+                boolean code = line.startsWith("\\begin{verbatim", i) || line.startsWith("\\begin{lstlisting}", i);
                 i = command(line, i, out);
+                if (code) {
+                    // shown as written: a dollar sign in it starts no formula
+                    i = codeEnd(line, i);
+                    if (i < 0) {
+                        return new SyntaxHighlightResult(out, VERBATIM);
+                    }
+                }
                 continue;
             }
             if (c == '{' || c == '}' || c == '[' || c == ']') {
@@ -123,6 +138,13 @@ public final class LatexSyntax implements SyntaxHighlighter {
         }
         closeMath(out, math, mathStart, n);
         return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
+    }
+
+    // where the code of a verbatim or lstlisting environment ends on the line, or -1
+    private static int codeEnd(String line, int from) {
+        int verbatim = line.indexOf("\\end{verbatim", from);
+        int listing = line.indexOf("\\end{lstlisting}", from);
+        return verbatim < 0 || listing >= 0 && listing < verbatim ? listing : verbatim;
     }
 
     // a command at i, and the environment name after begin or end; answers where it ends

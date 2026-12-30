@@ -132,6 +132,29 @@ class DataGridSheetTest extends UITestBase {
     }
 
     @FormTest
+    void endStaysOnAMergeThatHoldsTheLastValue() {
+        DefaultTableModel m = new DefaultTableModel(new String[]{"A", "B", "C", "D"}, new Object[][]{
+                {"1", "a", "hidden", null}, {"2", "hidden", null, null}, {null, null, null, null}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.setMergedCells(new int[][] {{0, 1, 1, 2}});
+        g.setSelectedCell(0, 1);
+        g.keyPressed(-35); // End
+        assertEquals("0,1", g.getSelectedRow() + "," + g.getSelectedColumn());
+    }
+
+    @FormTest
+    void everyRowUnderAMergeCanBeSelectedWhereRowsAre() {
+        DataGrid g = show(numbers(), DataGrid.SelectionMode.SINGLE_ROW);
+        g.setMergedCells(new int[][] {{1, 0, 3, 0}});
+        g.setSelectedCell(0, 0);
+        int down = Display.getInstance().getKeyCode(Display.GAME_DOWN);
+        for (int row = 1; row < 4; row++) {
+            g.keyPressed(down);
+            assertEquals(row, g.getSelectedRow());
+        }
+    }
+
+    @FormTest
     void aRightClickInsideSelectedRowsKeepsThem() {
         DataGrid g = show(numbers(), DataGrid.SelectionMode.MULTIPLE_ROWS);
         g.setContextMenuCommands(new Command("Delete"));
