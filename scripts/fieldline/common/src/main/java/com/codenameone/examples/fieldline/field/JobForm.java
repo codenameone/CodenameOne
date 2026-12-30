@@ -83,6 +83,10 @@ public final class JobForm {
     private static final int REST = 1000;
     /// Whether the next step was asked for and not answered yet, or only just.
     private boolean advancing;
+    /// Whether the sign-off waits for the record to be stored.
+    private boolean signing;
+    /// How many lines were open when the buttons were drawn.
+    private int openShown;
     /// Whether a photo was added that the grid was not read again for.
     private boolean photoDue;
     /// Counts the questions for the photos: only the last is answered.
@@ -638,6 +642,10 @@ public final class JobForm {
             if (done != null) {
                 done.run();
             }
+            if (openShown != open()) {
+                // An answer that could not be stored before was stored with this.
+                updateBar();
+            }
             if (!drawn && job == saved) {
                 // News of the plan came with the answer.
                 update(saved);
@@ -973,22 +981,47 @@ public final class JobForm {
                         : "The customer signs on your screen; the record is sealed with a hash", null));
         Button sign = Ui.primary("Get signature", "getSignature", null);
         sign.addActionListener(e -> {
-            // Saved before, so that they sign what is on the screen.
-            sign.setEnabled(false);
-            saveChecklist(() -> {
-                sign.setEnabled(true);
-                // Not over a screen that was opened meanwhile.
-                if (page.getComponentForm() == CN.getCurrentForm()) {
-                    SignOffForm.show(form, job, this::refill);
-                }
-            }, (status, message) -> {
-                sign.setEnabled(true);
-                Ui.fail(status, message);
-            });
+            if (!signing) {
+                signing = true;
+                sign.setEnabled(false);
+                storeToSign();
+            }
         });
-        sign.setEnabled(onSite && open == 0);
+        sign.setEnabled(onSite && open == 0 && !signing);
         card.add(sign);
         signature.add(card);
+    }
+
+    /// Saves before the sign-off, so that they sign what is on the screen; again when
+    /// that changed while it was stored.
+    private void storeToSign() {
+        final String sent = written();
+        saveChecklist(() -> {
+            if (open() == 0 && !sent.equals(written())) {
+                storeToSign();
+                return;
+            }
+            signing = false;
+            updateBar();
+            // Not over a screen that was opened meanwhile.
+            if (open() == 0 && page.getComponentForm() == CN.getCurrentForm()) {
+                SignOffForm.show(form, job, this::refill);
+            }
+        }, (status, message) -> {
+            signing = false;
+            updateBar();
+            Ui.fail(status, message);
+        });
+    }
+
+    /// What is on the screen of the record.
+    private String written() {
+        takeCheckNotes();
+        StringBuilder out = new StringBuilder();
+        for (CheckDto c : checks) {
+            out.append(c.result()).append('\n').append(Work.note(c.note())).append('\n');
+        }
+        return out.append(Work.notes(notes == null ? job.notes() : notes.getText())).toString();
     }
 
     private void signed(SignatureDto s) {
@@ -1031,6 +1064,7 @@ public final class JobForm {
     }
 
     private void updateBar() {
+        openShown = open();
         offerSignature();
         bar.removeAll();
         String status = job.status();

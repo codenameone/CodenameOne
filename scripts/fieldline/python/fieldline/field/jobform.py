@@ -134,6 +134,10 @@ class JobForm:
         # Counts what was stored, to tell an answer from before it, and the
         # questions for the photos: only the last is answered.
         self._writes = 0
+        # Whether the sign-off waits for the record to be stored.
+        self._signing = False
+        # How many lines were open when the buttons were drawn.
+        self._openShown = 0
         # Counts the questions for the job, and says which one was last answered.
         self._reads = 0
         self._answered = 0
@@ -516,6 +520,9 @@ class JobForm:
             self._job = answer
             if done is not None:
                 done()
+            if self._openShown != self._open():
+                # An answer that could not be stored before was stored with this.
+                self._updateBar()
             if not drawn and self._job is answer:
                 # News of the plan came with the answer.
                 self._update(answer)
@@ -678,23 +685,40 @@ class JobForm:
         card.add(ui.row(FontImage.MATERIAL_DRAW, "Customer signature", words, None))
         sign = ui.primary("Get signature", "getSignature", None)
 
-        def saved():
-            sign.setEnabled(True)
+        def store():
+            sent = self._written()
+
+            def saved():
+                if self._written() != sent and self._open() == 0:
+                    # Changed while it was stored: they sign that, not what was.
+                    store()
+                    return
+                ready()
+
+            self._saveChecklist(saved, refused)
+
+        def ready():
+            self._signing = False
+            self._updateBar()
             # Not over a screen that was opened meanwhile.
-            if self._page.getComponentForm() is CN.getCurrentForm():
+            if self._open() == 0 and self._page.getComponentForm() is CN.getCurrentForm():
                 signoffform.show(self._form, self._job, self._refill)
 
         def refused(status, message):
-            sign.setEnabled(True)
+            self._signing = False
+            self._updateBar()
             ui.fail(status, message)
 
         def tapped(e):
+            if self._signing:
+                return
             # Saved before, so that they sign what is on the screen.
+            self._signing = True
             sign.setEnabled(False)
-            self._saveChecklist(saved, refused)
+            store()
 
         sign.addActionListener(tapped)
-        sign.setEnabled(onSite and unanswered == 0)
+        sign.setEnabled(onSite and unanswered == 0 and not self._signing)
         card.add(sign)
         self._signature.add(card)
 
@@ -724,7 +748,14 @@ class JobForm:
         self._signature.add(card)
         ui.relayout(self._form, None)
 
+    def _written(self):
+        # What is on the screen of the record.
+        self._takeCheckNotes()
+        return ([(c.result(), Work.note(c.note())) for c in self._checks],
+                Work.notes(self._job.notes() if self._notes is None else self._notes.getText()))
+
     def _updateBar(self):
+        self._openShown = self._open()
         self._offerSignature()
         job = self._job
         bar = self._bar

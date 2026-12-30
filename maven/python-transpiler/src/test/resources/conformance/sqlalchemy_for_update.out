@@ -7,19 +7,19 @@ select again fourth
 none None
 not locked fourth
 stored fourth 7
+in 1 [1]
+moved 2 2
+stays 2 2
 an unknown option is refused
 postgresql {} SELECT item.id FROM item FOR UPDATE
 postgresql {'nowait': True} SELECT item.id FROM item FOR UPDATE NOWAIT
 postgresql {'skip_locked': True} SELECT item.id FROM item FOR UPDATE SKIP LOCKED
 postgresql {'read': True} SELECT item.id FROM item FOR SHARE
-postgresql {'read': True, 'nowait': True} SELECT item.id FROM item FOR SHARE NOWAIT
 mysql {} SELECT item.id FROM item FOR UPDATE
 mysql {'nowait': True} SELECT item.id FROM item FOR UPDATE NOWAIT
 mysql {'skip_locked': True} SELECT item.id FROM item FOR UPDATE SKIP LOCKED
 mysql {'read': True} SELECT item.id FROM item LOCK IN SHARE MODE
-mysql {'read': True, 'nowait': True} SELECT item.id FROM item LOCK IN SHARE MODE NOWAIT
 sqlite {} SELECT item.id FROM item
 sqlite {'nowait': True} SELECT item.id FROM item
 sqlite {'skip_locked': True} SELECT item.id FROM item
 sqlite {'read': True} SELECT item.id FROM item
-sqlite {'read': True, 'nowait': True} SELECT item.id FROM item

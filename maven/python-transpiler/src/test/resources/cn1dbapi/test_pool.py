@@ -395,6 +395,14 @@ check("none set", [sql for db, sql in server.ran], ["select 1"])
 check("unknown level", attempt(lambda: pg(isolation_level="SOME")), "ArgumentError")
 check("sqlite level", attempt(lambda: sa.create_engine("sqlite://", isolation_level="READ COMMITTED")), "ArgumentError")
 
+# A shared lock with an option: MySQL takes it after the newer words only, and
+# MariaDB knows only the older ones.
+for name, words in (("mysql", "FOR SHARE"), ("mariadb", "LOCK IN SHARE MODE")):
+    lock = sa._dialect_for(sa.make_url(name + "://h/d")).for_update_clause
+    check(name + " nowait", lock(True, True, False), " " + words + " NOWAIT")
+    check(name + " skip locked", lock(False, True, True), " " + words + " SKIP LOCKED")
+    check(name + " shared", lock(False, True, False), " LOCK IN SHARE MODE")
+
 if failures:
     print("\n".join(failures))
     sys.exit(1)

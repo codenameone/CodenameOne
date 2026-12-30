@@ -151,7 +151,8 @@ def change_policy(s, wanted, actor):
         raise Status(400, "Each rush hour ends after it starts, and the morning one comes first")
     if n("rushExtraPct") < 0 or n("rushExtraPct") > 200:
         raise Status(400, "Rush-hour traffic adds between 0% and 200%")
-    # One at a time, or what two of them send could end up mixed.
+    # One at a time, or what two of them send could end up mixed. See publish.
+    s.commit()
     with _lock:
         out = _store_policy(s, wanted, n, rush)
         s.commit()
@@ -728,9 +729,12 @@ def history(s, limit):
 
 def publish(s, body):
     """Runs ``body`` under the planner's lock and commits it; then tells the
-    board and the technicians whose day changed."""
+    board and the technicians whose day changed. What the request changed before
+    is stored first: the plan may need a row that it holds, and would wait for
+    it while the request waits for the plan's lock, which no database sees."""
     from fieldline.field import notices
     from fieldline.live import live_hub
+    s.commit()
     with _lock:
         run = body()
         s.commit()

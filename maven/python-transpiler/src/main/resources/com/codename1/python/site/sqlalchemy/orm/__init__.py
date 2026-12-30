@@ -600,6 +600,11 @@ class Mapper:
                 v = origs[i].type.result(values[i])
                 sv[j] = v
                 st.snapshot[j] = v
+        if populate and not fresh:
+            # What it refers to is read again too, or a flush would put the
+            # foreign key of the old one back.
+            for k in m.relationships:
+                sv[m.relationships[k].idx] = _UNSET
         if fresh and session is not None:
             st.session = session
             st.persistent = True

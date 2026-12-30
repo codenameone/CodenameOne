@@ -2448,8 +2448,12 @@ class MySQLDialect(_Dialect):
         return " \nLIMIT ?, ?"
 
     def for_update_clause(self, nowait, read, skip_locked):
-        # The older words for a shared lock, which MariaDB knows too.
-        return (" LOCK IN SHARE MODE" if read else " FOR UPDATE") + _for_update(nowait, skip_locked)
+        # SQLAlchemy writes LOCK IN SHARE MODE NOWAIT, which MySQL refuses: there
+        # only the newer words take an option. MariaDB knows only the older ones.
+        options = _for_update(nowait, skip_locked)
+        if not read:
+            return " FOR UPDATE" + options
+        return (" FOR SHARE" if options and self.name == "mysql" else " LOCK IN SHARE MODE") + options
 
     def isolation_statement(self, level):
         return "SET SESSION TRANSACTION ISOLATION LEVEL " + _level(self, level)

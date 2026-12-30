@@ -26,7 +26,7 @@ from api import ADMIN, DEMO_PASSWORD, DISPATCHER, PASSWORD, get, ok, post, put, 
 
 from fieldline import db
 from fieldline.account import accounts, preferences
-from fieldline.domain import Preference, Profile, ScheduleChange, ScheduleRun, SignIn
+from fieldline.domain import Preference, Profile, ScheduleChange, ScheduleRun, SignIn, Technician
 from fieldline.field import crew, notices, planner
 from fieldline.push import push_devices
 from fieldline.web import Status
@@ -156,6 +156,34 @@ def test_two_requests_that_replan_do_not_wait_for_each_other(app, monkeypatch):
     assert answers == [200]
 
 
+def test_who_waits_for_the_planner_holds_no_row(app):
+    # The plan may need the row, and would wait for it while it has the lock.
+    if db.engine().url.get_backend_name() == "sqlite":
+        pytest.skip("SQLite has one writer")
+    username = technician("waiting")
+    mine = token(app.test_client(), username, PASSWORD)
+    stored = ok(get(app.test_client(), "/api/my/availability", token=mine))
+    answers = []
+
+    def save():
+        answers.append(put(app.test_client(), "/api/my/availability", token=mine, body=stored).status_code)
+
+    other = threading.Thread(target=save)
+    s = db.session()
+    try:
+        with planner._lock:
+            other.start()
+            other.join(2)
+            assert other.is_alive(), "it waits for the lock"
+            tech = select(Technician).where(Technician.username == username)
+            assert s.scalars(tech.with_for_update(nowait=True)).one().username == username
+            s.rollback()
+    finally:
+        s.close()
+        other.join(60)
+    assert answers == [200]
+
+
 def test_who_is_no_admin_any_more_changes_nobody(client):
     # As when two admins withdraw each other's role at the same moment, and this
     # is the second.
@@ -184,6 +212,13 @@ def test_what_is_no_text_or_no_yes_is_not_taken_for_it(client):
     mine = token(client, username, PASSWORD)
     assert post(client, "/api/account/delete", token=mine, body={"password": 5}).status_code == 400
     assert put(client, "/api/account/preferences", token=mine, body={"theme": 5}).status_code == 400
+    # A body may be nested deeper than the stack goes, and is read all the way.
+    for opened, closed in (("[", "]"), ('{"a":', "}")):
+        for inside, code in (("0", 200), ("NaN", 400)):
+            deep = '{"theme":"dark","unused":' + opened * 700 + inside + closed * 700 + "}"
+            answer = client.put("/api/account/preferences", data=deep, content_type="application/json",
+                                headers={"Authorization": "Bearer " + mine})
+            assert answer.status_code == code
 
 
 def test_who_holds_an_account_makes_the_next_wait(client):

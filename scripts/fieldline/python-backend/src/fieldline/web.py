@@ -85,14 +85,25 @@ def body():
     return value
 
 
-def _storable(value):
+def _storable(body):
     """Whether the database can hold what a body says: Python reads ``NaN``,
     numbers of any size and half a character, which JSON has no meaning for,
     and PostgreSQL keeps no text with a NUL in it."""
-    if isinstance(value, dict):
-        return all(_storable(k) and _storable(v) for k, v in value.items())
-    if isinstance(value, list):
-        return all(_storable(v) for v in value)
+    # Not by recursion: a short body can be nested deeper than the stack.
+    left = [body]
+    while left:
+        value = left.pop()
+        if isinstance(value, dict):
+            left.extend(value.keys())
+            left.extend(value.values())
+        elif isinstance(value, list):
+            left.extend(value)
+        elif not _is_storable(value):
+            return False
+    return True
+
+
+def _is_storable(value):
     if isinstance(value, str):
         try:
             value.encode("utf-8")

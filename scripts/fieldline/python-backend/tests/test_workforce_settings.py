@@ -120,11 +120,16 @@ def _entry(tech, name, kind, start):
 
 
 def _ends(client, username, tech):
-    """The start of the open shift, and when each entry ended."""
+    """The start of the open shift, and when each entry ended. Asking for the
+    first also ends what was forgotten."""
     at = ok(get(client, "/api/my/day", username))["clockedInAt"]
+    return at, _stored_ends(tech)
+
+
+def _stored_ends(tech):
     s = db.session()
     try:
-        return at, {e.id[2:]: e.end_at for e in s.scalars(select(TimeEntry).where(TimeEntry.tech_id == tech)).all()}
+        return {e.id[2:]: e.end_at for e in s.scalars(select(TimeEntry).where(TimeEntry.tech_id == tech)).all()}
     finally:
         s.close()
 
@@ -171,7 +176,9 @@ def test_a_job_finished_long_afterwards_ends_with_its_shift(client):
         s.commit()
     finally:
         s.close()
-    assert _ends(client, username, tech) == (0, {"a": start + _limit(), "b": start + _limit()})
+    ends = {"a": start + _limit(), "b": start + _limit()}
+    assert _stored_ends(tech) == ends
+    assert _ends(client, username, tech) == (0, ends)
 
 
 def test_of_two_shifts_of_one_minute_the_same_stays(client):
