@@ -92,8 +92,9 @@ class URLImageTest extends UITestBase {
         img2.fetch();
 
         // Until it is stored: a request that is still on its way after this test
-        // is in the queue that the next one expects to be empty.
-        long end = System.currentTimeMillis() + 20000;
+        // is in the queue that the next one expects to be empty. The wait ends before
+        // EDTTestInterceptor gives up on the test, and on the EDT with it.
+        long end = System.currentTimeMillis() + 3500;
         while (!(com.codename1.io.Storage.getInstance().exists("storageKey2")
                 && NetworkManager.getInstance().isQueueIdle()) && System.currentTimeMillis() < end) {
             com.codename1.ui.DisplayTest.flushEdt();

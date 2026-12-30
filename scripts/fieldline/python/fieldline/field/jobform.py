@@ -790,18 +790,28 @@ class JobForm:
                 self._advancing = False
                 self._updateBar()
 
+            # The server can take its time over the plan: the step shows here, and is
+            # worked on, before it answers with the job as it was at the step.
+            before = self._writes
+            self._reads += 1
+            mine = self._reads
+
             def updated(answer):
                 # The second of two quick taps would be on the button for the
                 # step after this.
                 CN.setTimeout(_REST, rested)
+                overtaken = before != self._writes or mine < self._answered
                 self._writes += 1
-                if self._changed is not None:
-                    self._update(answer)
-                    self._changed()
-                elif to == "COMPLETED":
+                if self._changed is None and to == "COMPLETED":
                     self._close()
+                    return
+                if overtaken:
+                    self._refill()
                 else:
+                    self._answered = mine
                     self._update(answer)
+                if self._changed is not None:
+                    self._changed()
 
             jobactions.set_(self._job.id(), to, updated, refused)
 

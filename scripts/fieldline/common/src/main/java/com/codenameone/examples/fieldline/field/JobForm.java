@@ -1117,6 +1117,10 @@ public final class JobForm {
             return;
         }
         String to = "ON_SITE".equals(from) ? "COMPLETED" : "EN_ROUTE".equals(from) ? "ON_SITE" : "EN_ROUTE";
+        // The server can take its time over the plan: the step shows here, and is
+        // worked on, before it answers with the job as it was at the step.
+        final int before = writes;
+        final int mine = ++reads;
         JobActions.set(job.id(), to, updated -> {
             // On the phone's own copy that is at once, and the second of two quick
             // taps would be on the button for the step after this.
@@ -1124,14 +1128,20 @@ public final class JobForm {
                 advancing = false;
                 updateBar();
             });
+            boolean overtaken = before != writes || mine < answered;
             writes++;
-            if (changed != null) {
-                update(updated);
-                changed.run();
-            } else if ("COMPLETED".equals(to)) {
+            if (changed == null && "COMPLETED".equals(to)) {
                 close();
+                return;
+            }
+            if (overtaken) {
+                refill();
             } else {
+                answered = mine;
                 update(updated);
+            }
+            if (changed != null) {
+                changed.run();
             }
         }, (code, why) -> {
             advancing = false;

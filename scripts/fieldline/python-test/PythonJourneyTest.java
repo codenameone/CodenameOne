@@ -92,6 +92,10 @@ public class PythonJourneyTest extends AbstractTest {
         until(() -> findByName("checklist") != null, 20000, "the job's checklist");
         waitFor(1000);
         shot("job");
+        int lines = 0;
+        while (findByName("check-" + lines + "-PASS") != null) {
+            lines++;
+        }
         // What is typed while an answer is stored and the job read again stays.
         CN.callSeriallyAndWait(() -> {
             press("check-0-FAIL");
@@ -109,14 +113,18 @@ public class PythonJourneyTest extends AbstractTest {
         until(() -> findByName("jobAction") instanceof Button && enabled("jobAction"), 20000, "the next step");
         waitFor(3000);
         assertEqual("I've arrived", ((Button) findByName("jobAction")).getText());
-        // Arrive and answer the rest: the customer can sign then.
+        // Arrive and answer the rest: the customer can sign then. The server answers
+        // the arrival when the plan is made again, after some of the lines are
+        // answered, and must not take them back.
         click("jobAction");
         until(() -> "Complete job".equals(((Button) findByName("jobAction")).getText()), 20000, "the work on site");
         assertFalse(enabled("getSignature"));
-        for (int i = 1; findByName("check-" + i + "-PASS") != null; i++) {
+        for (int i = 1; i < lines; i++) {
             click("check-" + i + "-PASS");
         }
-        until(() -> enabled("getSignature"), 20000, "the customer's turn");
+        // A screen that is filled while it moves is without its lines for a moment.
+        until(() -> enabled("getSignature")
+                && !Display.getInstance().getCurrent().getAnimationManager().isAnimating(), 20000, "the customer's turn");
         // An answer that changes while the record is stored is signed as it is then.
         CN.callSeriallyAndWait(() -> {
             press("getSignature");
