@@ -805,7 +805,8 @@ on the page and can scan it with a phone.
 `https://cn1.co/<slug>/<code>` is an <<analytics-invites,invitation>>, shown on the
 same page. To make the app share this form, set `invite.domain` to `cn1.co` and
 `invite.slug` to the slug in the console's invite settings, even when `install.slug`
-names another. The app's older links keep working.
+names another. Links the app already shared on `cloud.codenameone.com` keep working.
+Links on an `invite.domain` of your own don't: the app no longer opens them.
 
 IMPORTANT: Before you ship an iOS version that shares short invites, register
 `https://cn1.co/<slug>/` as an Advanced App Clip Experience in App Store Connect.

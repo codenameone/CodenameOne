@@ -38,6 +38,14 @@ class InviteManifestFragmentsTest {
 
     private static final String HOST = "cloud.codenameone.com";
 
+    private static String receivingFilter(String data) {
+        return "<intent-filter android:autoVerify=\"true\">"
+                + "<action android:name=\"android.intent.action.VIEW\" />"
+                + "<category android:name=\"android.intent.category.DEFAULT\" />"
+                + "<category android:name=\"android.intent.category.BROWSABLE\" />"
+                + data + "</intent-filter>";
+    }
+
     @Test
     void filterCarriesAutoVerifyAndTheInvitePath() {
         String out = InviteManifestFragments.injectAppLinks("", HOST, null);
@@ -113,8 +121,8 @@ class InviteManifestFragmentsTest {
 
     @Test
     void aBroaderPrefixOnTheSameHostDoesCoverTheInviteLinks() {
-        String existing = "<data android:scheme=\"https\" android:host=\"" + HOST + "\" "
-                + "android:pathPrefix=\"/i/\" />";
+        String existing = receivingFilter("<data android:scheme=\"https\" android:host=\""
+                + HOST + "\" android:pathPrefix=\"/i/\" />");
         assertTrue(InviteManifestFragments.declaresInviteLinks(existing, HOST, "acme"),
                 "/i/ accepts /i/acme/<code> and needs no second filter");
         assertEquals(existing, InviteManifestFragments.injectAppLinks(existing, HOST, "acme"));
@@ -129,7 +137,8 @@ class InviteManifestFragmentsTest {
 
     @Test
     void aHostFilterWithNoPathAtAllCoversEveryPathOnIt() {
-        String existing = "<data android:scheme=\"https\" android:host=\"" + HOST + "\" />";
+        String existing = receivingFilter("<data android:scheme=\"https\" android:host=\""
+                + HOST + "\" />");
         assertTrue(InviteManifestFragments.declaresInviteLinks(existing, HOST, "acme"));
     }
 
@@ -154,12 +163,10 @@ class InviteManifestFragmentsTest {
 
     @Test
     void oneFilterThatReallyCoversThemIsStillRecognized() {
-        String existing = "<intent-filter>"
-                + "<data android:scheme=\"https\" android:host=\"other.example.com\" "
-                + "android:pathPrefix=\"/x/\" /></intent-filter>"
-                + "<intent-filter>"
-                + "<data android:scheme=\"https\" android:host=\"" + HOST + "\" "
-                + "android:pathPrefix=\"/i/\" /></intent-filter>";
+        String existing = receivingFilter("<data android:scheme=\"https\" "
+                + "android:host=\"other.example.com\" android:pathPrefix=\"/x/\" />")
+                + receivingFilter("<data android:scheme=\"https\" android:host=\"" + HOST
+                + "\" android:pathPrefix=\"/i/\" />");
         assertTrue(InviteManifestFragments.declaresInviteLinks(existing, HOST, "acme"));
         assertEquals(existing, InviteManifestFragments.injectAppLinks(existing, HOST, "acme"));
     }
@@ -249,6 +256,19 @@ class InviteManifestFragmentsTest {
         assertFalse("/other/ABC123xxxxxxxxxxxxxxxx".matches(pattern));
         assertFalse(xml.contains("pathPrefix"));
         assertEquals(xml, InviteManifestFragments.injectShortLinks(xml, "cn1.co", "acme"));
+        String mine = "<intent-filter android:autoVerify=\"true\"><action android:name=\"android.intent.action.VIEW\" />"
+                + "<category android:name=\"android.intent.category.DEFAULT\" />"
+                + "<category android:name=\"android.intent.category.BROWSABLE\" />"
+                + "<data android:scheme=\"https\" android:host=\"cn1.co\" "
+                + "android:pathPrefix=\"/%s/\" /></intent-filter>";
+        String other = String.format(mine, "account");
+        assertEquals(other + xml, InviteManifestFragments.injectShortLinks(other, "cn1.co", "acme"));
+        String same = String.format(mine, "acme");
+        assertEquals(same, InviteManifestFragments.injectShortLinks(same, "cn1.co", "acme"));
+        String http = same.replace("https", "http");
+        String inert = same.replace(" android:autoVerify=\"true\"", "");
+        assertEquals(inert + xml, InviteManifestFragments.injectShortLinks(inert, "cn1.co", "acme"));
+        assertEquals(http + xml, InviteManifestFragments.injectShortLinks(http, "cn1.co", "acme"));
         assertEquals("", InviteManifestFragments.injectShortLinks("", "", "acme"));
     }
 }

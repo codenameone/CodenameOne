@@ -96,6 +96,8 @@ class InviteUrlParsingTest extends UITestBase {
             assertEquals("https://cloud.codenameone.com", Invites.getLinkBase(),
                     "the short domain serves no API");
             Invites.setLinkBase("https://links.example.com");
+            assertNull(Invites.extractCode("https://cn1.co/acme/" + code),
+                    "another link service never issued this code");
             assertTrue(Invites.create(InviteRequest.create().build()).getUrl().startsWith("https://links.example.com/i/acme/"),
                     "a base the application set wins");
         } finally {

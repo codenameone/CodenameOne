@@ -248,21 +248,21 @@ public final class InviteAppClipBuilder {
           .append("    if (url == nil) { return nil; }\n")
           .append("    NSURLComponents *c = [NSURLComponents componentsWithURL:url\n")
           .append("            resolvingAgainstBaseURL:NO];\n")
+          .append("    NSMutableArray<NSString *> *parts = [NSMutableArray array];\n")
+          .append("    for (NSString *p in [c.percentEncodedPath componentsSeparatedByString:@\"/\"]) {\n")
+          .append("        if (p.length > 0) { [parts addObject:p]; }\n")
+          .append("    }\n")
+          .append(shortHost.length() == 0 ? "" : "    // A short link is /<slug>/<code> on a host of its own, and its query\n"
+                  + "    // is ignored, as the installed app ignores it.\n"
+                  + "    if (c.host != nil && [c.host caseInsensitiveCompare:@\"" + escapeObjC(shortHost)
+                  + "\"] == NSOrderedSame) {\n"
+                  + "        return parts.count == 2 ? [parts[1] stringByRemovingPercentEncoding] : nil;\n"
+                  + "    }\n")
           .append("    for (NSURLQueryItem *item in c.queryItems) {\n")
           .append("        if ([item.name isEqualToString:@\"cn1_invite\"] && item.value.length > 0) {\n")
           .append("            return item.value;\n")
           .append("        }\n")
           .append("    }\n")
-          .append("    NSMutableArray<NSString *> *parts = [NSMutableArray array];\n")
-          .append("    for (NSString *p in [c.percentEncodedPath componentsSeparatedByString:@\"/\"]) {\n")
-          .append("        if (p.length > 0) { [parts addObject:p]; }\n")
-          .append("    }\n")
-          .append(shortHost.length() == 0 ? "" : "    // A short link is /<slug>/<code> on a host of its own.\n"
-                  + "    if (parts.count == 2 && c.host != nil\n"
-                  + "            && [c.host caseInsensitiveCompare:@\"" + escapeObjC(shortHost)
-                  + "\"] == NSOrderedSame) {\n"
-                  + "        return [parts[1] stringByRemovingPercentEncoding];\n"
-                  + "    }\n")
           .append("    if (parts.count < 2 || ![parts[0] isEqualToString:@\"i\"]) { return nil; }\n")
           .append("    NSString *last = [parts lastObject];\n")
           .append("    return [last stringByRemovingPercentEncoding];\n")

@@ -24,6 +24,7 @@ package com.codename1.maven;
 
 import com.codename1.builders.BuildException;
 import java.io.File;
+import java.util.Properties;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -57,7 +58,18 @@ public class InstallLinkMojo extends AbstractCN1Mojo {
             getLog().warn("Not a Codename One project directory; skipping install-link.");
             return;
         }
-        if (properties == null || !InstallLinkPublisher.isConfigured(properties)) {
+        Properties settings = new Properties();
+        if (properties != null) {
+            settings.putAll(properties);
+        }
+        // -Dcodename1.arg.install.* wins over the settings file, as it does for a build.
+        Properties user = getSession() == null ? new Properties() : getSession().getUserProperties();
+        for (String key : user.stringPropertyNames()) {
+            if (key.startsWith("codename1.")) {
+                settings.setProperty(key, user.getProperty(key));
+            }
+        }
+        if (!InstallLinkPublisher.isConfigured(settings)) {
             throw new MojoFailureException(InstallLinkPublisher.NOT_CONFIGURED);
         }
         File qr = qrFile != null ? qrFile
@@ -65,7 +77,7 @@ public class InstallLinkMojo extends AbstractCN1Mojo {
         try {
             String base = LaunchpadPublisher.baseUrl(baseUrl);
             String jwt = new StoreMetadata(MavenLog.of(getLog())).resolveToken(token, base);
-            new InstallLinkPublisher(MavenLog.of(getLog())).publish(base, jwt, properties, qr);
+            new InstallLinkPublisher(MavenLog.of(getLog())).publish(base, jwt, settings, qr);
         } catch (BuildException e) {
             throw new MojoFailureException(e.getMessage(), e);
         }

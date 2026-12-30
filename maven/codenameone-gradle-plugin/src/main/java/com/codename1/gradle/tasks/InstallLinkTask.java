@@ -31,9 +31,11 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
+import java.util.Map;
 import java.util.Properties;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
+import org.gradle.api.provider.MapProperty;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.Internal;
@@ -50,6 +52,10 @@ public abstract class InstallLinkTask extends DefaultTask {
     /// The project's `codenameone_settings.properties`.
     @Internal
     public abstract Property<File> getSettingsFile();
+
+    /// The `codename1.*` overrides of this build, as in [Cn1Task#getUserProperties()].
+    @Internal
+    public abstract MapProperty<String, String> getUserProperties();
 
     /// Where the QR code is saved, as SVG.
     @Internal
@@ -71,6 +77,9 @@ public abstract class InstallLinkTask extends DefaultTask {
             settings.load(in);
         } catch (IOException e) {
             throw new GradleException("Couldn't read " + getSettingsFile().get() + ": " + e.getMessage(), e);
+        }
+        for (Map.Entry<String, String> e : getUserProperties().get().entrySet()) {
+            settings.setProperty(e.getKey(), e.getValue());
         }
         if (!InstallLinkPublisher.isConfigured(settings)) {
             throw new GradleException(InstallLinkPublisher.NOT_CONFIGURED);

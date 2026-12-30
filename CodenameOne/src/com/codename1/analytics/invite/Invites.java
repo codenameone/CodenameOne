@@ -1902,11 +1902,13 @@ public final class Invites {
         if (host == null) {
             return null;
         }
-        if (SHORT_DOMAIN.equalsIgnoreCase(host)) {
-            return codeFromShortUrl(q < 0 ? url : url.substring(0, q));
-        }
         String base = getLinkBase();
         String expected = hostOf(base);
+        if (SHORT_DOMAIN.equalsIgnoreCase(host) && hostOf(DEFAULT_BASE_URL).equalsIgnoreCase(expected)) {
+            // Only where the default service answers for the invites: with another link service the
+            // code would be claimed against a server that never issued it.
+            return codeFromShortUrl(q < 0 ? url : url.substring(0, q));
+        }
         if (expected == null || !host.regionMatches(true, 0, expected, 0, expected.length())
                 || host.length() != expected.length()) {
             return null;

@@ -91,7 +91,7 @@ final class InviteManifestFragments {
 
     /**
      * Returns {@code existing} with the filter of the short invite links
-     * appended, unless it already names their host.
+     * appended, unless one of its filters already accepts them.
      *
      * <p>The pattern spells out the code's 22 characters, so the installed app
      * does not take over the install page at {@code /<slug>}, its QR code or its
@@ -104,12 +104,17 @@ final class InviteManifestFragments {
      */
     static String injectShortLinks(String existing, String host, String slug) {
         String current = existing == null ? "" : existing;
-        if (host.length() == 0 || declaresHost(current, host)) {
+        if (host.length() == 0) {
             return current;
         }
+        String pattern = "android:pathPattern=\"/" + slug + "/......................\"";
+        for (String block : filterBlocks(current)) {
+            if (covers(block, host, "/" + slug + "/", pattern)) {
+                return current;
+            }
+        }
         return current + filter(host, slug).replace(
-                "android:pathPrefix=\"" + pathPrefix(slug) + "\"",
-                "android:pathPattern=\"/" + slug + "/......................\"");
+                "android:pathPrefix=\"" + pathPrefix(slug) + "\"", pattern);
     }
 
     /**
@@ -146,7 +151,7 @@ final class InviteManifestFragments {
         // filter was suppressed although neither one would ever open an invite
         // link.
         for (String block : filterBlocks(existing)) {
-            if (coversInviteLinks(block, host, slug)) {
+            if (covers(block, host, pathPrefix(slug), null)) {
                 return true;
             }
         }
@@ -192,13 +197,38 @@ final class InviteManifestFragments {
     /**
      * Whether one filter accepts the invite links on {@code host}.
      *
-     * @param block the single filter
-     * @param host  the invite link host
-     * @param slug  this application's path segment, may be empty
+     * @param block   the single filter
+     * @param host    the invite link host
+     * @param prefix  what the path of every invite link starts with
+     * @param pattern a path attribute that accepts them as well, or null
      * @return true when this filter alone covers them
      */
-    private static boolean coversInviteLinks(String block, String host, String slug) {
+    private static boolean covers(String block, String host, String prefix, String pattern) {
         if (!declaresHost(block, host)) {
+            return false;
+        }
+        // What the filter DOES, not only what it points at.
+        //
+        // Host, scheme and path were the whole test, so a filter naming the
+        // invite host and path for some other purpose -- no VIEW action, no
+        // BROWSABLE category -- counted as coverage and suppressed the
+        // generated one. Android hands a web link only to a filter that
+        // declares all three, so the invite links then opened the browser
+        // for ever, which is the exact failure the emitted filter exists to
+        // prevent.
+        //
+        // autoVerify belongs in the same test on modern Android: from API 31
+        // an unverified web link does not reach the app at all, it goes
+        // straight to the browser. A filter without it does not cover
+        // anything this feature needs.
+        //
+        // The cost of being strict here is a second filter beside the
+        // developer's, which is harmless -- and better than the alternative
+        // in exactly the way the block comment above this class describes.
+        if (block.indexOf("android.intent.action.VIEW") < 0
+                || block.indexOf("android.intent.category.BROWSABLE") < 0
+                || block.indexOf("android.intent.category.DEFAULT") < 0
+                || block.indexOf("android:autoVerify=\"true\"") < 0) {
             return false;
         }
         // The scheme too, in this same filter. An http-only filter on the
@@ -210,7 +240,9 @@ final class InviteManifestFragments {
         if (block.indexOf("android:scheme=\"https\"") < 0) {
             return false;
         }
-        String prefix = pathPrefix(slug);
+        if (pattern != null && block.indexOf(pattern) >= 0) {
+            return true;
+        }
         // Any pathPrefix that is a prefix of ours covers our links: a filter
         // on "/i/" accepts "/i/<slug>/<code>". The reverse is not true, and a
         // longer or unrelated prefix leaves the invite links uncovered.

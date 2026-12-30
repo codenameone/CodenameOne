@@ -181,6 +181,7 @@ final class ToolSupport {
             t.setDescription("Updates the app's cn1.co install link from its install.* build hints and saves the QR"
                     + " code.");
             t.getSettingsFile().set(layout.settingsFile());
+            t.getUserProperties().set(userProperties);
             t.getQrFile().set(project.getProviders().gradleProperty("qrFile").map(project::file)
                     .orElse(project.getLayout().getBuildDirectory()
                             .file(com.codename1.maven.InstallLinkPublisher.QR_FILE)
