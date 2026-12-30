@@ -1053,4 +1053,62 @@ class ToolbarTest extends UITestBase {
         assertSame(toolbar.getMenuBar(), form.getMenuBar(), "the toolbar's menu bar is the form's");
         assertSame(back, form.getBackCommand(), "the back command survives the refresh");
     }
+
+    /// A tap outside an open drawer closes it, so nothing under it can be reached, and a
+    /// screen reader is given the menu alone. The screen under it kept its nodes, at bounds the
+    /// drawer covers: a swipe past the menu's last item walked into the content it covered.
+    @FormTest
+    void aScreenReaderReadsAnOpenSideMenuAloneAndTheScreenAgainOnceItCloses() throws Exception {
+        final int[] fired = new int[1];
+        Toolbar toolbar = formWithOpenSideMenu(fired);
+        Form form = toolbar.getComponentForm();
+        form.add(BorderLayout.CENTER, new Button("Behind"));
+        form.revalidate();
+        assertTrue(toolbar.isSideMenuShowing());
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot open =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(open, "Entry"), "the menu is read");
+        assertFalse(hasLabel(open, "Behind"), "what the menu covers is not");
+
+        toolbar.closeSideMenu();
+        awaitAnimations(form);
+        assertFalse(toolbar.isSideMenuShowing());
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot closed =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(closed, "Behind"), "closed, the screen is read again");
+        assertFalse(hasLabel(closed, "Entry"));
+    }
+
+    private static boolean hasLabel(com.codename1.ui.accessibility.AccessibilityTreeSnapshot tree, String label) {
+        for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (label.equals(n.getLabel())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private Toolbar formWithOpenSideMenu(final int[] backFired) throws Exception {
+        Toolbar.setOnTopSideMenu(true);
+        Form form = new Form("Menu", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        toolbar.addCommandToSideMenu("Entry", null, evt -> { });
+        form.setBackCommand(new Command("Back") {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                backFired[0]++;
+            }
+        });
+        form.show();
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        toolbar.openSideMenu();
+        awaitAnimations(form);
+        assertTrue(toolbar.isSideMenuShowing(), "the side menu opened");
+        // the slide out runs on the EDT this test holds: closed without it, the menu is gone
+        // as soon as it is asked to go
+        disableSideMenuAnimation(toolbar, "sidemenuDialog");
+        return toolbar;
+    }
 }

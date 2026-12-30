@@ -732,6 +732,7 @@ public class SettingsPanel extends Container {
 
     private static void showChoiceMenu(final ChoiceSetting s, final Button value) {
         final Dialog menu = new Dialog(BoxLayout.y());
+        menu.setNativeWindowMode(false);
         menu.setName("settingsChoiceMenu." + s.getKey());
         menu.setDisposeWhenPointerOutOfBounds(true);
         String item = uiid("SettingsChoiceItem", "MenuItem");

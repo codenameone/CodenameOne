@@ -649,6 +649,7 @@ public class Dialog extends Form implements AbstractDialog {
         // On a desktop the first button takes the focus and the wheel scrolls a long message;
         // elsewhere the message keeps the focus, which is how arrow keys scroll it.
         t.setFocusable(!Display.getInstance().isDesktop());
+        t.getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.STATIC_TEXT);
         return show(title, t, defaultCommand, cmds, type, icon, timeout, transition);
     }
 
@@ -713,6 +714,7 @@ public class Dialog extends Form implements AbstractDialog {
         // On a desktop the first button takes the focus and the wheel scrolls a long message;
         // elsewhere the message keeps the focus, which is how arrow keys scroll it.
         t.setFocusable(!Display.getInstance().isDesktop());
+        t.getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.STATIC_TEXT);
         return show(title, t, cmds);
     }
 

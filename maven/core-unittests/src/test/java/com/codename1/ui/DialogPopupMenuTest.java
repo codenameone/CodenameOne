@@ -29,8 +29,12 @@ import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// A popup menu opens over its button, inside the window, and says what was picked.
 class DialogPopupMenuTest extends UITestBase {
@@ -43,6 +47,9 @@ class DialogPopupMenuTest extends UITestBase {
                 "with no current item, below the button");
         assertArrayEquals(new int[] {60, 220, 120, 230}, Dialog.popupMenuPosition(button, 120, 230, 400, 600, 215),
                 "too tall to reach up, so below");
+        assertArrayEquals(new int[] {830, 710, 160, 90},
+                Dialog.popupMenuPosition(new Rectangle(950, 760, 40, 20), 160, 90, 1000, 800, -1),
+                "pushed up and in at the window's corner");
         assertArrayEquals(new int[] {0, 0, 400, 600}, Dialog.popupMenuPosition(button, 900, 900, 400, 600, 10),
                 "never larger than the window");
     }
@@ -74,5 +81,48 @@ class DialogPopupMenuTest extends UITestBase {
             }
         });
         assertSame(pick, menu.showPopupMenu(anchor, item));
+    }
+
+    /// A desktop message box puts its buttons in a trailing row, never the phone theme's
+    /// edge-to-edge grid, and accents the default (Enter) button; Escape maps to cancel.
+    @com.codename1.junit.EdtTest
+    void desktopDialogButtonsAreATrailingRowWithAnAccentedDefault() {
+        implementation.setDesktop(true);
+        java.util.Hashtable<String, Object> t = new java.util.Hashtable<String, Object>();
+        t.put("@dlgCommandGridBool", "true");
+        t.put("RaisedButton.bgColor", "3366ff");
+        com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(t);
+        try {
+            Dialog d = new Dialog("Delete");
+            Command cancel = new Command("Cancel");
+            Command ok = new Command("Delete");
+            d.placeButtonCommands(new Command[] {cancel, ok});
+            d.setDefaultCommand(ok);
+            Container area = commandArea(d);
+            assertNotNull(area);
+            assertTrue(area.getLayout() instanceof com.codename1.ui.layouts.FlowLayout, "a row, not a grid");
+            assertEquals(Component.RIGHT, ((com.codename1.ui.layouts.FlowLayout) area.getLayout()).getAlign());
+            Button last = (Button) area.getComponentAt(1);
+            assertSame(ok, last.getCommand(), "the default button is rightmost");
+            assertEquals("RaisedButton", last.getUIID(), "the default button is accented");
+            assertNotEquals("RaisedButton", area.getComponentAt(0).getUIID());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    private static Container commandArea(Container c) {
+        for (Component k : c) {
+            if (k instanceof Container) {
+                if ("DialogCommandArea".equals(k.getUIID())) {
+                    return (Container) k;
+                }
+                Container f = commandArea((Container) k);
+                if (f != null) {
+                    return f;
+                }
+            }
+        }
+        return null;
     }
 }
