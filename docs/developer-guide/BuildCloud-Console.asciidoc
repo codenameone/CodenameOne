@@ -34,6 +34,30 @@ image::img/console-submissions.png["The Submissions page with the App Store Conn
 
 The *Secrets* page accepts the same files for the server-side keys your own backend uses.
 
+[[console-secrets]]
+=== Controlling who can fetch app secrets
+
+The *Secrets* page also holds the values your app reads at runtime with `Secrets.get` (see <<secrets-from-the-cloud>>). Save such a value under a name that starts with `app.`: the secret `app.maps.key` is what `Secrets.get("maps.key")` returns.
+
+By default the build key inside your app is enough to fetch these secrets. On the Enterprise plan you can require an App Shield token instead, under *Who can fetch app secrets*:
+
+. Under *Protect your first app*, enter the package name and platform. An iOS app also needs its Apple team ID and bundle ID. If you ship on both platforms, add the app once for each.
+. For Android, save a Google service account that has access to the app as the secret `attest.google.serviceAccountJson`.
+. Build the app with App Shield (see <<app-shield>>) and run it on a real device. Install the Android app from Google Play, and the iOS app from TestFlight or the App Store.
+. Once a device is attested, choose *Token required* and select *Save*.
+
+image::img/console-secrets-access.png["The Secrets page with an Android app that can require a token and an iOS app that still needs an attested device",scaledwidth=90%]
+
+Until a device is attested, the page lists what's missing and doesn't let you require a token, because every install would lose its secrets.
+
+The console asks you to confirm the change. From then on, `Secrets.get` returns `null` in installed versions that don't send a token, and on devices that can't be attested, unless the value is already cached on the device. Wait until most of your users have a version that sends the token.
+
+The requirement covers every build of the package, whichever platform you set it for. If you ship the app on both Android and iOS, get a device attested on each before you require a token. The dialog warns you when the other platform isn't ready. Desktop and web builds can't send a token, so they can't fetch secrets while one is required.
+
+image::img/console-secrets-require.png["The confirmation dialog, warning that no iOS device has been attested and which installs lose access",scaledwidth=90%]
+
+To undo it, choose *Build key or token* and save again, for each platform where you required a token.
+
 === Submitting a build
 
 Once the credentials are saved, a finished iOS or Android build can be sent to its store from the build's details on the *Builds* page: *Submit to App Store*, *Submit to Google Play* and the other stores the build qualifies for. The *Submissions* page then follows the review: it lists every submission with its store, version and current review state. For what happens on Apple's and Google's side, see <<app-store-submission>>.
