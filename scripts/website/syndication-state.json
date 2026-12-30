@@ -4192,6 +4192,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-30T01:01:12+00:00"
+      },
+      "devto": {
+        "id": 5415760,
+        "url": "https://dev.to/codenameone/your-own-support-chat-in-the-app-and-on-the-web-3a6n",
+        "syndicated_at": "2026-12-30T14:11:58+00:00"
       }
     }
   }
