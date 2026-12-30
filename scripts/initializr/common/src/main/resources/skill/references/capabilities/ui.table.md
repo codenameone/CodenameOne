@@ -15,6 +15,7 @@ GridCell |  | com.codename1.ui.table.GridCell | One cell of a DataGrid as a rend
 GridCellEditor |  | com.codename1.ui.table.GridCellEditor | Edits the cells of a DataGrid column. | 
 GridCellPicker |  | com.codename1.ui.table.GridCellPicker | Takes the taps on the cells of a grid while an editor wants them, the way a spreadsheet puts a reference into the formula being typed when a cell is tapped. | 
 GridCellRenderer |  | com.codename1.ui.table.GridCellRenderer | Paints the cells of a DataGrid column. | 
+GridCellStyler |  | com.codename1.ui.table.GridCellStyler | Gives single cells of a GridColumn a look of their own: bold or italic text, decorations, colours, alignment and wrapping. | 
 GridColumn |  | com.codename1.ui.table.GridColumn | One column of a DataGrid: which column of the model it shows, its title and width, and how its values are painted, compared and edited. | 
 GridFilter |  | com.codename1.ui.table.GridFilter | Decides which rows of a DataGrid are shown. | 
 GridFormatter |  | com.codename1.ui.table.GridFormatter | Turns the values of a GridColumn into the text a cell shows, and the text typed into an editor back into a value. | 

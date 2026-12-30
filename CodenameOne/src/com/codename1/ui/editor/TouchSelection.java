@@ -103,6 +103,7 @@ public final class TouchSelection {
 
     private final Host host;
     private boolean shown;
+    private boolean toolbar = true;
     private int[] startHandle;
     private int[] endHandle;
     private int[][] buttons;
@@ -140,6 +141,29 @@ public final class TouchSelection {
         }
     }
 
+    /// Whether the chrome includes its toolbar; on by default. An editor whose application
+    /// floats its own bar over the selection turns it off, so the two do not cover each other,
+    /// and keeps the handles.
+    ///
+    /// #### Parameters
+    ///
+    /// - `value`: false to show the handles alone
+    public void setToolbarEnabled(boolean value) {
+        toolbar = value;
+        if (!value) {
+            buttons = null;
+        }
+    }
+
+    /// See `setToolbarEnabled`.
+    ///
+    /// #### Returns
+    ///
+    /// true when the toolbar is shown with the handles
+    public boolean isToolbarEnabled() {
+        return toolbar;
+    }
+
     private int radius() {
         return Math.max(6, host.chromeFont().getHeight() / 3);
     }
@@ -168,7 +192,11 @@ public final class TouchSelection {
         g.fillRect(x + e[0] - 1, y + e[1], 2, e[2]);
         g.fillArc(x + e[0] - r, y + e[1] + e[2], r * 2, r * 2, 0, 360);
         endHandle = new int[] {e[0], e[1] + e[2] + r};
-        paintToolbar(g, owner, s, r);
+        if (toolbar) {
+            paintToolbar(g, owner, s, r);
+        } else {
+            buttons = null;
+        }
     }
 
     private void paintToolbar(Graphics g, Component owner, int[] anchor, int r) {

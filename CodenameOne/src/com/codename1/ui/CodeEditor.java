@@ -67,8 +67,12 @@ public class CodeEditor extends AbstractEditorComponent {
     private boolean showLineNumbers = true;
     private int tabSize = 4;
     private CodeCompletionProvider completionProvider;
+    private CodeHoverProvider hoverProvider;
+    private CodeSignatureHelpProvider signatureHelpProvider;
     private final EventDispatcher protectedEditListeners = new EventDispatcher();
     private final EventDispatcher keyListeners = new EventDispatcher();
+    private final EventDispatcher caretListeners = new EventDispatcher();
+    private final EventDispatcher breakpointListeners = new EventDispatcher();
     private boolean singleLine;
 
     /// Enter or the keyboard's action key, in an editor of one line. See `#setSingleLine(boolean)`.
@@ -96,7 +100,7 @@ public class CodeEditor extends AbstractEditorComponent {
     /// #### Parameters
     ///
     /// - `language`: the language id used for syntax highlighting (e.g. `"java"`, `"javascript"`,
-    ///   `"kotlin"`, `"css"`, `"xml"`, `"json"`, `"python"`)
+    ///   `"kotlin"`, `"css"`, `"xml"`, `"json"`, `"python"`, `"vb"` for VBA and StarBasic)
     ///
     /// - `text`: the initial source code
     public CodeEditor(String language, String text) {
@@ -192,6 +196,16 @@ public class CodeEditor extends AbstractEditorComponent {
     public void setShowLineNumbers(boolean show) {
         this.showLineNumbers = show;
         command("setLineNumbers", show ? "1" : "0");
+    }
+
+    /// Sets the size of the code font in device independent pixels; 0 restores the
+    /// size the component's style gives.
+    ///
+    /// #### Parameters
+    ///
+    /// - `dips`: the size, or 0
+    public void setFontSizeDips(int dips) {
+        command("setFontSize", String.valueOf(dips));
     }
 
     /// Returns true if the line-number gutter is shown.
@@ -349,6 +363,79 @@ public class CodeEditor extends AbstractEditorComponent {
         command("scrollToLine", String.valueOf(Math.max(1, line)));
     }
 
+    /// Scrolls the least distance that brings a character offset into view, and not at all
+    /// while it is already in view. Unlike `#scrollToLine(int)` the caret stays where it is,
+    /// so a view kept in step with another one can follow it without taking its place.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset
+    public void revealOffset(int offset) {
+        command("revealOffset", String.valueOf(Math.max(0, offset)));
+    }
+
+    /// Shows a passive second caret: a thin translucent bar that does not blink, marking
+    /// where another view of the same text is, such as the page beside a markup source.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset, or -1 to hide it
+    ///
+    /// - `color`: the bar's RGB colour
+    public void setGhostCaret(int offset, int color) {
+        command("ghostCaret", offset + "," + (color & 0xffffff));
+    }
+
+    /// Retrieves the offset of the passive caret, -1 when none shows. The callback is
+    /// invoked on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the offset
+    public void getGhostCaret(SuccessCallback<Integer> callback) {
+        query("ghostCaret", null, new StringToIntCallback(callback));
+    }
+
+    /// Retrieves the vertical scroll position in pixels. The callback is invoked on the EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the position
+    public void getEditorScrollY(SuccessCallback<Integer> callback) {
+        query("scrollY", null, new StringToIntCallback(callback));
+    }
+
+    /// Sets the vertical scroll position in pixels, clamped to the content. Replacing the
+    /// text scrolls to the top; a view that rewrites its text from another one puts the
+    /// scroll back with this so the reader is not moved.
+    ///
+    /// #### Parameters
+    ///
+    /// - `y`: the position
+    public void setEditorScrollY(int y) {
+        command("setScrollY", String.valueOf(Math.max(0, y)));
+    }
+
+    /// Adds a listener told whenever the caret moves, by the user, by an edit or by code.
+    /// The event's source is this editor; `#getCursorPosition(SuccessCallback)` answers
+    /// where it went.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addCaretListener(ActionListener l) {
+        caretListeners.addListener(l);
+    }
+
+    /// Removes a listener added with `#addCaretListener(ActionListener)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeCaretListener(ActionListener l) {
+        caretListeners.removeListener(l);
+    }
+
     private static String diagnosticsJson(List<CodeDiagnostic> diagnostics) {
         StringBuilder sb = new StringBuilder("[");
         if (diagnostics != null) {
@@ -420,6 +507,28 @@ public class CodeEditor extends AbstractEditorComponent {
         keyListeners.addListener(l);
     }
 
+    /// Adds a listener told when the person clicks or taps the line-number gutter, the
+    /// gesture that toggles a breakpoint in an IDE. The editor keeps no breakpoints itself:
+    /// the listener toggles its own and shows them, typically with
+    /// `#setLineHighlights(List)`. The event's `getKeyEvent()` is the 1-based line.
+    /// A tap on a diagnostic icon in the gutter shows the diagnostic instead.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addBreakpointListener(ActionListener l) {
+        breakpointListeners.addListener(l);
+    }
+
+    /// Removes a listener added with `#addBreakpointListener(ActionListener)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeBreakpointListener(ActionListener l) {
+        breakpointListeners.removeListener(l);
+    }
+
     /// Removes a listener added with `#addKeyListener(ActionListener)`.
     ///
     /// #### Parameters
@@ -427,6 +536,71 @@ public class CodeEditor extends AbstractEditorComponent {
     /// - `l`: the listener
     public void removeKeyListener(ActionListener l) {
         keyListeners.removeListener(l);
+    }
+
+    /// Retrieves the selection: its start and end offsets and the selected text. With nothing
+    /// selected both offsets are the caret's and the text is empty. The callback is invoked on the
+    /// EDT.
+    ///
+    /// #### Parameters
+    ///
+    /// - `callback`: receives the selection
+    public void getSelection(final SuccessCallback<CodeSelection> callback) {
+        query("getSelection", null, new SelectionCallback(callback));
+    }
+
+    private static final class SelectionCallback implements SuccessCallback<String> {
+        private final SuccessCallback<CodeSelection> delegate;
+
+        SelectionCallback(SuccessCallback<CodeSelection> delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public void onSucess(String value) {
+            delegate.onSucess(CodeSelection.parse(value));
+        }
+    }
+
+    /// Sets the provider of hover documentation: resting the mouse on a word, or long-pressing it
+    /// on a touch screen, shows the text the provider gives for that offset in a popup. Passing
+    /// null turns hover documentation off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the hover provider, or null
+    public void setHoverProvider(CodeHoverProvider provider) {
+        this.hoverProvider = provider;
+        command("setHoverEnabled", provider != null ? "1" : "0");
+    }
+
+    /// Returns the hover documentation provider, or null if none is set.
+    ///
+    /// #### Returns
+    ///
+    /// the provider
+    public CodeHoverProvider getHoverProvider() {
+        return hoverProvider;
+    }
+
+    /// Sets the provider of signature help: while the caret is inside the parentheses of a call,
+    /// the signature the provider gives is shown above the line. Passing null turns it off.
+    ///
+    /// #### Parameters
+    ///
+    /// - `provider`: the signature help provider, or null
+    public void setSignatureHelpProvider(CodeSignatureHelpProvider provider) {
+        this.signatureHelpProvider = provider;
+        command("setSignatureHelpEnabled", provider != null ? "1" : "0");
+    }
+
+    /// Returns the signature help provider, or null if none is set.
+    ///
+    /// #### Returns
+    ///
+    /// the provider
+    public CodeSignatureHelpProvider getSignatureHelpProvider() {
+        return signatureHelpProvider;
     }
 
     /// Returns the current completion provider, or null if none is set.
@@ -440,6 +614,14 @@ public class CodeEditor extends AbstractEditorComponent {
             handleCompletionRequest(value);
             return;
         }
+        if ("hover".equals(type) || "signature".equals(type)) {
+            handleDocRequest("hover".equals(type), value);
+            return;
+        }
+        if ("caret".equals(type)) {
+            caretListeners.fireActionEvent(new ActionEvent(this));
+            return;
+        }
         if ("key".equals(type)) {
             int key = "enter".equals(value) ? KEY_ENTER : "tab".equals(value) ? KEY_TAB
                     : "backtab".equals(value) ? KEY_BACK_TAB : "escape".equals(value) ? KEY_ESCAPE
@@ -450,11 +632,76 @@ public class CodeEditor extends AbstractEditorComponent {
             }
             return;
         }
+        if ("gutter".equals(type)) {
+            int line = 0;
+            for (int i = 0; value != null && i < value.length(); i++) {
+                char c = value.charAt(i);
+                if (c < '0' || c > '9') {
+                    return;
+                }
+                line = line * 10 + (c - '0');
+            }
+            if (line > 0) {
+                breakpointListeners.fireActionEvent(new ActionEvent(this, line));
+            }
+            return;
+        }
         if ("protectedEdit".equals(type)) {
             protectedEditListeners.fireActionEvent(new ActionEvent(this));
             return;
         }
         super.onEditorEvent(type, value);
+    }
+
+    /// Hands a provider's answer to the editor on the EDT: a provider that asked a language
+    /// server answers from whatever thread the reply came in on.
+    private void answer(final String name, final String arg) {
+        if (CN.isEdt()) {
+            command(name, arg);
+            return;
+        }
+        CN.callSerially(new Runnable() {
+            @Override
+            public void run() {
+                command(name, arg);
+            }
+        });
+    }
+
+    private void handleDocRequest(final boolean hover, String value) {
+        if (value == null || (hover ? hoverProvider == null : signatureHelpProvider == null)) {
+            return;
+        }
+        int colon = value.indexOf(':');
+        if (colon < 0) {
+            return;
+        }
+        final String reqId = value.substring(0, colon);
+        int c;
+        try {
+            c = Integer.parseInt(value.substring(colon + 1).trim());
+        } catch (NumberFormatException err) {
+            c = 0;
+        }
+        final int offset = c;
+        getText(new SuccessCallback<String>() {
+            @Override
+            public void onSucess(String code) {
+                final String safeCode = code == null ? "" : code;
+                SuccessCallback<String> answer = new SuccessCallback<String>() {
+                    @Override
+                    public void onSucess(String text) {
+                        answer(hover ? "showHover" : "showSignature", reqId + ":" + (text == null ? "" : text));
+                    }
+                };
+                if (hover) {
+                    hoverProvider.getHover(CodeEditor.this, safeCode, offset, answer);
+                } else {
+                    signatureHelpProvider.getSignatureHelp(CodeEditor.this, safeCode, offset,
+                            com.codename1.ui.editor.CodeView.callArgumentIndex(safeCode, offset), answer);
+                }
+            }
+        });
     }
 
     private void handleCompletionRequest(String value) {
@@ -482,7 +729,7 @@ public class CodeEditor extends AbstractEditorComponent {
                 provider.getCompletions(CodeEditor.this, safeCode, cursor, new SuccessCallback<List<CodeCompletion>>() {
                     @Override
                     public void onSucess(List<CodeCompletion> results) {
-                        command("showCompletions", reqId + ":" + toJson(results));
+                        answer("showCompletions", reqId + ":" + toJson(results));
                     }
                 });
             }

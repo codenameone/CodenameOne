@@ -32,7 +32,9 @@ import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /// The application's settings: one registry of `Setting` objects, a generated
 /// settings screen for them and a command that opens it from the right place
@@ -89,6 +91,36 @@ public final class Settings {
     private static final ArrayList<Setting> SETTINGS = new ArrayList<Setting>();
     private static DebugUnlock debugUnlock = DebugUnlock.tapSequence(7);
     private static String title;
+    private static final Map<String, Character> GROUP_ICONS = new HashMap<String, Character>();
+
+    /// Sets the icon a section shows in the tabbed and navigation presentations of
+    /// `SettingsPanel`, the way a desktop Settings window labels each pane of its toolbar.
+    ///
+    /// #### Parameters
+    ///
+    /// - `group`: the section's name
+    /// - `materialIcon`: a `FontImage` material icon, or 0 for none
+    public static void setGroupIcon(String group, char materialIcon) {
+        if (materialIcon == 0) {
+            GROUP_ICONS.remove(group);
+        } else {
+            GROUP_ICONS.put(group, Character.valueOf(materialIcon));
+        }
+    }
+
+    /// The icon `setGroupIcon` gave a section.
+    ///
+    /// #### Parameters
+    ///
+    /// - `group`: the section's name
+    ///
+    /// #### Returns
+    ///
+    /// the material icon, or 0 for none
+    public static char getGroupIcon(String group) {
+        Character c = group == null ? null : GROUP_ICONS.get(group);
+        return c == null ? 0 : c.charValue();
+    }
     private static String versionText;
 
     private Settings() {

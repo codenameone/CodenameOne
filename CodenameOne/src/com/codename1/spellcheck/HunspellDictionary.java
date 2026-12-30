@@ -632,6 +632,20 @@ public final class HunspellDictionary {
         trailingWords = trailing == null ? new HashSet<String>() : trailing;
     }
 
+    /// True when the language's letters are plain Latin -- its TRY set has no accented
+    /// letter -- as in English, where an accent is borrowed and optional.
+    boolean isPlainLatin() {
+        if (tryChars.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < tryChars.length(); i++) {
+            if (tryChars.charAt(i) > 0x7f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /// Is the word correct? A capitalized or all capitals word is also accepted in lower case
     /// (sentence starts, headings), but not the reverse: a name listed capitalized is wrong in
     /// lower case.

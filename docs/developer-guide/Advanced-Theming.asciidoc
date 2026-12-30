@@ -233,6 +233,9 @@ SoftKey, Touch, Bar, Title, Right, Native
 // vale-skip: write-good.TooWordy — 'Minimum' is the precise term for a numeric lower bound; 'least' would imply a comparison rather than a constraint.
 |Minimum size to give to command buttons in the dialog
 
+|dlgDesktopButtonsBool
+|On by default. On a desktop, the commands of a dialog are a row of separate buttons at the trailing edge with the default one accented, whatever `dlgCommandGridBool` and `dlgInvisibleButtons` say. Set it to `false` to keep the layout those constants describe
+
 |dlgCommandGridBool
 |Places the dialog commands in a grid for uniform sizes
 

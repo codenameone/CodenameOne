@@ -39,6 +39,21 @@ import static org.junit.jupiter.api.Assertions.*;
 class DialogTest extends UITestBase {
 
     @FormTest
+    void turningOffPointerDismissalKeepsAModalTheApplicationSet() {
+        com.codename1.components.InteractionDialog d = new com.codename1.components.InteractionDialog("t");
+        d.getSemantics().setModal(true);
+        d.setDisposeWhenPointerOutOfBounds(true);
+        d.setDisposeWhenPointerOutOfBounds(false);
+        assertTrue(d.getSemantics().isModal(), "the application made it modal, not the flag");
+
+        com.codename1.components.InteractionDialog e = new com.codename1.components.InteractionDialog("u");
+        e.setDisposeWhenPointerOutOfBounds(true);
+        assertTrue(e.getSemantics().isModal(), "a dialog a tap outside dismisses is modal to a screen reader");
+        e.setDisposeWhenPointerOutOfBounds(false);
+        assertFalse(e.getSemantics().isModal(), "and stops being so with the flag");
+    }
+
+    @FormTest
     void centeredTitleSupportsThemeDefaultAndRuntimeToggle() {
         Hashtable<String, Object> theme = new Hashtable<String, Object>();
         theme.put("@dialogTitleCenterBool", "true");
@@ -439,5 +454,65 @@ class DialogTest extends UITestBase {
         poller.join();
         assertFalse(offEdt[0], "the waiting thread leaves the deadline to the EDT");
         assertTrue(dlg.isDisposed(), "on the EDT the passed deadline disposes the dialog");
+    }
+
+    @FormTest
+    void aThemeCanKeepItsOwnDialogButtonsOnADesktop() {
+        Hashtable<String, Object> theme = new Hashtable<String, Object>();
+        theme.put("@dlgButtonCommandUIID", "DialogButton");
+        theme.put("@dlgCommandGridBool", "true");
+        theme.put("@dlgDesktopButtonsBool", "false");
+        UIManager.getInstance().setThemeProps(theme);
+        implementation.setDesktop(true);
+        try {
+            Dialog dialog = new Dialog("Save?", new BorderLayout());
+            Command save = new Command("Save");
+            Command discard = new Command("Discard");
+            dialog.placeButtonCommands(new Command[]{discard, save});
+            dialog.setDefaultCommand(save);
+            assertTrue(findButton(dialog, save).getParent().getLayout()
+                    instanceof com.codename1.ui.layouts.GridLayout, "the theme's command grid is kept");
+            assertEquals("DialogButton", findButton(dialog, save).getUIID(), "and no button is accented");
+
+            // the default is the desktop row
+            theme.put("@dlgDesktopButtonsBool", "true");
+            UIManager.getInstance().setThemeProps(theme);
+            Dialog desktop = new Dialog("Save?", new BorderLayout());
+            desktop.placeButtonCommands(new Command[]{discard, save});
+            assertTrue(findButton(desktop, save).getParent().getLayout()
+                    instanceof com.codename1.ui.layouts.FlowLayout);
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    @FormTest
+    void onADesktopOnlyTheCurrentDefaultCommandsButtonIsAccented() {
+        Hashtable<String, Object> theme = new Hashtable<String, Object>();
+        theme.put("RaisedButton.fgColor", "ffffff");
+        theme.put("@dlgButtonCommandUIID", "DialogButton");
+        theme.put("@dlgCommandButtonSizeInt", "400");
+        UIManager.getInstance().setThemeProps(theme);
+        implementation.setDesktop(true);
+        try {
+            Dialog dialog = new Dialog("Save?", new BorderLayout());
+            Command save = new Command("Save");
+            Command discard = new Command("Discard");
+            dialog.placeButtonCommands(new Command[]{discard, save});
+            dialog.setDefaultCommand(save);
+            assertEquals("RaisedButton", findButton(dialog, save).getUIID());
+            assertEquals("DialogButton", findButton(dialog, discard).getUIID());
+
+            // the default moves: the old one must stop reading as the default
+            dialog.setDefaultCommand(discard);
+            assertEquals("RaisedButton", findButton(dialog, discard).getUIID());
+            assertEquals("DialogButton", findButton(dialog, save).getUIID(),
+                    "the button accented before goes back to the theme's dialog button");
+            // and the re-measure keeps the floor the theme sets for a dialog button
+            assertTrue(findButton(dialog, save).getPreferredW() >= 400,
+                    "width " + findButton(dialog, save).getPreferredW());
+        } finally {
+            implementation.setDesktop(false);
+        }
     }
 }

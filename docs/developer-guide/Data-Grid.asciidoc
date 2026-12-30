@@ -221,7 +221,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/D
 .Several rows selected
 image::img/generated/datagrid-selection.png["The orders grid with rows two to four and row seven highlighted",scaledwidth=70%]
 
-`SelectionMode` is `NONE`, `SINGLE_ROW` or `MULTIPLE_ROWS`. A selection is kept
+`SelectionMode` is `NONE`, `SINGLE_ROW`, `MULTIPLE_ROWS` or `CELL_RANGE`. A selection is kept
 as ranges, so selecting every row of a million costs one range.
 
 Rows the grid reports are view rows, counted in what's on the screen after
@@ -274,6 +274,61 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/D
 An editor calls `commitEdit()` when the user is done with it. The grid then
 reads `getEditorValue`, writes it to the model when it changed and throws the
 component away.
+
+=== Working like a spreadsheet
+
+A budget, a timetable or an imported sheet needs more than rows of records. These
+settings are independent of each other, so take the ones you need:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-sheet,indent=0]
+----
+
+.A merged title, row numbers, frozen rows and a selected range
+image::img/generated/datagrid-cells.png["A budget grid with a merged title row, numbered rows, quarterly amounts with the high ones filled green and the losses in red, and six cells selected",scaledwidth=70%]
+
+* `setFrozenRows` keeps the first rows under the header while the rest scroll up
+  and down. Together with `setFrozenColumns` it holds both edges in place.
+* `setMergedCells` shows a rectangle of cells as one. Each entry is the top row,
+  left column, bottom row and right column, counted in view rows and visible columns.
+* `setRowNumbersVisible` adds a gutter with row numbers. The user can drag the
+  bottom edge of a number to change that row's height, and `addRowResizeListener`
+  tells you when. `setRowHeightMM(row, mm)` does it from code.
+* `setTextOverflow` lets a long text run on over the empty cells to its right.
+
+With `SelectionMode.CELL_RANGE` a drag, or Shift with a tap or an arrow, selects a
+rectangle of cells instead of whole rows. `selectCells` selects one from code.
+Control or Command with an arrow goes to the edge of the data, and F2 edits the
+selected cell.
+
+==== Styling single cells
+
+A renderer paints a whole column. When only the look of some cells differs, give the
+column a `GridCellStyler` instead. It answers with a color, an alignment or a text
+style for each cell, and the grid goes on painting the values:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-styler,indent=0]
+----
+
+Return -1 for a color or an alignment to keep the grid's own. The grid asks while it
+paints, so answer from the data you already have and don't create objects.
+
+==== Zoom
+
+`setZoom` scales the rows, columns, header and fonts together, between a quarter and
+four times the normal size. A pinch, or Control or Command with the mouse wheel, does
+the same. The widths and heights you set in millimeters don't change:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-zoom,indent=0]
+----
+
+.The same grid at 150 percent
+image::img/generated/datagrid-zoom.png["The budget grid with larger text, rows and columns; fewer columns fit",scaledwidth=70%]
 
 === Changes to the model
 

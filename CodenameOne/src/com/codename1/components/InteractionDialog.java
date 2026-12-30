@@ -188,12 +188,32 @@ public class InteractionDialog extends Container implements AbstractDialog {
     /// This flag indicates if the dialog should be disposed if a pointer
     /// released event occurred out of the dialog content.
     ///
+    /// Such a dialog is also modal to a screen reader, which reads the dialog alone while it
+    /// shows: nothing under it can be reached without closing it first.
+    ///
     /// #### Parameters
     ///
     /// - `disposeWhenPointerOutOfBounds`
     public void setDisposeWhenPointerOutOfBounds(boolean disposeWhenPointerOutOfBounds) {
         this.disposeWhenPointerOutOfBounds = disposeWhenPointerOutOfBounds;
+        // only what this flag turned on is turned off with it: a dialog the application made
+        // modal itself stays modal. An application that makes it modal only after this flag
+        // already did should leave the flag on, or set modal again after clearing it -- the
+        // node records the state, not who asked for it.
+        if (disposeWhenPointerOutOfBounds) {
+            if (!getSemantics().isModal()) {
+                getSemantics().setModal(true);
+                modalForDispose = true;
+            }
+        } else if (modalForDispose) {
+            getSemantics().setModal(false);
+            modalForDispose = false;
+        }
     }
+
+    /// True when the screen-reader modality was turned on by
+    /// [#setDisposeWhenPointerOutOfBounds(boolean)] rather than by the application.
+    private boolean modalForDispose;
 
     /// Returns the body of the interaction dialog
     ///
@@ -416,6 +436,103 @@ public class InteractionDialog extends Container implements AbstractDialog {
 
     /// True while an anchored popup is being shown.
     private boolean inPopupShow;
+
+    /// The host whose size a showing popup follows; see `#followHostSize(TopLevelContainer, int, int)`.
+    private TopLevelContainer sizeHost;
+
+    /// The listener registered on `#sizeHost`.
+    private ActionListener sizeListener;
+
+    /// The width a popup was placed with, kept when its host resizes.
+    private int popupWidth;
+
+    /// The height a popup was placed with, kept when its host resizes.
+    private int popupHeight;
+
+    /// Keeps a popup where it was placed when its host changes size.
+    private static final class PopupSizeListener implements ActionListener {
+        private final InteractionDialog dlg;
+
+        PopupSizeListener(InteractionDialog dlg) {
+            this.dlg = dlg;
+        }
+
+        @Override
+        public void actionPerformed(ActionEvent evt) {
+            dlg.hostResized();
+        }
+    }
+
+    /// Follows the host's size while this popup shows.
+    ///
+    /// A popup is placed by margins against the size its host had when it opened, and the
+    /// host can change size under it: a soft keyboard coming up shrinks the form. Kept as
+    /// they were, the margins took the difference out of the popup, so over a shorter form
+    /// it had no height left and vanished -- with the native editor of a field in it left
+    /// floating where the field had been -- and over a taller one it stretched. The place
+    /// and size are what the placement chose, so those are kept and the bottom and right
+    /// margins take the change, down to nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: the host the popup is on
+    ///
+    /// - `availableWidth`: the width the popup was placed against
+    ///
+    /// - `availableHeight`: the height the popup was placed against
+    private void followHostSize(TopLevelContainer f, int availableWidth, int availableHeight) {
+        rememberPopupSize(availableWidth, availableHeight);
+        if (sizeHost == f) { //NOPMD CompareObjectsWithEquals - the same host keeps its listener
+            return;
+        }
+        stopFollowingHostSize();
+        sizeHost = f;
+        sizeListener = new PopupSizeListener(this);
+        f.addSizeChangedListener(sizeListener);
+    }
+
+    /// Records the popup's size from its margins against the size it is laid out in.
+    ///
+    /// #### Parameters
+    ///
+    /// - `availableWidth`: the width of the surface the margins are against
+    ///
+    /// - `availableHeight`: the height of that surface
+    private void rememberPopupSize(int availableWidth, int availableHeight) {
+        Style s = getUnselectedStyle();
+        popupWidth = Math.max(0, availableWidth - s.getMarginLeftNoRTL() - s.getMarginRightNoRTL());
+        popupHeight = Math.max(0, availableHeight - s.getMarginTop() - s.getMarginBottom());
+    }
+
+    /// Stops following a host's size, when the popup goes or is shown another way.
+    private void stopFollowingHostSize() {
+        if (sizeHost != null) {
+            sizeHost.removeSizeChangedListener(sizeListener);
+            sizeHost = null;
+            sizeListener = null;
+        }
+    }
+
+    /// The host changed size: the popup keeps its place and size as far as the host allows.
+    private void hostResized() {
+        TopLevelContainer f = sizeHost;
+        if (f == null) {
+            return;
+        }
+        if (disposed || nativeWindow != null || getParent() == null) {
+            stopFollowingHostSize();
+            return;
+        }
+        Container pane = getLayeredPane(f);
+        Container surface = pane.getParent();
+        if (surface == null || surface.getWidth() == 0 || surface.getHeight() == 0) {
+            return;
+        }
+        Style s = getUnselectedStyle();
+        s.setMargin(BOTTOM, Math.max(0, surface.getHeight() - s.getMarginTop() - popupHeight));
+        s.setMargin(RIGHT, Math.max(0, surface.getWidth() - s.getMarginLeftNoRTL() - popupWidth));
+        pane.revalidate();
+    }
 
     /// Shows this dialog as a real operating system window.
     ///
@@ -860,6 +977,11 @@ public class InteractionDialog extends Container implements AbstractDialog {
             unselectedStyle.setMargin(LEFT, Math.max(0, left));
             unselectedStyle.setMargin(RIGHT, Math.max(0, right));
             unselectedStyle.setMarginUnit(Style.UNIT_TYPE_PIXELS, Style.UNIT_TYPE_PIXELS, Style.UNIT_TYPE_PIXELS, Style.UNIT_TYPE_PIXELS);
+            Container surface = getLayeredPane(f).getParent();
+            if (sizeHost != null && surface != null) {
+                // a popup resized by its owner keeps the new size when the host resizes
+                rememberPopupSize(surface.getWidth(), surface.getHeight());
+            }
 
             getParent().setX(getX());
             getParent().setY(getY());
@@ -891,6 +1013,10 @@ public class InteractionDialog extends Container implements AbstractDialog {
     ///
     /// - `right`: space in pixels between the right of the screen and the form
     public void show(int top, int bottom, int left, int right) {
+        if (!inPopupShow) {
+            // margins given by the caller are what it wants against any size
+            stopFollowingHostSize();
+        }
         getUnselectedStyle().setOpacity(255);
         boolean wantsNative = usesNativeWindow();
         finishShowingInOtherMode(wantsNative);
@@ -972,6 +1098,7 @@ public class InteractionDialog extends Container implements AbstractDialog {
     @Override
     public void dispose() {
         disposed = true;
+        stopFollowingHostSize();
         retireArmedTimeout();
         releaseInferredHost();
         if (nativeWindow != null) {
@@ -1090,6 +1217,7 @@ public class InteractionDialog extends Container implements AbstractDialog {
         // deadline, and closing the next showing if one arrived first.
         retireArmedTimeout();
         releaseInferredHost();
+        stopFollowingHostSize();
         if (nativeWindow != null) {
             // There is no layered pane to slide out of, and no direction that means
             // anything for a window the platform draws. Animating the payload here
@@ -1702,6 +1830,9 @@ public class InteractionDialog extends Container implements AbstractDialog {
                 x = rect.getX() - width;
                 show(y, availableHeight - height - y, Math.max(0, x), Math.max(0, availableWidth - width - x));
             }
+        }
+        if (!disposed && getParent() != null) {
+            followHostSize(f, availableWidth, availableHeight);
         }
     }
 

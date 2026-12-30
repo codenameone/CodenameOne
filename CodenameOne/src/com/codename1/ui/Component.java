@@ -10427,6 +10427,15 @@ public class Component implements Animation, StyleListener, Editable {
                 return t;
             }
         }
+        // An empty field is named by its hint, as a placeholder names an empty field on the
+        // web: a search box showing only "Search files" was read as "text field" and nothing
+        // else. A hint is never a secret, so a password field is named by it too.
+        if (this instanceof TextArea) {
+            String hint = getHint();
+            if (hint != null && hint.length() > 0) {
+                return hint;
+            }
+        }
         return null;
     }
 

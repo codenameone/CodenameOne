@@ -1,0 +1,74 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+
+package com.codename1.ui.editor;
+
+import com.codename1.ui.CodeDiagnostic;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+
+class MarkupSyntaxTest {
+    private static String messages(List<CodeDiagnostic> d) {
+        StringBuilder sb = new StringBuilder();
+        for (CodeDiagnostic c : d) {
+            sb.append(c.getLine()).append(':').append(c.getMessage()).append('\n');
+        }
+        return sb.toString();
+    }
+
+    @Test
+    void cleanSourcesHaveNoDiagnostics() {
+        assertEquals("", messages(MarkupSyntax.validate("# Title\n\nSome **bold** and `code`.\n\n| a | b |\n| - | - |\n| 1 | 2 |\n", MarkupSyntax.MARKDOWN)));
+        assertEquals("", messages(MarkupSyntax.validate(":v: 1\n\n[[top]]\n== Title\n\nUses {v} see <<top>>.\n\n----\ncode {nope}\n----\n", MarkupSyntax.ASCIIDOC)));
+    }
+
+    @Test
+    void markdownProblems() {
+        String m = messages(MarkupSyntax.validate("#Title\n| a | b |\n| 1 |\n[x](y\n```\ncode", MarkupSyntax.MARKDOWN));
+        assertTrue(m.contains("1:A heading needs a space"), m);
+        assertTrue(m.contains("3:This row has 1 cells"), m);
+        assertTrue(m.contains("4:Link is missing"), m);
+        assertTrue(m.contains("5:Code block is never closed"), m);
+    }
+
+    @Test
+    void asciidocProblems() {
+        String m = messages(MarkupSyntax.validate("= Doc\n\n=== Skip\n\nUse {undefined}.\n\n<<missing>>\n\n====\nopen", MarkupSyntax.ASCIIDOC));
+        assertTrue(m.contains("3:Section level 1 is skipped"), m);
+        assertTrue(m.contains("5:Attribute {undefined}"), m);
+        assertTrue(m.contains("7:No anchor [[missing]]"), m);
+        assertTrue(m.contains("9:Block opened with ===="), m);
+    }
+
+    @Test
+    void highlighterCarriesListingState() {
+        MarkupSyntax.register();
+        SyntaxHighlighter h = com.codename1.ui.CodeEditor.getRegisteredSyntaxHighlighter(MarkupSyntax.ASCIIDOC);
+        assertNotNull(h);
+        SyntaxHighlightResult open = h.tokenize("----", 0);
+        SyntaxHighlightResult inside = h.tokenize("== not a heading", open.endState);
+        assertEquals(SyntaxToken.STRING, inside.tokens.get(0).kind);
+        assertEquals(0, h.tokenize("----", inside.endState).endState);
+    }
+}

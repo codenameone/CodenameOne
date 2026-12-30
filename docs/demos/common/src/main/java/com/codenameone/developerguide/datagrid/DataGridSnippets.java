@@ -35,6 +35,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
+import com.codename1.ui.Label;
 import com.codename1.ui.Slider;
 import com.codename1.ui.Tabs;
 import com.codename1.ui.TextField;
@@ -49,6 +50,7 @@ import com.codename1.ui.table.GridAggregate;
 import com.codename1.ui.table.GridCell;
 import com.codename1.ui.table.GridCellEditor;
 import com.codename1.ui.table.GridCellRenderer;
+import com.codename1.ui.table.GridCellStyler;
 import com.codename1.ui.table.GridColumn;
 import com.codename1.ui.table.GridFilter;
 import com.codename1.ui.table.GridFormatter;
@@ -262,6 +264,81 @@ public final class DataGridSnippets {
         });
         // end::grid-renderer-use[]
         return grid;
+    }
+
+    // tag::grid-styler[]
+    /// Fills the best month green and puts a loss in red.
+    static final class Highlights implements GridCellStyler {
+        private static double number(DataGrid grid, int row, GridColumn column) {
+            Object v = grid.getValueAt(row, column);
+            return v instanceof Number ? ((Number) v).doubleValue() : 0;
+        }
+
+        @Override
+        public int getTextStyle(DataGrid grid, int row, GridColumn column) {
+            return number(grid, row, column) >= 400 ? BOLD : 0;
+        }
+
+        @Override
+        public int getTextColor(DataGrid grid, int row, GridColumn column) {
+            return number(grid, row, column) < 0 ? 0xc62828 : -1;
+        }
+
+        @Override
+        public int getFillColor(DataGrid grid, int row, GridColumn column) {
+            return number(grid, row, column) >= 400 ? 0xc8e6c9 : -1;
+        }
+
+        @Override
+        public int getAlignment(DataGrid grid, int row, GridColumn column) {
+            return -1;
+        }
+
+        @Override
+        public int getVerticalAlignment(DataGrid grid, int row, GridColumn column) {
+            return -1;
+        }
+    }
+    // end::grid-styler[]
+
+    /// A small budget: a merged title, two frozen rows and a frozen column.
+    public static DataGrid sheet() {
+        String[] items = {"Seeds", "Tools", "Market stall", "Deliveries", "Workshops", "Repairs", "Honey", "Eggs"};
+        Object[][] rows = new Object[items.length + 2][];
+        rows[0] = new Object[]{"Orchard budget, spring to winter", "", "", "", ""};
+        rows[1] = new Object[]{"Item", "Q1", "Q2", "Q3", "Q4"};
+        for (int i = 0; i < items.length; i++) {
+            rows[i + 2] = new Object[]{items[i], amount(i, 0), amount(i, 1), amount(i, 2), amount(i, 3)};
+        }
+        DefaultTableModel model = new DefaultTableModel(new String[]{"A", "B", "C", "D", "E"}, rows, true);
+        // tag::grid-sheet[]
+        DataGrid grid = new DataGrid(model);
+        grid.setStriped(false);
+        grid.setGridLines(true, true);
+        grid.setRowNumbersVisible(true);
+        grid.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
+        // The title and the headings stay on the screen, and so does the first column.
+        grid.setFrozenRows(2);
+        grid.setFrozenColumns(1);
+        grid.setMergedCells(new int[][]{{0, 0, 0, 4}});
+        grid.setRowHeightMM(0, 12);
+        GridCellStyler highlights = new Highlights();
+        for (int i = 1; i < grid.getColumnCount(); i++) {
+            grid.getColumn(i).setStyler(highlights);
+        }
+        // end::grid-sheet[]
+        return grid;
+    }
+
+    private static Integer amount(int row, int quarter) {
+        return Integer.valueOf((row * 173 + quarter * 211) % 620 - 120);
+    }
+
+    static void zoom(DataGrid grid, Label status) {
+        // tag::grid-zoom[]
+        grid.setZoom(1.5f);
+        grid.addZoomListener(e -> status.setText(Math.round(grid.getZoom() * 100) + "%"));
+        // end::grid-zoom[]
     }
 
     public static DataGrid sorted() {
