@@ -717,6 +717,9 @@ public class MacImplementation extends IOSImplementation {
         d.callSerially(new Runnable() {
             @Override
             public void run() {
+                // the close button has already taken the window away, and a listener's
+                // dialog shows in it
+                d.restoreMinimizedApplication();
                 if (d.requestExit()) {
                     quitApproved = true;
                     TERMINATION_NATIVE.requestTerminate();

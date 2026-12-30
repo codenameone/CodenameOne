@@ -63,6 +63,8 @@ public final class FileAccessGrants {
     private static final char FIELD = '\t';
     private static final char RECORD = '\n';
     private static boolean restored;
+    // stored grants the last restore could not open: a file on a drive not connected now
+    private static final List<String> UNREADABLE = new ArrayList<String>();
 
     private FileAccessGrants() {
     }
@@ -104,6 +106,7 @@ public final class FileAccessGrants {
         }
         List<String[]> all = load();
         remove(all, p);
+        UNREADABLE.remove(p);
         all.add(new String[] {p, token});
         save(all);
         return true;
@@ -148,24 +151,26 @@ public final class FileAccessGrants {
         return false;
     }
 
-    /// Every path a grant is stored for, in the order they were retained, without resolving
+    /// The paths a grant is stored for, in the order they were retained, without resolving
     /// anything. After [#restore()] these are the paths that are readable now.
     ///
     /// #### Returns
     ///
     /// the paths
     public static String[] getRetainedPaths() {
-        List<String[]> all = load();
-        String[] out = new String[all.size()];
-        for (int i = 0; i < out.length; i++) {
-            out[i] = all.get(i)[0];
+        List<String> out = new ArrayList<String>();
+        for (String[] g : load()) {
+            if (!UNREADABLE.contains(g[0])) {
+                out.add(g[0]);
+            }
         }
-        return out;
+        return out.toArray(new String[out.size()]);
     }
 
     /// Resolves every stored grant and starts access to it, once per run of the app: later
-    /// calls return the same paths without resolving again. A grant whose file is gone is
-    /// dropped; a stale one is replaced with a fresh one; a moved file is kept under its new
+    /// calls return the same paths without resolving again. A grant that
+    /// cannot be opened, such as one for a file on a drive that is not connected, is left out
+    /// of the answer and kept for the next launch, until [#release(String)]; a stale one is replaced with a fresh one; a moved file is kept under its new
     /// path.
     ///
     /// #### Returns
@@ -182,18 +187,15 @@ public final class FileAccessGrants {
         boolean changed = false;
         for (String[] g : all) {
             String[] r = impl.resolveFileAccessGrant(g[1]);
-            if (r == null || r.length == 0 || r[0] == null) {
-                changed = true;
+            String path = r == null || r.length == 0 ? null : normalize(r[0]);
+            if (path == null) {
+                UNREADABLE.add(g[0]);
+                kept.add(g);
                 continue;
             }
-            String path = normalize(r[0]);
             String token = g[1];
             if (r.length > 1 && r[1] != null && r[1].length() > 0) {
                 token = r[1];
-            }
-            if (path == null) {
-                changed = true;
-                continue;
             }
             if (!path.equals(g[0]) || !token.equals(g[1])) {
                 changed = true;
@@ -210,6 +212,7 @@ public final class FileAccessGrants {
     /// Clears the record that [#restore()] already ran. For tests.
     static void resetForTesting() {
         restored = false;
+        UNREADABLE.clear();
     }
 
     // a file:// path and a bare absolute one name the same file, so both are kept as the

@@ -70,7 +70,7 @@ class FileAccessGrantsTest extends UITestBase {
     }
 
     @Test
-    void sandboxedRestoreRefreshesStaleFollowsMovedAndDropsGone() {
+    void sandboxedRestoreRefreshesStaleFollowsMovedAndKeepsUnreachable() {
         implementation.setFileGrantsSandboxed(true);
         assertTrue(FileAccessGrants.isRequired());
         FileAccessGrants.retain("/Users/pat/a.docx");
@@ -85,10 +85,18 @@ class FileAccessGrantsTest extends UITestBase {
         String[] now = FileAccessGrants.restore();
         assertArrayEquals(new String[] {"file:///Users/pat/a.docx", "file:///Users/pat/Moved/b.docx"}, now);
         assertTrue(Preferences.get("cn1.fileAccessGrants", "").contains("fresh-a"));
+        // a drive that is not connected today is there tomorrow, and its grant with it
+        assertTrue(FileAccessGrants.isRetained("/Users/pat/c.docx"));
 
         // a second call in the same run resolves nothing again
         implementation.getFileGrantResolutions().put("fresh-a", null);
         assertEquals(2, FileAccessGrants.restore().length);
+
+        FileAccessGrants.resetForTesting();
+        implementation.getFileGrantResolutions().put("fresh-a", new String[] {"file:///Users/pat/a.docx", null});
+        implementation.getFileGrantResolutions().put("bm:file:///Users/pat/c.docx",
+                new String[] {"file:///Users/pat/c.docx", null});
+        assertEquals(3, FileAccessGrants.restore().length);
     }
 
     @Test

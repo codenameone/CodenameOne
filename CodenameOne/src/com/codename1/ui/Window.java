@@ -2971,13 +2971,14 @@ public class Window extends Container implements TopLevelContainer {
         // synchronously through SendMessage, Linux waits for its destroy, Catalyst
         // memsets the slot -- so a read afterwards answers with zeros and leaves the
         // stale requested rectangle in place.
+        if (nativePeer != null && fullScreen) {
+            // the hidden menu bar and Dock come back with the window that hid them, and the
+            // bounds remembered are the window's own and not the display's
+            manager().setFullScreen(nativePeer, false);
+        }
         rememberNativeBounds();
         if (nativePeer != null) {
             WindowManager wm = manager();
-            if (fullScreen) {
-                // the hidden menu bar and Dock come back with the window that hid them
-                wm.setFullScreen(nativePeer, false);
-            }
             wm.hide(nativePeer);
             wm.dispose(nativePeer);
         }

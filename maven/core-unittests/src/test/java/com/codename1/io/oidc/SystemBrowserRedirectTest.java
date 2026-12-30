@@ -37,6 +37,39 @@ public class SystemBrowserRedirectTest extends UITestBase {
         assertNull(SystemBrowser.getPlatformRedirectUri());
     }
 
+    /// The popup of a port with its own redirect page hears from that page alone, so a
+    /// sign-in that returns to another address is not the port's to run.
+    @Test
+    public void onlyThePortsOwnPageGoesToThePortsPopup() throws Exception {
+        final java.util.List<String> asked = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+        final String page = "https://app.example.com/office/oauth-redirect.html";
+        SystemBrowser.setProvider(new OidcBrowserNative() {
+            @Override
+            public boolean isSupported() {
+                return true;
+            }
+
+            @Override
+            public String startAuthorization(String authUrl, String redirectScheme) {
+                asked.add(authUrl);
+                return page + "?code=1";
+            }
+        });
+        CN.setProperty(SystemBrowser.PLATFORM_REDIRECT_PROPERTY, page);
+        try {
+            SystemBrowser.authenticate("https://login.example.com/own", "https://app.example.com/mine");
+            SystemBrowser.authenticate("https://login.example.com/page", page);
+            for (int i = 0; i < 200 && asked.isEmpty(); i++) {
+                Thread.sleep(10);
+            }
+            Thread.sleep(50);
+            assertEquals(java.util.Collections.singletonList("https://login.example.com/page"), asked);
+        } finally {
+            CN.setProperty(SystemBrowser.PLATFORM_REDIRECT_PROPERTY, "");
+            SystemBrowser.setProvider(null);
+        }
+    }
+
     @Test
     public void thePortsRedirectPageIsReported() {
         String page = "https://app.example.com/office/oauth-redirect.html";

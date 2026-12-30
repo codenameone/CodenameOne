@@ -909,6 +909,15 @@ JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetDocumentEdited___int_bool
 // The file a window shows: the proxy icon in its title and the Command-click menu of
 // the folders the file is in. A path, or a file: URL as a Codename One file system path
 // can be; null or empty clears both, for an unsaved document or a list of files.
+// A FileSystemStorage path is a plain path behind file://, with nothing escaped: parsed as a
+// URL, a name with a # lost what follows it and one with a % was decoded.
+static NSString *cn1PlainPath(NSString *path) {
+    if ([path hasPrefix:@"file://"]) {
+        return [path substringFromIndex:7];
+    }
+    return [path hasPrefix:@"file:"] ? [path substringFromIndex:5] : path;
+}
+
 JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetRepresentedFile___int_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_INT slot, JAVA_OBJECT pathObj) {
     NSString *path = pathObj != JAVA_NULL
         ? toNSString(CN1_THREAD_GET_STATE_PASS_ARG pathObj)
@@ -917,13 +926,7 @@ JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetRepresentedFile___int_jav
         NSWindow *window = slot < 0 ? [CN1MacHost sharedHost].window : cn1WindowAt(slot).window;
         NSURL *url = nil;
         if (path.length > 0) {
-            url = [path hasPrefix:@"file:"] ? [NSURL URLWithString:path] : [NSURL fileURLWithPath:path];
-            if (url != nil && url.isFileURL) {
-                // a file: URL with an unescaped space does not parse; fall back to the path
-                url = [NSURL fileURLWithPath:url.path];
-            } else if (url == nil && [path hasPrefix:@"file://"]) {
-                url = [NSURL fileURLWithPath:[path substringFromIndex:7]];
-            }
+            url = [NSURL fileURLWithPath:cn1PlainPath(path)];
         }
         window.representedURL = url;
     });
@@ -2021,12 +2024,7 @@ JAVA_BOOLEAN com_codename1_impl_mac_MacNative_macFileIcon___java_lang_String_int
         return JAVA_FALSE;
     }
     NSString *path = toNSString(CN1_THREAD_GET_STATE_PASS_ARG pathObj);
-    if ([path hasPrefix:@"file://"]) {
-        NSURL *url = [NSURL URLWithString:path];
-        path = url != nil && url.isFileURL ? url.path : [path substringFromIndex:7];
-    } else if ([path hasPrefix:@"file:"]) {
-        path = [path substringFromIndex:5];
-    }
+    path = cn1PlainPath(path);
     if (path.length == 0 || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {
         return JAVA_FALSE;
     }

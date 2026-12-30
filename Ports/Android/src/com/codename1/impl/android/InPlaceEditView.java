@@ -1636,9 +1636,6 @@ public class InPlaceEditView extends FrameLayout{
     }
 
     /**
-     * Returns true if an edit is currently in progress, false otherwise
-     */
-    /**
      * The field the editor shows over, or null when none shows. Called by the accessibility
      * provider on the Android UI thread, which owns the editor: while it shows, the editor
      * stands for the field in the screen reader's tree.
@@ -1758,6 +1755,9 @@ public class InPlaceEditView extends FrameLayout{
         text.replace(Math.max(0, Math.min(a, b)), Math.max(0, Math.max(a, b)), String.valueOf(c));
     }
 
+    /**
+     * Returns true if an edit is currently in progress, false otherwise
+     */
     public static boolean isEditing() {
         // Read once. See isActiveTextEditorHidden for why.
         InPlaceEditView instance = sInstance;

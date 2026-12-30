@@ -5539,6 +5539,7 @@
     if (doc) {
       doc.removeEventListener('click', cn1OAuthArmed.listener, true);
       doc.removeEventListener('pointerup', cn1OAuthArmed.listener, true);
+      doc.removeEventListener('keydown', cn1OAuthArmed.listener, true);
     }
     cn1OAuthArmed = null;
   }
@@ -5555,6 +5556,10 @@
     var url = String(request.url || '');
     if (!/^https:\/\//i.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(url)) {
       return { status: 2, text: 'The sign-in page must be an https URL' };
+    }
+    if (!cn1OAuthParam(url, 'state')) {
+      // its redirect could not be told from another's, so it would only time out
+      return { status: 2, text: 'The authorize URL has no state' };
     }
     var timeoutMs = request.timeoutMs | 0;
     if (op === 'await') {
@@ -5591,7 +5596,9 @@
     var doc = global.document;
     if (!doc) return { status: 2, text: 'The browser blocked the sign-in window' };
     var armed = { waiters: [], listener: null };
-    armed.listener = function() {
+    armed.listener = function(event) {
+      // Enter and Space press a button as a tap does; any other key opens nothing
+      if (event && event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
       if (cn1OAuthArmed !== armed) return;
       cn1OAuthDisarm();
       var reopened = cn1OAuthOpen(url);
@@ -5613,6 +5620,7 @@
     cn1OAuthArmed = armed;
     doc.addEventListener('click', armed.listener, true);
     doc.addEventListener('pointerup', armed.listener, true);
+    doc.addEventListener('keydown', armed.listener, true);
     return { status: 3, text: '' };
   });
   // CN1_OAUTH_POPUP_END

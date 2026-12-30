@@ -1472,8 +1472,8 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     boolean selectAllOnEdit;
 
     /// Selects the whole text, as Select All does: typing then replaces it, and Copy takes
-    /// it. While the field is being edited the editor's selection changes at once; before
-    /// that, the selection is made when editing starts, so
+    /// it. While the field is being edited the editor's selection changes at once on Android,
+    /// iOS, macOS and the Java SE port, and stays as it is on the other ports; before editing, the selection is made when editing starts, so
     /// `selectAll(); startEditingAsync();` opens the field with its text selected, the way a
     /// rename field opens.
     public void selectAll() {

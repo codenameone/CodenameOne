@@ -173,7 +173,10 @@ public final class SystemBrowser {
         }
         final AsyncResource<String> out = new AsyncResource<String>();
         OidcBrowserNative p = getProvider();
-        if (p != null && p.isSupported()) {
+        String page = getPlatformRedirectUri();
+        // a flow with a redirect page of its own hears from that page alone; any other
+        // address is watched for by the window
+        if (p != null && p.isSupported() && (page == null || page.equals(redirectUri))) {
             authenticateNative(p, authorizationUrl, redirectUri, out);
         } else {
             authenticateBrowserWindow(authorizationUrl, redirectUri, out);

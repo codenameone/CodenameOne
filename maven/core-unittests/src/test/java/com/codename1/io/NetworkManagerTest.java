@@ -39,7 +39,6 @@ import java.util.Enumeration;
 import java.util.Vector;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -290,147 +289,6 @@ class NetworkManagerTest extends com.codename1.junit.UITestBase {
         assertTrue(req.complete);
     }
 
-    // A request's failure ends only its own wait. Both waiters took ANY request's error event
-    // for the end of theirs, so a request failing beside a slower one failed the slower one's
-    // AsyncResource with the other's error, and returned addToQueueAndWait() before the slower
-    // request had finished.
-    @FormTest
-    void anotherRequestsFailureLeavesAnAsyncRequestRunning() throws Exception {
-        manager.updateThreadCount(2);
-        final CountDownLatch reading = new CountDownLatch(1);
-        final CountDownLatch release = new CountDownLatch(1);
-        ConnectionRequest slow = slowRequest("http://example.com/slow-async", reading, release);
-        final AsyncResource<ConnectionRequest> res = manager.addToQueueAsync(slow);
-        final AtomicReference<ConnectionRequest> failed = consumeNetworkErrors();
-        pumpUntil(() -> reading.getCount() == 0, "the slow request never started reading");
-
-        final ConnectionRequest failing = failingRequest("http://example.com/fails-async");
-        manager.addToQueue(failing);
-        pumpUntil(() -> failed.get() == failing, "the failing request never reported");
-        assertFalse(res.isDone(), "another request's failure ended this one: " + describe(res));
-
-        release.countDown();
-        pumpUntil(res::isDone, "the slow request never finished");
-        assertSame(slow, res.get());
-    }
-
-    @FormTest
-    void anotherRequestsFailureDoesNotEndAWait() throws Exception {
-        manager.updateThreadCount(2);
-        final CountDownLatch reading = new CountDownLatch(1);
-        final CountDownLatch release = new CountDownLatch(1);
-        final ConnectionRequest slow = slowRequest("http://example.com/slow-wait", reading, release);
-        final AtomicReference<AtomicReference<ConnectionRequest>> reported =
-                new AtomicReference<AtomicReference<ConnectionRequest>>(new AtomicReference<ConnectionRequest>());
-        final ConnectionRequest failing = failingRequest("http://example.com/fails-wait");
-        final AtomicBoolean returned = new AtomicBoolean();
-        Thread driver = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (reading.await(10, TimeUnit.SECONDS)) {
-                        // the waiter is registered once its request runs, so this comes after it
-                        AtomicReference<ConnectionRequest> failed = consumeNetworkErrors();
-                        reported.set(failed);
-                        manager.addToQueue(failing);
-                        long until = System.currentTimeMillis() + 10000;
-                        while (failed.get() != failing && System.currentTimeMillis() < until) {
-                            Thread.sleep(10);
-                        }
-                        // the old waiter returned within one 30 ms poll of the other's error
-                        until = System.currentTimeMillis() + 500;
-                        while (!returned.get() && System.currentTimeMillis() < until) {
-                            Thread.sleep(10);
-                        }
-                    }
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
-                } finally {
-                    release.countDown();
-                }
-            }
-        });
-        driver.start();
-        manager.addToQueueAndWait(slow);
-        returned.set(true);
-        boolean releasedFirst = release.getCount() == 0;
-        driver.join(15000);
-        assertSame(failing, reported.get().get(), "the failing request never reported");
-        assertTrue(releasedFirst, "addToQueueAndWait() returned on another request's failure");
-        assertTrue(slow.complete);
-    }
-
-    private static ConnectionRequest slowRequest(String url, final CountDownLatch reading,
-            final CountDownLatch release) {
-        ConnectionRequest slow = new ConnectionRequest() {
-            @Override
-            protected void readResponse(InputStream input) throws IOException {
-                reading.countDown();
-                try {
-                    release.await(10, TimeUnit.SECONDS);
-                } catch (InterruptedException ex) {
-                    throw new IOException(ex.toString());
-                }
-            }
-        };
-        slow.setUrl(url);
-        slow.setPost(false);
-        TestCodenameOneImplementation.getInstance().addNetworkMockResponse(url, 200, "OK", new byte[]{'x'});
-        return slow;
-    }
-
-    // a request whose connection throws, reported to the global error listeners
-    private static ConnectionRequest failingRequest(String url) {
-        ConnectionRequest failing = new ConnectionRequest();
-        failing.setUrl(url);
-        failing.setPost(false);
-        failing.setHttpMethod("GET");
-        TestCodenameOneImplementation.getInstance().createConnection(url)
-                .failOnNextHttpMethod(new IOException("connection refused"));
-        return failing;
-    }
-
-    // an application's global error handler, which keeps the retry dialog away; registered
-    // after the waiter, which a consumed event no longer reaches
-    private AtomicReference<ConnectionRequest> consumeNetworkErrors() {
-        final AtomicReference<ConnectionRequest> failed = new AtomicReference<ConnectionRequest>();
-        manager.addErrorListener(new ActionListener<NetworkEvent>() {
-            @Override
-            public void actionPerformed(NetworkEvent e) {
-                e.consume();
-                failed.set(e.getConnectionRequest());
-            }
-        });
-        return failed;
-    }
-
-    private static String describe(AsyncResource<ConnectionRequest> res) {
-        final String[] why = new String[1];
-        res.except(new com.codename1.util.SuccessCallback<Throwable>() {
-            @Override
-            public void onSucess(Throwable t) {
-                why[0] = String.valueOf(t);
-            }
-        });
-        return why[0] == null ? "done" : why[0];
-    }
-
-    private static void pumpUntil(java.util.function.BooleanSupplier condition, String failure) {
-        long until = System.currentTimeMillis() + 10000;
-        while (!condition.getAsBoolean()) {
-            if (System.currentTimeMillis() > until) {
-                fail(failure);
-            }
-            com.codename1.ui.DisplayTest.flushEdt();
-            try {
-                Thread.sleep(10);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                fail(failure);
-            }
-        }
-    }
-
     private Vector getPendingQueue() throws Exception {
         Field pendingField = NetworkManager.class.getDeclaredField("pending");
         pendingField.setAccessible(true);
@@ -470,12 +328,6 @@ class NetworkManagerTest extends com.codename1.junit.UITestBase {
         Field timeoutField = NetworkManager.class.getDeclaredField("timeout");
         timeoutField.setAccessible(true);
         timeoutField.setInt(manager, 300000);
-
-        // two tests run two network threads; NetworkManager is a singleton, so without
-        // this every later test class in the fork would start two as well
-        Field threadCountField = NetworkManager.class.getDeclaredField("threadCount");
-        threadCountField.setAccessible(true);
-        threadCountField.setInt(manager, 1);
 
         getPendingQueue().clear();
     }

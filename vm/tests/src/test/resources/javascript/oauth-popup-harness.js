@@ -111,6 +111,9 @@ async function scenarios() {
   let r = bridge({ op: 'open', url: 'javascript:alert(1)' });
   report('refusesNonHttps', r.status === 2, JSON.stringify(r));
 
+  r = bridge({ op: 'open', url: AUTH.replace('state=S1&', ''), timeoutMs: 5000 });
+  report('refusesNoState', r.status === 2 && opened.length === 0, JSON.stringify(r));
+
   // A redirect from another origin or with another state is ignored; the right one wins.
   let p = bridge({ op: 'open', url: AUTH, timeoutMs: 5000 });
   post({ type: 'cn1-oauth-redirect', url: REDIRECT }, 'https://evil.example.com');
@@ -177,6 +180,19 @@ async function scenarios() {
   const again = await bridge({ op: 'await', url: AUTH, timeoutMs: 5000 });
   report('awaitAfterTheEnd', r.status === 0 && r.text === REDIRECT && again.status === 1,
       JSON.stringify(r) + JSON.stringify(again));
+
+  // Enter on the prompt's button is as good as a tap; a letter is not.
+  blockPopups = true;
+  bridge({ op: 'open', url: AUTH, timeoutMs: 5000 });
+  blockPopups = false;
+  const keyed = opened.length;
+  docEvents.fire('keydown', { type: 'keydown', key: 'a' });
+  const letter = opened.length - keyed;
+  docEvents.fire('keydown', { type: 'keydown', key: 'Enter' });
+  report('enterOpens', letter === 0 && opened.length === keyed + 1 && docEvents.count('keydown') === 0,
+      letter + ' ' + (opened.length - keyed));
+  post({ type: 'cn1-oauth-redirect', url: REDIRECT }, ORIGIN);
+  await bridge({ op: 'await', url: AUTH, timeoutMs: 5000 });
 
   // Await before the tap reaches the page waits for it.
   blockPopups = true;

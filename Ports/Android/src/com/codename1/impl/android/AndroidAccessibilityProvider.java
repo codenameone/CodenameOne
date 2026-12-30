@@ -146,9 +146,6 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         return node == null ? null : createVirtualNode(tree, node, virtualViewId);
     }
 
-    // Whether a node is the field the native editor shows over, while it does. That editor is a
-    // view of its own, the one a screen reader reads, types into and echoes what is typed in, so
-    // the field's node beside it was the same field read twice, as two edit boxes.
     // What the field's own node is read by after its text -- its hint, or its name when it has
     // none -- for the native editor that stands in for it while it is edited. That editor knows
     // only what was set on the field itself, so a field named by its placeholder or by a label
@@ -165,6 +162,9 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         return null;
     }
 
+    // Whether a node is the field the native editor shows over, while it does. That editor is a
+    // view of its own, the one a screen reader reads, types into and echoes what is typed in, so
+    // the field's node beside it was the same field read twice, as two edit boxes.
     private static boolean isCovered(AccessibilityTreeSnapshot tree, Long id, com.codename1.ui.Component edited) {
         if (edited == null) {
             return false;

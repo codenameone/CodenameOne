@@ -253,11 +253,6 @@ public final class Desktop {
         }
     }
 
-    /// Returns the window that currently holds keyboard focus.
-    ///
-    /// #### Returns
-    ///
-    /// the focused window, or null when the main form has focus or none is open
     /// Whether the application's main surface is the active window; true on a
     /// platform with one window. An editor hides its caret while it is false, as a
     /// native text view does when its window is in the background.
@@ -290,6 +285,11 @@ public final class Desktop {
 
     private boolean mainSurfaceFocused = true;
 
+    /// Returns the window that currently holds keyboard focus.
+    ///
+    /// #### Returns
+    ///
+    /// the focused window, or null when the main form has focus or none is open
     public Window getFocusedWindow() {
         return focusedWindow;
     }

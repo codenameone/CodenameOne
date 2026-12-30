@@ -3190,6 +3190,11 @@ public class JavaSEPort extends CodenameOneImplementation {
     // the main window's close control and the custom title bar's close button: the
     // application's exit request listeners are asked on the EDT, then the app exits
     static void requestExitFromUser() {
+        if (!Display.getInstance().hasExitRequestListeners()) {
+            // nobody to ask, so an app whose EDT hangs still closes from its window
+            Display.getInstance().exitApplication();
+            return;
+        }
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
                 if (Display.getInstance().requestExit()) {

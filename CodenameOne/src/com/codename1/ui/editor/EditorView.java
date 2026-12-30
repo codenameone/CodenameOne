@@ -2101,6 +2101,8 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 if (lineJump) {
                     lineHome(extend);
                 } else if (word) {
+                    // a word back in reading order; KEY_WORD_LEFT is the one that goes the way
+                    // the key points
                     moveCaret(wordLeft(), extend);
                 } else {
                     arrow(false, extend);
