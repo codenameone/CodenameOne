@@ -3947,6 +3947,7 @@ public class Form extends Container implements TopLevelContainer {
         }
         Component oldFocus = this.focused;
         this.focused = focused;
+        focusRing.follow(focused);
         boolean triggerRevalidate = false;
         if (oldFocus != null) {
             triggerRevalidate = changeFocusState(oldFocus, false);
@@ -4352,33 +4353,28 @@ public class Form extends Container implements TopLevelContainer {
             next = backwards ? all.get(all.size() - 1) : all.get(0);
         }
         if (next == from) { //NOPMD CompareObjectsWithEquals
+            // The only one there is. The keyboard has nowhere to go, but shows where it is.
+            showFocusRing();
             return false;
         }
         setFocused(next);
-        // What is made of several components and acts as one is seen as one.
-        Component ring = next;
-        for (Component c = next.getParent(); c != null && c.getLeadComponent() == next; c = c.getParent()) { //NOPMD CompareObjectsWithEquals
-            ring = c;
-        }
-        showFocusRing(ring);
-        ring.scrollRectToVisible(0, 0, ring.getWidth(), ring.getHeight(), ring);
+        showFocusRing();
         return true;
     }
 
-    /// The component a keyboard went to with Tab, which says so by a ring around it. Themes for
-    /// phones style no focus, so without the ring nobody could tell where the keyboard is.
-    private Component focusRing;
+    private final FocusRing focusRing = new FocusRing();
 
-    /// Moves the ring to a component, or takes it away for null: a pointer needs none.
-    private void showFocusRing(Component to) {
-        Component was = focusRing;
-        focusRing = to;
-        if (was != null && was != to) { //NOPMD CompareObjectsWithEquals
-            was.setFocusRing(false);
-        }
-        if (to != null) {
-            to.setFocusRing(true);
-        }
+    /// Shows the ring where the focus is: a keyboard brought it there by a way of the platform's own.
+    void showFocusRing() {
+        focusRing.show(focused);
+        focusRing.reveal();
+    }
+
+    /// Whether the focus is on the last component that Tab goes to, or the first one for backwards.
+    /// It is on both when there is no more than one.
+    boolean isAtTabEnd(boolean backwards) {
+        java.util.List<Component> all = buildDesktopTabIterator(this, focused).getComponents();
+        return all.isEmpty() || all.get(backwards ? 0 : all.size() - 1) == focused; //NOPMD CompareObjectsWithEquals
     }
 
     /// Escape on an ordinary form: the back command when there is one, nothing otherwise.
@@ -4585,7 +4581,7 @@ public class Form extends Container implements TopLevelContainer {
     /// {@inheritDoc}
     @Override
     public void pointerPressed(int x, int y) {
-        showFocusRing(null);
+        focusRing.show(null);
         // Device-input dispatch happens here, at the form level, so it works uniformly for every
         // component (including ones such as Button that override pointerPressed without calling
         // super). A secondary (right / stylus barrel) button press is a context menu request; if a

@@ -2617,8 +2617,50 @@
   function frameworkOwnsTab(el) {
     var doc = global.document;
     var tree = doc.getElementById('cn1-accessibility-tree');
-    return !!(tree && el && tree.getAttribute('data-cn1-tab-order') === 'true'
+    return !!(tree && el && tree.getAttribute('data-cn1-tab-order')
         && (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas' || tree.contains(el)));
+  }
+
+  // Whether the browser takes this Tab: at the ends of the framework's order, which it leaves
+  // for what is around the app, and among the buttons for further actions, which are no components
+  // and come after all of them.
+  function browserTakesTab(event) {
+    var doc = global.document, el = event.target, back = event.shiftKey;
+    var tree = doc.getElementById('cn1-accessibility-tree');
+    var order = tree && tree.getAttribute('data-cn1-tab-order');
+    if (!order || !frameworkOwnsTab(el) && !isFieldEditor(el) && !nativeSelectionElement(el)) return false;
+    var buttons = tree.querySelectorAll('#cn1-accessibility-actions button');
+    var at = Array.prototype.indexOf.call(buttons, el);
+    if (at < 0) {
+      if (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas') {
+        var only = order === 'only' && tree.querySelector('[tabindex="0"]');
+        if (only) {
+          event.preventDefault();
+          only.focus({ preventScroll: true });
+        }
+        return order === 'only';
+      }
+      if (order !== 'only' && order !== (back ? 'first' : 'last')) return false;
+      if (!back && buttons.length) {
+        event.preventDefault();
+        buttons[0].focus({ preventScroll: true });
+        return true;
+      }
+    } else if (back || at < buttons.length - 1) {
+      return true;
+    }
+    // The browser goes on from where the focus is, so that has to be the edge of the app.
+    var exit = doc.getElementById('cn1-tab-exit');
+    if (!exit) {
+      exit = doc.createElement('span');
+      exit.id = 'cn1-tab-exit';
+      exit.tabIndex = -1;
+      exit.setAttribute('aria-hidden', 'true');
+      exit.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;outline:none';
+    }
+    tree.parentNode.insertBefore(exit, back ? tree : doc.getElementById('codenameone-canvas'));
+    exit.focus({ preventScroll: true });
+    return true;
   }
 
   function installFieldSwitch() {
@@ -2645,7 +2687,9 @@
       } else if (event.type === 'keydown' && event.key === 'Tab' && !event.isComposing
           && !event.ctrlKey && !event.altKey && !event.metaKey) {
         var el = event.target;
-        if (isFieldEditor(el) || /^(INPUT|TEXTAREA)$/.test(el && el.tagName) && nativeSelectionElement(el)) {
+        if (browserTakesTab(event)) {
+          event.__cn1BrowserTab = true;
+        } else if (isFieldEditor(el) || /^(INPUT|TEXTAREA)$/.test(el && el.tagName) && nativeSelectionElement(el)) {
           // The worker chooses the next field, not the browser.
           event.preventDefault();
           event.__cn1FieldTab = isFieldEditor(el);
@@ -2763,6 +2807,7 @@
       // The editor moves on to the next field. The key listeners of the window would have the
       // form move the focus as well, and skip a field.
       if (event && event.__cn1FieldTab && event.currentTarget !== event.target) return;
+      if (event && event.__cn1BrowserTab) return;
       if (event && event.type === 'focus' && mirroredFocus && event.target === mirroredFocus) return;
       var nativeText = nativeSelectionElement(event && event.target);
       if (!nativeText && event && event.type === 'copy' && global.getSelection) {

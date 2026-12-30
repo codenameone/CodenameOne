@@ -148,6 +148,7 @@ public class Window extends Container implements TopLevelContainer {
 
     private ArrayList<Component> componentsAwaitingRelease;
     private Component focused;
+    private final FocusRing focusRing = new FocusRing();
     private Component dragged;
     private Component pressedCmp;
     private Object currentPointerPress;
@@ -926,6 +927,7 @@ public class Window extends Container implements TopLevelContainer {
         }
         Component oldFocus = this.focused;
         this.focused = focused;
+        focusRing.follow(focused);
         boolean triggerRevalidate = false;
         if (oldFocus != null) {
             triggerRevalidate = changeFocusState(oldFocus, false);
@@ -1142,10 +1144,13 @@ public class Window extends Container implements TopLevelContainer {
             next = backwards ? all.get(all.size() - 1) : all.get(0);
         }
         if (next == from) { //NOPMD CompareObjectsWithEquals
+            // The only one there is. The keyboard has nowhere to go, but shows where it is.
+            focusRing.show(next);
             return false;
         }
         setFocused(next);
-        next.scrollRectToVisible(0, 0, next.getWidth(), next.getHeight(), next);
+        focusRing.show(next);
+        focusRing.reveal();
         return true;
     }
 
@@ -3359,6 +3364,7 @@ public class Window extends Container implements TopLevelContainer {
     /// window has no equivalent of.
     @Override
     public void pointerPressed(int x, int y) {
+        focusRing.show(null);
         // The gesture starts here, before any callback below can run, because those
         // callbacks are free to put an overlay up too -- a context menu handler and a
         // stylus listener both are. Starting it further down meant the flag they raised

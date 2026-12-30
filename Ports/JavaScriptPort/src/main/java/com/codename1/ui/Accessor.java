@@ -59,6 +59,16 @@ public class Accessor {
         form.moveFocusByTab(backwards);
     }
 
+    /** Whether Tab, or Shift and Tab for backwards, has no further component to go to. */
+    public static boolean isAtTabEnd(Form form, boolean backwards) {
+        return form.isAtTabEnd(backwards);
+    }
+
+    /** Shows where the focus is, after the browser's own Tab or a screen reader moved it. */
+    public static void showFocusRing(Form form) {
+        form.showFocusRing();
+    }
+
     /** Reserved width from the actual CN1 row layout. */
     public static int getNativeTextWrappingGap(TextArea ta) {
         ta.getLines(); // Ensure the cached row layout and its reserved width are current.

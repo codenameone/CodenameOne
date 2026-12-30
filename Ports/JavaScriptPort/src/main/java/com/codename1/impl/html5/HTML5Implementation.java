@@ -76,6 +76,8 @@ import com.codename1.html5.js.browser.MediaQueryList;
 import com.codename1.teavm.jso.util.JSDateFormat;
 import com.codename1.teavm.jso.util.JSNumberFormat;
 import com.codename1.ui.Accessor;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
 import com.codename1.ui.AccessibilityColorVisionDeficiency;
 import com.codename1.ui.BrowserComponent;
 import com.codename1.ui.BrowserWindow;
@@ -2797,10 +2799,6 @@ public class HTML5Implementation extends CodenameOneImplementation {
         accessibilityContainer = (HTMLElement)document.createElement("div");
         accessibilityContainer.setAttribute("id", "cn1-accessibility-tree");
         accessibilityContainer.setAttribute("role", "application");
-        if (isDesktop()) {
-            // Form.keyPressed moves the focus on Tab. The bridge keeps the browser from doing so too.
-            accessibilityContainer.setAttribute("data-cn1-tab-order", "true");
-        }
         accessibilityContainer.getStyle().setCssText("position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:2147483646;");
         outputCanvas.getParentNode().insertBefore(accessibilityContainer, outputCanvas);
         // The text layer sits above the canvas but below the semantic tree. It carries the
@@ -5529,6 +5527,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         @Override
                         public void performAction(long nodeId, String actionId, Object argument) {
                             performAccessibilityAction(nodeId, actionId, argument);
+                            Form shown = Display.getInstance().getCurrent();
+                            if (AccessibilityAction.FOCUS.equals(actionId) && shown != null && isDesktop()) {
+                                Accessor.showFocusRing(shown);
+                            }
                         }
                     });
         }
@@ -5539,7 +5541,34 @@ public class HTML5Implementation extends CodenameOneImplementation {
         if (deferSemanticsWhileAnimating()) {
             return;
         }
-        semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+        AccessibilityTreeSnapshot tree = getAccessibilityTreeSnapshot();
+        semanticOverlay.update(tree, devicePixelRatioValue());
+        if (isDesktop()) {
+            publishTabOrder(Display.getInstance().getCurrent(), tree.getNodes().size());
+        }
+    }
+
+    private Component tabOrderFocus;
+    private Form tabOrderForm;
+    private int tabOrderNodes = -1;
+
+    /**
+     * Tells the page where in the order of Tab the focus is. The form moves the focus on Tab, and
+     * the bridge keeps the browser from moving it too, except at the ends: there the browser
+     * takes over, or nobody could leave the application with a keyboard.
+     */
+    private void publishTabOrder(Form form, int nodes) {
+        Component focused = form == null ? null : form.getFocused();
+        if (form == tabOrderForm && focused == tabOrderFocus && nodes == tabOrderNodes) {
+            return;
+        }
+        tabOrderForm = form;
+        tabOrderFocus = focused;
+        tabOrderNodes = nodes;
+        boolean first = form == null || Accessor.isAtTabEnd(form, true);
+        boolean last = form == null || Accessor.isAtTabEnd(form, false);
+        accessibilityContainer.setAttribute("data-cn1-tab-order",
+                first ? last ? "only" : "first" : last ? "last" : "inside");
     }
 
     /**

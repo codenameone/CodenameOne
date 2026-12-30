@@ -107,6 +107,55 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         assertTrue(ringed(button(f, 2)));
         f.pointerPressed(1, 1);
         assertFalse(ringed(button(f, 2)), "a pointer needs none");
+        f.setFocused(button(f, 0));
+        assertFalse(ringed(button(f, 0)), "nor what a pointer leads to");
+        f.keyPressed(KEY_TAB);
+        f.setFocused(button(f, 2));
+        assertFalse(ringed(button(f, 1)));
+        assertTrue(ringed(button(f, 2)), "the ring goes along with an arrow key too");
+    }
+
+    @FormTest
+    void theRingIsAroundAllOfWhatActsAsOne() {
+        implementation.setDesktop(true);
+        Form f = new Form("Keys", new BoxLayout(BoxLayout.Y_AXIS));
+        com.codename1.components.MultiButton several = new com.codename1.components.MultiButton("Several");
+        Button one = new Button("One");
+        f.add(one).add(several);
+        f.show();
+        DisplayTest.flushEdt();
+
+        f.setFocused(one);
+        f.keyPressed(KEY_TAB);
+        assertTrue(ringed(several), "the ring is around the button, not in it");
+        f.setFocused(one);
+        assertFalse(ringed(several), "and leaves it with the focus");
+        assertTrue(ringed(one));
+    }
+
+    @FormTest
+    void theOrderOfTabKnowsItsEnds() {
+        implementation.setDesktop(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        f.setFocused(button(f, 0));
+        assertTrue(f.isAtTabEnd(true));
+        assertFalse(f.isAtTabEnd(false));
+        f.setFocused(button(f, 1));
+        assertFalse(f.isAtTabEnd(true) || f.isAtTabEnd(false));
+        f.setFocused(button(f, 2));
+        assertTrue(f.isAtTabEnd(false));
+
+        Form alone = new Form("Alone", new BoxLayout(BoxLayout.Y_AXIS));
+        Button ok = new Button("OK");
+        alone.add(ok);
+        alone.show();
+        DisplayTest.flushEdt();
+        alone.setFocused(ok);
+        assertTrue(alone.isAtTabEnd(true) && alone.isAtTabEnd(false));
+        alone.keyPressed(KEY_TAB);
+        assertTrue(ringed(ok), "the only one shows that the keyboard is there");
     }
 
     @FormTest

@@ -305,8 +305,11 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
         return !e.defaultPrevented; } };
     return el;
   }
-  const semantic = { on: null, within: { id: 'button' }, getAttribute: () => semantic.on, contains: el => el === semantic.within };
-  const page = { activeElement: null, body: { id: 'body' }, getElementById: id => id === 'cn1-accessibility-tree' ? semantic : screen,
+  const semantic = { on: null, within: { id: 'button' }, getAttribute: () => semantic.on,
+    contains: el => el === semantic.within || semantic.actions.includes(el), actions: [], querySelectorAll: () => semantic.actions,
+    querySelector: () => semantic.only, parentNode: { insertBefore(el, before) { semantic.exitBefore = before; } } };
+  const page = { activeElement: null, body: { id: 'body' }, getElementById: id => id === 'cn1-accessibility-tree' ? semantic : id === 'cn1-tab-exit' ? null : screen,
+    createElement: () => Object.assign(element('exit'), { style: {}, setAttribute() {} }),
     execCommand(command, ui, value) { typed.push(command + ' ' + (value || '')); } };
   const screen = element('codenameone-canvas'), editor = element('', 'cn1-edit-string');
   class InputEvent {
@@ -324,7 +327,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
       setTimeout(fn) { timers.push(fn); return timers.length; }, addEventListener(type, fn) { windowListeners[type] = fn; } } };
   vm.createContext(fields);
   vm.runInContext(['numberText', 'isFieldEditor', 'beginFieldSwitch', 'isCommandKey', 'belongsToNextField', 'holdForNextField', 'takeKeeperText', 'holdText',
-    'frameworkOwnsTab', 'installFieldSwitch', 'typeInto', 'replayForNextField', 'endFieldSwitch'].map(extract).join('\n'), fields);
+    'frameworkOwnsTab', 'browserTakesTab', 'installFieldSwitch', 'typeInto', 'replayForNextField', 'endFieldSwitch'].map(extract).join('\n'), fields);
   fields.installFieldSwitch();
   const send = (type, target, data) => {
     const e = new InputEvent(type, Object.assign({ target }, data));
@@ -334,16 +337,42 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
   const switched = value => { typed.length = 0; answers.__cn1_field_switched__(value); return typed.join(); };
 
   // Where the framework moves the focus, the browser must not move it as well.
-  for (const on of [null, 'true']) {
+  for (const on of [null, 'inside']) {
     semantic.on = on;
     for (const target of [screen, page.body, semantic.within]) {
       const tab = send('keydown', target, { key: 'Tab', code: 'Tab' });
-      assert.equal(tab.defaultPrevented, on === 'true', 'one step for each Tab');
+      assert.equal(tab.defaultPrevented, on === 'inside', 'one step for each Tab');
       assert.equal(tab.stopped, false, 'the worker hears of it');
     }
     assert.equal(send('keydown', { id: 'outside' }, { key: 'Tab', code: 'Tab' }).defaultPrevented, false, 'a page around the app keeps its Tab');
     assert.equal(send('keydown', screen, { key: 'Tab', code: 'Tab', ctrlKey: true }).defaultPrevented, false, 'and the browser its shortcuts');
   }
+  // At the ends the browser goes on from the edge of the app, or a keyboard could never leave it.
+  const tabFrom = (order, target, shiftKey) => {
+    semantic.on = order;
+    page.activeElement = target;
+    semantic.exitBefore = null;
+    const e = send('keydown', target, { key: 'Tab', code: 'Tab', shiftKey });
+    return [e.__cn1BrowserTab ? 'browser' : 'framework', page.activeElement.id, e.defaultPrevented].join();
+  };
+  assert.equal(tabFrom('last', semantic.within, false), 'browser,cn1-tab-exit,false');
+  assert.equal(semantic.exitBefore, screen, 'after the app');
+  assert.equal(tabFrom('last', semantic.within, true), 'framework,button,true');
+  assert.equal(tabFrom('first', semantic.within, true), 'browser,cn1-tab-exit,false');
+  assert.equal(semantic.exitBefore, semantic, 'before the app');
+  assert.equal(tabFrom('first', semantic.within, false), 'framework,button,true');
+  assert.equal(tabFrom('last', editor, false), 'browser,cn1-tab-exit,false', 'from a text field as well');
+  semantic.only = element('only');
+  assert.equal(tabFrom('only', page.body, false), 'browser,only,true', 'the only component is reached');
+  assert.equal(tabFrom('only', semantic.within, false), 'browser,cn1-tab-exit,false', 'and left');
+  // The buttons for further actions come after the components.
+  semantic.actions = [element('delete'), element('archive')];
+  assert.equal(tabFrom('last', semantic.within, false), 'browser,delete,true');
+  assert.equal(tabFrom('last', semantic.actions[0], false), 'browser,delete,false');
+  assert.equal(tabFrom('last', semantic.actions[1], true), 'browser,archive,false');
+  assert.equal(tabFrom('last', semantic.actions[1], false), 'browser,cn1-tab-exit,false');
+  semantic.actions = [];
+  page.activeElement = null;
   semantic.on = null;
 
   editor.focus();
