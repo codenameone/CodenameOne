@@ -167,6 +167,7 @@ public final class DataGridFigures {
             bar.setText("=E5*F5*(1-G5)*(1+");
             settle();
         }));
+        v.add(wide("datagrid-sheet-style", book("Budget", DataGridSnippets::styledWorkbook, null, 0), null));
         v.add(wide("datagrid-sheet-loan", book("Loan", DataGridSnippets::loanWorkbook, null, 1), null));
         v.add(wide("datagrid-sheet-loan-rate",
                 book("Loan", DataGridSnippets::loanWorkbook, DataGridSnippets::raiseTheRate, 1), null));
