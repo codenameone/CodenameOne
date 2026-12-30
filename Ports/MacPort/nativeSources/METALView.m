@@ -97,9 +97,19 @@ static simd_float4x4 CN1MacOrtho(float left, float right, float bottom, float to
 - (void)cn1SendEditorKeyCommand:(int)command;
 @end
 
+/// Hardware key codes with a slot in pressedCodes. AppKit's virtual key codes
+/// are all below 128; a code past the table is released by its character.
+#define CN1_MAC_KEY_SLOTS 256
+
 @implementation METALView {
     NSTrackingArea *cn1TrackingArea;
     NSMutableIndexSet *consumedKeys;
+    /// The code each held key's press was delivered with, by hardware key code,
+    /// so that its release is delivered with the same one. The character changes
+    /// with the modifiers between down and up: a capital typed with Shift let go
+    /// first went down as 'T' and came up as 't', and Display drops a release
+    /// whose press it never saw, so the capital was never released.
+    int pressedCodes[CN1_MAC_KEY_SLOTS];
     NSUInteger selectionAnchor;
     BOOL selectionAnchorValid;
     /// The magnify gesture's factor since it began. AppKit reports increments;
@@ -625,10 +635,17 @@ static simd_float4x4 CN1MacOrtho(float left, float right, float bottom, float to
                                                                 iosurface:cn1PresentSurfaces[i]
                                                                     plane:0];
     }
-    if (cn1PresentSurfaces[0] != NULL) {
+    if (cn1PresentSurfaces[0] != NULL && self.layer.contents == nil) {
         // The first one, so there is something to show before a frame is drawn.
         // Every later frame re-points the layer at whichever surface it just
         // filled, which is also what marks the layer dirty.
+        //
+        // Only when the layer shows nothing yet. On a resize the layer still holds
+        // the last frame (Core Animation retains the surface it shows, so releasing
+        // ours above does not free it), and re-pointing it at a new surface nobody
+        // has drawn into blanked the whole window on every step of a live resize --
+        // the flicker. The old frame stays up, top-left placed, until the first
+        // frame at the new size replaces it.
         [CATransaction begin];
         [CATransaction setDisableActions:YES];
         self.layer.contents = (id)cn1PresentSurfaces[0];
@@ -1341,6 +1358,7 @@ extern void pointerDragged(int *x, int *y, int length);
 extern void pointerReleased(int *x, int *y, int length);
 extern void CN1MacPointerButton(int button, int mask, int modifiers);
 extern void CN1MacCopyTextSelection(int windowId);
+extern void CN1MacStockEditAction(int windowId, int action);
 extern void CN1MacPinchBegin(void);
 extern void CN1MacPinchRelease(int x, int y);
 extern void pointerHoverNative(int x, int y);
@@ -1767,8 +1785,13 @@ static void cn1MacRequestCursor(int windowId, int x, int y) {
     // rather than a cast so the two directions round the same way: a cast toward
     // zero and a remainder that keeps its sign together lose nothing, while
     // rounding here would make an event and its leftover disagree.
-    double wantX = cn1WheelRemainderX + (-dx * s);
-    double wantY = cn1WheelRemainderY + (-dy * s);
+    // Not negated: the framework's wheel delta is a drag's, positive revealing what is
+    // above or to the left, and so is AppKit's scrollingDelta under the user's own
+    // direction preference. Negating it scrolled every plain list backwards, and
+    // ScrollSurface, which applied the delta with the opposite sign as well, hid that
+    // in the document viewer, where the two errors cancelled.
+    double wantX = cn1WheelRemainderX + (dx * s);
+    double wantY = cn1WheelRemainderY + (dy * s);
     double sendX = trunc(wantX);
     double sendY = trunc(wantY);
     cn1WheelRemainderX = wantX - sendX;
@@ -1940,6 +1963,9 @@ static int CN1MacKeyCode(NSEvent *event) {
     int code = CN1MacKeyCode(event);
     if (code == 0) {
         return;
+    }
+    if (event.keyCode < CN1_MAC_KEY_SLOTS) {
+        pressedCodes[event.keyCode] = code;
     }
     if (self.cn1WindowId >= 0) {
         CN1MacWindowDeliverKey(self.cn1WindowId, code, YES);
@@ -2207,6 +2233,16 @@ static int CN1MacKeyCode(NSEvent *event) {
     return NSNotFound;
 }
 
+#if defined(__MAC_OS_X_VERSION_MAX_ALLOWED) && __MAC_OS_X_VERSION_MAX_ALLOWED >= 140000
+/// macOS 14 draws a system cursor accessory -- the input-source / Caps Lock indicator with
+/// its own insertion bar -- at firstRectForCharacterRange: for any NSTextInputClient. The
+/// framework paints its own blinking caret, so the system one was a second, non-blinking
+/// caret standing at the click. The framework's caret is the only one.
+- (NSTextCursorAccessoryPlacement)preferredTextAccessoryPlacement API_AVAILABLE(macos(14.0)) {
+    return NSTextCursorAccessoryPlacementInvisible;
+}
+#endif
+
 /// The end of the selection the keyboard is moving, given where the anchor is.
 ///
 /// Not "the left edge when going left": that loses which end is fixed, so
@@ -2403,7 +2439,14 @@ static NSUInteger cn1ActiveEdge(NSRange sel, NSUInteger anchor) {
             modifiers |= 1; // TextInputClient.MOD_SHIFT
             name = [[name substringToIndex:name.length - suffix.length] stringByAppendingString:@":"];
         }
-        // Character commands retain the composed-character native path below.
+        // The session's text is what the client chose to report, which for a document is
+        // the caret's paragraph alone. Whatever can leave it belongs to the client: an
+        // arrow at a paragraph's end, Backspace at its start (which joins it to the one
+        // before) and Command-A all did nothing here, and did nothing at all on an empty
+        // line. Left and Right go there too, because which way they move depends on the
+        // paragraph's direction. A deletion inside the text keeps the composed-character
+        // native path below.
+        BOOL hasMarked = session.markedRange.location != NSNotFound;
         if ([name isEqualToString:@"moveParagraphBackward:"]) {
             command = 3; modifiers |= 4;
         } else if ([name isEqualToString:@"moveParagraphForward:"]) {
@@ -2420,6 +2463,16 @@ static NSUInteger cn1ActiveEdge(NSRange sel, NSUInteger anchor) {
             command = 1; modifiers |= 4; // KEY_LEFT, MOD_ALT
         } else if ([name isEqualToString:@"moveWordForward:"]) {
             command = 2; modifiers |= 4; // KEY_RIGHT, MOD_ALT
+        } else if ([name isEqualToString:@"moveLeft:"]) {
+            command = 1; // KEY_LEFT
+        } else if ([name isEqualToString:@"moveRight:"]) {
+            command = 2; // KEY_RIGHT
+        } else if ([name isEqualToString:@"selectAll:"]) {
+            command = 15; // KEY_SELECT_ALL
+        } else if ([name isEqualToString:@"deleteBackward:"] && !hasMarked && sel.length == 0 && sel.location == 0) {
+            command = 9; // KEY_BACKSPACE
+        } else if ([name isEqualToString:@"deleteForward:"] && !hasMarked && sel.length == 0 && sel.location >= len) {
+            command = 10; // KEY_DELETE
         } else if ([name isEqualToString:@"moveUp:"]) {
             command = 3;
         } else if ([name isEqualToString:@"moveDown:"]) {
@@ -2680,6 +2733,13 @@ static NSUInteger cn1ActiveEdge(NSRange sel, NSUInteger anchor) {
 
 - (void)keyUp:(NSEvent *)event {
     cn1CurrentModifiers = cn1ModifiersOf(event);
+    // Taken before anything can return, so a release that is not delivered
+    // leaves nothing behind for the next one.
+    int pressed = 0;
+    if (event.keyCode < CN1_MAC_KEY_SLOTS) {
+        pressed = pressedCodes[event.keyCode];
+        pressedCodes[event.keyCode] = 0;
+    }
     if ([[self cn1ConsumedKeys] containsIndex:event.keyCode]) {
         [[self cn1ConsumedKeys] removeIndex:event.keyCode];
         return;
@@ -2687,7 +2747,7 @@ static NSUInteger cn1ActiveEdge(NSRange sel, NSUInteger anchor) {
     if (!self.cn1InputEnabled) {
         return;
     }
-    int code = CN1MacKeyCode(event);
+    int code = pressed != 0 ? pressed : CN1MacKeyCode(event);
     if (code == 0) {
         return;
     }
@@ -2793,12 +2853,29 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         return session.pureEditor && cn1OwnsSession(self, session);
     }
     if (action == @selector(paste:)) {
-        return cn1OwnsSession(self, session)
-            && [[NSPasteboard generalPasteboard] canReadObjectForClasses:@[[NSString class]]
+        if (!cn1OwnsSession(self, session)) {
+            // no field is being edited: the application's own Paste may take it (cells
+            // of a grid), see -paste:; asked of Java only when it runs, as for -copy:
+            return YES;
+        }
+        return [[NSPasteboard generalPasteboard] canReadObjectForClasses:@[[NSString class]]
                                                                  options:nil];
     }
     if (action == @selector(selectAll:)) {
-        return cn1OwnsSession(self, session) && session.text.length > 0;
+        // an empty paragraph is not an empty document: only the client knows
+        return cn1OwnsSession(self, session) && (session.pureEditor || session.text.length > 0);
+    }
+    if ((action == @selector(cut:) || action == @selector(copy:))
+            && session.pureEditor && cn1OwnsSession(self, session)) {
+        // The Java editor owns the selection. Its shadow text is one paragraph, so a
+        // selection across paragraphs reads as empty here, and Cut and Copy were dead
+        // over exactly the selections people make most. A Cut with nothing selected
+        // does nothing on the Java side.
+        return YES;
+    }
+    if (action == @selector(cut:) && !cn1OwnsSession(self, session)) {
+        // the application's own Cut (selected grid cells), see -cut:
+        return YES;
     }
     if (action == @selector(cut:) || action == @selector(delete:)) {
         // Editing commands, so they need an editing session. A lightweight
@@ -2898,14 +2975,15 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         CN1MacCopyTextSelection(self.cn1WindowId);
         return;
     }
-    NSRange sel = [self cn1SelectionForEditing];
-    if (sel.length == 0) {
+    if ([CN1MacTextInputSession sharedSession].pureEditor) {
+        // The Java editor owns the selection and the rich clipboard
+        // representations. Asked before the shadow's selection, which covers one
+        // paragraph and so reads as empty for a selection across several.
+        [self cn1SendEditorKeyCommand:12]; // TextInputClient.KEY_COPY
         return;
     }
-    if ([CN1MacTextInputSession sharedSession].pureEditor) {
-        // The Java editor owns rich clipboard representations, not just the
-        // plain-text shadow used by AppKit for IME and selection queries.
-        [self cn1SendEditorKeyCommand:12]; // TextInputClient.KEY_COPY
+    NSRange sel = [self cn1SelectionForEditing];
+    if (sel.length == 0) {
         return;
     }
     NSPasteboard *pb = [NSPasteboard generalPasteboard];
@@ -2919,13 +2997,19 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
     if (cn1CutBlocked(self, [CN1MacTextInputSession sharedSession])) {
         return;
     }
-    NSRange sel = [self cn1SelectionForEditing];
-    if (sel.length == 0) {
-        return;
-    }
     if ([CN1MacTextInputSession sharedSession].pureEditor
             && cn1OwnsSession(self, [CN1MacTextInputSession sharedSession])) {
+        // before the shadow's one-paragraph selection, as in -copy:
         [self cn1SendEditorKeyCommand:13]; // TextInputClient.KEY_CUT
+        return;
+    }
+    if (!cn1OwnsSession(self, [CN1MacTextInputSession sharedSession])) {
+        // no field is being edited: the form's own Cut command, if it has one
+        CN1MacStockEditAction(self.cn1WindowId, 1);
+        return;
+    }
+    NSRange sel = [self cn1SelectionForEditing];
+    if (sel.length == 0) {
         return;
     }
     [self copy:sender];
@@ -2960,6 +3044,8 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
         return;
     }
     if (!cn1OwnsSession(self, session)) {
+        // no field is being edited: the form's own Paste command (cells of a grid)
+        CN1MacStockEditAction(self.cn1WindowId, 2);
         return;
     }
     if (session.pureEditor) {
@@ -2985,6 +3071,12 @@ static BOOL cn1PasteBlocked(NSView *view, CN1MacTextInputSession *session) {
     // the one case validation never sees, because a key equivalent does not ask
     // whether the menu item is enabled.
     if (!cn1OwnsSession(self, session)) {
+        return;
+    }
+    if (session.pureEditor) {
+        // all of the client's document, not the paragraph this session holds of it
+        [self cn1SendEditorKeyCommand:15]; // TextInputClient.KEY_SELECT_ALL
+        [self cn1ForgetAnchor];
         return;
     }
     session.markedRange = NSMakeRange(NSNotFound, 0);

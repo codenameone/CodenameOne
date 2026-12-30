@@ -70,6 +70,17 @@ public final class Graphics {
     private Paint paint;
     private Font current = Font.getDefaultFont();
     private Object nativeGraphics;
+    /// Where a recording Graphics sends its drawing, or null for a native one.
+    private VectorGraphicsTarget vector;
+    /// The recording clip, `{x, y, w, h}` without translation.
+    private int[] vClip;
+    private int[] vClipStack;
+    private int vClipDepth;
+    private int vAlpha = 255;
+    private boolean vAntiAliased;
+    /// True for the graphics of a mutable image (`Image#getGraphics()`): nothing a port overlays
+    /// on the screen, a native text editor above all, is in what it draws.
+    boolean offscreenImage;
     private Object[] nativeGraphicsState;
     private float scaleX = 1;
     private float scaleY = 1;
@@ -84,12 +95,122 @@ public final class Graphics {
         impl = Display.impl;
     }
 
+    /// Graphics that record into `target` instead of a native surface; see
+    /// `VectorGraphicsTarget`. Only drawing that has a vector form is supported: images
+    /// and transforms are not drawn.
+    Graphics(VectorGraphicsTarget target, int width, int height) {
+        impl = Display.impl;
+        vector = target;
+        vClip = new int[] {0, 0, width, height};
+    }
+
+    // ------------------------------------------------------------- vector recording
+
+    private void vClipChanged() {
+        vector.setClip(vClip[0], vClip[1], vClip[2], vClip[3]);
+    }
+
+    private int vColor() {
+        return (vAlpha << 24) | color;
+    }
+
+    private void vFill(Shape s) {
+        vector.fillShape(s, vColor());
+    }
+
+    private void vStroke(Shape s, Stroke stroke) {
+        vector.strokeShape(s, stroke, vColor());
+    }
+
+    private static GeneralPath vRect(float x, float y, float w, float h) {
+        GeneralPath p = new GeneralPath();
+        p.moveTo(x, y);
+        p.lineTo(x + w, y);
+        p.lineTo(x + w, y + h);
+        p.lineTo(x, y + h);
+        p.closePath();
+        return p;
+    }
+
+    private static GeneralPath vArc(int x, int y, int w, int h, int start, int sweep, boolean pie) {
+        GeneralPath p = new GeneralPath();
+        double a0 = Math.toRadians(start);
+        double a1 = Math.toRadians(sweep);
+        boolean full = sweep >= 360 || sweep <= -360;
+        if (pie && !full) {
+            p.moveTo(x + w / 2f, y + h / 2f);
+            p.arc((double) x, y, w, h, a0, a1, true);
+            p.closePath();
+        } else {
+            p.arc((double) x, y, w, h, a0, a1, false);
+            if (full) {
+                p.closePath();
+            }
+        }
+        return p;
+    }
+
+    private Shape vTranslated(Shape shape) {
+        if (xTranslate != 0 || yTranslate != 0) {
+            GeneralPath p = new GeneralPath();
+            p.setShape(shape, translation());
+            return p;
+        }
+        return shape;
+    }
+
+    private void vPolygon(int[] xs, int[] ys, int n, boolean fill) {
+        if (n < 2) {
+            return;
+        }
+        GeneralPath p = new GeneralPath();
+        p.moveTo(xs[0] + xTranslate, ys[0] + yTranslate);
+        for (int i = 1; i < n; i++) {
+            p.lineTo(xs[i] + xTranslate, ys[i] + yTranslate);
+        }
+        p.closePath();
+        if (fill) {
+            vFill(p);
+        } else {
+            vStroke(p, new Stroke(1, Stroke.CAP_BUTT, Stroke.JOIN_MITER, 4));
+        }
+    }
+
     // PMD thinks we need to override finalize. Ugh.
     @SuppressWarnings("PMD.MissingOverride")
     protected void finalize() {
         if (nativeGraphics != null) {
             impl.disposeGraphics(nativeGraphics);
         }
+    }
+
+    // a two color gradient as bands one device pixel wide or 64 bands, whichever is fewer
+    private void vGradient(int c0, int c1, int x, int y, int w, int h, boolean horizontal) {
+        int len = horizontal ? w : h;
+        if (len <= 0) {
+            return;
+        }
+        int bands = Math.min(64, len);
+        int keep = color;
+        for (int i = 0; i < bands; i++) {
+            int a = i * len / bands;
+            int b = (i + 1) * len / bands;
+            float f = bands == 1 ? 0 : i / (float) (bands - 1);
+            color = mix(c0, c1, f);
+            if (horizontal) {
+                vFill(vRect(xTranslate + x + a, yTranslate + y, b - a, h));
+            } else {
+                vFill(vRect(xTranslate + x, yTranslate + y + a, w, b - a));
+            }
+        }
+        color = keep;
+    }
+
+    private static int mix(int c0, int c1, float f) {
+        int r = (int) (((c0 >> 16) & 0xff) * (1 - f) + ((c1 >> 16) & 0xff) * f);
+        int g = (int) (((c0 >> 8) & 0xff) * (1 - f) + ((c1 >> 8) & 0xff) * f);
+        int b = (int) ((c0 & 0xff) * (1 - f) + (c1 & 0xff) * f);
+        return (r << 16) | (g << 8) | b;
     }
 
     private Transform translation() {
@@ -137,7 +258,7 @@ public final class Graphics {
     ///
     /// - `y`: the y coordinate
     public void translate(int x, int y) {
-        if (impl.isTranslationSupported()) {
+        if (vector == null && impl.isTranslationSupported()) {
             impl.translate(nativeGraphics, x, y);
         } else {
             xTranslate += x;
@@ -161,7 +282,7 @@ public final class Graphics {
     ///
     /// the current x translate value
     public int getTranslateX() {
-        if (impl.isTranslationSupported()) {
+        if (vector == null && impl.isTranslationSupported()) {
             return impl.getTranslateX(nativeGraphics);
         } else {
             return xTranslate;
@@ -174,7 +295,7 @@ public final class Graphics {
     ///
     /// the current y translate value
     public int getTranslateY() {
-        if (impl.isTranslationSupported()) {
+        if (vector == null && impl.isTranslationSupported()) {
             return impl.getTranslateY(nativeGraphics);
         } else {
             return yTranslate;
@@ -199,6 +320,9 @@ public final class Graphics {
     public void setColor(int rgb) {
         paint = null;
         color = 0xffffff & rgb;
+        if (vector != null) {
+            return;
+        }
         impl.setColor(nativeGraphics, color);
     }
 
@@ -262,7 +386,7 @@ public final class Graphics {
     public void setFont(Font font) {
 
         this.current = font;
-        if (!(font instanceof CustomFont)) {
+        if (vector == null && !(font instanceof CustomFont)) {
             impl.setNativeFont(nativeGraphics, font.getNativeFont());
         }
     }
@@ -273,6 +397,9 @@ public final class Graphics {
     ///
     /// the x clipping position
     public int getClipX() {
+        if (vector != null) {
+            return vClip[0] - xTranslate;
+        }
         return impl.getClipX(nativeGraphics) - xTranslate;
     }
 
@@ -357,6 +484,16 @@ public final class Graphics {
             p.setShape(shape, translation());
             shape = p;
         }
+        if (vector != null) {
+            // a recording clips to rectangles: the shape's bounds
+            Rectangle b = shape.getBounds();
+            vClip[0] = b.getX();
+            vClip[1] = b.getY();
+            vClip[2] = b.getWidth();
+            vClip[3] = b.getHeight();
+            vClipChanged();
+            return;
+        }
         impl.setClip(nativeGraphics, shape);
     }
 
@@ -366,6 +503,9 @@ public final class Graphics {
     ///
     /// the y clipping position
     public int getClipY() {
+        if (vector != null) {
+            return vClip[1] - yTranslate;
+        }
         return impl.getClipY(nativeGraphics) - yTranslate;
     }
 
@@ -375,6 +515,9 @@ public final class Graphics {
     ///
     /// the clip width
     public int getClipWidth() {
+        if (vector != null) {
+            return vClip[2];
+        }
         return impl.getClipWidth(nativeGraphics);
     }
 
@@ -384,6 +527,9 @@ public final class Graphics {
     ///
     /// the clip height
     public int getClipHeight() {
+        if (vector != null) {
+            return vClip[3];
+        }
         return impl.getClipHeight(nativeGraphics);
     }
 
@@ -500,6 +646,18 @@ public final class Graphics {
     ///
     /// - `height`: the height of the rectangle to intersect the clip with
     public void clipRect(int x, int y, int width, int height) {
+        if (vector != null) {
+            int x1 = Math.max(vClip[0], xTranslate + x);
+            int y1 = Math.max(vClip[1], yTranslate + y);
+            int x2 = Math.min(vClip[0] + vClip[2], xTranslate + x + width);
+            int y2 = Math.min(vClip[1] + vClip[3], yTranslate + y + height);
+            vClip[0] = x1;
+            vClip[1] = y1;
+            vClip[2] = Math.max(0, x2 - x1);
+            vClip[3] = Math.max(0, y2 - y1);
+            vClipChanged();
+            return;
+        }
         impl.clipRect(nativeGraphics, xTranslate + x, yTranslate + y, width, height);
     }
 
@@ -515,17 +673,45 @@ public final class Graphics {
     ///
     /// - `height`: the height of the new clip rectangle.
     public void setClip(int x, int y, int width, int height) {
+        if (vector != null) {
+            vClip[0] = xTranslate + x;
+            vClip[1] = yTranslate + y;
+            vClip[2] = width;
+            vClip[3] = height;
+            vClipChanged();
+            return;
+        }
         impl.setClip(nativeGraphics, xTranslate + x, yTranslate + y, width, height);
     }
 
     /// Pushes the current clip onto the clip stack.  It can later be restored
     /// using `#popClip`.
     public void pushClip() {
+        if (vector != null) {
+            if (vClipStack == null) {
+                vClipStack = new int[16];
+            } else if (vClipDepth + 4 > vClipStack.length) {
+                int[] grown = new int[vClipStack.length * 2];
+                System.arraycopy(vClipStack, 0, grown, 0, vClipStack.length);
+                vClipStack = grown;
+            }
+            System.arraycopy(vClip, 0, vClipStack, vClipDepth, 4);
+            vClipDepth += 4;
+            return;
+        }
         impl.pushClip(nativeGraphics);
     }
 
     /// Pops the top clip from the clip stack and sets it as the current clip.
     public void popClip() {
+        if (vector != null) {
+            if (vClipDepth > 0) {
+                vClipDepth -= 4;
+                System.arraycopy(vClipStack, vClipDepth, vClip, 0, 4);
+                vClipChanged();
+            }
+            return;
+        }
         impl.popClip(nativeGraphics);
     }
 
@@ -541,6 +727,15 @@ public final class Graphics {
     ///
     /// - `y2`: second y position
     public void drawLine(int x1, int y1, int x2, int y2) {
+        if (vector != null) {
+            // a one pixel line covers the pixels from the start to the end point; its
+            // centre runs half a pixel in
+            GeneralPath p = new GeneralPath();
+            p.moveTo(xTranslate + x1 + 0.5f, yTranslate + y1 + 0.5f);
+            p.lineTo(xTranslate + x2 + 0.5f, yTranslate + y2 + 0.5f);
+            vStroke(p, new Stroke(1, Stroke.CAP_SQUARE, Stroke.JOIN_MITER, 4));
+            return;
+        }
         impl.drawLine(nativeGraphics, xTranslate + x1, yTranslate + y1, xTranslate + x2, yTranslate + y2);
 
     }
@@ -558,6 +753,10 @@ public final class Graphics {
     ///
     /// - `height`: the height of the rectangle to be filled.
     public void fillRect(int x, int y, int width, int height) {
+        if (vector != null) {
+            vFill(vRect(xTranslate + x, yTranslate + y, width, height));
+            return;
+        }
         impl.fillRect(nativeGraphics, xTranslate + x, yTranslate + y, width, height);
     }
 
@@ -630,6 +829,10 @@ public final class Graphics {
     ///
     /// - `height`: the height of the rectangle to be drawn.
     public void drawRect(int x, int y, int width, int height) {
+        if (vector != null) {
+            drawRect(x, y, width, height, 1);
+            return;
+        }
         impl.drawRect(nativeGraphics, xTranslate + x, yTranslate + y, width, height);
     }
 
@@ -647,6 +850,12 @@ public final class Graphics {
     ///
     /// - `thickness`: the thickness in pixels
     public void drawRect(int x, int y, int width, int height, int thickness) {
+        if (vector != null) {
+            float t = thickness / 2f;
+            vStroke(vRect(xTranslate + x + t, yTranslate + y + t, width + 1 - 2 * t, height + 1 - 2 * t),
+                    new Stroke(thickness, Stroke.CAP_BUTT, Stroke.JOIN_MITER, 4));
+            return;
+        }
         impl.drawRect(nativeGraphics, xTranslate + x, yTranslate + y, width, height, thickness);
     }
 
@@ -722,6 +931,28 @@ public final class Graphics {
     ///
     /// - #drawRoundRect
     public void fillRoundRect(int x, int y, int width, int height, int arcWidth, int arcHeight) {
+        if (vector != null) {
+            float ax = Math.min(arcWidth, width) / 2f;
+            float ay = Math.min(arcHeight, height) / 2f;
+            float l = xTranslate + x;
+            float t = yTranslate + y;
+            float r = l + width;
+            float b = t + height;
+            float k = 0.5522848f;
+            GeneralPath p = new GeneralPath();
+            p.moveTo(l + ax, t);
+            p.lineTo(r - ax, t);
+            p.curveTo(r - ax + ax * k, t, r, t + ay - ay * k, r, t + ay);
+            p.lineTo(r, b - ay);
+            p.curveTo(r, b - ay + ay * k, r - ax + ax * k, b, r - ax, b);
+            p.lineTo(l + ax, b);
+            p.curveTo(l + ax - ax * k, b, l, b - ay + ay * k, l, b - ay);
+            p.lineTo(l, t + ay);
+            p.curveTo(l, t + ay - ay * k, l + ax - ax * k, t, l + ax, t);
+            p.closePath();
+            vFill(p);
+            return;
+        }
         impl.fillRoundRect(nativeGraphics, xTranslate + x, yTranslate + y, width, height, arcWidth, arcHeight);
     }
 
@@ -769,6 +1000,10 @@ public final class Graphics {
         if (width < 1 || height < 1) {
             throw new IllegalArgumentException("Width & Height of fillAsrc must be greater than 0");
         }
+        if (vector != null) {
+            vFill(vArc(xTranslate + x, yTranslate + y, width, height, startAngle, arcAngle, true));
+            return;
+        }
         impl.fillArc(nativeGraphics, xTranslate + x, yTranslate + y, width, height, startAngle, arcAngle);
     }
 
@@ -789,6 +1024,11 @@ public final class Graphics {
     ///
     /// - `arcAngle`: the angular extent of the arc, relative to the start angle.
     public void drawArc(int x, int y, int width, int height, int startAngle, int arcAngle) {
+        if (vector != null) {
+            vStroke(vArc(xTranslate + x, yTranslate + y, width, height, startAngle, arcAngle, false),
+                    new Stroke(1, Stroke.CAP_BUTT, Stroke.JOIN_MITER, 4));
+            return;
+        }
         impl.drawArc(nativeGraphics, xTranslate + x, yTranslate + y, width, height, startAngle, arcAngle);
     }
 
@@ -814,7 +1054,9 @@ public final class Graphics {
         if (current != null) {
             nativeFont = current.getNativeFont();
         }
-        if (current instanceof CustomFont) {
+        if (vector != null) {
+            vector.drawString(str, current, x + xTranslate, y + yTranslate, vColor());
+        } else if (current instanceof CustomFont) {
             current.drawString(this, str, x, y);
         } else {
             impl.drawString(nativeGraphics, nativeFont, str, x + xTranslate, y + yTranslate, textDecoration);
@@ -1169,6 +1411,10 @@ public final class Graphics {
     ///
     /// - #isShapeSupported
     public void drawShape(Shape shape, Stroke stroke) {
+        if (vector != null) {
+            vStroke(vTranslated(shape), stroke);
+            return;
+        }
         if (isShapeSupported()) {
             if (xTranslate != 0 || yTranslate != 0) {
                 GeneralPath p = tmpClipShape();
@@ -1226,6 +1472,11 @@ public final class Graphics {
     ///
     /// - #isShapeSupported
     public void fillShape(Shape shape) {
+        if (vector != null) {
+            // a custom Paint has no vector form here: the shape takes the current color
+            vFill(vTranslated(shape));
+            return;
+        }
         if (isShapeSupported()) {
             if (paint != null) {
                 int clipX = getClipX();
@@ -1359,6 +1610,9 @@ public final class Graphics {
     ///
     /// - #fillShape
     public boolean isShapeSupported() {
+        if (vector != null) {
+            return true;
+        }
         return impl.isShapeSupported(nativeGraphics);
     }
 
@@ -1666,6 +1920,10 @@ public final class Graphics {
             fillRect(x, y, width, height, (byte) 0xff);
             return;
         }
+        if (vector != null) {
+            vGradient(startColor, endColor, x, y, width, height, horizontal);
+            return;
+        }
         impl.fillLinearGradient(nativeGraphics, startColor, endColor, x + xTranslate, y + yTranslate, width, height, horizontal);
     }
 
@@ -1867,6 +2125,13 @@ public final class Graphics {
     ///
     /// - `alpha`: the alpha values specify semitransparency
     public void fillRect(int x, int y, int w, int h, byte alpha) {
+        if (vector != null) {
+            int keep = vAlpha;
+            vAlpha = vAlpha * (alpha & 0xff) / 255;
+            fillRect(x, y, w, h);
+            vAlpha = keep;
+            return;
+        }
         impl.fillRect(nativeGraphics, x + xTranslate, y + yTranslate, w, h, alpha);
     }
 
@@ -1883,6 +2148,10 @@ public final class Graphics {
     public void fillPolygon(int[] xPoints,
                             int[] yPoints,
                             int nPoints) {
+        if (vector != null) {
+            vPolygon(xPoints, yPoints, nPoints, true);
+            return;
+        }
         int[] cX = xPoints;
         int[] cY = yPoints;
         if ((!impl.isTranslationSupported()) && (xTranslate != 0 || yTranslate != 0)) {
@@ -1930,6 +2199,10 @@ public final class Graphics {
     ///
     /// - `nPoints`: - the total number of points.
     public void drawPolygon(int[] xPoints, int[] yPoints, int nPoints) {
+        if (vector != null) {
+            vPolygon(xPoints, yPoints, nPoints, false);
+            return;
+        }
         int[] cX = xPoints;
         int[] cY = yPoints;
         if ((!impl.isTranslationSupported()) && (xTranslate != 0 || yTranslate != 0)) {
@@ -1999,6 +2272,9 @@ public final class Graphics {
     ///
     /// the alpha value
     public int getAlpha() {
+        if (vector != null) {
+            return vAlpha;
+        }
         return impl.getAlpha(nativeGraphics);
     }
 
@@ -2009,6 +2285,10 @@ public final class Graphics {
     ///
     /// - `a`: the alpha value
     public void setAlpha(int a) {
+        if (vector != null) {
+            vAlpha = Math.max(0, Math.min(255, a));
+            return;
+        }
         impl.setAlpha(nativeGraphics, a);
     }
 
@@ -2039,6 +2319,9 @@ public final class Graphics {
     ///
     /// true if antialiasing is active
     public boolean isAntiAliased() {
+        if (vector != null) {
+            return vAntiAliased;
+        }
         return impl.isAntiAliased(nativeGraphics);
     }
 
@@ -2048,6 +2331,10 @@ public final class Graphics {
     ///
     /// - `a`: true if antialiasing is active
     public void setAntiAliased(boolean a) {
+        if (vector != null) {
+            vAntiAliased = a;
+            return;
+        }
         impl.setAntiAliased(nativeGraphics, a);
     }
 

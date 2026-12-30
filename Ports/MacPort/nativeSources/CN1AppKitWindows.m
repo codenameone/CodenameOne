@@ -20,6 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
+#import <AVKit/AVKit.h>
 #import <AppKit/AppKit.h>
 #import "METALView.h"
 #import "CN1MacHost.h"
@@ -56,8 +57,41 @@ extern void CN1MacWindowDeliverResize(int windowId, int width, int height);
  */
 
 @implementation CN1MacWindow
+// A borderless NSWindow answers NO by default, so a window shown undecorated -- a
+// presentation's full-screen show -- never became key: the show was on screen and every
+// arrow, Space and Escape went to the document window behind it (found by the Office
+// native journey, which reads isWindowFocused). The window the application asked for is a
+// window to type into; a utility window is a CN1MacPanel and keeps NSPanel's answer.
 - (BOOL)canBecomeKeyWindow {
-    return self.cn1AcceptsKey && [super canBecomeKeyWindow];
+    if (!self.cn1AcceptsKey) {
+        return NO;
+    }
+    return (self.styleMask & NSWindowStyleMaskTitled) == 0 || [super canBecomeKeyWindow];
+}
+
+- (BOOL)canBecomeMainWindow {
+    return (self.styleMask & NSWindowStyleMaskTitled) == 0 || [super canBecomeMainWindow];
+}
+
+// A movie's AVPlayerView makes itself first responder when it comes up, and from then on
+// AppKit handed every key to the player: on a presentation's movie slide Right, Left and
+// Space did nothing (found by the Office native journey). The player has no keys of its own
+// that Codename One wants -- its controls are hidden -- so a key aimed at it goes back to
+// the window's rendering view, which dispatches it to the focused component.
+- (void)sendEvent:(NSEvent *)event {
+    NSEventType t = event.type;
+    if (t == NSEventTypeKeyDown || t == NSEventTypeKeyUp || t == NSEventTypeFlagsChanged) {
+        NSResponder *r = self.firstResponder;
+        if ([r isKindOfClass:[NSView class]] && [self.contentView isKindOfClass:[METALView class]]) {
+            for (NSView *v = (NSView *)r; v != nil; v = v.superview) {
+                if ([v isKindOfClass:[AVPlayerView class]]) {
+                    [self makeFirstResponder:self.contentView];
+                    break;
+                }
+            }
+        }
+    }
+    [super sendEvent:event];
 }
 @end
 
@@ -99,6 +133,31 @@ extern void CN1MacWindowDeliverResize(int windowId, int width, int height);
 @property (nonatomic, assign) int minHeightPixels;
 @end
 
+/// The window covering its display through macWindowSetFullScreen, or nil, and
+/// what it changed: the application's presentation options and its own level and
+/// frame. One at a time, as a show is.
+static NSWindow *cn1FullScreenWindow = nil;
+static NSApplicationPresentationOptions cn1FullScreenSavedOptions = 0;
+static NSWindowLevel cn1FullScreenSavedLevel = 0;
+static NSRect cn1FullScreenSavedFrame;
+
+/// Gives the menu bar and the Dock back if `w` is the window that hid them. Run on
+/// the main thread; closing such a window any way at all (dispose, Cmd-W) restores
+/// them, so a show that ends badly never leaves the Mac without its menu bar.
+static void cn1LeaveFullScreenFor(NSWindow *w) {
+    if (w == nil || w != cn1FullScreenWindow) {
+        return;
+    }
+    cn1FullScreenWindow = nil;
+    @try {
+        [NSApp setPresentationOptions:cn1FullScreenSavedOptions];
+    } @catch (NSException *e) {
+        NSLog(@"CN1: restoring presentation options failed: %@", e);
+    }
+    w.level = cn1FullScreenSavedLevel;
+    [w setFrame:cn1FullScreenSavedFrame display:YES];
+}
+
 /// Reports a window's visibility and that of every window it owns.
 /// Defined below the window table; declared here because the record's own
 /// delegate methods are the first callers.
@@ -118,6 +177,7 @@ static void cn1DeliverShownWithOwner(CN1MacWindowRecord *rec);
 }
 
 - (void)windowWillClose:(NSNotification *)notification {
+    cn1LeaveFullScreenFor(self.window);
     CN1MacWindowDeliverClosed(self.windowId);
 }
 
@@ -846,6 +906,29 @@ JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetDocumentEdited___int_bool
     });
 }
 
+// The file a window shows: the proxy icon in its title and the Command-click menu of
+// the folders the file is in. A path, or a file: URL as a Codename One file system path
+// can be; null or empty clears both, for an unsaved document or a list of files.
+JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetRepresentedFile___int_java_lang_String(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_INT slot, JAVA_OBJECT pathObj) {
+    NSString *path = pathObj != JAVA_NULL
+        ? toNSString(CN1_THREAD_GET_STATE_PASS_ARG pathObj)
+        : nil;
+    cn1OnMain(^{
+        NSWindow *window = slot < 0 ? [CN1MacHost sharedHost].window : cn1WindowAt(slot).window;
+        NSURL *url = nil;
+        if (path.length > 0) {
+            url = [path hasPrefix:@"file:"] ? [NSURL URLWithString:path] : [NSURL fileURLWithPath:path];
+            if (url != nil && url.isFileURL) {
+                // a file: URL with an unescaped space does not parse; fall back to the path
+                url = [NSURL fileURLWithPath:url.path];
+            } else if (url == nil && [path hasPrefix:@"file://"]) {
+                url = [NSURL fileURLWithPath:[path substringFromIndex:7]];
+            }
+        }
+        window.representedURL = url;
+    });
+}
+
 JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetBounds___int_int_int_int_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_INT slot, JAVA_INT x, JAVA_INT y, JAVA_INT width, JAVA_INT height) {
     cn1OnMain(^{
         CN1MacWindowRecord *rec = cn1WindowAt(slot);
@@ -1036,6 +1119,47 @@ JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetAlwaysOnTop___int_boolean
         if (rec != nil) {
             rec.window.level = alwaysOnTop != 0 ? NSFloatingWindowLevel : NSNormalWindowLevel;
         }
+    });
+}
+
+JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetFullScreen___int_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_INT slot, JAVA_BOOLEAN fullScreen) {
+    cn1OnMain(^{
+        CN1MacWindowRecord *rec = cn1WindowAt(slot);
+        if (rec == nil) {
+            return;
+        }
+        NSWindow *w = rec.window;
+        if (fullScreen == 0) {
+            cn1LeaveFullScreenFor(w);
+            return;
+        }
+        if (cn1FullScreenWindow == w) {
+            return;
+        }
+        if (cn1FullScreenWindow != nil) {
+            cn1LeaveFullScreenFor(cn1FullScreenWindow);
+        }
+        cn1FullScreenWindow = w;
+        cn1FullScreenSavedOptions = [NSApp presentationOptions];
+        cn1FullScreenSavedLevel = w.level;
+        cn1FullScreenSavedFrame = w.frame;
+        // AppKit throws for HideMenuBar without HideDock (or AutoHideDock); both
+        // together are what Keynote's show does. The options only apply to the
+        // active application, so the window is brought forward first.
+        [NSApp activateIgnoringOtherApps:YES];
+        @try {
+            [NSApp setPresentationOptions:NSApplicationPresentationHideDock
+                    | NSApplicationPresentationHideMenuBar];
+        } @catch (NSException *e) {
+            NSLog(@"CN1: hiding the menu bar failed: %@", e);
+        }
+        // above the menu bar's level too, so nothing of the desktop shows even
+        // while the options take effect; the screen's whole frame, not the
+        // visible frame, which leaves the menu bar's strip uncovered
+        w.level = NSScreenSaverWindowLevel;
+        NSScreen *screen = w.screen != nil ? w.screen : [NSScreen mainScreen];
+        [w setFrame:screen.frame display:YES];
+        [w makeKeyAndOrderFront:nil];
     });
 }
 
@@ -1878,4 +2002,70 @@ JAVA_OBJECT com_codename1_impl_mac_MacNative_macMonitorName___int_R_java_lang_St
     [name release];
 #endif
     return result;
+}
+
+/// Finder's icon for a file or folder, drawn at size by size into argb as straight
+/// (not premultiplied) ARGB. NSWorkspace answers for any path; a missing file is refused
+/// here so a caller can draw its own instead of the generic document icon.
+JAVA_BOOLEAN com_codename1_impl_mac_MacNative_macFileIcon___java_lang_String_int_int_1ARRAY_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT __cn1ThisObject, JAVA_OBJECT pathObj, JAVA_INT size, JAVA_OBJECT argbArr) {
+    // size is bounded before it is squared: above 46340, size * size overflows a 32-bit
+    // int, wraps (possibly negative) and passes the length check, and the bitmap below
+    // would then be written past the end of the array. No Finder icon is larger than
+    // 1024 points, so 4096 leaves room for any backing scale; the product is also taken
+    // in 64 bits.
+    if (pathObj == JAVA_NULL || argbArr == JAVA_NULL || size <= 0 || size > 4096) {
+        return JAVA_FALSE;
+    }
+    JAVA_ARRAY arr = (JAVA_ARRAY)argbArr;
+    if ((long long)arr->length < (long long)size * (long long)size) {
+        return JAVA_FALSE;
+    }
+    NSString *path = toNSString(CN1_THREAD_GET_STATE_PASS_ARG pathObj);
+    if ([path hasPrefix:@"file://"]) {
+        NSURL *url = [NSURL URLWithString:path];
+        path = url != nil && url.isFileURL ? url.path : [path substringFromIndex:7];
+    } else if ([path hasPrefix:@"file:"]) {
+        path = [path substringFromIndex:5];
+    }
+    if (path.length == 0 || ![[NSFileManager defaultManager] fileExistsAtPath:path]) {
+        return JAVA_FALSE;
+    }
+    unsigned int *out = (unsigned int *)CN1_ARRAY_DATA(arr);
+    __block BOOL ok = NO;
+    cn1OnMain(^{
+        NSImage *icon = [[NSWorkspace sharedWorkspace] iconForFile:path];
+        if (icon == nil) {
+            return;
+        }
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        // 32-bit little endian, alpha first: each pixel reads as one ARGB int
+        CGContextRef ctx = CGBitmapContextCreate(out, size, size, 8, size * 4, space,
+                kCGImageAlphaPremultipliedFirst | kCGBitmapByteOrder32Little);
+        CGColorSpaceRelease(space);
+        if (ctx == NULL) {
+            return;
+        }
+        memset(out, 0, (size_t)size * size * 4);
+        NSGraphicsContext *gc = [NSGraphicsContext graphicsContextWithCGContext:ctx flipped:NO];
+        [NSGraphicsContext saveGraphicsState];
+        [NSGraphicsContext setCurrentContext:gc];
+        [icon drawInRect:NSMakeRect(0, 0, size, size) fromRect:NSZeroRect
+               operation:NSCompositingOperationSourceOver fraction:1.0];
+        [NSGraphicsContext restoreGraphicsState];
+        CGContextRelease(ctx);
+        // the bitmap is premultiplied and Codename One's ARGB is not
+        int n = size * size;
+        for (int i = 0; i < n; i++) {
+            unsigned int p = out[i];
+            unsigned int a = p >> 24;
+            if (a != 0 && a != 255) {
+                unsigned int r = ((p >> 16) & 0xff) * 255 / a;
+                unsigned int g = ((p >> 8) & 0xff) * 255 / a;
+                unsigned int b = (p & 0xff) * 255 / a;
+                out[i] = (a << 24) | ((r > 255 ? 255 : r) << 16) | ((g > 255 ? 255 : g) << 8) | (b > 255 ? 255 : b);
+            }
+        }
+        ok = YES;
+    });
+    return ok ? JAVA_TRUE : JAVA_FALSE;
 }

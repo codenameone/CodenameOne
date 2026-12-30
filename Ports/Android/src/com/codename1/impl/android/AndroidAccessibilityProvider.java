@@ -101,8 +101,12 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         customActionKeys.clear();
     }
 
+    // Any accessibility service reads the tree, not only a screen reader: Switch Access and Voice
+    // Access walk the same nodes to find what can be pressed, with touch exploration off. Counting
+    // touch exploration alone handed them the tree as it stood when the screen reader last turned
+    // off, the screens long since left included, or no tree at all.
     private void accessibilityConsumerChanged() {
-        boolean active = implementation.isScreenReaderEnabled();
+        boolean active = nativeAccessibilityManager != null && nativeAccessibilityManager.isEnabled();
         implementation.setAccessibilityTreeUpdateRequired(active);
         if (active) {
             AccessibilityManager.getInstance().invalidateAll();
@@ -142,14 +146,44 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         return node == null ? null : createVirtualNode(tree, node, virtualViewId);
     }
 
+    // Whether a node is the field the native editor shows over, while it does. That editor is a
+    // view of its own, the one a screen reader reads, types into and echoes what is typed in, so
+    // the field's node beside it was the same field read twice, as two edit boxes.
+    // What the field's own node is read by after its text -- its hint, or its name when it has
+    // none -- for the native editor that stands in for it while it is edited. That editor knows
+    // only what was set on the field itself, so a field named by its placeholder or by a label
+    // beside it lost its name the moment it was edited: "Rectangle, edit box", not which field.
+    static String fieldName(AccessibilityTreeSnapshot tree, com.codename1.ui.Component field) {
+        if (tree == null || field == null) {
+            return null;
+        }
+        for (AccessibilityNodeSnapshot node : tree.getNodes().values()) {
+            if (node.getComponent() == field) {
+                return node.getHint() != null ? node.getHint() : node.getLabel();
+            }
+        }
+        return null;
+    }
+
+    private static boolean isCovered(AccessibilityTreeSnapshot tree, Long id, com.codename1.ui.Component edited) {
+        if (edited == null) {
+            return false;
+        }
+        AccessibilityNodeSnapshot node = tree.getNode(id.longValue());
+        return node != null && node.getComponent() == edited;
+    }
+
     private AccessibilityNodeInfo createHostNode(AccessibilityTreeSnapshot tree) {
         AccessibilityNodeInfo info = AccessibilityNodeInfo.obtain(host);
         host.onInitializeAccessibilityNodeInfo(info);
         info.setClassName("com.codename1.ui.Form");
         info.setPackageName(host.getContext().getPackageName());
         info.setScrollable(false);
+        com.codename1.ui.Component edited = InPlaceEditView.nativelyEditedComponent();
         for (Long rootId : tree.getRootIds()) {
-            info.addChild(host, virtualIdFor(rootId.longValue()));
+            if (!isCovered(tree, rootId, edited)) {
+                info.addChild(host, virtualIdFor(rootId.longValue()));
+            }
         }
         return info;
     }
@@ -162,12 +196,44 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
         info.setSource(host, virtualViewId);
         if (node.getParentId() < 0) info.setParent(host);
         else info.setParent(host, virtualIdFor(node.getParentId()));
-        for (Long childId : node.getChildIds()) info.addChild(host, virtualIdFor(childId.longValue()));
+        com.codename1.ui.Component edited = InPlaceEditView.nativelyEditedComponent();
+        for (Long childId : node.getChildIds()) {
+            if (!isCovered(tree, childId, edited)) {
+                info.addChild(host, virtualIdFor(childId.longValue()));
+            }
+        }
 
         String label = node.getLabel();
-        if (usesText(node.getRole())) info.setText(label);
-        else info.setContentDescription(label);
-        if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) info.setHintText(node.getHint());
+        String value = node.getValue();
+        boolean hasValue = value != null && value.length() > 0;
+        boolean field = node.getRole() == AccessibilityRole.TEXT_FIELD || node.getRole() == AccessibilityRole.SEARCH_FIELD;
+        if (field && hasValue) {
+            // a named field with text in it: an EditText's text is what is typed, and its name
+            // is the hint TalkBack reads after it
+            info.setText(value);
+            if (Build.VERSION.SDK_INT >= 26) info.setHintText(node.getHint() != null ? node.getHint() : label);
+            else if (label != null && label.length() > 0) info.setContentDescription(label + ", " + value);
+        } else {
+            // a value beside a name -- what a labelled block of text says, a picker's choice --
+            // is read with it, "Summary, Sales doubled"
+            String spoken = !hasValue ? label : label == null || label.length() == 0 ? value : label + ", " + value;
+            // Android has no description of its own, and nothing read it: a card named "New
+            // Document" lost the text on it. A native card is read with the text inside it, so
+            // the description is spoken after the name the same way.
+            String description = node.getDescription();
+            if (description != null && description.length() > 0 && !description.equals(label)) {
+                spoken = spoken == null || spoken.length() == 0 ? description : spoken + ", " + description;
+            }
+            if (usesText(node.getRole())) info.setText(spoken);
+            else info.setContentDescription(spoken);
+            if (Build.VERSION.SDK_INT >= 26 && node.getHint() != null) {
+                info.setHintText(node.getHint());
+                // An empty field is named by its hint. An EditText reports that hint as its text
+                // and says it is showing the hint, so TalkBack reads it as a placeholder.
+                info.setShowingHintText(field && node.getHint().equals(label));
+            }
+        }
+        info.setPassword(Boolean.TRUE.equals(node.getObscured()));
         if (Build.VERSION.SDK_INT >= 19 && node.getRoleDescription() != null) {
             info.getExtras().putCharSequence(ROLE_DESCRIPTION_KEY, node.getRoleDescription());
         }
@@ -345,8 +411,12 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
             return node == null ? null : createVirtualNode(tree, node, accessibilityFocusedId);
         }
         if (focus == AccessibilityNodeInfo.FOCUS_INPUT) {
+            com.codename1.ui.Component edited = InPlaceEditView.nativelyEditedComponent();
             for (AccessibilityNodeSnapshot node : tree.getNodes().values()) {
-                if (node.isFocused()) return createVirtualNode(tree, node, virtualIdFor(node.getId()));
+                // the native editor over a field holds the input focus itself
+                if (node.isFocused() && (edited == null || node.getComponent() != edited)) {
+                    return createVirtualNode(tree, node, virtualIdFor(node.getId()));
+                }
             }
         }
         return null;
@@ -450,6 +520,7 @@ final class AndroidAccessibilityProvider extends AccessibilityNodeProvider {
             case SLIDER: return "android.widget.SeekBar";
             case PROGRESS_BAR: return "android.widget.ProgressBar";
             case LIST: return "android.widget.ListView";
+            case COMBO_BOX: return "android.widget.Spinner";
             case GRID: return "android.widget.GridView";
             case IMAGE: return "android.widget.ImageView";
             case TAB: return "android.app.ActionBar$Tab";

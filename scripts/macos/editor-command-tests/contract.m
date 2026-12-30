@@ -80,7 +80,7 @@ static void enqueue(dispatch_block_t block) {
 #include "queue.h"
 @end
 
-static int command, commandSequence, commandCount, replacements;
+static int command, commandModifiers, commandSequence, commandCount, replacements;
 static NSRange replacedRange;
 static BOOL cn1OwnsSession(id view, CN1MacTextInputSession *session) { return session.active; }
 static BOOL cn1CutBlocked(id view, CN1MacTextInputSession *session) { return NO; }
@@ -90,9 +90,10 @@ static void CN1MacTextInputNotifyReplace(NSRange range, NSString *text) {
     [[CN1MacTextInputSession sharedSession] nextEditSeq];
 }
 static void CN1MacTextInputNotifyFinishComposing(void) { }
+static void CN1MacStockEditAction(int windowId, int action) { }
 void com_codename1_impl_ios_IOSImplementation_tiKeyCommandWithSequence___int_int_int(
         void *thread, int cmd, int modifiers, int sequence) {
-    command = cmd; commandSequence = sequence; commandCount++;
+    command = cmd; commandModifiers = modifiers; commandSequence = sequence; commandCount++;
 }
 static int reportedAnchor, reportedFocus;
 void com_codename1_impl_ios_IOSImplementation_tiSetSelection___int_int_int(
@@ -109,6 +110,7 @@ void com_codename1_impl_mac_MacImplementation_macTraverseTextEditing___boolean(
     NSUInteger selectionAnchor;
     BOOL selectionAnchorValid;
 }
+@property int cn1WindowId;
 - (BOOL)cn1DeferNativeEdit:(void (^)(void))edit;
 - (void)cn1SendEditorKeyCommand:(int)command modifiers:(int)modifiers;
 - (void)cn1SendEditorKeyCommand:(int)command;
@@ -212,17 +214,56 @@ int main(void) {
             }
         }
         for (NSNumber *menu in @[@YES, @NO]) {
-            [session reset:@"abc"];
+            [session reset:@"abc"]; session.pureEditor = NO;
             session.selectedRange = NSMakeRange(3, 0); session.selectionAnchor = 3;
             if (menu.boolValue) { [view selectAll:nil]; }
             else { [view doCommandBySelector:@selector(selectAll:)]; }
-            assert(reportedAnchor == 0 && reportedFocus == 3);
+            assert(NSEqualRanges(session.selectedRange, NSMakeRange(0, 3)));
             [view doCommandBySelector:@selector(moveForwardAndModifySelection:)];
             assert(NSEqualRanges(session.selectedRange, NSMakeRange(0, 3)));
             [view doCommandBySelector:@selector(moveBackwardAndModifySelection:)];
             assert(NSEqualRanges(session.selectedRange, NSMakeRange(0, 2)));
-            assert(reportedAnchor == 0 && reportedFocus == 2);
         }
+        // what a pure editor selects natively is still told to it
+        [session reset:@"abc"]; session.selectedRange = NSMakeRange(1, 0); session.selectionAnchor = 1;
+        [view cn1ForgetAnchor];
+        [view doCommandBySelector:@selector(moveForwardAndModifySelection:)];
+        assert(reportedAnchor == 1 && reportedFocus == 2);
+        // A document reports its caret's paragraph alone, so whatever can leave a paragraph has
+        // to reach the client: from the start, the middle and the end of one, and from an empty
+        // one, where every one of these keys used to be dead.
+        struct { NSString *text; NSUInteger at; SEL key; int command; int modifiers; } keys[] = {
+            {@"", 0, @selector(moveLeft:), 1, 0}, {@"", 0, @selector(moveRight:), 2, 0},
+            {@"ab", 0, @selector(moveLeft:), 1, 0}, {@"ab", 1, @selector(moveLeft:), 1, 0},
+            {@"ab", 2, @selector(moveRight:), 2, 0}, {@"ab", 1, @selector(moveRight:), 2, 0},
+            {@"ab", 2, @selector(moveRightAndModifySelection:), 2, 1},
+            {@"ab", 0, @selector(moveLeftAndModifySelection:), 1, 1},
+            {@"", 0, @selector(deleteBackward:), 9, 0}, {@"ab", 0, @selector(deleteBackward:), 9, 0},
+            {@"", 0, @selector(deleteForward:), 10, 0}, {@"ab", 2, @selector(deleteForward:), 10, 0},
+            {@"", 0, @selector(selectAll:), 15, 0}, {@"ab", 1, @selector(selectAll:), 15, 0},
+        };
+        for (size_t i = 0; i < sizeof(keys) / sizeof(keys[0]); i++) {
+            [session reset:keys[i].text];
+            session.selectedRange = NSMakeRange(keys[i].at, 0); session.selectionAnchor = keys[i].at;
+            command = 0; int edits = replacements;
+            [view doCommandBySelector:keys[i].key];
+            assert(command == keys[i].command && commandModifiers == keys[i].modifiers);
+            assert(replacements == edits);
+        }
+        [session reset:@""]; session.selectedRange = NSMakeRange(0, 0); command = 0;
+        [view selectAll:nil]; // the Edit menu, whose item stays enabled on an empty paragraph
+        assert(command == 15);
+        [session reset:@"ab"]; session.selectedRange = NSMakeRange(2, 0); command = 0;
+        [view doCommandBySelector:@selector(deleteBackward:)];
+        assert(command == 0 && [session.text isEqualToString:@"a"]); // inside the text: here
+        // Backspace held down: the second press waits for what the first one joined
+        [session reset:@""]; session.selectedRange = NSMakeRange(0, 0);
+        [view doCommandBySelector:@selector(deleteBackward:)];
+        int held = commandCount;
+        [view doCommandBySelector:@selector(deleteBackward:)];
+        assert(commandCount == held);
+        echo(@"ab", 2, commandSequence); drain();
+        assert(commandCount == held && [session.text isEqualToString:@"a"]);
         puts("MAC_EDITOR_COMMAND_ORDER_AND_SELECTION_OK");
     }
     return 0;

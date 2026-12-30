@@ -23,6 +23,7 @@
 
 package com.codename1.ui.editor;
 
+import com.codename1.impl.TextClusters;
 import com.codename1.ui.animations.AnimationTime;
 import com.codename1.util.Bidi;
 import com.codename1.util.UndoHistory;
@@ -978,10 +979,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             return;
         }
         if (caret > 0) {
-            int prev = caret - 1;
-            if (prev > 0 && Character.isLowSurrogate(doc.charAt(prev)) && Character.isHighSurrogate(doc.charAt(prev - 1))) {
-                prev--;
-            }
+            int prev = caretLeft();
             replaceRange(prev, caret, "", true);
         }
     }
@@ -995,10 +993,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             return;
         }
         if (caret < doc.length()) {
-            int next = caret + 1;
-            if (next < doc.length() && Character.isHighSurrogate(doc.charAt(caret)) && Character.isLowSurrogate(doc.charAt(next))) {
-                next++;
-            }
+            int next = caretRight();
             replaceRange(caret, next, "", true);
         }
     }
@@ -1030,20 +1025,30 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         repaint();
     }
 
+    // the character before the caret, as a reader counts characters
     private int caretLeft() {
-        int p = caret - 1;
-        if (p > 0 && Character.isLowSurrogate(doc.charAt(p)) && Character.isHighSurrogate(doc.charAt(p - 1))) {
-            p--;
-        }
-        return p;
+        int line = doc.lineOfOffset(caret);
+        int start = doc.getLineStart(line);
+        return caret <= start ? caret - 1 : start + TextClusters.previous(doc.getLineText(line), caret - start);
     }
 
     private int caretRight() {
-        int p = caret + 1;
-        if (p < doc.length() && Character.isHighSurrogate(doc.charAt(caret)) && Character.isLowSurrogate(doc.charAt(p))) {
-            p++;
+        int line = doc.lineOfOffset(caret);
+        int start = doc.getLineStart(line);
+        String text = doc.getLineText(line);
+        return caret - start >= text.length() ? caret + 1
+                : start + TextClusters.next(text, caret - start, text.length());
+    }
+
+    // the left or right arrow: the way it points, which in a right-to-left line is on through
+    // the text for the left one. Without Shift it leaves a selection at that end of it
+    private void arrow(boolean right, boolean extend) {
+        boolean forward = right != (Bidi.direction(doc.getLineText(doc.lineOfOffset(caret))) == Bidi.RTL);
+        if (!extend && hasSelection()) {
+            moveCaret(forward ? getSelectionEnd() : getSelectionStart(), false);
+        } else {
+            moveCaret(forward ? caretRight() : caretLeft(), extend);
         }
-        return p;
     }
 
     private int caretVertical(int delta) {
@@ -1709,7 +1714,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             } else if (word) {
                 moveCaret(wordLeft(), shift);
             } else {
-                moveCaret(caretLeft(), shift);
+                arrow(false, shift);
             }
             return true;
         }
@@ -1719,7 +1724,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             } else if (word) {
                 moveCaret(wordRight(), shift);
             } else {
-                moveCaret(caretRight(), shift);
+                arrow(true, shift);
             }
             return true;
         }
@@ -2098,7 +2103,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 } else if (word) {
                     moveCaret(wordLeft(), extend);
                 } else {
-                    moveCaret(caretLeft(), extend);
+                    arrow(false, extend);
                 }
                 break;
             case KEY_RIGHT:
@@ -2107,7 +2112,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 } else if (word) {
                     moveCaret(wordRight(), extend);
                 } else {
-                    moveCaret(caretRight(), extend);
+                    arrow(true, extend);
                 }
                 break;
             case KEY_UP:

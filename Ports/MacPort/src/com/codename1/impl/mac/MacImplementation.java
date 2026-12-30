@@ -127,13 +127,28 @@ public class MacImplementation extends IOSImplementation {
     /// @inheritDoc
     ///
     /// The main window shows the current form's modified state as the dot in its
-    /// close button, so it follows the form as the title does.
+    /// close button, and its file (`Form.getDocumentFile()`) as the title's proxy
+    /// icon and Command-click folder menu, so both follow the form as the title does.
     @Override
     public void refreshNativeTitle() {
         super.refreshNativeTitle();
-        com.codename1.ui.Form f = getCurrentForm();
+        syncDocumentWindow(getCurrentForm());
+    }
+
+    /// @inheritDoc
+    ///
+    /// The main window takes the shown form's file and modified state, so the home
+    /// screen after a document shows neither.
+    @Override
+    public void setCurrentForm(com.codename1.ui.Form f) {
+        super.setCurrentForm(f);
+        syncDocumentWindow(f);
+    }
+
+    private void syncDocumentWindow(com.codename1.ui.Form f) {
         if (f != null && isDesktop() && !(f instanceof com.codename1.ui.Dialog)) {
             macNative.macWindowSetDocumentEdited(-1, f.isDocumentModified());
+            macNative.macWindowSetRepresentedFile(-1, f.getDocumentFile());
         }
     }
 
@@ -251,6 +266,28 @@ public class MacImplementation extends IOSImplementation {
         });
     }
 
+    private boolean characterPaletteClaimed;
+
+    /// @inheritDoc
+    ///
+    /// An application asks before it lists its own Emoji & Symbols entry, so the first
+    /// question also takes the entry from AppKit, which otherwise adds a second one to any
+    /// menu titled Edit.
+    @Override
+    public boolean isCharacterPaletteSupported() {
+        if (!characterPaletteClaimed) {
+            characterPaletteClaimed = true;
+            macNative.macCharacterPalette(false);
+        }
+        return true;
+    }
+
+    /// @inheritDoc
+    @Override
+    public void showCharacterPalette() {
+        macNative.macCharacterPalette(true);
+    }
+
     /// @inheritDoc
     @Override
     public int[] getNativeWindowTitleBarInsets(com.codename1.ui.Component toolbar) {
@@ -342,6 +379,45 @@ public class MacImplementation extends IOSImplementation {
             String text, int initiatingKeycode) {
         nameEditingWindow(cmp);
         super.editString(cmp, maxSize, constraint, text, initiatingKeycode);
+    }
+
+    /// @inheritDoc
+    ///
+    /// Finder's own icon, from NSWorkspace: the blue folder, a package's or a document's
+    /// application icon.
+    @Override
+    public com.codename1.ui.Image getFileIcon(String path, int size) {
+        if (size > 1024) {
+            return null;
+        }
+        int[] argb = new int[size * size];
+        if (!macNative.macFileIcon(path, size, argb)) {
+            return null;
+        }
+        return com.codename1.ui.Image.createImage(argb, size, size);
+    }
+
+    /// @inheritDoc
+    ///
+    /// The AppKit session is the editor, so its selection is the one Cut, Copy and typing use.
+    @Override
+    public void selectAllNativeEditorText(com.codename1.ui.Component c) {
+        if (isEditingText(c)) {
+            macNative.macTextInputSelectAll();
+        }
+    }
+
+    /// @inheritDoc
+    @Override
+    public int[] getNativeEditorSelection(com.codename1.ui.Component c) {
+        if (!isEditingText(c)) {
+            return null;
+        }
+        long packed = macNative.macTextInputSelection();
+        if (packed < 0) {
+            return null;
+        }
+        return new int[] {(int) (packed >>> 32), (int) (packed & 0xffffffffL)};
     }
 
     /// @inheritDoc
@@ -607,7 +683,46 @@ public class MacImplementation extends IOSImplementation {
     /// AppKit finish.
     @Override
     public void exitApplication() {
+        // the decision is made: applicationShouldTerminate: must not ask again
+        quitApproved = true;
         TERMINATION_NATIVE.requestTerminate();
+    }
+
+    // set once a quit is decided (exitApplication, or every exit request listener agreed)
+    private static boolean quitApproved;
+
+    /// Whether a quit may run its lifecycle now. Asked synchronously by
+    /// applicationShouldTerminate: on AppKit's main thread, so it reads fields and
+    /// nothing else. False while the application has exit request listeners that
+    /// were not asked yet: the native side then cancels this termination and calls
+    /// `#macQuitRequested()`, which asks them on the EDT and quits again if they
+    /// agree. Answering NSTerminateLater and asking inside it instead would run the
+    /// listeners' dialogs in AppKit's modal termination run loop.
+    ///
+    /// #### Returns
+    ///
+    /// true when the termination may proceed
+    public static boolean macQuitApproved() {
+        if (quitApproved || !com.codename1.ui.Display.isInitialized()) {
+            return true;
+        }
+        com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        return d == null || !d.hasExitRequestListeners();
+    }
+
+    /// A Cmd-Q, the Dock's Quit or the main window's close button, cancelled by the
+    /// native side until the exit request listeners agree. See `#macQuitApproved()`.
+    public static void macQuitRequested() {
+        final com.codename1.ui.Display d = com.codename1.ui.Display.getInstance();
+        d.callSerially(new Runnable() {
+            @Override
+            public void run() {
+                if (d.requestExit()) {
+                    quitApproved = true;
+                    TERMINATION_NATIVE.requestTerminate();
+                }
+            }
+        });
     }
 
     public static void macRunTerminationLifecycle() {

@@ -191,6 +191,9 @@ public class JavaSEWindowManager extends WindowManager {
         /// elevation a modal window gets so releasing modality cannot clear it.
         boolean explicitAlwaysOnTop;
         boolean modalElevated;
+        /// The bounds the frame had before it was made to cover its display, null while
+        /// it does not; restored when the full-screen request is withdrawn.
+        Rectangle fullScreenSaved;
         /// The requested minimum, in the device pixels Codename One lays out in. AWT
         /// wants logical units, and the two differ by the backing scale of whatever
         /// monitor the window is on -- which changes when the user drags it to another
@@ -781,6 +784,60 @@ public class JavaSEWindowManager extends WindowManager {
         if (p != null) {
             p.explicitAlwaysOnTop = alwaysOnTop;
             applyAlwaysOnTop(p);
+        }
+    }
+
+    /// Covers the frame's display with it, floating above the other windows, as a slide
+    /// show does; the previous bounds come back when it is turned off. Bounds rather than
+    /// `GraphicsDevice.setFullScreenWindow`: exclusive mode takes the whole device, which
+    /// on macOS moves the frame to its own Space and would send a presenter window on a
+    /// second display along with it, and a frame the application made undecorated already
+    /// has no chrome to hide.
+    @Override
+    public void setFullScreen(Object peerObj, final boolean fullScreen) {
+        final Peer p = peer(peerObj);
+        if (p == null) {
+            return;
+        }
+        runOnAwt(new Runnable() {
+            @Override
+            public void run() {
+                if (fullScreen) {
+                    if (p.fullScreenSaved == null) {
+                        p.fullScreenSaved = p.frame.getBounds();
+                    }
+                    Rectangle screen = screenOf(p.frame);
+                    if (screen != null) {
+                        p.frame.setBounds(screen);
+                    }
+                    p.frame.setAlwaysOnTop(true);
+                    p.frame.toFront();
+                } else if (p.fullScreenSaved != null) {
+                    Rectangle r = p.fullScreenSaved;
+                    p.fullScreenSaved = null;
+                    p.frame.setAlwaysOnTop(p.explicitAlwaysOnTop || p.modalElevated);
+                    p.frame.setBounds(r);
+                }
+            }
+        });
+    }
+
+    // the bounds of the display holding most of a window's centre, or of the default one
+    private static Rectangle screenOf(java.awt.Window w) {
+        try {
+            Rectangle b = w.getBounds();
+            int cx = b.x + b.width / 2;
+            int cy = b.y + b.height / 2;
+            for (GraphicsDevice d : devices()) {
+                Rectangle r = d.getDefaultConfiguration().getBounds();
+                if (r.contains(cx, cy)) {
+                    return r;
+                }
+            }
+            return GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
+                    .getDefaultConfiguration().getBounds();
+        } catch (java.awt.HeadlessException err) {
+            return null;
         }
     }
 

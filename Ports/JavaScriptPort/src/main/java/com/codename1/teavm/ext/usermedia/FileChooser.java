@@ -84,6 +84,19 @@ public class FileChooser {
     private static int captureSeq = 0;
 
     /**
+     * Where a picked file is stored: under its own name, in a folder of its own. Stored as
+     * {@code cn1capture-N-<name>}, the file reached the app under that name, which an app shows
+     * as the document's title and writes back to. The folder is named for the time of the pick,
+     * because the counter starts again with the page and a later pick of another file by the
+     * same name would have replaced the first.
+     */
+    static String capturePath(String home, String name) {
+        String dir = home + "cn1capture-" + System.currentTimeMillis() + "-" + (captureSeq++);
+        FileSystemStorage.getInstance().mkdir(dir);
+        return dir + "/" + name;
+    }
+
+    /**
      * Stores the selected files in FileSystemStorage and returns their paths. A
      * file that the browser could not store has no path in the answer.
      */
@@ -96,7 +109,7 @@ public class FileChooser {
             if (name == null || name.length() == 0) {
                 name = "capture" + i;
             }
-            String path = home + "cn1capture-" + (captureSeq++) + "-" + name;
+            String path = capturePath(home, name);
             String failure = nativeStoreSelectedFile(fileEl, i, JavaScriptRuntimeFacade.wrapFile(path));
             if (failure == null) {
                 paths.add(path);

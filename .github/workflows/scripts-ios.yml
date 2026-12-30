@@ -272,6 +272,11 @@ jobs:
       # turns on. So this compiles EVERY port native with EVERY gate on, from pristine
       # sources, and fails on any import that is exported but undeclared. The linked
       # binary is checked the same way in ios-packaging.yml.
+      # Font.stringWidth must count trailing whitespace on RTL text; Apple's sizing
+      # does not, and only a native build could see it. Seconds, needs only clang.
+      - name: Check the Apple string width native counts trailing spaces
+        if: ${{ !inputs.watch_only }}
+        run: scripts/check-apple-string-width.sh
       - name: Check the port references no private Apple API
         if: ${{ success() && (!inputs.watch_only && needs.select.outputs.metal27 == 'true') && steps.build-metal.outcome == 'success' }}
         env:

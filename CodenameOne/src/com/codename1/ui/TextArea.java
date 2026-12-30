@@ -1457,7 +1457,7 @@ public class TextArea extends Component implements ActionSource, TextHolder {
     @Override
     public void paint(Graphics g) {
 
-        if (Display.impl.isNativeEditorVisible(this, g)) {
+        if (nativeEditorCovers(g)) {
             if (!Display.impl.nativeEditorPaintsHint()) {
                 paintHint(g);
             }
@@ -1468,9 +1468,54 @@ public class TextArea extends Component implements ActionSource, TextHolder {
         paintHint(g);
     }
 
+    /// Set by `#selectAll()` before editing starts; the editing session takes it.
+    boolean selectAllOnEdit;
+
+    /// Selects the whole text, as Select All does: typing then replaces it, and Copy takes
+    /// it. While the field is being edited the editor's selection changes at once; before
+    /// that, the selection is made when editing starts, so
+    /// `selectAll(); startEditingAsync();` opens the field with its text selected, the way a
+    /// rename field opens.
+    public void selectAll() {
+        if (Display.getInstance().isTextEditing(this)) {
+            selectAllOnEdit = false;
+            Display.impl.selectAllNativeEditorText(this);
+        } else {
+            selectAllOnEdit = true;
+        }
+    }
+
+    /// The selected part of the text while the field is being edited.
+    ///
+    /// #### Returns
+    ///
+    /// the selected text, or an empty string when nothing is selected, the field is not
+    /// being edited, or the platform cannot tell
+    public String getSelectedText() {
+        if (!Display.getInstance().isTextEditing(this)) {
+            return "";
+        }
+        int[] sel = Display.impl.getNativeEditorSelection(this);
+        String t = getText();
+        if (sel == null || t == null) {
+            return "";
+        }
+        int s = Math.max(0, Math.min(sel[0], sel[1]));
+        int e = Math.min(t.length(), Math.max(sel[0], sel[1]));
+        return s < e ? t.substring(s, e) : "";
+    }
+
+    /// Whether the port's native editor shows this component's text on `g`, so the component
+    /// paints none of its own. Never on an image's graphics: a snapshot (a transition, a
+    /// screenshot, a popover's capture) does not contain the editor floating over the screen,
+    /// and a field painted into one was left empty while it was being edited.
+    boolean nativeEditorCovers(Graphics g) {
+        return !g.offscreenImage && Display.impl.isNativeEditorVisible(this, g);
+    }
+
     @Override
     void paintHint(Graphics g) {
-        if (Display.impl.isNativeEditorVisible(this, g) && Display.impl.nativeEditorPaintsHint()) {
+        if (nativeEditorCovers(g) && Display.impl.nativeEditorPaintsHint()) {
             return;
         }
         if (!isHintPainted()) {

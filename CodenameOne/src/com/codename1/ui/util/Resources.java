@@ -1625,6 +1625,15 @@ public class Resources {
         }
     }
 
+    // the theme's default font size, in millimetres; a platform without native font
+    // names (the headless CSS compiler) has no font to size, and keeps its default
+    private static void setDefaultFontSize(float sizeMm) {
+        Font f = Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, Font.NATIVE_MAIN_REGULAR);
+        if (f != null) {
+            Font.setDefaultFont(f.derive(Display.getInstance().convertToPixels(sizeMm), Font.STYLE_PLAIN));
+        }
+    }
+
     Hashtable loadTheme(String id, boolean newerVersion) throws IOException {
         HashMap<String, Object> map = loadThemeMap(id, newerVersion);
         Hashtable theme = new Hashtable(map.size() * 2);
@@ -1677,7 +1686,7 @@ public class Resources {
                     int themeMedianFontSize = Integer.parseInt((String) theme.get(key));
                     if (themeMedianFontSize > 0) {
                         double adjustedFontSize = themeMedianFontSize * CN.convertToPixels(1f) * 25.4 / (CN.isDesktop() ? 96f : 160f);
-                        Font.setDefaultFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, (float) adjustedFontSize / CN.convertToPixels(1f)));
+                        setDefaultFontSize((float) adjustedFontSize / CN.convertToPixels(1f));
                         defaultFontSizeSetPriority = 1;
                     }
                 }
@@ -1685,7 +1694,7 @@ public class Resources {
                     int themeMedianFontSize = Integer.parseInt((String) theme.get(key));
                     if (themeMedianFontSize > 0) {
                         double adjustedFontSize = themeMedianFontSize * CN.convertToPixels(1f) * 25.4 / (CN.isDesktop() ? 96f : 160f);
-                        Font.setDefaultFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, (float) adjustedFontSize / CN.convertToPixels(1f)));
+                        setDefaultFontSize((float) adjustedFontSize / CN.convertToPixels(1f));
                         defaultFontSizeSetPriority = 2;
                     }
                 }
@@ -1693,7 +1702,7 @@ public class Resources {
                     int themeMedianFontSize = Integer.parseInt((String) theme.get(key));
                     if (themeMedianFontSize > 0) {
                         double adjustedFontSize = themeMedianFontSize * CN.convertToPixels(1f) * 25.4 / (CN.isDesktop() ? 96f : 160f);
-                        Font.setDefaultFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, (float) adjustedFontSize / CN.convertToPixels(1f)));
+                        setDefaultFontSize((float) adjustedFontSize / CN.convertToPixels(1f));
                         defaultFontSizeSetPriority = 3;
                     }
                 }
