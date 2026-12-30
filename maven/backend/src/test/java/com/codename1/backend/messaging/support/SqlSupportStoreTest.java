@@ -289,4 +289,14 @@ class SqlSupportStoreTest {
                     }
                 }));
     }
+
+    @Test
+    void whatArrivesWhileAnAccountIsForgottenIsForgottenToo() throws Exception {
+        SupportDeskTest.forgetsWhatArrivesLate(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
+
+    @Test
+    void aLaterPreviewIsForgottenWithTheConversation() throws Exception {
+        SupportDeskTest.forgetsALaterPreview(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
 }

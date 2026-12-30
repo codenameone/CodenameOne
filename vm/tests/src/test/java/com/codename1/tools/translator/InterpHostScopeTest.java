@@ -96,7 +96,17 @@ class InterpHostScopeTest {
           + "    public static class Square extends Shape {\n"
           + "        public int area(int x) { return x * 11; }\n"
           + "    }\n"
+          + "    public static class Listed {\n"
+          + "        private int base;\n"
+          + "        public Listed() { base = helper(1); }\n"
+          + "        private int helper(int x) { return x * 11; }\n"
+          + "        public int get(int y) { return base + y; }\n"
+          + "    }\n"
+          + "    public static class Cell {\n"
+          + "    }\n"
           + "    public static void main(String[] a) {\n"
+          + "        Object grid = a.length > 8 ? new Cell[1][1] : null;\n"
+          + "        System.out.println(grid == null);\n"
           + "        Object held = a.length > 7 ? (Object) new RareOp() : a.length > 9 ? (Object) new DeepOp() : (Object) new Square();\n"
           + "        System.out.println(held == null ? \"none\" : \"held\");\n"
           + "        Facade f = a.length > 5 ? new FacadeImpl() : new Facade();\n"
@@ -122,6 +132,9 @@ class InterpHostScopeTest {
         assertFalse(r.rows.contains("Main_Hidden.secret"), r.rows.toString());
         assertEquals(r.rowCountByClass, r.thunkCountByClass,
                 "a thunk must exist for exactly the methods with a sidecar row");
+        for (String cls : r.rowCountByClass.keySet()) {
+            assertEquals(r.rowIds.get(cls), r.thunkIds.get(cls), "the same methods, each once: " + cls);
+        }
     }
 
     @Test
@@ -229,6 +242,9 @@ class InterpHostScopeTest {
         /// Main_ methods (Class_method, no signature) some invoke thunk calls through virtual_.
         final Set<String> virtualThunks = new HashSet<>();
         boolean hiddenToStringInVtable;
+        /// Method ids by class, sorted, of the table's rows and of the registered thunks.
+        final Map<String, List<Integer>> rowIds = new HashMap<>();
+        final Map<String, List<Integer>> thunkIds = new HashMap<>();
     }
 
     private Result translate(String scope) throws Exception {
@@ -292,6 +308,7 @@ class InterpHostScopeTest {
                 String cls = ids.get(Integer.parseInt(p[2]));
                 r.rows.add(cls + "." + p[3]);
                 r.rowCountByClass.merge(cls, 1, Integer::sum);
+                r.rowIds.computeIfAbsent(cls, k -> new ArrayList<>()).add(Integer.valueOf(p[1]));
             }
         }
         Pattern reg = Pattern.compile(
@@ -335,9 +352,15 @@ class InterpHostScopeTest {
                 int n = m.group(2).split("cn1_debugger_register_invoke_thunk\\(", -1).length - 1;
                 if (n > 0) {
                     r.thunkCountByClass.merge(m.group(1), n, Integer::sum);
+                    Matcher id = Pattern.compile("cn1_debugger_register_invoke_thunk\\((\\d+),").matcher(m.group(2));
+                    while (id.find()) {
+                        r.thunkIds.computeIfAbsent(m.group(1), k -> new ArrayList<>()).add(Integer.valueOf(id.group(1)));
+                    }
                 }
             }
         }
+        r.rowIds.values().forEach(java.util.Collections::sort);
+        r.thunkIds.values().forEach(java.util.Collections::sort);
         // Compare the fixture's own classes: JavaAPI natives and abstracts follow other rules.
         r.rowCountByClass.keySet().removeIf(k -> !k.startsWith("Main_"));
         r.thunkCountByClass.keySet().removeIf(k -> !k.startsWith("Main_"));
@@ -366,5 +389,30 @@ class InterpHostScopeTest {
             }
         }
         return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    /// Nothing in the program names Listed: it is there for the interpreter alone, which
+    /// creates one through its constructor's thunk.
+    @Test
+    void aClassOnlyTheListNamesIsKeptWithWhatItsConstructorCalls() throws Exception {
+        Result r = translate("Main$Listed");
+        assertTrue(r.rows.contains("Main_Listed.get"), r.classes.toString());
+        assertTrue(r.emitted.contains("Main_Listed_helper___int_R_int"), "a private method the constructor calls");
+        assertEquals(r.rowIds.get("Main_Listed"), r.thunkIds.get("Main_Listed"));
+    }
+
+    @Test
+    void aListedMemberOfAClassWithNativesIsBound() throws Exception {
+        Result r = translate("java.io.File#getPath");
+        assertTrue(r.rows.contains("java_io_File.getPath"), r.rows.toString());
+        assertEquals(r.rowIds.get("java_io_File"), r.thunkIds.get("java_io_File"));
+    }
+
+    /// Cell is used only as Cell[][], whose elements are Cell[].
+    @Test
+    void theElementClassOfADeeperArrayIsRegistered() throws Exception {
+        Result r = translate("Main$Facade");
+        assertTrue(r.registered.contains("2_Main_Cell"), r.registered.toString());
+        assertTrue(r.registered.contains("1_Main_Cell"), r.registered.toString());
     }
 }

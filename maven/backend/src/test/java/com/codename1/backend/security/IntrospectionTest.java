@@ -122,7 +122,9 @@ class IntrospectionTest {
                             .roles("USER").build())}, APP, http -> http
                     .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                     .authorizationServer(as -> as
-                            .settings(AuthorizationServerSettings.builder().issuerSource(() -> now[0]).build())
+                            // the source answers instead of a fixed issuer, also when it has none
+                            .settings(AuthorizationServerSettings.builder().issuer("https://fixed.example.com")
+                                    .issuerSource(() -> now[0]).build())
                             .registeredClientRepository(new InMemoryRegisteredClientRepository(
                                     service("1", "svc").build()))
                             .authorizationService(new InMemoryOAuth2AuthorizationService())

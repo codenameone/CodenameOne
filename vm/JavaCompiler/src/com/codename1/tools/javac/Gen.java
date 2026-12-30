@@ -648,13 +648,25 @@ final class Gen {
 
     private int declareLocal(VarSymbol v, Type slotType) {
         int s = code.newLocal(slotType);
-        if (compiler.localVariableTable && v.name != null && v.name.length() > 0 && v.name.charAt(0) != '$') {
-            // Slots are never reused within a method, so a variable is live from here to the end.
-            code.localVariables.add(new int[]{code.pc(), s, code.pool.utf8(v.name),
-                    code.pool.utf8(Types.descriptor(slotType))});
+        // "$mref$" names the parameters of a method reference's lambda, which no source has;
+        // a name of the source's own may start with a dollar sign.
+        if (compiler.localVariableTable && v.name != null && v.name.length() > 0 && !v.name.startsWith("$mref$")) {
+            // Shown from its first store, which is when it has a value, to the end of its scope.
+            code.localVariables.add(new int[]{-1, s, code.pool.utf8(v.name),
+                    code.pool.utf8(Types.descriptor(slotType)), -1});
         }
         slots.put(v, Integer.valueOf(s));
         slotTypes.put(v, slotType);
+        return s;
+    }
+
+    /** Declares a parameter: a variable with a value from the method's first instruction. */
+    private int declareParameter(VarSymbol v, Type slotType) {
+        int before = code.localVariables.size();
+        int s = declareLocal(v, slotType);
+        if (code.localVariables.size() > before) {
+            code.localVariables.get(before)[0] = code.pc();
+        }
         return s;
     }
 
@@ -706,8 +718,15 @@ final class Gen {
         for (int[] h : code.exceptionTable) {
             body.u2(h[0]).u2(h[1]).u2(h[2]).u2(h[3]);
         }
+        List<int[]> variables = new ArrayList<int[]>();
+        for (int[] lv : code.localVariables) {
+            int end = lv[4] < 0 ? code.bc.length : lv[4];
+            if (lv[0] >= 0 && end > lv[0]) {
+                variables.add(new int[]{lv[0], end - lv[0], lv[2], lv[3], lv[1]});
+            }
+        }
         int attrCount = (frames != null ? 1 : 0) + (code.lineNumbers.isEmpty() ? 0 : 1)
-                + (code.localVariables.isEmpty() ? 0 : 1);
+                + (variables.isEmpty() ? 0 : 1);
         body.u2(attrCount);
         if (frames != null) {
             body.u2(pool.utf8("StackMapTable")).u4(frames.length).bytes(frames);
@@ -718,11 +737,10 @@ final class Gen {
                 body.u2(ln[0]).u2(ln[1]);
             }
         }
-        if (!code.localVariables.isEmpty()) {
-            body.u2(pool.utf8("LocalVariableTable")).u4(2 + 10 * code.localVariables.size())
-                    .u2(code.localVariables.size());
-            for (int[] lv : code.localVariables) {
-                body.u2(lv[0]).u2(code.bc.length - lv[0]).u2(lv[2]).u2(lv[3]).u2(lv[1]);
+        if (!variables.isEmpty()) {
+            body.u2(pool.utf8("LocalVariableTable")).u4(2 + 10 * variables.size()).u2(variables.size());
+            for (int[] lv : variables) {
+                body.u2(lv[0]).u2(lv[1]).u2(lv[2]).u2(lv[3]).u2(lv[4]);
             }
         }
         m.u2(1 + extra.size()).u2(pool.utf8("Code")).u4(body.length).bytes(body);
@@ -805,7 +823,7 @@ final class Gen {
         }
         beginMethod(m, m.isStatic());
         for (VarSymbol p : m.paramSyms) {
-            declareLocal(p, erased(p.type));
+            declareParameter(p, erased(p.type));
         }
         genStats(d.body.stats);
         if (code.alive) {
@@ -842,7 +860,7 @@ final class Gen {
         List<Integer> paramSlots = new ArrayList<Integer>();
         if (m.paramSyms != null && !m.paramSyms.isEmpty()) {
             for (VarSymbol p : m.paramSyms) {
-                paramSlots.add(Integer.valueOf(declareLocal(p, erased(p.type))));
+                paramSlots.add(Integer.valueOf(declareParameter(p, erased(p.type))));
             }
         } else {
             for (Type p : m.params) {
@@ -1718,6 +1736,16 @@ final class Gen {
         if (t == null || !code.alive) {
             return;
         }
+        int declared = code.localVariables.size();
+        genOpenStat(t);
+        // An if or a while is not here: a pattern it matches can stay in scope after it.
+        if (t instanceof Tree.Block || t instanceof Tree.ForLoop || t instanceof Tree.ForEach
+                || t instanceof Tree.Switch || t instanceof Tree.Try || t instanceof Tree.Synchronized) {
+            code.endVariables(declared);
+        }
+    }
+
+    private void genOpenStat(Tree t) {
         if (!(t instanceof Tree.Block)) {
             code.line(line(t.pos));
         }
@@ -3996,16 +4024,16 @@ final class Gen {
             code.newLocal(cls.erasure());
         }
         if (l.boundVar != null) {
-            declareLocal(l.boundVar, erased(l.boundVar.type));
+            declareParameter(l.boundVar, erased(l.boundVar.type));
         }
         if (l.captured != null) {
             for (VarSymbol v : l.captured) {
-                declareLocal(v, erased(v.type));
+                declareParameter(v, erased(v.type));
             }
         }
         List<Type> pts = lambdaParamTypes(l);
         for (int i = 0; i < l.params.size(); i++) {
-            declareLocal(l.params.get(i).sym, pts.get(i));
+            declareParameter(l.params.get(i).sym, pts.get(i));
         }
         Type ret = lambdaReturnType(l);
         currentReturnType = ret;

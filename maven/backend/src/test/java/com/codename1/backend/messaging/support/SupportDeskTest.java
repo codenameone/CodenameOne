@@ -565,4 +565,80 @@ class SupportDeskTest {
         assertTrue(kept);
         assertEquals(0, desk.forgetAccount("ada@example.com"));
     }
+
+    @Test
+    void whatArrivesWhileAnAccountIsForgottenIsForgottenToo() throws Exception {
+        forgetsWhatArrivesLate(new InMemorySupportStore());
+    }
+
+    /// Requests that loaded the conversation before it was erased and store something after:
+    /// a message, an edit, a sign-in with a token still valid, the assistant's answer.
+    static void forgetsWhatArrivesLate(SupportStore store) throws Exception {
+        final List<Runnable> queued = new ArrayList<Runnable>();
+        SupportService desk = new SupportService(store).setAssistant(new SupportAi(new Scripted(), "x"))
+                .setExecutor(new Executor() {
+                    @Override
+                    public void execute(Runnable r) {
+                        queued.add(r);
+                    }
+                });
+        SupportUser ada = new SupportUser("ada", "Ada Lovelace", "ada@example.com");
+        SupportConversation c = desk.start("v1", "Ada", null, "app");
+        SupportConversation other = desk.get(c.getId());
+        assertTrue(desk.signIn(c, ada));
+        SupportMessage asked = desk.visitorMessage(c, "How do I sync? I am Ada");
+        SupportConversation stale = desk.get(c.getId());
+        long revision = desk.revision();
+
+        assertEquals(1, desk.forgetAccount("ada"));
+
+        assertTrue(desk.revisedSince(c.getId(), revision).contains(Long.valueOf(asked.getId())),
+                "an open client is told to replace the message");
+        queued.get(0).run();
+        assertFalse(desk.signIn(desk.get(c.getId()), ada), "a token issued before");
+        assertFalse(desk.signIn(other, ada), "and with a copy loaded before anyone signed in");
+        try {
+            desk.visitorMessage(stale, "Ada again, 555-0100");
+        } catch (IllegalArgumentException erased) {
+            // refused outright where the copy already knows
+        }
+        SupportConversation gone = desk.get(c.getId());
+        assertNull(gone.getAccount());
+        assertNull(gone.getVisitorName());
+        assertNull(gone.getEmail());
+        assertEquals("", gone.getLastPreview());
+        assertEquals(SupportConversation.Status.CLOSED, gone.getStatus());
+        for (SupportMessage m : store.messages(c.getId(), 0)) {
+            assertFalse(m.getText().contains("Ada"), m.getText());
+            assertTrue(m.getAuthor() != SupportMessage.Author.BOT || m.getText().length() == 0,
+                    "the assistant answered from what it was told: " + m.getText());
+        }
+    }
+
+    /// A message stored between loading the conversation and erasing it has a later preview.
+    static void forgetsALaterPreview(SupportStore store) throws Exception {
+        SupportService desk = new SupportService(store).setExecutor(DIRECT);
+        desk.setAssistantEnabled(false);
+        SupportConversation c = desk.start("v1", "Ada", null, "app");
+        desk.signIn(c, new SupportUser("ada", "Ada", null));
+        desk.visitorMessage(c, "first");
+        SupportConversation early = desk.get(c.getId());
+        desk.visitorMessage(desk.get(c.getId()), "Ada, 555-0100");
+        early.putContext("late", null);
+        early.setVisitorId(SupportService.FORGOTTEN_VISITOR + early.getId());
+        early.setLastPreview("");
+        store.save(early);
+        assertEquals("", desk.get(c.getId()).getLastPreview());
+    }
+
+    @Test
+    void anAccountWithManyConversationsIsForgottenWhole() {
+        SupportService desk = new SupportService(new InMemorySupportStore()).setExecutor(DIRECT);
+        SupportUser ada = new SupportUser("ada", "Ada", null);
+        for (int i = 0; i < 230; i++) {
+            desk.start("v" + i, "Ada", null, "app", null, ada);
+        }
+        assertEquals(230, desk.forgetAccount("ada"));
+        assertTrue(desk.getStore().byVisitor("account:ada", 10).isEmpty());
+    }
 }

@@ -64,7 +64,7 @@ class AnnotationProcessingOrphansTest {
 
         AnnotationProcessing.removeOrphans(classes,
                 new HashSet<String>(Arrays.asList("a/GoneMapper", "a/GoneMapper$1", "a/KeptMapper", "a/NowASource")),
-                new HashSet<String>(Arrays.asList("a/KeptMapper")), listed, listed + 60000);
+                new HashSet<String>(Arrays.asList("a/KeptMapper")), listed, listed + 60000, null);
 
         assertFalse(gone.exists());
         assertFalse(goneInner.exists());
@@ -89,7 +89,7 @@ class AnnotationProcessingOrphansTest {
         assertEquals("[a/NewMapper, a/OldMapper]", added.toString());
 
         File service = write(new File(classes, "a/Service.class"), 1700000000000L);
-        AnnotationProcessing.removeOrphans(classes, added, new HashSet<String>(), 1700000009000L, 1700000060000L);
+        AnnotationProcessing.removeOrphans(classes, added, new HashSet<String>(), 1700000009000L, 1700000060000L, null);
         assertTrue(service.exists());
     }
 
@@ -100,10 +100,27 @@ class AnnotationProcessingOrphansTest {
         File same = write(new File(classes, "a/Mapper.class"), 1700000000000L);
         Set<String> last = new HashSet<String>(Arrays.asList("a/Mapper"));
         assertEquals(last, AnnotationProcessing.removeOrphans(classes, last, new HashSet<String>(),
-                1700000000000L, 1700000000700L));
+                1700000000000L, 1700000000700L, null));
         assertTrue(same.exists());
         assertTrue(AnnotationProcessing.removeOrphans(classes, last, new HashSet<String>(),
-                1700000000000L, 1700000009000L).isEmpty());
+                1700000000000L, 1700000009000L, null).isEmpty());
         assertFalse(same.exists());
+    }
+
+    /// The project now has a class by that name, compiled in the second the list was written.
+    @Test
+    void aClassWithASourceOfItsOwnIsKept(@TempDir Path tmp) throws Exception {
+        File classes = tmp.resolve("classes").toFile();
+        File root = tmp.resolve("src").toFile();
+        write(new File(root, "a/Mapper.java"), 1700000000000L);
+        File mine = write(new File(classes, "a/Mapper.class"), 1700000000000L);
+        File inner = write(new File(classes, "a/Mapper$1.class"), 1700000000000L);
+        File copy = write(new File(JavaSourceCompiler.generatedSourcesDir(classes), "a/Gone.java"), 1700000000000L);
+        File gone = write(new File(classes, "a/Gone.class"), 1700000000000L);
+        AnnotationProcessing.removeOrphans(classes, new HashSet<String>(Arrays.asList("a/Mapper", "a/Mapper$1",
+                "a/Gone")), new HashSet<String>(), 1700000000000L, 1700000009000L,
+                Arrays.asList(root.getPath(), JavaSourceCompiler.generatedSourcesDir(classes).getPath()));
+        assertTrue(mine.exists() && inner.exists());
+        assertFalse(gone.exists() || copy.exists(), "the processors' own copy is no source of the project");
     }
 }

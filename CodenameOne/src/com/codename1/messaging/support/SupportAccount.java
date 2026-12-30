@@ -184,17 +184,24 @@ public class SupportAccount extends MessagingAccount {
         // A sign-out while this runs ends the session; the conversation the
         // create POST answers must not be saved for the next user then.
         final int session = currentSession();
+        // The token of that session: read again later it could be the next user's.
+        final String token = bearer();
         String key = PREF + "conversation." + config.getServer();
         String id = Preferences.get(key, null);
         Map c = id == null ? null : SupportJson.call("GET", base() + "/" + SupportJson.encode(id)
-                + "?after=0", null, bearer());
-        if (c != null && bearer() != null && !SupportJson.bool(c, "signedIn")) {
+                + "?after=0", null, token);
+        if (session != currentSession()) {
+            // signed out while the GET was in flight: the conversation is the last user's,
+            // neither to be shown to the next one nor bound to their account
+            return;
+        }
+        if (c != null && token != null && !SupportJson.bool(c, "signedIn")) {
             // Started before the user signed in to the app, and reopened with
             // the app's token: move it to the account as signIn(token) does,
             // or it stays anonymous while the app shows the user signed in.
             String own = base() + "/" + SupportJson.encode(id);
-            if (SupportJson.call("POST", own + "/account", "{}", bearer()) != null) {
-                Map bound = SupportJson.call("GET", own + "?after=0", null, bearer());
+            if (SupportJson.call("POST", own + "/account", "{}", token) != null) {
+                Map bound = SupportJson.call("GET", own + "?after=0", null, token);
                 if (bound != null) {
                     c = bound;
                 }
@@ -212,7 +219,7 @@ public class SupportAccount extends MessagingAccount {
                     "email", getEmail(), "channel", "app");
             start = start.substring(0, start.length() - 1) + (start.length() > 2 ? "," : "")
                     + "\"context\":" + SupportJson.map(context()) + "}";
-            c = SupportJson.call("POST", base(), start, bearer());
+            c = SupportJson.call("POST", base(), start, token);
             if (c == null) {
                 throw new java.io.IOException("the support server could not be reached");
             }
@@ -222,6 +229,9 @@ public class SupportAccount extends MessagingAccount {
                 return;
             }
             Preferences.set(key, SupportJson.str(c, "id"));
+        }
+        if (session != currentSession()) {
+            return;
         }
         synchronized (this) {
             serverId = SupportJson.str(c, "id");

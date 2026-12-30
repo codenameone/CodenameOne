@@ -25,7 +25,9 @@ package com.codename1.builders;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class AppPropertyHintsTest {
 
@@ -40,7 +42,17 @@ public class AppPropertyHintsTest {
     }
 
     private static String line(String name, String literalBody) {
-        return "        Display.getInstance().setProperty(\"" + name + "\", \"" + literalBody + "\");\n";
+        return "        Display.getInstance().setProperty(\"" + name + "\", \""
+                + literalBody.replace(".", BS + "u002e") + "\");\n";
+    }
+
+    /// The Android builder renames classes, and looks for its own, in generated source as text.
+    @Test
+    public void aValueThatSpellsAClassNameIsNotOneToTheBuilders() {
+        String out = AppPropertyHints.stubProperties(request("appProperties", "k",
+                "k", "https://x.example/MainStub/android.support.v4.content.FileProvider"));
+        assertFalse(out.contains("MainStub") || out.contains("android.support"), out);
+        assertTrue(out.contains(BS + "u004dain" + BS + "u0053tub"), out);
     }
 
     @Test

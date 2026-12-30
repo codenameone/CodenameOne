@@ -122,4 +122,39 @@ class InterpDebugHookTest {
         assertTrue(out[0] instanceof InterpThrowable
                 && ((InterpThrowable) out[0]).getThrown() instanceof InterpCancelled, String.valueOf(out[0]));
     }
+
+    private static void stopped(InterpRuntime rt) throws Throwable {
+        try {
+            rt.runMain(new String[0]);
+            fail("not stopped");
+        } catch (InterpThrowable it) {
+            assertTrue(it.getThrown() instanceof InterpCancelled, String.valueOf(it.getThrown()));
+        }
+    }
+
+    /// A hook that keeps answering stop does not cut the program's cleanup short.
+    @Test
+    void aStopRunsTheProgramsFinally() throws Throwable {
+        InterpRuntime rt = runtime("public class H {\n"
+                + "  public static void main(String[] a) {\n"
+                + "    try {\n"
+                + "      a = null;\n"
+                + "    } finally {\n"
+                + "      System.setProperty(\"cn1.hook.cleanup\", \"done\");\n"
+                + "    }\n"
+                + "  }\n"
+                + "}\n");
+        rt.setLineHook(new InterpRuntime.LineHook() {
+            public boolean line(InterpRuntime r, int line) {
+                return line < 4;
+            }
+        });
+        System.clearProperty("cn1.hook.cleanup");
+        try {
+            stopped(rt);
+            assertEquals("done", System.getProperty("cn1.hook.cleanup"));
+        } finally {
+            System.clearProperty("cn1.hook.cleanup");
+        }
+    }
 }

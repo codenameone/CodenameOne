@@ -45,4 +45,24 @@ public class JavaSEPortAppPropertiesTest {
             System.clearProperty("codename1.arg.orders.password");
         }
     }
+
+    /// Trimmed, blank as unset and with its variables filled in, as a builder writes it.
+    @Test
+    public void aValueReadsAsItDoesOnADevice() {
+        String[] set = {"a.url", "  ${var.base}/v1 ", "a.blank", "   ", "a.other", "${var.none:x}${var.gone}",
+                "var.base", "https://${var.host}", "var.host", "h.example"};
+        for (int i = 0; i < set.length; i += 2) {
+            System.setProperty("codename1.arg." + set[i], set[i + 1]);
+        }
+        try {
+            String list = "a.url,a.blank,a.other";
+            assertEquals("https://h.example/v1", JavaSEPort.appPropertyHint("a.url", list));
+            assertNull(JavaSEPort.appPropertyHint("a.blank", list));
+            assertEquals("x${var.gone}", JavaSEPort.appPropertyHint("a.other", list));
+        } finally {
+            for (int i = 0; i < set.length; i += 2) {
+                System.clearProperty("codename1.arg." + set[i]);
+            }
+        }
+    }
 }

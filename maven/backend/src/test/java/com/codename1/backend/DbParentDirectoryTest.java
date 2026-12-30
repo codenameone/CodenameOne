@@ -68,4 +68,16 @@ class DbParentDirectoryTest {
         Db.open("jdbc:sqlite::memory:").close();
         assertFalse(new File("jdbc:sqlite:").exists());
     }
+
+    @Test
+    void anotherDatabasesUrlIsRefusedWithoutItsPassword() throws Exception {
+        try {
+            Db.open("jdbc:postgresql://ada:hunter2@db.example.com/app?password=hunter3");
+        } catch (java.io.IOException e) {
+            assertTrue(e.getMessage().contains("db.example.com"), e.getMessage());
+            assertTrue(!e.getMessage().contains("hunter"), e.getMessage());
+            return;
+        }
+        throw new AssertionError("opened");
+    }
 }

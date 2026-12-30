@@ -2276,6 +2276,10 @@ public class Parser extends ClassVisitor {
             }   
 
             ByteCodeClass.markDependencies(classes, nativeSources);
+            if (InterpHostScope.isScoped()) {
+                // roots in this round as in the first: nothing in the program need name them
+                ByteCodeClass.markScopedRoots(classes);
+            }
             List<ByteCodeClass> tmp = ByteCodeClass.clearUnmarked(classes);
 
             // 2nd pass to mark classes as eliminated so that we can propagate down to each

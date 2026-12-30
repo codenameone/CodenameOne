@@ -2416,9 +2416,10 @@ public class ByteCodeClass {
         boolean portInternal = clsName.startsWith("com_codename1_impl_");
         boolean nativeSidecar = clsName.startsWith("java_io_") || clsName.startsWith("java_net_")
                 || clsName.startsWith("java_nio_");
-        // The scoped form culls, so the markAll argument above does not hold there.
-        if (portInternal || (nativeSidecar
-                && (!BytecodeMethod.isInterpHost() || InterpHostScope.isScoped()))) {
+        // The scoped form culls, but a method in scope is a root of the cull, so its wrapper is
+        // live as well; methodInScope below leaves out every other one. A method the
+        // application listed (java.io.File#getPath) has a row, and needs its thunk.
+        if (portInternal || (nativeSidecar && !BytecodeMethod.isInterpHost())) {
             return;
         }
         // We emit a constructor PER class that registers all of that
@@ -2594,7 +2595,9 @@ public class ByteCodeClass {
         // `Object[]` for `HostType[]` and breaking casts, class literals and
         // host calls expecting the array type.
         for (int rank = 1; rank <= 3; rank++) {
-            if (!arrayTypes.contains(rank + "_" + clsName)) {
+            // the question the sidecar's rows and the structs ask, so an element class that
+            // exists only below a deeper array is registered too
+            if (!emitsArrayClass(clsName, rank)) {
                 continue;
             }
             b.append("    cn1_debugger_register_class(cn1_array_").append(rank)

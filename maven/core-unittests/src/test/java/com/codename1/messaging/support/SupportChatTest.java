@@ -113,6 +113,7 @@ class SupportChatTest extends UITestBase {
         String push;
         String lastAuth;
         boolean signedIn;
+        Runnable onResume;
 
         synchronized String add(String author, String name, String text) {
             int id = messages.size() + 1;
@@ -150,6 +151,11 @@ class SupportChatTest extends UITestBase {
                 add("bot", null, "Hi! How can we help?");
                 reply = conversation(0);
             } else if (path.startsWith("/api/conversations/c1?after=")) {
+                if (onResume != null) {
+                    Runnable r = onResume;
+                    onResume = null;
+                    r.run();
+                }
                 reply = conversation(Long.parseLong(path.substring(path.indexOf('=') + 1)));
             } else if (path.equals("/api/conversations/c1/messages")) {
                 String text = (String) parse(body).get("text");
@@ -684,6 +690,29 @@ class SupportChatTest extends UITestBase {
         assertEquals(1, d.conversations, "the conversation is resumed, not restarted");
         assertTrue(d.requests.contains("POST /api/conversations/c1/account {}"), d.requests.toString());
         assertTrue(after.isSignedIn());
+        after.disconnect().get();
+    }
+
+    /// The user signs out, and another signs in, while the last one's conversation is being
+    /// fetched: it must not be bound to the account of the one who came next.
+    @FormTest
+    void aConversationStillLoadingAtSignOutIsNotGivenToTheNextUser() {
+        FakeDesk d = desk();
+        SupportAccount before = new SupportAccount(new SupportConfig("Notes").server(SERVER).pollMillis(60000));
+        before.connect().get();
+        before.disconnect().get();
+        final SupportConfig cfg = new SupportConfig("Notes").server(SERVER).pollMillis(60000)
+                .authToken("session-1");
+        d.onResume = () -> {
+            SupportAccount.endSession();
+            cfg.authToken("session-2");
+        };
+        SupportAccount after = new SupportAccount(cfg);
+        after.connect().get();
+        for (String r : d.requests) {
+            assertFalse(r.contains("/account"), d.requests.toString());
+        }
+        assertFalse(after.isSignedIn());
         after.disconnect().get();
     }
 

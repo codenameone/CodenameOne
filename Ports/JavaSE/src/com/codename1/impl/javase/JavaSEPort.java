@@ -3720,10 +3720,35 @@ public class JavaSEPort extends CodenameOneImplementation {
         }
         for (String name : list.split(",")) {
             if (name.trim().equals(key)) {
-                return buildHint(key);
+                String value = buildHint(key);
+                value = value == null ? "" : expandHintVariables(value, 0).trim();
+                return value.length() == 0 ? null : value;
             }
         }
         return null;
+    }
+
+    // ${var.name} and ${var.name:default}, as the builders read them (BuildRequest.getArg)
+    private static String expandHintVariables(String value, int depth) {
+        StringBuilder out = new StringBuilder();
+        int at = 0;
+        while (true) {
+            int open = value.indexOf("${var.", at);
+            int close = open < 0 ? -1 : value.indexOf('}', open);
+            if (close < 0 || depth > 8) {
+                return out.append(value.substring(at)).toString();
+            }
+            String name = value.substring(open + 2, close);
+            int colon = name.indexOf(':');
+            String set = buildHint(colon < 0 ? name : name.substring(0, colon));
+            out.append(value, at, open);
+            if (set != null) {
+                out.append(expandHintVariables(set, depth + 1));
+            } else {
+                out.append(colon < 0 ? value.substring(open, close + 1) : name.substring(colon + 1));
+            }
+            at = close + 1;
+        }
     }
 
     private static Properties cachedCnopProperties;

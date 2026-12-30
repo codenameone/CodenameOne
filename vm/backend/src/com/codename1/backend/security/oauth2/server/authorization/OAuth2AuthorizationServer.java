@@ -123,6 +123,7 @@ public final class OAuth2AuthorizationServer {
     private final Attempts attempts;
     private final ClientAssertionVerifier assertions;
     private static final String DPOP_JKT = "cn1.oauth2.dpop.jkt";
+    private static final String ISSUER = "cn1.oauth2.issuer";
     private static final String DPOP_PROOF = "cn1.oauth2.dpop.proof";
     // A row naming the key a refresh token is bound to, under a hash derived
     // from the refresh token's own. It lives until its grant is removed:
@@ -347,15 +348,25 @@ public final class OAuth2AuthorizationServer {
     /// only as fixed as this: a production profile refuses to start without
     /// a configured issuer or a source of one, and refuses the request while the
     /// source has no answer, so the Host header names it only in development.
+    /// One request has one issuer, however often it is asked for.
     String issuer(HttpServer.Request request) {
+        Object known = request.getAttribute(ISSUER);
+        if (known instanceof String) {
+            return (String) known;
+        }
+        String found = findIssuer(request);
+        request.setAttribute(ISSUER, found);
+        return found;
+    }
+
+    private String findIssuer(HttpServer.Request request) {
         AuthorizationServerSettings.IssuerSource source = settings.getIssuerSource();
         if (source != null) {
             String now = source.issuer();
             if (now != null && now.length() > 0) {
                 return now;
             }
-        }
-        if (fixedIssuer != null) {
+        } else if (fixedIssuer != null) {
             return fixedIssuer;
         }
         if (issuerRequired) {
@@ -1422,6 +1433,9 @@ public final class OAuth2AuthorizationServer {
         if (grantType == null) {
             throw new Refusal(400, OAuth2ErrorCodes.INVALID_REQUEST, "grant_type is required");
         }
+        // Refused here while there is no issuer, before a code or a refresh token is spent on
+        // an answer that could not be given: the client can then send the request again.
+        issuer(request);
         long now = clock.currentTimeMillis();
         purge(now);
         // A DPoP proof (RFC 9449) binds what is issued to the key it was

@@ -1376,10 +1376,21 @@ JAVA_OBJECT java_lang_Throwable_getStack___R_java_lang_String(CODENAME_ONE_THREA
     // throw has unwound, and the live stack below is the READER's -- every trace on the EDT
     // named Log.logThrowable and Display.mainEDTLoop instead of the method that threw. The
     // live stack is used only for a throwable that was never thrown (nothing recorded).
-    // The array is re-read through the field for each frame, never held across the
-    // appends, which allocate.
+    // Copied out before the appends: they allocate, and another thread rendering the same
+    // throwable clears the field when it is done.
     JAVA_OBJECT recorded = get_field_java_lang_Throwable_frames(me);
     int recordedCount = recorded == JAVA_NULL ? -1 : ((JAVA_ARRAY)recorded)->length / 3;
+    JAVA_ARRAY_INT* recordedFrames = 0;
+    if(recordedCount > 0) {
+        size_t recordedBytes = (size_t)recordedCount * 3 * sizeof(JAVA_ARRAY_INT);
+        recordedFrames = (JAVA_ARRAY_INT*)malloc(recordedBytes);
+        if(recordedFrames == 0) {
+            recordedCount = 0;
+        } else {
+            CN1_KEEP_NATIVE_OWNER(recordedOwner, recorded);
+            memcpy(recordedFrames, CN1_ARRAY_DATA((JAVA_ARRAY)recorded), recordedBytes);
+        }
+    }
     int cn1StackOff = threadStateData->callStackOffset;
     if(cn1StackOff < 0 || cn1StackOff > CN1_MAX_STACK_CALL_DEPTH) {
         fprintf(stderr, "CN1_STACKGUARD bad callStackOffset=%d max=%d\n", cn1StackOff, CN1_MAX_STACK_CALL_DEPTH);
@@ -1393,10 +1404,9 @@ JAVA_OBJECT java_lang_Throwable_getStack___R_java_lang_String(CODENAME_ONE_THREA
         int methodId;
         int line;
         if(recordedCount >= 0) {
-            JAVA_ARRAY_INT* d = (JAVA_ARRAY_INT*)CN1_ARRAY_DATA((JAVA_ARRAY)get_field_java_lang_Throwable_frames(me));
-            classId = d[k * 3];
-            methodId = d[k * 3 + 1];
-            line = d[k * 3 + 2];
+            classId = recordedFrames[k * 3];
+            methodId = recordedFrames[k * 3 + 1];
+            line = recordedFrames[k * 3 + 2];
             iter = k;
         } else {
             classId = threadStateData->callStackClass[iter];
@@ -1442,6 +1452,7 @@ JAVA_OBJECT java_lang_Throwable_getStack___R_java_lang_String(CODENAME_ONE_THREA
         
         java_lang_StringBuilder_append___java_lang_String_R_java_lang_StringBuilder(threadStateData, bld, newline);
     }
+    free(recordedFrames);
     JAVA_OBJECT o = java_lang_StringBuilder_toString___R_java_lang_String(threadStateData, bld);
     return o;
 }

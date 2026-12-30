@@ -95,7 +95,7 @@ public final class Db {
         if (path != null && path.regionMatches(true, 0, "jdbc:", 0, 5)
                 && !path.regionMatches(true, 0, "jdbc:sqlite:", 0, 12)) {
             throw new IOException("Db opens SQLite only, and the translated build "
-                    + "would hand " + path + " to sqlite3_open. Use Database.open for "
+                    + "would hand " + Urls.forMessage(path) + " to sqlite3_open. Use Database.open for "
                     + "PostgreSQL or MySQL.");
         }
         // FORWARDED IN THE SPELLING IT ARRIVED IN, which is safe: measured

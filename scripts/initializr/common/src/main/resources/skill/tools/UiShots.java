@@ -280,7 +280,7 @@ public class UiShots {
                 if (!Files.isDirectory(d)) continue;
                 try (Stream<Path> st = Files.list(d)) {
                     st.map(p -> p.getFileName().toString())
-                            .filter(n -> n.startsWith("tour-step-") || n.equals("_tour.error.txt"))
+                            .filter(n -> n.startsWith("tour-step-") && n.endsWith(".error.txt") || n.equals("_tour.error.txt"))
                             .forEach(n -> skipped.add(n.replace(".error.txt", "") + " (" + size + "/" + mode + ")"));
                 }
             }

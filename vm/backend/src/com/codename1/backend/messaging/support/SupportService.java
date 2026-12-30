@@ -131,7 +131,7 @@ public final class SupportService {
 
     /// True when the assistant answers this conversation's next message.
     public boolean assistantAnswers(SupportConversation c) {
-        return isAssistantEnabled() && !c.isHumanMode();
+        return isAssistantEnabled() && !c.isHumanMode() && !c.isForgotten();
     }
 
     /// A desk over a store.
@@ -269,8 +269,8 @@ public final class SupportService {
     /// The visitor id an erased conversation is left with, followed by its own id.
     static final String FORGOTTEN_VISITOR = "forgotten:";
 
-    /// The most conversations [#forgetAccount] erases for one account in a call.
-    private static final int MAX_FORGET = 10000;
+    /// How many conversations [#forgetAccount] loads at a time.
+    private static final int FORGET_BATCH = 100;
 
     /// Starts a conversation, for a signed-in visitor when `user` is set.
     ///
@@ -280,7 +280,8 @@ public final class SupportService {
     public SupportConversation start(String visitorId, String name, String email, String channel,
             Map<String, String> context, SupportUser user) {
         long now = System.currentTimeMillis();
-        String vid = visitorId == null || visitorId.startsWith(ACCOUNT_VISITOR) ? randomId()
+        String vid = visitorId == null || visitorId.startsWith(ACCOUNT_VISITOR)
+                || visitorId.startsWith(FORGOTTEN_VISITOR) ? randomId()
                 : clean(visitorId, 64);
         SupportConversation c = new SupportConversation(randomId(), vid, channel, now);
         c.setVisitorName(cleanLine(name, 80));
@@ -366,6 +367,9 @@ public final class SupportService {
         if (body.length() == 0) {
             throw new IllegalArgumentException("empty message");
         }
+        if (c.isForgotten()) {
+            throw new IllegalArgumentException("this conversation was erased; start a new one");
+        }
         if (store.count(c.getId()) >= maxMessages) {
             throw new IllegalArgumentException("this conversation is full; start a new one");
         }
@@ -381,6 +385,10 @@ public final class SupportService {
         }
         final SupportMessage m = post(c, SupportMessage.Author.VISITOR, c.getVisitorName() == null
                 ? "Visitor" : c.getVisitorName(), body, null);
+        if (c.isForgotten()) {
+            // erased while this message was on its way, and the message with it
+            return m;
+        }
         // Agents see what the guard thought of every visitor message, even in
         // human mode where no model reads it.
         GuardResult g = inputGuard.check(body, GuardSource.USER);
@@ -425,6 +433,10 @@ public final class SupportService {
             r = assistant.answer(history, question.getText());
         } catch (RuntimeException e) {
             LOG.warn("support assistant failed: {}", e.getMessage());
+            SupportConversation left = store.get(c.getId());
+            if (left == null || left.isForgotten()) {
+                return;
+            }
             handoff(c, "The assistant ran into a problem.");
             return;
         }
@@ -437,6 +449,9 @@ public final class SupportService {
         }
         c = now;
         SupportMessage answer = post(c, SupportMessage.Author.BOT, assistantName, r.getText(), null);
+        if (c.isForgotten()) {
+            return;
+        }
         if (r.getGuardLog() != null) {
             answer.setGuardNote(r.getGuardLog());
             store.update(answer);
@@ -1516,6 +1531,10 @@ public final class SupportService {
     ///
     /// false when the conversation already belongs to another account
     public synchronized boolean signIn(SupportConversation c, SupportUser user) {
+        if (c.isForgotten()) {
+            // a token issued before the account was erased is still valid for a while
+            return false;
+        }
         if (c.getAccount() != null) {
             return c.getAccount().equals(user.getId());
         }
@@ -1706,6 +1725,10 @@ public final class SupportService {
             c.setLastPreview(MailAndPushNotifier.preview(text), m.getId());
         }
         store.save(c);
+        if (c.isForgotten()) {
+            // the account was erased between loading the conversation and here
+            erase(m);
+        }
         return m;
     }
 
@@ -1810,6 +1833,12 @@ public final class SupportService {
             m.setGuardNote(g.getFindings().isEmpty() ? null : g.describe());
         }
         store.update(m);
+        SupportConversation now = store.get(c.getId());
+        if (now != null && now.isForgotten()) {
+            // erased since the message was read: the new text goes the same way
+            erase(m);
+            return null;
+        }
         revised(m);
         return m;
     }
@@ -1833,49 +1862,75 @@ public final class SupportService {
             return 0;
         }
         int n = 0;
-        for (SupportConversation c : store.byVisitor(ACCOUNT_VISITOR + accountId, MAX_FORGET)) {
-            for (SupportMessage m : store.messages(c.getId(), 0)) {
-                if (isAttachment(m)) {
-                    Object fid = null;
-                    try {
-                        fid = com.codename1.backend.Json.parseObject(m.getPayload()).get("id");
-                    } catch (java.io.IOException e) {
-                        // a damaged payload names no file
-                    }
-                    if (fid instanceof String) {
-                        store.deleteFile((String) fid);
-                    }
-                }
-                m.setText("");
-                m.setPayload("{\"type\":\"deleted\",\"deleted\":true}");
-                m.setGuardNote(null);
-                if (m.getAuthor() == SupportMessage.Author.VISITOR) {
-                    m.clearAuthorName();
-                }
-                store.update(m);
+        List<SupportConversation> batch = store.byVisitor(ACCOUNT_VISITOR + accountId, FORGET_BATCH);
+        while (!batch.isEmpty()) {
+            for (SupportConversation c : batch) {
+                forget(c);
+                n++;
             }
-            for (String key : new ArrayList<String>(c.getContext().keySet())) {
-                c.putContext(key, null);
-            }
-            for (String tag : new ArrayList<String>(c.getTags())) {
-                c.removeTag(tag);
-            }
-            c.setVisitorName(null);
-            c.setVerifiedEmail(null);
-            c.setPushTarget(null);
-            c.setRating(0, null);
-            c.setLastPreview("");
-            c.setAccount(null);
-            c.setVisitorId(FORGOTTEN_VISITOR + c.getId());
-            c.setStatus(SupportConversation.Status.CLOSED);
-            c.setUpdatedAt(System.currentTimeMillis());
-            store.save(c);
-            synchronized (visitorTyping) {
-                visitorTyping.remove(c.getId());
-            }
-            n++;
+            // each one erased left the account, so what is found now is the rest
+            batch = store.byVisitor(ACCOUNT_VISITOR + accountId, FORGET_BATCH);
         }
         return n;
+    }
+
+    private void forget(SupportConversation c) {
+        eraseMessages(c);
+        for (String key : new ArrayList<String>(c.getContext().keySet())) {
+            c.putContext(key, null);
+        }
+        for (String tag : new ArrayList<String>(c.getTags())) {
+            c.removeTag(tag);
+        }
+        c.setVisitorName(null);
+        c.setVerifiedEmail(null);
+        c.setPushTarget(null);
+        c.setRating(0, null);
+        c.setLastPreview("");
+        c.setAccount(null);
+        c.setVisitorId(FORGOTTEN_VISITOR + c.getId());
+        c.setStatus(SupportConversation.Status.CLOSED);
+        c.setUpdatedAt(System.currentTimeMillis());
+        store.save(c);
+        // A message stored while the first pass ran is still there. One stored from here on
+        // is erased by the request that stores it: its save finds the row erased (post).
+        eraseMessages(c);
+        synchronized (visitorTyping) {
+            visitorTyping.remove(c.getId());
+        }
+    }
+
+    private void eraseMessages(SupportConversation c) {
+        for (SupportMessage m : store.messages(c.getId(), 0)) {
+            if (!ERASED.equals(m.getPayload())) {
+                erase(m);
+            }
+        }
+    }
+
+    private static final String ERASED = "{\"type\":\"deleted\",\"deleted\":true}";
+
+    private void erase(SupportMessage m) {
+        if (isAttachment(m)) {
+            Object fid = null;
+            try {
+                fid = com.codename1.backend.Json.parseObject(m.getPayload()).get("id");
+            } catch (java.io.IOException e) {
+                // a damaged payload names no file
+            }
+            if (fid instanceof String) {
+                store.deleteFile((String) fid);
+            }
+        }
+        m.setText("");
+        m.setPayload(ERASED);
+        m.setGuardNote(null);
+        if (m.getAuthor() == SupportMessage.Author.VISITOR) {
+            m.clearAuthorName();
+        }
+        store.update(m);
+        // a client that has the conversation open replaces what it shows
+        revised(m);
     }
 
     /// Deletes a message: its text and attachment reference are removed

@@ -68,6 +68,8 @@ public final class SupportConversation {
     // Set by the last applyChangesTo when the locked row refused a change
     // (another account bound the conversation, or it was already rated).
     private boolean rejected;
+    // Set by the last applyChangesTo when the locked row had been erased.
+    private boolean erasedRow;
     // Tag edits since load, replayed on the current row rather than
     // replacing its list with this copy's stale one.
     private final List<String> tagsAdded = new ArrayList<String>();
@@ -249,6 +251,17 @@ public final class SupportConversation {
         return rejected;
     }
 
+    /// Whether the account this conversation was tied to was erased
+    /// ([SupportService#forgetAccount]), as far as this copy knows: when it was loaded, or
+    /// when it was last saved. Nothing personal may be stored in it again.
+    boolean isForgotten() {
+        return erasedRow || forgotten(visitorId);
+    }
+
+    private static boolean forgotten(String visitor) {
+        return visitor != null && visitor.startsWith(SupportService.FORGOTTEN_VISITOR);
+    }
+
     // What this copy changed since it was loaded, so a store that keeps rows
     // elsewhere writes only those fields over the current row; writing the whole
     // stale copy back would undo what another request saved in between.
@@ -301,6 +314,20 @@ public final class SupportConversation {
     void applyChangesTo(SupportConversation target) {
         int d = dirty;
         rejected = false;
+        // Erasing is final. A request that loaded the conversation before it was erased may
+        // save after: what it knows of the visitor must not come back, nor reopen it.
+        erasedRow = !wholeCopy && forgotten(target.visitorId);
+        if (erasedRow) {
+            rejected = (d & (D_ACCOUNT | D_RATING)) != 0;
+            d &= ~(D_ACCOUNT | D_VISITOR_ID | D_NAME | D_EMAIL | D_PREVIEW | D_CONTEXT | D_TAGS
+                    | D_RATING | D_PUSH | D_STATUS);
+        }
+        boolean erasing = !wholeCopy && !erasedRow && (d & D_VISITOR_ID) != 0 && forgotten(visitorId);
+        if (erasing) {
+            // what others added since this copy was loaded goes too, seen or not
+            target.context.clear();
+            target.tags.clear();
+        }
         // A binding is conditional on the locked row: two holders of a guest
         // conversation can both load it unbound, and the second account must
         // not take it (and its history) from the first. The account's name,
@@ -361,9 +388,9 @@ public final class SupportConversation {
         if ((d & D_SEEN) != 0) {
             target.visitorSeenAt = Math.max(target.visitorSeenAt, visitorSeenAt);
         }
-        if ((d & D_PREVIEW) != 0 && (wholeCopy || previewSeq >= target.previewSeq)) {
+        if ((d & D_PREVIEW) != 0 && (wholeCopy || erasing || previewSeq >= target.previewSeq)) {
             target.lastPreview = lastPreview;
-            target.previewSeq = previewSeq;
+            target.previewSeq = erasing ? Math.max(previewSeq, target.previewSeq) : previewSeq;
         }
         if ((d & D_PRIORITY) != 0) {
             target.priority = priority;

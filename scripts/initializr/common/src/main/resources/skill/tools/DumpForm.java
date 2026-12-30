@@ -196,7 +196,8 @@ public class DumpForm {
         if (mainClass == null || (flow != null || tour != null) && shotsDir == null) { usage(); return; }
 
         // Before anything reads a preference: which ones there are is settled by the first that does.
-        if (stable) {
+        // A tour's stay its own as well; its clock runs.
+        if (stable || tour != null) {
             System.setProperty("java.util.prefs.PreferencesFactory", OwnPreferences.class.getName());
             // Run as a source file, this class is in a loader that only this makes known to the JDK.
             Thread.currentThread().setContextClassLoader(DumpForm.class.getClassLoader());
@@ -364,6 +365,7 @@ public class DumpForm {
         }
         final java.util.Iterator<?> it = (java.util.Iterator<?>) made[0];
         StringBuilder order = new StringBuilder();
+        int failures = 0;   // of next(), in a row
         for (int step = 1; ; step++) {
             String at = "tour-step-" + step;
             // Every step has the watchdog's time of its own: a whole tour takes longer than one screen.
@@ -405,15 +407,24 @@ public class DumpForm {
                 System.err.println("[DumpForm] SKIPPED " + at + ": " + err[0]);
                 err[0].printStackTrace();
                 write(dir.resolve(at + ".error.txt"), err[0] + "\n");
+                // one that throws before it moves on would throw forever
+                if (++failures == 3) break;
                 continue;
             }
             if (r.equals("end")) break;
+            failures = 0;
             if (next[0] == null) {
                 // a step that is not captured (closing the last one's dialog): let it run
                 settle();
                 continue;
             }
             String n = String.valueOf(next[0]).replaceAll("[^A-Za-z0-9_.-]", "_");
+            if (SHOT.contains(n)) {
+                String why = "the name " + next[0] + " is taken: another screen is in " + n + ".png";
+                System.err.println("[DumpForm] SKIPPED " + at + ": " + why);
+                write(dir.resolve(at + ".error.txt"), why + "\n");
+                continue;
+            }
             order.append(n).append('\n');
             working(n, 0);
             settle();
@@ -994,12 +1005,16 @@ public class DumpForm {
         } catch (java.io.IOException ignore) { }
     }
 
+    /// The names captured so far, each a file name, so no screen replaces another's.
+    private static final java.util.Set<String> SHOT = new java.util.HashSet<>();
+
     /// Why the application has not started, or null.
     private static String notStarted;
 
     /// Writes the current screen's picture and model, the model ending in `extra`, or an
     /// `.error.txt` saying why it has none, which is also returned.
     private static String shoot(Path dir, String name, int fw, int fh, String extra) throws java.io.IOException {
+        SHOT.add(name);
         String problem = notStarted == null ? "no form is showing" : notStarted;
         try {
             String model = capture(fw, fh, dir.resolve(name + ".png").toString());

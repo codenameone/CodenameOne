@@ -365,8 +365,11 @@ public final class AnnotationProcessing {
             log.info("cn1: emitted " + emitted.size() + " generated class(es) under "
                     + outputDirectory);
         }
+        // Only a run that got here records what it generated. One that failed part way leaves
+        // classes no list names, and so they are never deleted: a class nobody can show to be
+        // the processors' may be the project's own, and a stale one goes with the next clean.
         java.util.Set<String> added = added(before, generated, lastAdded, lastListed);
-        added.addAll(removeOrphans(outputDirectory, lastAdded, generated, lastListed, started));
+        added.addAll(removeOrphans(outputDirectory, lastAdded, generated, lastListed, started, sourceRoots));
         writeGeneratedList(generatedList(outputDirectory), generated);
         writeGeneratedList(addedList(outputDirectory), added);
 
@@ -605,7 +608,7 @@ public final class AnnotationProcessing {
     /// the classes left for the next run to judge: a file system or a JDK that keeps times
     /// in whole seconds cannot tell one written again within the second from an old one
     static java.util.Set<String> removeOrphans(File classes, java.util.Set<String> last,
-            java.util.Set<String> now, long listed, long started) throws BuildExecutionException {
+            java.util.Set<String> now, long listed, long started, List<String> sourceRoots) throws BuildExecutionException {
         java.util.Set<String> undecided = new java.util.HashSet<String>();
         long second = started / 1000 * 1000;
         File sources = com.codename1.maven.annotations.JavaSourceCompiler.generatedSourcesDir(classes);
@@ -618,6 +621,10 @@ public final class AnnotationProcessing {
                 undecided.add(name);
                 continue;
             }
+            if (hasSource(sourceRoots, sources, name)) {
+                // the project's own by now, compiled in the second the list was written
+                continue;
+            }
             File copy = new File(sources, name + ".java");
             if (!f.delete() || copy.isFile() && !copy.delete()) {
                 throw new BuildExecutionException("Could not delete " + f + ", which the annotation "
@@ -625,6 +632,21 @@ public final class AnnotationProcessing {
             }
         }
         return undecided;
+    }
+
+    // whether a source root other than the processors' own has the class's source
+    private static boolean hasSource(List<String> roots, File generated, String name) {
+        int nested = name.indexOf('$', name.lastIndexOf('/') + 2);
+        String file = (nested < 0 ? name : name.substring(0, nested)) + ".java";
+        if (roots != null) {
+            for (String root : roots) {
+                File dir = new File(root);
+                if (!dir.getAbsoluteFile().equals(generated.getAbsoluteFile()) && new File(dir, file).isFile()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// Records what was generated, for [BytecodeCompliance], which runs before

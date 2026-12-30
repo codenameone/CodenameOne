@@ -79,9 +79,27 @@ final class AppPropertyHints {
                 continue;
             }
             out.append("        Display.getInstance().setProperty(\"").append(name)
-                    .append("\", \"").append(javaLiteral(value.trim())).append("\");\n");
+                    .append("\", \"").append(opaque(javaLiteral(value.trim()))).append("\");\n");
         }
         return out.toString();
+    }
+
+    /**
+     * The same literal with its dots and capitals as unicode escapes. Builders edit generated
+     * sources as text -- the AndroidX migration renames classes, the Wear build looks for its
+     * stub's name -- and a value that spells such a name has to come through as it was.
+     */
+    private static String opaque(String literal) {
+        StringBuilder sb = new StringBuilder(literal.length() + 16);
+        for (int i = 0; i < literal.length(); i++) {
+            char c = literal.charAt(i);
+            if (c == '.' || c >= 'A' && c <= 'Z') {
+                sb.append('\\').append("u00").append(Integer.toHexString(c));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     static boolean isPropertyName(String name) {

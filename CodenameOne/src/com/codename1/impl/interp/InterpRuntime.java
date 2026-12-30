@@ -191,6 +191,10 @@ public final class InterpRuntime {
         /// (Throwable t) {} }` unwinds instead of running forever.
         /// Cleared with `cancelRequested` when a new run begins.
         boolean cancelCaughtOnce;
+        /// Set when the line hook stopped this entry. The stop stays pending, as Stop's does,
+        /// so a program that catches it once is stopped again at the next checkpoint; and the
+        /// hook is not asked again, or its answer would end a `finally` at its first line.
+        boolean hookStopped;
     }
 
     private final ThreadLocal threadState = new ThreadLocal();
@@ -356,7 +360,12 @@ public final class InterpRuntime {
     }
 
     private void fireLine(LineHook hook, int line) throws InterpThrowable {
+        ThreadState st = state();
+        if (st.hookStopped) {
+            return;
+        }
         if (!hook.line(this, line)) {
+            st.hookStopped = true;
             throw new InterpThrowable(new InterpCancelled("stopped by the debugger"), snapshotStack());
         }
     }
@@ -801,6 +810,7 @@ public final class InterpRuntime {
         int enclosingFuel = st.fuel;
         long enclosingSteps = st.steps;
         boolean enclosingCancelCaughtOnce = st.cancelCaughtOnce;
+        boolean enclosingHookStopped = st.hookStopped;
         if (freshEntry) {
             st.runStartMs = System.currentTimeMillis();
             st.fuel = fuelPerCheck;
@@ -823,6 +833,7 @@ public final class InterpRuntime {
             // pending cancellation is not silently re-armed for a fresh
             // typed catch each time a nested callback returns.
             st.cancelCaughtOnce = false;
+            st.hookStopped = false;
         }
         // Entering a method is progress too. A back edge is the usual place to
         // check, but code that recurses, catches the StackOverflowError this
@@ -851,6 +862,7 @@ public final class InterpRuntime {
                 st.fuel = enclosingFuel;
                 st.steps = enclosingSteps;
                 st.cancelCaughtOnce = enclosingCancelCaughtOnce;
+                st.hookStopped = enclosingHookStopped;
             }
             throw new InterpThrowable(new StackOverflowError(
                     "interpreted call depth exceeded " + maxDepth), snapshotStack());
@@ -883,6 +895,7 @@ public final class InterpRuntime {
                 // silence the next re-raised cancellation, so Stop and the
                 // EDT budget would be swallowed each pass.
                 st.cancelCaughtOnce = enclosingCancelCaughtOnce;
+                st.hookStopped = enclosingHookStopped;
             }
         }
     }
@@ -1520,7 +1533,7 @@ public final class InterpRuntime {
                 // raised reaches a typed handler: it becomes the cancellation,
                 // with an empty trace, which needs no stack to build. One frame
                 // up there is more room, and the cancel propagates normally.
-                if (cancelRequested) {
+                if (cancelRequested || state().hookStopped) {
                     // The host throwable is replaced on purpose: it is the
                     // overflow (or whatever else) the stop interrupted, and the
                     // run ends as a cancellation, not as that failure.
@@ -1587,7 +1600,7 @@ public final class InterpRuntime {
                     "pushed program ran for more than " + stepBudget + " steps"),
                     snapshotStack());
         }
-        if (cancelRequested) {
+        if (cancelRequested || st.hookStopped) {
             throw new InterpThrowable(new InterpCancelled("stopped by request"),
                     snapshotStack());
         }

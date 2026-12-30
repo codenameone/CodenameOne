@@ -832,6 +832,21 @@ final class ReachabilityCull {
                     allocate(c.getClsName());
                 }
             }
+            // The interpreter creates an object through its constructor's thunk, which no NEW in
+            // the call graph shows; what the constructor calls on it has to stay.
+            if (InterpHostScope.isScoped()) {
+                for (ByteCodeClass c : classes) {
+                    if (c.isEliminated()) {
+                        continue;
+                    }
+                    for (BytecodeMethod m : c.getMethods()) {
+                        if (m.isConstructor() && !m.isEliminated() && InterpHostScope.isBoundRoot(c, m)) {
+                            allocate(c.getClsName());
+                            break;
+                        }
+                    }
+                }
+            }
         }
 
         /// Whether a gated method may be marked called now; holds it otherwise.

@@ -125,6 +125,29 @@ final class Code {
         bc.u1(opcode).u2(s);
     }
 
+    /** Ends the scope of the variables declared since there were {@code first} of them. */
+    void endVariables(int first) {
+        for (int i = first; i < localVariables.size(); i++) {
+            int[] v = localVariables.get(i);
+            if (v[4] < 0) {
+                v[4] = pc();
+            }
+        }
+    }
+
+    /** A variable has a value, and so a line in the debugger, after the first store to it. */
+    private void stored(int slot) {
+        for (int i = localVariables.size() - 1; i >= 0; i--) {
+            int[] v = localVariables.get(i);
+            if (v[1] == slot) {
+                if (v[0] < 0) {
+                    v[0] = pc();
+                }
+                return;
+            }
+        }
+    }
+
     void varOp(int opcode, int slot) {
         if (slot < 4 && opcode >= ILOAD && opcode <= ALOAD) {
             bc.u1(0x1a + (opcode - ILOAD) * 4 + slot);
@@ -134,6 +157,9 @@ final class Code {
             bc.u1(WIDE).u1(opcode).u2(slot);
         } else {
             bc.u1(opcode).u1(slot);
+        }
+        if (opcode >= ISTORE && opcode <= ASTORE) {
+            stored(slot);
         }
     }
 

@@ -253,7 +253,8 @@ throws is reported as a skipped screen.
 `:android` gets that platform's native theme. `--jobs N` captures N variants at once (one, unless `--stable` gives each its own storage), and `--cp @FILE` reads the class path from a file.
 
 It opens a window per run; on a Linux server use `xvfb-run`. A screen whose constructor needs
-arguments is listed as not shown; capture it from the app with `DumpForm` or a tour. Exit `0` every
+arguments is listed as not shown, which fails the run; capture it from the app with `DumpForm` or a
+tour, and give `--forms` the forms a constructor can show (`--forms ''` when the tour has them all). Exit `0` every
 screen captured and lint clean, `1` findings or skipped screens, `2` the app did not boot.
 
 ### `UpdateSkills.java`

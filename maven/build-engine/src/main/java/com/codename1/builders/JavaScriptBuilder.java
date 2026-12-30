@@ -727,6 +727,9 @@ public class JavaScriptBuilder extends Executor {
             pw.print(routeDispatcherInstallSource(stageClasses, "        "));
             pw.print(annotationFrameworksInstallSource(stageClasses, "        "));
             if (extensionClass != null) {
+                // The hints of appProperties, before the launch: the background has no display to
+                // run the callback below, and reads them in onStartup.
+                pw.print(AppPropertyHints.stubProperties(request));
                 // An ExtensionApplication: the background never boots the display, and each
                 // page boots it with a lifecycle that shows the page's form.
                 pw.println("        com.codename1.impl.html5.ExtensionLauncher.launch(new " + extensionClass + "(), new Runnable() {");
@@ -739,7 +742,9 @@ public class JavaScriptBuilder extends Executor {
             // through Display.getProperty and nothing else puts there.
             pw.print(CommerceBuildHints.stubProperties(request));
             // Hints the application lists in appProperties (AppPropertyHints).
-            pw.print(AppPropertyHints.stubProperties(request));
+            if (extensionClass == null) {
+                pw.print(AppPropertyHints.stubProperties(request));
+            }
             // The theme, title-bar and text-selection hints, read by the port through
             // Display.getProperty. The native theme is installed from the lifecycle's init,
             // which runs after this.

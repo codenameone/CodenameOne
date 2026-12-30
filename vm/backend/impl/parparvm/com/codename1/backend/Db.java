@@ -139,6 +139,13 @@ public final class Db {
         if (path != null && path.indexOf(0) >= 0) {
             throw new IOException("Could not open database at " + describeForMessage(path));
         }
+        // Refused before anything is created, in the Java SE twin's words: sqlite3_open would
+        // take a PostgreSQL URL as a file name, and with its directory made it would succeed.
+        if (path != null && path.regionMatches(true, 0, "jdbc:", 0, 5)
+                && !path.regionMatches(true, 0, "jdbc:sqlite:", 0, 12)) {
+            throw new IOException("Db opens SQLite only, and " + Urls.forMessage(path) + " names another database. "
+                    + "Use Database.open for PostgreSQL or MySQL.");
+        }
         // THE SAME URL HAS TO MEAN THE SAME DATABASE ON BOTH ARMS. The Java SE
         // twin hands a "jdbc:sqlite:" URL to the driver, which reads what follows
         // the prefix -- so jdbc:sqlite::memory: is an in-memory database there.
