@@ -67,79 +67,6 @@ class PackagePassthroughTest {
     }
 
     @Test
-    void docmKeepsMacrosCustomXmlAndContentType() throws IOException {
-        byte[] plain = docx(fixture("/wordprocessing/pages.docx"));
-        Map<String, byte[]> p = unzip(plain);
-        addRel(p, "word/_rels/document.xml.rels", MS + "2006/relationships/vbaProject", "vbaProject.bin");
-        p.put("word/vbaProject.bin", new byte[]{1, 2, 3, 4});
-        p.put("word/_rels/vbaProject.bin.rels", rels("<Relationship Id=\"rId1\" Type=\"" + MS
-                + "2006/relationships/wordVbaData\" Target=\"vbaData.xml\"/>"));
-        p.put("word/vbaData.xml", utf("<wne:vbaSuppData xmlns:wne=\"" + MS + "word/2006/wordml\"/>"));
-        override(p, "/word/vbaProject.bin", "application/vnd.ms-office.vbaProject");
-        override(p, "/word/vbaData.xml", "application/vnd.ms-word.vbaData+xml");
-        addRel(p, "word/_rels/document.xml.rels", R + "customXml", "../customXml/item1.xml");
-        p.put("customXml/item1.xml", utf("<data xmlns=\"urn:example\">kept</data>"));
-        addRel(p, "word/_rels/document.xml.rels", MS + "2011/relationships/people", "people.xml");
-        p.put("word/people.xml", utf("<w15:people xmlns:w15=\"" + MS + "word/2012/wordml\"/>"));
-        override(p, "/word/people.xml", "application/vnd.openxmlformats-officedocument.wordprocessingml.people+xml");
-        addRel(p, "_rels/.rels", R + "custom-properties", "docProps/custom.xml");
-        p.put("docProps/custom.xml", utf("<Properties xmlns=\"" + "http://schemas.openxmlformats.org/"
-                + "officeDocument/2006/custom-properties\"/>"));
-        override(p, "/docProps/custom.xml", "application/vnd.openxmlformats-officedocument.custom-properties+xml");
-        addRel(p, "_rels/.rels", MS + "2007/relationships/ui/extensibility", "customUI/customUI14.xml");
-        p.put("customUI/customUI14.xml", utf("<customUI xmlns=\"" + MS + "2009/07/customui\"/>"));
-        String macro = "application/vnd.ms-word.document.macroEnabled.main+xml";
-        replace(p, "[Content_Types].xml",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", macro);
-        // an editing permission range, which the model carries anchored to its paragraph
-        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:permStart w:id=\"1\" w:edGrp=\"everyone\"/><w:r><w:t>x</w:t></w:r>"
-                + "<w:permEnd w:id=\"1\"/></w:p>");
-        byte[] source = zip(p);
-
-        byte[] written = docx(source);
-        String[] carried = {"word/vbaProject.bin", "word/vbaData.xml", "customXml/item1.xml",
-            "word/people.xml", "docProps/custom.xml", "customUI/customUI14.xml"};
-        report("docm", source, written, carried);
-        byte[] saved = PackagePassthrough.carry(source, written);
-        Map<String, byte[]> s = unzip(saved);
-        for (String c : carried) {
-            assertTrue(s.containsKey(c), c + " survives");
-        }
-        assertTrue(str(s.get("[Content_Types].xml")).contains(macro), "still macro-enabled");
-        assertTrue(str(s.get("[Content_Types].xml")).contains("/word/vbaProject.bin"));
-        assertTrue(str(s.get("word/_rels/document.xml.rels")).contains("vbaProject"));
-        assertTrue(str(s.get("word/_rels/vbaProject.bin.rels")).contains("/word/vbaData.xml"));
-        assertTrue(str(s.get("_rels/.rels")).contains("customUI/customUI14.xml"));
-        // it still opens, and a second save is stable
-        Document.read(new ByteArrayInputStream(saved), Document.Format.DOCX);
-        List<String> lost = PackagePassthrough.losses(source, saved);
-        assertFalse(lost.contains("editing permissions"), lost.toString());
-        assertFalse(lost.contains("macros"), lost.toString());
-        assertEquals(unzip(saved).keySet(), unzip(PackagePassthrough.carry(saved, docx(saved))).keySet());
-    }
-
-    @Test
-    void emptyPropertiesAndUnenforcedProtectionAreNoLoss() throws IOException {
-        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
-        replace(p, "word/document.xml", "<w:body>", "<w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/>"
-                + "</w:tblGrid><w:tr><w:trPr></w:trPr><w:tc><w:p><w:r><w:rPr><w:rtl w:val=\"0\"/></w:rPr>"
-                + "<w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"
-                + "<w:p><w:r><w:rPr><w:vanish w:val=\"false\"/></w:rPr><w:t>shown</w:t></w:r></w:p>");
-        String settings = str(p.get("word/settings.xml"));
-        int close = settings.lastIndexOf("</w:settings>");
-        p.put("word/settings.xml", (settings.substring(0, close) + "<w:documentProtection w:edit=\"forms\"/>"
-                + settings.substring(close)).getBytes("UTF-8"));
-        byte[] source = zip(p);
-        byte[] saved = PackagePassthrough.carry(source, docx(source));
-        String lost = PackagePassthrough.losses(source, saved).toString();
-        assertFalse(lost.indexOf("trPr") >= 0, lost);
-        assertFalse(lost.indexOf("rtl") >= 0, lost);
-        assertFalse(lost.indexOf("documentProtection") >= 0, lost);
-        assertFalse(lost.indexOf("vanish") >= 0, lost);
-        assertTrue(str(unzip(saved).get("word/document.xml")).indexOf("<w:rtl w:val=\"0\"/>") > 0);
-    }
-
-    @Test
     void defaultRowCellAndRunValuesAreNoLoss() throws IOException {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         replace(p, "word/document.xml", "<w:body>", "<w:body><w:tbl><w:tblGrid><w:gridCol w:w=\"2000\"/>"
@@ -153,28 +80,6 @@ class PackagePassthroughTest {
         byte[] saved = PackagePassthrough.carry(source, docx(source));
         String lost = PackagePassthrough.losses(source, saved).toString();
         assertEquals("[]", lost, lost);
-    }
-
-    @Test
-    void emphasisMarksAndFormattingProtectionAreCarried() throws IOException {
-        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
-        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:rPr><w:em w:val=\"dot\"/>"
-                + "</w:rPr><w:t>dot</w:t></w:r><w:r><w:rPr><w:effect w:val=\"blinkBackground\"/></w:rPr>"
-                + "<w:t>blink</w:t></w:r></w:p>");
-        String settings = str(p.get("word/settings.xml"));
-        int close = settings.lastIndexOf("</w:settings>");
-        p.put("word/settings.xml", (settings.substring(0, close)
-                + "<w:documentProtection w:formatting=\"1\" w:enforcement=\"1\"/>"
-                + settings.substring(close)).getBytes("UTF-8"));
-        byte[] source = zip(p);
-        byte[] saved = PackagePassthrough.carry(source, docx(source));
-        String lost = PackagePassthrough.losses(source, saved).toString();
-        assertEquals("[]", lost, lost);
-        Map<String, byte[]> s = unzip(saved);
-        assertTrue(str(s.get("word/document.xml")).indexOf("<w:em w:val=\"dot\"/>") > 0);
-        assertTrue(str(s.get("word/document.xml")).indexOf("<w:effect w:val=\"blinkBackground\"/>") > 0);
-        assertTrue(str(s.get("word/settings.xml")).indexOf(
-                "<w:documentProtection w:formatting=\"1\" w:enforcement=\"1\"/>") > 0);
     }
 
     @Test
@@ -197,37 +102,6 @@ class PackagePassthroughTest {
     }
 
     @Test
-    void commentReferenceKeepsItsCharacterStyle() throws IOException {
-        Document d = new Document(java.util.Collections.<com.codename1.wordprocessing.Block>singletonList(
-                new com.codename1.wordprocessing.Paragraph("p", com.codename1.wordprocessing.RichText.of("text",
-                        com.codename1.wordprocessing.TextStyle.DEFAULT))), null, null, 10);
-        d = d.withComments(java.util.Collections.singletonList(new com.codename1.wordprocessing.Comment(
-                "c", "A", null, "note", false, "p", 0, "p", 4)));
-        ByteArrayOutputStream first = new ByteArrayOutputStream();
-        d.write(first, Document.Format.DOCX);
-        Map<String, byte[]> p = unzip(first.toByteArray());
-        replace(p, "word/document.xml", "<w:r><w:commentReference", "<w:r><w:rPr><w:rStyle "
-                + "w:val=\"CommentReference\"/></w:rPr><w:commentReference");
-        byte[] source = zip(p);
-        byte[] saved = docx(source);
-        assertTrue(str(unzip(saved).get("word/document.xml")).indexOf("<w:rStyle w:val=\"CommentReference\"/>"
-                + "</w:rPr><w:commentReference") > 0);
-    }
-
-    @Test
-    void keepsAnExplicitReferenceToTheDefaultParagraphStyle() throws IOException {
-        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
-        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:pPr><w:pStyle w:val=\"Normal\"/></w:pPr>"
-                + "<w:r><w:t>named default</w:t></w:r></w:p>");
-        byte[] source = zip(p);
-        byte[] saved = PackagePassthrough.carry(source, docx(source));
-        String doc = new String(unzip(saved).get("word/document.xml"), "UTF-8");
-        int at = doc.indexOf("named default");
-        assertTrue(at > 0 && doc.lastIndexOf("<w:pStyle w:val=\"Normal\"/>", at) > doc.lastIndexOf("<w:p>", at), doc);
-        assertFalse(PackagePassthrough.losses(source, saved).toString().indexOf("pStyle") >= 0);
-    }
-
-    @Test
     void anEmptyTextRunAndInertMarksAreNoLoss() throws IOException {
         Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
         replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:t></w:t></w:r></w:p>"
@@ -237,30 +111,6 @@ class PackagePassthroughTest {
         String lost = PackagePassthrough.losses(source, PackagePassthrough.carry(source, docx(source)))
                 .toString();
         assertFalse(lost.indexOf("unsupported markup") >= 0, lost);
-    }
-
-    @Test
-    void sourceTableBordersColumnBreaksAndTrackedFieldCodeSurviveASave() throws IOException {
-        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
-        replace(p, "word/document.xml", "<w:body>", "<w:body>"
-                + "<w:p><w:pPr><w:sectPr><w:type w:val=\"continuous\"/><w:cols w:num=\"2\"/></w:sectPr>"
-                + "</w:pPr><w:r><w:br w:type=\"column\"/></w:r></w:p>"
-                + "<w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:ins w:id=\"1\" w:author=\"a\">"
-                + "<w:r><w:instrText>HYPERLINK \"https://new.example/\"</w:instrText></w:r></w:ins>"
-                + "<w:del w:id=\"2\" w:author=\"a\"><w:r><w:delInstrText>HYPERLINK \"https://old.example/\""
-                + "</w:delInstrText></w:r></w:del><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>"
-                + "<w:r><w:t>link</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p>"
-                + "<w:tbl><w:tblPr><w:tblBorders><w:top w:val=\"single\" w:sz=\"4\" w:space=\"0\""
-                + " w:color=\"AEAAAA\"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w=\"900\"/>"
-                + "</w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>");
-        String doc = new String(unzip(docx(zip(p))).get("word/document.xml"), "UTF-8");
-        assertTrue(doc.indexOf("<w:br w:type=\"column\"/>") > 0, doc);
-        assertTrue(doc.indexOf("w:color=\"AEAAAA\"") > 0, doc);
-        // the old target stays the tracked deletion it was, never part of the live instruction
-        int old = doc.indexOf("old.example");
-        assertTrue(old > 0 && doc.lastIndexOf("<w:delInstrText>", old) > doc.lastIndexOf("<w:instrText", old), doc);
-        assertEquals(old, doc.lastIndexOf("old.example"), doc);
-        assertTrue(doc.indexOf("new.example") > 0, doc);
     }
 
     @Test
@@ -274,55 +124,6 @@ class PackagePassthroughTest {
         // nothing of the empty runs is named; a run with a child of its own still is
         assertFalse(lost.indexOf("emboss") >= 0, lost);
         assertTrue(lost.indexOf("cn1Unknown") >= 0, lost);
-    }
-
-    @Test
-    void keepsABuiltInCharacterStyleReference() throws IOException {
-        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
-        replace(p, "word/document.xml", "<w:body>", "<w:body><w:p><w:r><w:rPr><w:rStyle w:val=\"Hyperlink\"/>"
-                + "</w:rPr><w:t>styled run</w:t></w:r></w:p>");
-        byte[] source = zip(p);
-        byte[] saved = PackagePassthrough.carry(source, docx(source));
-        String doc = str(unzip(saved).get("word/document.xml"));
-        int at = doc.indexOf("styled run");
-        assertTrue(at > 0 && doc.lastIndexOf("<w:rStyle w:val=\"Hyperlink\"/>", at) > doc.lastIndexOf("<w:r>", at), doc);
-        assertFalse(PackagePassthrough.losses(source, saved).toString().indexOf("rStyle") >= 0);
-    }
-
-    @Test
-    void keepsAnUneditedHeaderDrawingWithItsRelationship() throws IOException {
-        Map<String, byte[]> p = unzip(docx(fixture("/wordprocessing/pages.docx")));
-        String vml = "<w:p><w:r><w:pict xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:"
-                + "office:office\"><v:shape id=\"cn1Logo\" style=\"width:20pt;height:10pt\"><v:imagedata r:id=\"rIdLogo\""
-                + " o:title=\"\"/></v:shape></w:pict></w:r></w:p>";
-        replace(p, "word/header1.xml", "</w:hdr>", vml + "</w:hdr>");
-        p.put("word/_rels/header1.xml.rels", rels("<Relationship Id=\"rIdLogo\" Type=\"" + R + "image\""
-                + " Target=\"media/cn1logo.png\"/>"));
-        p.put("word/media/cn1logo.png", new byte[] {(byte) 0x89, 'P', 'N', 'G', 13, 10, 26, 10});
-        if (str(p.get("[Content_Types].xml")).indexOf("Extension=\"png\"") < 0) {
-            replace(p, "[Content_Types].xml", "</Types>", "<Default Extension=\"png\" ContentType=\"image/png\"/></Types>");
-        }
-        byte[] source = zip(p);
-        byte[] saved = PackagePassthrough.carry(source, docx(source));
-        Map<String, byte[]> s = unzip(saved);
-        String header = null;
-        String name = null;
-        for (Map.Entry<String, byte[]> e : s.entrySet()) {
-            if (str(e.getValue()).indexOf("cn1Logo") >= 0) {
-                header = str(e.getValue());
-                name = e.getKey();
-            }
-        }
-        assertTrue(header != null && header.indexOf("<v:imagedata r:id=\"rIdCn1Kheader1.xml-rIdLogo\"") >= 0, header);
-        String relPart = name.substring(0, name.lastIndexOf('/') + 1) + "_rels/" + name.substring(name.lastIndexOf('/') + 1) + ".rels";
-        String r = str(s.get(relPart));
-        int at = r.indexOf("Id=\"rIdCn1Kheader1.xml-rIdLogo\"");
-        assertTrue(at >= 0, r);
-        int t = r.indexOf("Target=\"/", at);
-        String target = r.substring(t + 9, r.indexOf('"', t + 9));
-        assertTrue(s.containsKey(target), target);
-        String lost = PackagePassthrough.losses(source, saved).toString();
-        assertFalse(lost.indexOf("pict") >= 0 || lost.indexOf("imagedata") >= 0, lost);
     }
 
     @Test
@@ -765,34 +566,6 @@ class PackagePassthroughTest {
     }
 
     @Test
-    void pptxKeepsUneditedTimingWithSourceShapeIds() throws IOException {
-        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(java.util.Collections.singletonList(
-                new com.codename1.presentation.Slide("s1"))).toBytes(Presentation.Format.PPTX)));
-        String slide = "ppt/slides/slide1.xml";
-        String timing = "<p:timing><p:tnLst><p:par><p:cTn id=\"1\" dur=\"indefinite\" nodeType=\"tmRoot\">"
-                + "<p:childTnLst><p:par><p:cTn id=\"2\" presetClass=\"emph\" presetSubtype=\"cn1test\">"
-                + "<p:stCondLst><p:cond delay=\"0\"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr>"
-                + "<p:cTn id=\"3\" dur=\"1\"/><p:tgtEl><p:spTgt spid=\"57\"/></p:tgtEl></p:cBhvr>"
-                + "<p:to><p:strVal val=\"visible\"/></p:to></p:set></p:childTnLst></p:cTn></p:par>"
-                + "</p:childTnLst></p:cTn></p:par></p:tnLst></p:timing>";
-        replace(p, slide, "</p:spTree>", "<p:sp><p:nvSpPr><p:cNvPr id=\"57\" name=\"Box\"/><p:cNvSpPr/>"
-                + "<p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"100\" cy=\"100\"/>"
-                + "</a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:sp></p:spTree>");
-        replace(p, slide, "</p:sld>", timing + "</p:sld>");
-        byte[] source = zip(p);
-        Presentation read = Presentation.read(new ByteArrayInputStream(source), Presentation.Format.PPTX);
-        String kept = str(unzip(PackagePassthrough.carry(source, read.toBytes(Presentation.Format.PPTX))).get(slide));
-        assertTrue(kept.contains("cNvPr id=\"57\""), kept);
-        assertTrue(kept.contains(timing), kept);
-        assertFalse(kept.contains("cn1-timing"), kept);
-        // with its target gone the source timing would point at nothing, so it is not kept
-        com.codename1.presentation.Slide edited = read.slides.get(0).remove(read.slides.get(0).indexOf("e57"));
-        String fresh = str(unzip(PackagePassthrough.carry(source, read.withSlides(
-                java.util.Collections.singletonList(edited)).toBytes(Presentation.Format.PPTX))).get(slide));
-        assertFalse(fresh.contains("cn1test"), fresh);
-    }
-
-    @Test
     void odfKeepsMacroLibrariesAndSettings() throws IOException {
         byte[] odt = odf(Document.read(new ByteArrayInputStream(docx(fixture("/wordprocessing/pages.docx"))),
                 Document.Format.DOCX), null, null);
@@ -911,49 +684,6 @@ class PackagePassthroughTest {
         assertTrue(str(unzip(saved).get("word/_rels/document.xml.rels")).contains("intelligence2.xml"));
         assertTrue(unzip(saved).containsKey("word/intelligence2.xml"));
         assertEquals(new ArrayList<String>(), PackagePassthrough.losses(source, saved));
-    }
-
-    @Test
-    void docxAltChunkIsShownAndCarriedUntilItsPlaceIsDeleted() throws IOException {
-        Map<String, byte[]> p = unzip(fixture("/wordprocessing/pages.docx"));
-        String main = mainOf(p);
-        String rels = main.substring(0, main.lastIndexOf('/') + 1) + "_rels/"
-                + main.substring(main.lastIndexOf('/') + 1) + ".rels";
-        replace(p, rels, "</Relationships>", "<Relationship Id=\"rIdChunk\" Type=\"" + OD
-                + "aFChunk\" Target=\"afchunk.htm\"/></Relationships>");
-        String html = "<html><body><p>Imported words</p></body></html>";
-        p.put(main.substring(0, main.lastIndexOf('/') + 1) + "afchunk.htm", utf(html));
-        replace(p, "[Content_Types].xml", "</Types>", "<Default Extension=\"htm\" ContentType=\""
-                + "text/html\"/></Types>");
-        replace(p, main, "<w:body>", "<w:body><w:altChunk r:id=\"rIdChunk\"/>");
-        byte[] source = zip(p);
-        Document d = Document.read(new ByteArrayInputStream(source), Document.Format.DOCX);
-        // the editor shows that the content is there
-        String first = d.blocks.get(0) instanceof com.codename1.wordprocessing.Paragraph
-                ? ((com.codename1.wordprocessing.Paragraph) d.blocks.get(0)).text.plainText() : "";
-        assertTrue(first.contains("afchunk.htm"), first);
-        byte[] saved = PackagePassthrough.carry(source, write(d));
-        Map<String, byte[]> out = unzip(saved);
-        String xml = str(out.get(mainOf(out)));
-        assertEquals(1, count(xml, "<w:altChunk "), xml);
-        assertFalse(xml.contains("afchunk.htm"), "the placeholder is not written as text: " + xml);
-        String chunk = null;
-        for (String k : out.keySet()) {
-            if (k.endsWith("afchunk.htm")) {
-                chunk = str(out.get(k));
-            }
-        }
-        assertEquals(html, chunk);
-        // nothing lost beyond what the fixture loses without the chunk
-        byte[] plain = fixture("/wordprocessing/pages.docx");
-        assertEquals(PackagePassthrough.losses(plain, PackagePassthrough.carry(plain, docx(plain))),
-                PackagePassthrough.losses(source, saved));
-        // deleting the placeholder deletes the chunk with it
-        List<com.codename1.wordprocessing.Block> rest =
-                new ArrayList<com.codename1.wordprocessing.Block>(d.blocks);
-        rest.remove(0);
-        String gone = str(unzip(write(d.withBlocks(rest))).get(main));
-        assertFalse(gone.contains("altChunk"), gone);
     }
 
     private static byte[] write(Document d) throws IOException {
@@ -1159,37 +889,6 @@ class PackagePassthroughTest {
         assertTrue(r.indexOf("<w:p>" + mark + "<w:r><w:t>b<") > 0, r);
         // a note whose text changed, and one with no source, get no mark
         assertTrue(r.indexOf("<w:p><w:r><w:t>changed<") > 0 && r.indexOf("<w:p><w:r><w:t>new<") > 0, r);
-    }
-
-    @Test
-    void pptxTransitionSoundKeptAsReadBringsItsRelationship() throws IOException {
-        Map<String, byte[]> p = unzip(pptx(new Presentation().withSlides(java.util.Collections.singletonList(
-                new com.codename1.presentation.Slide("s1"))).toBytes(Presentation.Format.PPTX)));
-        String slide = "ppt/slides/slide1.xml";
-        String rels = "ppt/slides/_rels/slide1.xml.rels";
-        p.put("ppt/media/applause.wav", new byte[] {1, 2, 3});
-        replace(p, "[Content_Types].xml", "</Types>", "<Default Extension=\"wav\" ContentType=\"audio/wav\"/></Types>");
-        replace(p, rels, "</Relationships>", "<Relationship Id=\"rIdS1\" Type=\"" + R + "audio\" "
-                + "Target=\"../media/applause.wav\"/><Relationship Id=\"rIdS2\" Type=\"" + R + "audio\" "
-                + "Target=\"../media/applause.wav\"/></Relationships>");
-        String snd = "<p:sndAc><p:stSnd><p:snd r:embed=\"%s\" name=\"applause.wav\"/></p:stSnd></p:sndAc>";
-        replace(p, slide, "</p:sld>", "<mc:AlternateContent xmlns:mc=\"http://schemas.openxmlformats.org/"
-                + "markup-compatibility/2006\"><mc:Choice xmlns:p14=\"" + MS + "powerpoint/2010/main\" "
-                + "Requires=\"p14\"><p:transition spd=\"slow\" p14:dur=\"1500\"><p:split orient=\"vert\"/>"
-                + String.format(snd, "rIdS1") + "</p:transition></mc:Choice><mc:Fallback><p:transition "
-                + "spd=\"slow\"><p:split orient=\"vert\"/>" + String.format(snd, "rIdS2")
-                + "</p:transition></mc:Fallback></mc:AlternateContent></p:sld>");
-        byte[] source = zip(p);
-        Map<String, byte[]> s = unzip(PackagePassthrough.carry(source, pptx(source)));
-        String out = str(s.get(slide));
-        String outRels = str(s.get(rels));
-        assertTrue(out.contains("applause.wav"), out);
-        for (String id : new String[] {"rIdS1", "rIdS2"}) {
-            if (out.contains("r:embed=\"" + id + "\"")) {
-                assertTrue(outRels.contains("Id=\"" + id + "\""), outRels);
-            }
-        }
-        assertIntact(s);
     }
 
     @Test

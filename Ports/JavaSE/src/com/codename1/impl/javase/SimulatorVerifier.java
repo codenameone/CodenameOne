@@ -27,6 +27,7 @@ import com.codename1.io.JSONParser;
 import com.codename1.mcp.MCPServer;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
@@ -272,6 +273,13 @@ final class SimulatorVerifier {
         Form curr = Display.getInstance().getCurrent();
         if (curr != null) {
             curr.refreshTheme(true);
+            if (curr instanceof Dialog) {
+                // a dialog keeps the size it was packed to, and the refresh has just changed
+                // what its text measures (a millimetre is not the same number of pixels along
+                // both axes, so a rotation moves every font a little): without fitting it again
+                // every packed dialog reported its widest label cut off by a pixel or two
+                ((Dialog) curr).growOrShrink();
+            }
             curr.revalidate();
             curr.repaint();
         }
@@ -290,6 +298,25 @@ final class SimulatorVerifier {
             }
         });
         return out;
+    }
+
+    /// Whether a control a user can activate has nowhere to be tapped. The node's bounds
+    /// are what is showing of it, so they are empty for a control scrolled out of view too,
+    /// which is not a defect: the component's own size decides. A lead component is tapped
+    /// through the container it leads (a card with an empty button behind it), so that
+    /// container's size is the one that counts.
+    static boolean hasNoArea(Component c, Rectangle nodeBounds) {
+        if (c == null) {
+            return nodeBounds != null && (nodeBounds.getWidth() <= 0 || nodeBounds.getHeight() <= 0);
+        }
+        Component target = c;
+        for (Container p = c.getParent(); p != null; p = p.getParent()) {
+            Component lead = p.getLeadComponent();
+            if (lead == c) { //NOPMD CompareObjectsWithEquals - the same component, not an equal one
+                target = p;
+            }
+        }
+        return target.getWidth() <= 0 || target.getHeight() <= 0;
     }
 
     private static void checkAccessibility(List<Map<String, Object>> out) {
@@ -311,8 +338,7 @@ final class SimulatorVerifier {
                         "An activatable control has no accessible label; a screen reader announces nothing",
                         "Give it text, or call setAccessibilityText(...)"));
             }
-            Rectangle b = node.getBounds();
-            if (b != null && (b.getWidth() <= 0 || b.getHeight() <= 0)) {
+            if (hasNoArea(c, node.getBounds())) {
                 out.add(finding("error", "zero-size-control", c,
                         "An activatable control has no area and cannot be tapped",
                         "Check its layout constraint and preferred size"));

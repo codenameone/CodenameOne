@@ -118,23 +118,21 @@ class OfficeReaderFuzzTest extends UITestBase {
         };
     }
 
-    private static Reader deck(final Presentation.Format f) {
-        return new Reader() {
-            public void read(byte[] data) throws IOException {
-                Presentation m = Presentation.read(new ByteArrayInputStream(data), f);
-                if (isZip(data) && f != Presentation.Format.KEY) {
-                    ByteArrayOutputStream b = new ByteArrayOutputStream();
-                    m.write(b, f);
-                    saveOver(data, b.toByteArray());
-                }
-            }
-        };
-    }
-
-    private static byte[] write(Document d, Document.Format f) throws IOException {
-        ByteArrayOutputStream b = new ByteArrayOutputStream();
-        d.write(b, f);
-        return b.toByteArray();
+    private List<Fixture> fixtures() throws IOException {
+        List<Fixture> out = new ArrayList<Fixture>();
+        out.add(new Fixture("calc.xlsx", resource("/spreadsheet-fixtures/calc.xlsx"), book(Workbook.Format.XLSX)));
+        out.add(new Fixture("calc.ods", resource("/spreadsheet-fixtures/calc.ods"), book(Workbook.Format.ODS)));
+        out.add(new Fixture("basic.xls", resource("/xls/basic.xls"), book(Workbook.Format.XLS)));
+        out.add(new Fixture("MissingBits.xls", resource("/com/codename1/impl/office/poi/MissingBits.xls"),
+                book(Workbook.Format.XLS)));
+        // encrypted files: the damage must not get past the password check as a crash
+        out.add(new Fixture("agile.xlsx", resource("/office-crypto/libreoffice/agile.xlsx"),
+                book(Workbook.Format.XLSX)));
+        out.add(new Fixture("locked.ods", PackageCrypto.lock(resource("/spreadsheet-fixtures/calc.ods"), true, "pw"),
+                book(Workbook.Format.ODS)));
+        out.add(new Fixture("rc4-cryptoapi.xls", resource("/office-crypto/rc4-cryptoapi.xls"),
+                book(Workbook.Format.XLS)));
+        return out;
     }
 
     /// Damages the file's bytes directly.

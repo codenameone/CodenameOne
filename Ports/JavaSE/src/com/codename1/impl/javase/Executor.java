@@ -934,6 +934,11 @@ public class Executor {
     private static void exit() {
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
+                // Command-Q and the Dock's Quit: an exit request listener may keep the app
+                // running (unsaved changes, Cancel)
+                if (!Display.getInstance().requestExit()) {
+                    return;
+                }
                 stopApp();
                 destroyApp();
                 Display.getInstance().exitApplication();

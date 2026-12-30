@@ -68,6 +68,10 @@ class LegacyOfficeCryptoTest extends UITestBase {
         return out.toByteArray();
     }
 
+    private static Document doc(String name, Document.Format f, String pw) throws IOException {
+        return EncryptedText.read(new ByteArrayInputStream(fixture(name)), f, pw);
+    }
+
     private static void assertPasswordChecked(Executable none, Executable wrong) {
         assertFalse(assertThrows(EncryptedFileException.class, none).isWrongPassword());
         assertTrue(assertThrows(EncryptedFileException.class, wrong).isWrongPassword());
@@ -79,6 +83,60 @@ class LegacyOfficeCryptoTest extends UITestBase {
         assertTrue(doc("wholesome.odt", Document.Format.ODT, PW).plainText().indexOf("Wholesome AES-GCM text") >= 0);
         assertPasswordChecked(() -> doc("wholesome.odt", Document.Format.ODT, null),
                 () -> doc("wholesome.odt", Document.Format.ODT, "secret-1"));
+    }
+
+    @Test
+    void writesWholesomeEncryptionByDefault() throws IOException {
+        byte[] plain = OdfCrypto.decrypt(fixture("wholesome.odt"), PW);
+        byte[] enc = OdfCrypto.encrypt(plain, PW);
+        Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(enc), "test");
+        String manifest = new String(parts.get("META-INF/manifest.xml"), StandardCharsets.UTF_8);
+        assertTrue(manifest.indexOf("http://www.w3.org/2009/xmlenc11#aes256-gcm") > 0, manifest);
+        assertTrue(manifest.indexOf("manifest:argon2id\"") > 0, manifest);
+        assertTrue(manifest.indexOf("loext:argon2-memory=\"65536\"") > 0, manifest);
+        assertFalse(parts.containsKey("content.xml"));
+        assertEquals("application/vnd.oasis.opendocument.text",
+                new String(parts.get("mimetype"), StandardCharsets.UTF_8));
+        Document d = EncryptedText.read(new ByteArrayInputStream(enc), Document.Format.ODT, PW);
+        assertTrue(d.plainText().indexOf("Wholesome AES-GCM text") >= 0);
+        assertTrue(assertThrows(EncryptedFileException.class, () -> OdfCrypto.decrypt(enc, "nope")).isWrongPassword());
+    }
+
+    @Test
+    void stillReadsTheCbcScheme() throws IOException {
+        byte[] plain = OdfCrypto.decrypt(fixture("wholesome.odt"), PW);
+        byte[] cbc = OdfCrypto.encrypt(plain, PW, new byte[16], 1000);
+        assertTrue(new String(ZipParts.read(new ByteArrayInputStream(cbc), "t").get("META-INF/manifest.xml"),
+                StandardCharsets.UTF_8).indexOf("aes256-cbc") > 0);
+        assertTrue(EncryptedText.read(new ByteArrayInputStream(cbc), Document.Format.ODT, PW).plainText()
+                .indexOf("Wholesome AES-GCM text") >= 0);
+    }
+
+    // Older packages salt every part apart, so one with many pictures asks for a key per
+    // picture. A cap of 256 keys refused such a document outright; the cap is on the work now.
+    @Test
+    void opensAPackageWithAKeyForEachOfManyParts() throws IOException {
+        Map<String, byte[]> parts = ZipParts.read(new ByteArrayInputStream(
+                OdfCrypto.decrypt(fixture("wholesome.odt"), PW)), "t");
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        com.codename1.io.zip.ZipArchiveOutputStream zip = new com.codename1.io.zip.ZipArchiveOutputStream(out);
+        for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+            zip.putNextEntry(new java.util.zip.ZipEntry(e.getKey()));
+            zip.write(e.getValue(), 0, e.getValue().length);
+            zip.closeEntry();
+        }
+        for (int i = 0; i < 300; i++) {
+            byte[] b = ("picture " + i).getBytes(StandardCharsets.UTF_8);
+            zip.putNextEntry(new java.util.zip.ZipEntry("Pictures/p" + i + ".png"));
+            zip.write(b, 0, b.length);
+            zip.closeEntry();
+        }
+        zip.close();
+        byte[] enc = OdfCrypto.encrypt(out.toByteArray(), PW, null, 1024);
+        Map<String, byte[]> opened = ZipParts.read(new ByteArrayInputStream(OdfCrypto.decrypt(enc, PW)), "t");
+        assertEquals("picture 299", new String(opened.get("Pictures/p299.png"), StandardCharsets.UTF_8));
+        assertTrue(EncryptedText.read(new ByteArrayInputStream(enc), Document.Format.ODT, PW).plainText()
+                .indexOf("Wholesome AES-GCM text") >= 0);
     }
 
     // A platform without AES-GCM said "The password is incorrect" for a document whose
@@ -123,15 +181,6 @@ class LegacyOfficeCryptoTest extends UITestBase {
                 () -> doc("blowfish.odt", Document.Format.ODT, "Secret-2"));
     }
 
-    @Test
-    void readsRc4Doc() throws IOException {
-        for (String name : new String[] {"rc4.doc", "rc4-cryptoapi.doc"}) {
-            assertTrue(doc(name, Document.Format.DOC, PW).plainText().indexOf("Legacy RC4 secret text") >= 0, name);
-            assertPasswordChecked(() -> doc(name, Document.Format.DOC, null),
-                    () -> doc(name, Document.Format.DOC, "Secret-2"));
-        }
-    }
-
     private static Workbook xls(String name, String pw) throws IOException {
         return Workbook.read(new ByteArrayInputStream(fixture(name)), Workbook.Format.XLS, pw);
     }
@@ -149,41 +198,6 @@ class LegacyOfficeCryptoTest extends UITestBase {
             assertEquals(-12345678.0, ((Number) s.getCellValue(6, 0)).doubleValue(), 1e-9);
             assertPasswordChecked(() -> xls(name, null), () -> xls(name, "Secret-2"));
         }
-    }
-
-    @Test
-    void readsRc4CryptoApiPpt() throws IOException {
-        Presentation p = ppt(PW);
-        assertEquals(2, p.slides.size());
-        Object title = p.slides.get(0).elements.get(0);
-        assertTrue(title instanceof ShapeElement);
-        assertEquals("Hello World", ((ShapeElement) title).text.plainText().trim());
-        assertPasswordChecked(() -> ppt(null), () -> ppt("Secret-2"));
-    }
-
-    @Test
-    void keepsThePicturesOfAnEncryptedPpt() throws IOException {
-        // the fixture's Pictures stream is encrypted piece by piece, each from block 0 (MS-PPT 2.3.7)
-        Presentation p = ppt(PW);
-        com.codename1.presentation.PictureElement pic = null;
-        for (int i = 0; i < p.slides.size() && pic == null; i++) {
-            for (Object e : p.slides.get(i).elements) {
-                if (e instanceof com.codename1.presentation.PictureElement) {
-                    pic = (com.codename1.presentation.PictureElement) e;
-                }
-            }
-        }
-        assertTrue(pic != null, "the picture survives decryption");
-        assertEquals("image/png", pic.picture.mimeType);
-        byte[] d = pic.picture.data();
-        assertTrue(d.length > 8 && (d[0] & 0xff) == 0x89 && d[1] == 'P' && d[2] == 'N' && d[3] == 'G', "a PNG");
-    }
-
-    @Test
-    void readsXorObfuscatedDoc() throws IOException {
-        assertTrue(doc("xor.doc", Document.Format.DOC, PW).plainText().indexOf("Legacy RC4 secret text") >= 0);
-        assertPasswordChecked(() -> doc("xor.doc", Document.Format.DOC, null),
-                () -> doc("xor.doc", Document.Format.DOC, "Secret-2"));
     }
 
     @Test

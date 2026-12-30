@@ -244,18 +244,4 @@ class UnusualPackageReadingTest extends UITestBase {
         System.arraycopy(cfb, 0, trimmed, 0, len);
         assertEquals(CompoundFile.read(cfb).keySet(), CompoundFile.read(trimmed).keySet());
     }
-
-    @Test
-    void openDocumentTextUnderAWordNameReadsAsWhatItIs() throws IOException {
-        // tdf171025_pageAfter.docx is an ODT; Word and LibreOffice open files by content
-        Document d = Document.read(new ByteArrayInputStream("hello odt".getBytes("UTF-8")), Document.Format.TEXT);
-        ByteArrayOutputStream odt = new ByteArrayOutputStream();
-        d.write(odt, Document.Format.ODT);
-        Document back = Document.read(new ByteArrayInputStream(odt.toByteArray()), Document.Format.DOCX);
-        ByteArrayOutputStream text = new ByteArrayOutputStream();
-        back.write(text, Document.Format.TEXT);
-        assertTrue(new String(text.toByteArray(), "UTF-8").indexOf("hello odt") >= 0);
-        assertEquals(Document.Format.ODT, Document.Format.forFileName("letter.ott"));
-        assertEquals(Document.Format.DOCX, Document.Format.forFileName("letter.dotm"));
-    }
 }

@@ -1108,7 +1108,7 @@ public class WindowsImplementation extends CodenameOneImplementation {
                     | (Boolean.TRUE.equals(node.getExpanded()) ? 64 : 0)
                     | (Boolean.TRUE.equals(node.getInvalid()) ? 128 : 0);
             com.codename1.ui.geom.Rectangle b = node.getBounds();
-            WindowsNative.accessibilityNode(node.getId(), node.getParentId(), node.getRole().name(), node.getLabel(),
+            WindowsNative.accessibilityNode(node.getId(), node.getParentId(), node.getRole().name(), accessibilityName(node),
                     accessibilityDescription(node), node.getValue(), b.getX(), b.getY(), b.getWidth(), b.getHeight(), flags);
             for (AccessibilityAction action : node.getActions()) {
                 if (action.isEnabled()) {
@@ -1167,9 +1167,19 @@ public class WindowsImplementation extends CodenameOneImplementation {
         }
     }
 
+    // The provider has no value pattern, so a value -- what a named field holds, the choice of a
+    // picker -- is read as part of the name, "Name, Logo", or it would not be read at all.
+    private static String accessibilityName(AccessibilityNodeSnapshot node) {
+        String label = node.getLabel();
+        String value = node.getValue();
+        if (value == null || value.length() == 0 || node.getRange() != null) return label;
+        return label == null || label.length() == 0 ? value : label + ", " + value;
+    }
+
     private String accessibilityDescription(AccessibilityNodeSnapshot node) {
         StringBuilder out = new StringBuilder();
-        if (node.getHint() != null) out.append(node.getHint());
+        // an empty field's hint is its name, which is read already
+        if (node.getHint() != null && !node.getHint().equals(node.getLabel())) out.append(node.getHint());
         if (node.getDescription() != null) {
             if (out.length() > 0) out.append(". ");
             out.append(node.getDescription());

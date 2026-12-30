@@ -1503,6 +1503,9 @@ public class Image implements ActionSource {
     /// Graphics object allowing us to manipulate the content of a mutable image
     public Graphics getGraphics() {
         Graphics g = new Graphics(Display.impl.getNativeGraphics(image));
+        // a native editor floats over the screen, not over a snapshot of it: text painted
+        // into an image must be painted by the component itself
+        g.offscreenImage = true;
         rgbCache = null;    // the cache will become invalid
         // So do the scaled copies. A port that cannot draw an image at a size
         // draws scaled(w, h) instead, which is a copy this image keeps -- at

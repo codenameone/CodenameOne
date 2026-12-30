@@ -171,17 +171,23 @@ public class AndroidTextureView extends TextureView implements CodenameOneSurfac
     }
 
     @Override
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        // see CodenameOneView.takeKeyBeforeInputMethod
+        return CodenameOneView.takeKeyBeforeInputMethod(this, event) || super.onKeyPreIme(keyCode, event);
+    }
+
+    @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
-        if (InPlaceEditView.isEditing()) {
-            return true;
+        if (InPlaceEditView.isEditing() || InPlaceEditView.isEditStarting()) {
+            return cn1View.onKeyWhileEditing(true, keyCode, event);
         }
         return cn1View.onKeyUpDown(true, keyCode, event);
     }
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        if (InPlaceEditView.isEditing()) {
-            return true;
+        if (InPlaceEditView.isEditing() || InPlaceEditView.isEditStarting()) {
+            return cn1View.onKeyWhileEditing(false, keyCode, event);
         }
         return cn1View.onKeyUpDown(false, keyCode, event);
     }
@@ -221,7 +227,12 @@ public class AndroidTextureView extends TextureView implements CodenameOneSurfac
         if (editorConn != null) {
             return editorConn;
         }
-        cn1View.setInputType(editorInfo);
+        // No editor is bound, so there is no connection to type into: say so. Claiming a text
+        // field here (as the focused TextArea's type) with no connection makes the input method
+        // commit hardware keys into nothing, and it kept that claim after the field lost focus:
+        // a cell selected after any native edit took no key at all. TYPE_NULL hands keys to
+        // onKeyDown, which starts the editor.
+        editorInfo.inputType = EditorInfo.TYPE_NULL;
         return super.onCreateInputConnection(editorInfo);
     }
 

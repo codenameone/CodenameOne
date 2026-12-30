@@ -22,6 +22,7 @@
  */
 package com.codename1.pdf;
 
+import com.codename1.impl.TextClusters;
 import com.codename1.util.Bidi;
 import java.util.ArrayList;
 import java.util.List;
@@ -250,7 +251,7 @@ public final class PdfParagraph {
                     int i = pos;
                     int last = pos;
                     while (i < end) {
-                        int next = nextCluster(t, i, end);
+                        int next = TextClusters.next(t, i, end);
                         float cw = run.font.getStringWidth(t.substring(i, next), run.size);
                         if (w + cw > avail - line.width && i > start) {
                             // The sum leaves out kerning and joined forms;
@@ -482,48 +483,5 @@ public final class PdfParagraph {
             d = Math.max(d, r.font.getDescent(r.size));
         }
         return d;
-    }
-
-    /// The index after the cluster starting at `i`: a character with its
-    /// low surrogate, and any combining marks, joiners and variation
-    /// selectors after it.
-    static int nextCluster(String t, int i, int end) {
-        int j = i + 1;
-        if (j < end && isHigh(t.charAt(i)) && isLow(t.charAt(j))) {
-            j++;
-        }
-        while (j < end) {
-            char c = t.charAt(j);
-            boolean extend = c >= 0x0300 && c <= 0x036f || c >= 0x0483 && c <= 0x0489 || c >= 0x0591 && c <= 0x05bd || c == 0x05bf || c == 0x05c1 || c == 0x05c2 || c == 0x05c4 || c == 0x05c5 || c == 0x05c7
-                    || c >= 0x0610 && c <= 0x061a || c >= 0x064b && c <= 0x065f || c == 0x0670
-                    || c >= 0x06d6 && c <= 0x06ed || c == 0x200c || c == 0x200d || c >= 0xfe00 && c <= 0xfe0f
-                    || c >= 0x20d0 && c <= 0x20ff;
-            if (c == 0x200d && j + 1 < end) {
-                // A joiner glues the next character (and its own low
-                // surrogate) onto this cluster, as in emoji sequences.
-                j++;
-                if (j + 1 < end && isHigh(t.charAt(j))) {
-                    j++;
-                }
-                j++;
-                continue;
-            }
-            if (isLow(c)) {
-                extend = true;
-            }
-            if (!extend) {
-                break;
-            }
-            j++;
-        }
-        return Math.min(j, end);
-    }
-
-    private static boolean isHigh(char c) {
-        return c >= 0xd800 && c <= 0xdbff;
-    }
-
-    private static boolean isLow(char c) {
-        return c >= 0xdc00 && c <= 0xdfff;
     }
 }

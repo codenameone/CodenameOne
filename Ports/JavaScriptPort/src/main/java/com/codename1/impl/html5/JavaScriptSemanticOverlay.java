@@ -240,7 +240,14 @@ public final class JavaScriptSemanticOverlay {
             // Both persistent and legacy editors own their caret/selection. A field
             // using legacy editing may have no native overlay object; moving focus
             // to its hidden accessibility input would end that editing session.
-            boolean nativeEditing = focusedOwner instanceof TextArea && ((TextArea) focusedOwner).isEditing();
+            // An editor drawn by Codename One -- a spreadsheet cell's, a code editor --
+            // is not a TextArea and takes its keys through a text input session. Focusing
+            // its SET_TEXT control took the next key into that control, whose input event
+            // set the editor's whole text and put its caret at the start: the session then
+            // took the focus back, and everything typed after it went in front -- "=SUM"
+            // typed into a cell read "SUM=".
+            boolean nativeEditing = focusedOwner instanceof TextArea && ((TextArea) focusedOwner).isEditing()
+                    || HTML5Implementation.ownsTextInputSession(focusedOwner);
             pendingFocus = null;
             HTMLElement nativeEditor = HTML5Implementation.visibleSelectionEditor(focusedOwner);
             if (nativeEditor == null) {
@@ -569,6 +576,19 @@ public final class JavaScriptSemanticOverlay {
     }
 
     /**
+     * True for a read-only grid, and for a cell of one: the cell asks its row's grid.
+     */
+    private boolean isReadOnlyTable(AccessibilityNodeSnapshot node, Map<Long, AccessibilityNodeSnapshot> nodes) {
+        AccessibilityNodeSnapshot grid = node;
+        if (node.getRole() == AccessibilityRole.CELL) {
+            AccessibilityNodeSnapshot row = nodes.get(Long.valueOf(node.getParentId()));
+            grid = row == null || row.getRole() != AccessibilityRole.ROW ? null
+                    : nodes.get(Long.valueOf(row.getParentId()));
+        }
+        return grid != null && grid.getRole() == AccessibilityRole.GRID && Boolean.TRUE.equals(grid.getReadOnly());
+    }
+
+    /**
      * True for roles whose label is text the user reads on screen.
      */
     private boolean isLabelVisibleAsText(AccessibilityRole role) {
@@ -871,9 +891,13 @@ public final class JavaScriptSemanticOverlay {
         if (!AccessibilityAction.SET_TEXT.equals(action.getId())) {
             return action.getId();
         }
+        // An obscured field's label is never its contents -- the core withholds those -- so it
+        // is the field's name and is kept. Taking the hint instead named a password control
+        // "Set text" once anything was typed, because the hint is published only while the
+        // field is empty.
         boolean obscured = node.getObscured() != null && node.getObscured().booleanValue();
         String name = node.getLabel();
-        if (obscured || isDerivedFromContent(node, name)) {
+        if (name == null || name.length() == 0 || !obscured && isDerivedFromContent(node, name)) {
             name = node.getHint();
         }
         return name == null || name.length() == 0 ? "Set text" : name;
@@ -1327,6 +1351,11 @@ public final class JavaScriptSemanticOverlay {
             // a listbox's children are all options, and one that is not breaks the group a
             // screen reader reads the selection from.
             role = "option";
+        } else if (isReadOnlyTable(node, nodes)) {
+            // A grid nobody edits or navigates by its cells -- a document's table -- is a table
+            // of cells: a grid tells a screen reader to expect arrow keys to move between cells.
+            role = node.getRole() == AccessibilityRole.GRID ? "table"
+                    : node.getRole() == AccessibilityRole.CELL ? "cell" : role;
         }
         if (role != null) {
             out.put("role", role);
@@ -1357,7 +1386,8 @@ public final class JavaScriptSemanticOverlay {
             out.put("aria-label", accessibleName);
         }
         String description = node.getDescription();
-        if (node.getHint() != null) {
+        // an empty field's hint is its name, which aria-label reads already
+        if (node.getHint() != null && !node.getHint().equals(accessibleName)) {
             description = description == null ? node.getHint() : description + ". " + node.getHint();
         }
         if (node.getValidationError() != null) {

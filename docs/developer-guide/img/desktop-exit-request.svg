@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="270" viewBox="0 0 880 270">
+  <defs><marker id="a" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#555555"/></marker></defs>
+  <rect x="0" y="0" width="880" height="270" rx="4" fill="#ffffff" stroke="#ffffff" stroke-width="1.5"/>
+  <text x="440" y="26" font-family="Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#222222">What happens when a person quits</text>
+  <rect x="16" y="52" width="180" height="46" rx="4" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.5"/>
+  <text x="106" y="80" font-family="Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#222222">Window close button</text>
+  <line x1="196" y1="75" x2="260" y2="141" stroke="#555555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="16" y="118" width="180" height="46" rx="4" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.5"/>
+  <text x="106" y="146" font-family="Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#222222">Cmd+Q, menu or Dock</text>
+  <line x1="196" y1="141" x2="260" y2="141" stroke="#555555" stroke-width="1.5" marker-end="url(#a)"/>
+  <rect x="16" y="184" width="180" height="46" rx="4" fill="#ffffff" stroke="#8a8a8a" stroke-width="1.5"/>
+  <text x="106" y="212" font-family="Arial, sans-serif" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#222222">Your Quit command</text>
+  <line x1="196" y1="207" x2="260" y2="141" stroke="#555555" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="106" y="250" font-family="Arial, sans-serif" font-size="9.5" text-anchor="middle" fill="#777777">your command calls requestExit()</text>
+  <rect x="262" y="106" width="230" height="70" rx="4" fill="#f4f8fc" stroke="#2f6fab" stroke-width="1.5"/>
+  <text x="377" y="136" font-family="Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle" fill="#2f6fab">Exit request listeners</text>
+  <text x="377" y="155" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#333333">on the EDT, may show a dialog</text>
+  <line x1="492" y1="130" x2="600" y2="84" stroke="#555555" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="536" y="96" font-family="Arial, sans-serif" font-size="10" text-anchor="middle" fill="#333333">not consumed</text>
+  <line x1="492" y1="152" x2="600" y2="202" stroke="#555555" stroke-width="1.5" marker-end="url(#a)"/>
+  <text x="536" y="196" font-family="Arial, sans-serif" font-size="10" text-anchor="middle" fill="#333333">consumed</text>
+  <rect x="602" y="56" width="262" height="52" rx="4" fill="#f5faf5" stroke="#3a8a4a" stroke-width="1.5"/>
+  <text x="733" y="78" font-family="Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle" fill="#3a8a4a">The application exits</text>
+  <text x="733" y="96" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#333333">your command calls exitApplication()</text>
+  <rect x="602" y="178" width="262" height="52" rx="4" fill="#fbf6f6" stroke="#a33a3a" stroke-width="1.5"/>
+  <text x="733" y="200" font-family="Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle" fill="#a33a3a">The application keeps running</text>
+  <text x="733" y="218" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#333333">the document stays open</text>
+</svg>

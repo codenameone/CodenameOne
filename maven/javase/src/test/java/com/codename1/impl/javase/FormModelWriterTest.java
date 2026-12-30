@@ -110,6 +110,8 @@ class FormModelWriterTest {
                 "\tYour name\t", "\ttwo lines\tQuiet\n"}) {
             assertTrue(written[1].contains(set), set.trim() + " in " + written[1]);
         }
+        assertEquals(2, written[1].split("\tinvisible\t-\tcom.codename1.ui.Label\n", -1).length - 1,
+                "the hidden label is not shown, as the invisible one is not: " + written[1]);
         // Who draws it: only the application knows what its own drawing shows.
         assertEquals("com.codename1.ui.Label", drawn(written[1], "Quiet", 15));
         assertEquals(Mine.class.getName(), drawn(written[1], "Mine", 15));
@@ -184,6 +186,10 @@ class FormModelWriterTest {
         Label hidden = new Label("Hidden");
         hidden.setVisible(false);
         row.add(hidden);
+        // collapsed where it stands, which is not shown either
+        Label collapsed = new Label("Collapsed");
+        collapsed.setHidden(true);
+        row.add(collapsed);
         row.add(new TextField("", "Your\tname"));
         row.add(new TextField("s3cret", "Password", 10, com.codename1.ui.TextArea.PASSWORD));
         row.add(new TextField("", "PIN", 10, com.codename1.ui.TextArea.PASSWORD | com.codename1.ui.TextArea.NUMERIC));

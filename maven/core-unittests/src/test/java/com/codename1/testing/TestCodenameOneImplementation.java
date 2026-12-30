@@ -101,6 +101,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
  */
 public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private final Map<String, byte[]> storageEntries = new ConcurrentHashMap<>();
+    private final Map<String, byte[]> systemFonts = new ConcurrentHashMap<>();
     private final List<StorageOutput> openStorageWrites = new CopyOnWriteArrayList<>();
     private boolean storageWriteFailsOnClose;
     private final Map<String, TestFile> fileSystem = new ConcurrentHashMap<>();
@@ -198,6 +199,11 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     private final Map<PeerComponent, String> browserUrls = new HashMap<PeerComponent, String>();
     private boolean editorNativePeerSupported = false;
     private boolean textInputSupported = true;
+    // off unless a test asks: a bound session makes an editor ignore keys that reach it
+    // through the key pipeline, as it does on a device
+    private boolean textInputSessions;
+    private com.codename1.ui.TextInputClient textInputClient;
+    private com.codename1.ui.TextInputState textInputState;
     private String lastEditorType;
     private PeerComponent lastEditorPeer;
     private final List<String> editorCommands = new ArrayList<String>();
@@ -641,6 +647,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return desktop;
     }
 
+    private boolean nativeKeyRepeat;
+
+    @Override
+    public boolean isNativeKeyRepeat() {
+        return nativeKeyRepeat;
+    }
+
+    public void setNativeKeyRepeat(boolean nativeKeyRepeat) {
+        this.nativeKeyRepeat = nativeKeyRepeat;
+    }
+
     public void setDesktop(boolean desktop) {
         this.desktop = desktop;
     }
@@ -679,6 +696,28 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     }
 
     private boolean shiftKeyDown;
+
+    private boolean metaKeyDown;
+
+    @Override
+    public boolean isMetaKeyDown() {
+        return metaKeyDown;
+    }
+
+    public void setMetaKeyDown(boolean metaKeyDown) {
+        this.metaKeyDown = metaKeyDown;
+    }
+
+    private boolean controlKeyDown;
+
+    @Override
+    public boolean isControlKeyDown() {
+        return controlKeyDown;
+    }
+
+    public void setControlKeyDown(boolean controlKeyDown) {
+        this.controlKeyDown = controlKeyDown;
+    }
 
     @Override
     public void setNativeCommands(java.util.Vector commands) {
@@ -1440,6 +1479,50 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         textInputSupported = supported;
     }
 
+    /// Binds a text input session to an editor that asks for one, as a device does: keys then
+    /// reach the editor through the session, and the editor ignores the ones that come through
+    /// the key pipeline instead.
+    public void setTextInputSessions(boolean sessions) {
+        textInputSessions = sessions;
+        if (!sessions) {
+            textInputClient = null;
+            textInputState = null;
+        }
+    }
+
+    /// The editor a session is bound to, or null.
+    public com.codename1.ui.TextInputClient getTextInputClient() {
+        return textInputClient;
+    }
+
+    @Override
+    public Object startTextInput(com.codename1.ui.TextInputClient client, com.codename1.ui.TextInputConfig config) {
+        if (!textInputSessions || client == null) {
+            return null;
+        }
+        textInputClient = client;
+        return client;
+    }
+
+    /// What the bound editor last told the platform it holds, as an input method mirrors it.
+    public com.codename1.ui.TextInputState getTextInputState() {
+        return textInputState;
+    }
+
+    @Override
+    public void updateTextInputState(Object handle, com.codename1.ui.TextInputState state) {
+        if (handle != null && handle == textInputClient) {
+            textInputState = state;
+        }
+    }
+
+    @Override
+    public void stopTextInput(Object handle) {
+        if (handle != null && handle == textInputClient) {
+            textInputClient = null;
+        }
+    }
+
     public String getLastEditorType() {
         return lastEditorType;
     }
@@ -1641,10 +1724,46 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         return rect;
     }
 
+    // FileAccessGrants: when set, grants behave like a sandboxed Mac's bookmarks -- a token
+    // is "bm:" + path, and a token found in fileGrantResolutions resolves to that answer
+    private boolean fileGrantsSandboxed;
+    private final Map<String, String[]> fileGrantResolutions = new HashMap<String, String[]>();
+
+    public void setFileGrantsSandboxed(boolean sandboxed) {
+        fileGrantsSandboxed = sandboxed;
+    }
+
+    public Map<String, String[]> getFileGrantResolutions() {
+        return fileGrantResolutions;
+    }
+
+    @Override
+    public boolean isFileAccessGrantRequired() {
+        return fileGrantsSandboxed;
+    }
+
+    @Override
+    public String createFileAccessGrant(String path) {
+        return fileGrantsSandboxed ? "bm:" + path : super.createFileAccessGrant(path);
+    }
+
+    @Override
+    public String[] resolveFileAccessGrant(String token) {
+        if (fileGrantResolutions.containsKey(token)) {
+            return fileGrantResolutions.get(token);
+        }
+        if (fileGrantsSandboxed && token.startsWith("bm:")) {
+            return new String[] {token.substring(3), null};
+        }
+        return super.resolveFileAccessGrant(token);
+    }
+
     public void reset() {
         refusingImages = false;
         renameDisabled = false;
         unrenamable = null;
+        fileGrantsSandboxed = false;
+        fileGrantResolutions.clear();
         dipScale = 1f;
         aesUnsupported = false;
         setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
@@ -1671,6 +1790,8 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         desktopTitleBarMode = "toolbar";
         configuredDesktopTitleBarMode = null;
         shiftKeyDown = false;
+        metaKeyDown = false;
+        controlKeyDown = false;
         nativeCommandsSupported = true;
         lastNativeCommands = null;
         lastTitleBarRegions = null;
@@ -1693,6 +1814,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         browserMessageListenerCalls.clear();
         editorNativePeerSupported = false;
         textInputSupported = true;
+        textInputSessions = false;
+        textInputClient = null;
+        textInputState = null;
         lastEditorType = null;
         lastEditorPeer = null;
         editorCommands.clear();
@@ -1767,7 +1891,11 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         autoProcessConnections = true;
         locationButtonReady = true;
         nativeFontSchemeSupported = true;
+        installedFontFamilies.clear();
         nativeImageCacheSupported = false;
+        // SlideShowRecorderTest empties this to stand for a device with no microphone;
+        // left so, every later MediaRecorderBuilder threw on index 0.
+        availableRecordingMimeTypes = new String[]{"audio/wav"};
         resetTextSelectionTracking();
         resetHeavyButtonTracking();
         flushStorageCacheInvocations = 0;
@@ -3098,7 +3226,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
             int ty = g.translateY;
             drawCalls.add(new Object[]{op, Integer.valueOf(a + tx), Integer.valueOf(b + ty),
                     Integer.valueOf(translateEnd ? c + tx : c), Integer.valueOf(translateEnd ? d + ty : d),
-                    Integer.valueOf(g.alpha)});
+                    Integer.valueOf(g.alpha), Integer.valueOf(g.color)});
         }
     }
 
@@ -3162,6 +3290,41 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         }
     }
 
+    /// Fills the polygon into the image a row at a time (even-odd rule, sampled at pixel
+    /// centres), so a test can read what a polygon painter drew.
+    @Override
+    public void fillPolygon(Object graphics, int[] xPoints, int[] yPoints, int nPoints) {
+        if (!(graphics instanceof TestGraphics) || nPoints < 3) {
+            return;
+        }
+        TestGraphics g = (TestGraphics) graphics;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        for (int i = 0; i < nPoints; i++) {
+            minY = Math.min(minY, yPoints[i]);
+            maxY = Math.max(maxY, yPoints[i]);
+        }
+        double[] xs = new double[nPoints];
+        for (int y = minY; y < maxY; y++) {
+            double cy = y + 0.5;
+            int n = 0;
+            for (int i = 0; i < nPoints; i++) {
+                int j = (i + 1) % nPoints;
+                double y0 = yPoints[i];
+                double y1 = yPoints[j];
+                if ((y0 <= cy && y1 > cy) || (y1 <= cy && y0 > cy)) {
+                    xs[n++] = xPoints[i] + (cy - y0) / (y1 - y0) * (xPoints[j] - xPoints[i]);
+                }
+            }
+            java.util.Arrays.sort(xs, 0, n);
+            for (int k = 0; k + 1 < n; k += 2) {
+                int a = (int) Math.ceil(xs[k] - 0.5);
+                int b = (int) Math.ceil(xs[k + 1] - 0.5);
+                fillArea(g, a, y, b - a, 1);
+            }
+        }
+    }
+
     private void fillArea(TestGraphics g, int x, int y, int width, int height) {
         fillArea(g, x, y, width, height, currentColor(g));
     }
@@ -3199,7 +3362,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
                 if (col < 0 || col >= g.image.width) {
                     continue;
                 }
-                g.image.argb[offset + col] = argb;
+                int k = argb >>> 24;
+                if (rasterizeImageDraws && k < 255) {
+                    // composing images: a translucent fill blends over what is there
+                    int d = g.image.argb[offset + col];
+                    int r = (((argb >> 16) & 0xff) * k + ((d >> 16) & 0xff) * (255 - k)) / 255;
+                    int gr = (((argb >> 8) & 0xff) * k + ((d >> 8) & 0xff) * (255 - k)) / 255;
+                    int b = ((argb & 0xff) * k + (d & 0xff) * (255 - k)) / 255;
+                    g.image.argb[offset + col] = 0xff000000 | (r << 16) | (gr << 8) | b;
+                } else {
+                    g.image.argb[offset + col] = argb;
+                }
             }
         }
     }
@@ -3233,10 +3406,12 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public void drawRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {
+        recordDraw(graphics, "drawRoundRect", x, y, width, height, false);
     }
 
     @Override
     public void fillRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {
+        recordDraw(graphics, "fillRoundRect", x, y, width, height, false);
     }
 
     @Override
@@ -3302,6 +3477,54 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     public void drawImage(Object graphics, Object img, int x, int y) {
         if (affineCallLog != null) {
             affineCallLog.add(new AffineCall(AffineCall.DRAW_IMAGE, img, 0f, x, y));
+        }
+        if (rasterizeImageDraws && img instanceof TestImage) {
+            rasterizeImage(graphics, (TestImage) img, x, y, ((TestImage) img).width,
+                    ((TestImage) img).height);
+        }
+    }
+
+    /// When true, drawing a mutable image copies its pixels into the destination (nearest
+    /// neighbour, clipped, blended by the graphics alpha), for tests that read what a
+    /// painter composed out of images. Off by default: drawing an image is otherwise a no-op.
+    public static boolean rasterizeImageDraws;
+
+    @Override
+    public void drawImage(Object graphics, Object img, int x, int y, int w, int h) {
+        if (rasterizeImageDraws && img instanceof TestImage) {
+            rasterizeImage(graphics, (TestImage) img, x, y, w, h);
+            return;
+        }
+        super.drawImage(graphics, img, x, y, w, h);
+    }
+
+    private static void rasterizeImage(Object graphics, TestImage src, int x, int y, int w, int h) {
+        if (!(graphics instanceof TestGraphics) || w <= 0 || h <= 0) {
+            return;
+        }
+        TestGraphics g = (TestGraphics) graphics;
+        if (g.image == null) {
+            return;
+        }
+        int tx = x + g.translateX;
+        int ty = y + g.translateY;
+        int x0 = Math.max(Math.max(tx, g.clipX), 0);
+        int y0 = Math.max(Math.max(ty, g.clipY), 0);
+        int x1 = Math.min(Math.min(tx + w, g.clipX + Math.max(0, g.clipWidth)), g.image.width);
+        int y1 = Math.min(Math.min(ty + h, g.clipY + Math.max(0, g.clipHeight)), g.image.height);
+        int a = Math.max(0, Math.min(255, g.alpha));
+        for (int row = y0; row < y1; row++) {
+            int sy = (int) ((row - ty) * (long) src.height / h);
+            for (int col = x0; col < x1; col++) {
+                int sx = (int) ((col - tx) * (long) src.width / w);
+                int sp = src.argb[sy * src.width + sx];
+                int k = ((sp >>> 24) * a) / 255;
+                int d = g.image.argb[row * g.image.width + col];
+                int r = (((sp >> 16) & 0xff) * k + ((d >> 16) & 0xff) * (255 - k)) / 255;
+                int gr = (((sp >> 8) & 0xff) * k + ((d >> 8) & 0xff) * (255 - k)) / 255;
+                int b = ((sp & 0xff) * k + (d & 0xff) * (255 - k)) / 255;
+                g.image.argb[row * g.image.width + col] = 0xff000000 | (r << 16) | (gr << 8) | b;
+            }
         }
     }
 
@@ -3525,7 +3748,43 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public Object deriveTrueTypeFont(Object font, float size, int weight) {
+        // an installed font keeps its own advance, so a test can tell it from the fallback
+        if (font instanceof TestFont && ((TestFont) font).installedName != null) {
+            TestFont src = (TestFont) font;
+            TestFont d = new TestFont(src.charWidth, src.height);
+            d.installedName = src.installedName;
+            d.style = weight;
+            return d;
+        }
         return new TestFont(defaultFont.charWidth, defaultFont.height);
+    }
+
+    private final java.util.List<String> installedFontFamilies = new java.util.ArrayList<String>();
+
+    /// The advance, in pixels per character, of every font `loadInstalledFont` answers.
+    public static final int INSTALLED_FONT_CHAR_WIDTH = 13;
+
+    /// Reports a font family as installed on this "device"; cleared on reset.
+    public void addInstalledFontFamily(String family) {
+        installedFontFamilies.add(family);
+    }
+
+    /// The installed family a native font was loaded from, or null for any other font.
+    public static String getInstalledFontName(Object nativeFont) {
+        return nativeFont instanceof TestFont ? ((TestFont) nativeFont).installedName : null;
+    }
+
+    @Override
+    public Object loadInstalledFont(String family, int style) {
+        for (String f : installedFontFamilies) {
+            if (f.equalsIgnoreCase(family)) {
+                TestFont t = new TestFont(INSTALLED_FONT_CHAR_WIDTH, defaultFont.height);
+                t.installedName = f;
+                t.style = style;
+                return t;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -6036,6 +6295,8 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         int face;
         int style;
         int size = com.codename1.ui.Font.SIZE_MEDIUM;
+        /// The family `loadInstalledFont` found, or null.
+        String installedName;
 
         TestFont(int charWidth, int height) {
             this.charWidth = charWidth;
@@ -6115,6 +6376,14 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         TestImage scale(int width, int height) {
             int[] data = new int[Math.max(1, width * height)];
             Arrays.fill(data, 0xff000000);
+            if (rasterizeImageDraws && width > 0 && height > 0) {
+                for (int r = 0; r < height; r++) {
+                    for (int c = 0; c < width; c++) {
+                        data[r * width + c] = argb[(int) (r * (long) this.height / height) * this.width
+                                + (int) (c * (long) this.width / width)];
+                    }
+                }
+            }
             return new TestImage(width, height, data);
         }
 
@@ -6803,5 +7072,19 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         public void completePlatformPayment(boolean success) {
             platformPayCompletions.add(Boolean.valueOf(success));
         }
+    }
+
+    /// Registers the bytes [#getSystemFontData(String)] answers for `postScriptName`; null removes it.
+    public void putSystemFontData(String postScriptName, byte[] data) {
+        if (data == null) {
+            systemFonts.remove(postScriptName);
+        } else {
+            systemFonts.put(postScriptName, data);
+        }
+    }
+
+    @Override
+    public byte[] getSystemFontData(String postScriptName) {
+        return systemFonts.get(postScriptName);
     }
 }

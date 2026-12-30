@@ -487,10 +487,24 @@ static void cn1MacDeliverURL(NSString *url) {
 ///
 /// terminate: is the request the menu item sends, so from here on every exit
 /// takes the one path.
+/// Both run as run loop blocks on the main thread, never as main queue blocks. A
+/// quit answered NSTerminateLater makes terminate: wait in a nested run loop for
+/// replyToApplicationShouldTerminate:, and the main queue is serial: while
+/// terminate: ran inside one of its blocks it drained nothing else, so the reply,
+/// queued there too, never ran. The application then hung in that wait with
+/// every menu item disabled -- Quit greyed out, Cmd-Q dead -- and only the
+/// window's close button, which starts a quit outside any block, still worked.
+/// A run loop block runs in the nested loop's mode too (common modes).
+static void cn1RunOnMainRunLoop(dispatch_block_t block) {
+    CFRunLoopRef main = CFRunLoopGetMain();
+    CFRunLoopPerformBlock(main, kCFRunLoopCommonModes, block);
+    CFRunLoopWakeUp(main);
+}
+
 JAVA_VOID com_codename1_impl_mac_MacNative_requestTerminate__(CODENAME_ONE_THREAD_STATE,
         JAVA_OBJECT __cn1ThisObject) {
     (void) __cn1ThisObject;
-    dispatch_async(dispatch_get_main_queue(), ^{
+    cn1RunOnMainRunLoop(^{
         [NSApp terminate:nil];
     });
 }
@@ -498,7 +512,7 @@ JAVA_VOID com_codename1_impl_mac_MacNative_requestTerminate__(CODENAME_ONE_THREA
 JAVA_VOID com_codename1_impl_mac_MacNative_replyToTermination__(CODENAME_ONE_THREAD_STATE,
         JAVA_OBJECT __cn1ThisObject) {
     (void) __cn1ThisObject;
-    dispatch_async(dispatch_get_main_queue(), ^{
+    cn1RunOnMainRunLoop(^{
         [NSApp replyToApplicationShouldTerminate:YES];
     });
 }
@@ -872,6 +886,22 @@ extern void CN1MacRefreshModifiers(void);
     // does not exist is the crash the readiness guard exists to avoid.
     if (!cn1MacJavaReady) {
         return NSTerminateNow;
+    }
+    // An application that asks before quitting (Display.addExitRequestListener: a
+    // document with unsaved changes) is asked on the EDT with this termination
+    // cancelled; if it agrees, Java requests the quit again and it is approved.
+    // A Cancel then leaves a running application -- and, for the main window's
+    // close button, the window comes back (restoreMinimizedApplication) for the
+    // dialog that asks.
+    extern JAVA_BOOLEAN com_codename1_impl_mac_MacImplementation_macQuitApproved___R_boolean(
+        CODENAME_ONE_THREAD_STATE);
+    extern JAVA_VOID com_codename1_impl_mac_MacImplementation_macQuitRequested__(
+        CODENAME_ONE_THREAD_STATE);
+    if (!com_codename1_impl_mac_MacImplementation_macQuitApproved___R_boolean(
+            CN1_THREAD_GET_STATE_PASS_SINGLE_ARG)) {
+        com_codename1_impl_mac_MacImplementation_macQuitRequested__(
+            CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+        return NSTerminateCancel;
     }
     extern JAVA_VOID com_codename1_impl_mac_MacImplementation_macRunTerminationLifecycle__(
         CODENAME_ONE_THREAD_STATE);

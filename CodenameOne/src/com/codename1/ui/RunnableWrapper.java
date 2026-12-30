@@ -139,10 +139,16 @@ class RunnableWrapper implements Runnable {
         } else {
             switch (type) {
                 case 0:
-                    internal.run();
-                    synchronized (Display.lock) {
-                        done = true;
-                        Display.lock.notifyAll();
+                    // Done even when it throws: callSeriallyAndWait waits for this flag
+                    // alone, so a runnable that threw left its caller waiting forever. The
+                    // exception still goes on to the dispatch loop, which reports it.
+                    try {
+                        internal.run();
+                    } finally {
+                        synchronized (Display.lock) {
+                            done = true;
+                            Display.lock.notifyAll();
+                        }
                     }
                     break;
                 case 1:

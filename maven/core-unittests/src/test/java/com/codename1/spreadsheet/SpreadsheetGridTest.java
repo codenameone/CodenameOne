@@ -323,6 +323,7 @@ class SpreadsheetGridTest extends UITestBase {
     @FormTest
     void tabMovesToTheNextCellOnTheDesktop() {
         openSparse();
+        grid.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
         implementation.setDesktop(true);
         try {
             Form form = Display.getInstance().getCurrent();

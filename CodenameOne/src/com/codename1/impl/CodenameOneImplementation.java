@@ -728,6 +728,28 @@ public abstract class CodenameOneImplementation {
         return isNativeEditorVisible(c);
     }
 
+    /// Selects the whole text of the native editor editing `c`. Does nothing when `c` is not
+    /// being edited or the port has no native editor. See `com.codename1.ui.TextArea#selectAll()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the text component being edited
+    public void selectAllNativeEditorText(Component c) {
+    }
+
+    /// The selection of the native editor editing `c`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the text component being edited
+    ///
+    /// #### Returns
+    ///
+    /// the start and end offsets, or null when `c` is not being edited or the port cannot tell
+    public int[] getNativeEditorSelection(Component c) {
+        return null;
+    }
+
     /// Called when TextArea text is changed.  Can be used by the native
     /// implementation to trigger an update to the native editor if in async edit
     /// mode.
@@ -4805,6 +4827,21 @@ public abstract class CodenameOneImplementation {
         return null;
     }
 
+    /// The file bytes of an installed system font, for a document that embeds it (a PDF
+    /// export), where the platform keeps its fonts out of the file system. iOS rebuilds the
+    /// file from the font's tables; every other port answers null and is read from its files.
+    ///
+    /// #### Parameters
+    ///
+    /// - `postScriptName`: the font's PostScript name, `Helvetica-Bold` for instance
+    ///
+    /// #### Returns
+    ///
+    /// a TrueType or OpenType file, or null
+    public byte[] getSystemFontData(String postScriptName) {
+        return null;
+    }
+
     /// Returns true if `#loadTrueTypeFontFromData(String, byte[])` is implemented by this port.
     ///
     /// #### Returns
@@ -4812,6 +4849,47 @@ public abstract class CodenameOneImplementation {
     /// true if fonts can be created from data
     public boolean isTrueTypeStreamSupported() {
         return false;
+    }
+
+    /// Loads a font installed on the platform by family or PostScript name, in a weight and
+    /// slant, without falling back to any other face.
+    ///
+    /// #### Parameters
+    ///
+    /// - `family`: the family name (e.g. `Georgia`) or PostScript name of the font
+    ///
+    /// - `style`: a combination of `Font.STYLE_BOLD` and `Font.STYLE_ITALIC`
+    ///
+    /// #### Returns
+    ///
+    /// a native truetype font object that `#deriveTrueTypeFont(Object, float, int)` accepts,
+    /// or null when no installed font has that name; the default answers null
+    public Object loadInstalledFont(String family, int style) {
+        return null;
+    }
+
+    private int installedFontGeneration;
+
+    /// A number that changes whenever `#loadInstalledFont(String, int)` may answer
+    /// differently than it did: a font the platform was fetching in the background
+    /// arrived.
+    ///
+    /// #### Returns
+    ///
+    /// the generation
+    public final int getInstalledFontGeneration() {
+        return installedFontGeneration;
+    }
+
+    /// Called by a port, on the EDT, when a font it answered null for is now there.
+    /// Code that drew in a replacement notices the generation changed on its next
+    /// paint, so the current form is repainted.
+    public final void installedFontsChanged() {
+        installedFontGeneration++;
+        Form current = getCurrentForm();
+        if (current != null) {
+            current.repaint();
+        }
     }
 
     /// Indicates whether the implementation supports loading a font "natively" to handle one of the common
@@ -5536,6 +5614,21 @@ public abstract class CodenameOneImplementation {
     /// An empty array clears the regions. Ports with native event tracking can use this
     /// to start an OS window drag before dispatching a component pointer event.
     public void setNativeWindowTitleBarRegions(Component toolbar, int[] regions) {
+    }
+
+    /// Whether the platform has a character viewer (emoji and symbols) that
+    /// [#showCharacterPalette()] can open. False by default.
+    ///
+    /// #### Returns
+    ///
+    /// true when the palette can be shown
+    public boolean isCharacterPaletteSupported() {
+        return false;
+    }
+
+    /// Opens the platform's character viewer, which types the character picked into the
+    /// focused text. Does nothing where [#isCharacterPaletteSupported()] is false.
+    public void showCharacterPalette() {
     }
 
     /// Returns reserved title-bar space for an integrated custom Toolbar, in component pixels.
@@ -7214,6 +7307,19 @@ public abstract class CodenameOneImplementation {
     ///
     /// true if the device is assumed to be a tablet
     public boolean isTablet() {
+        return false;
+    }
+
+    /// Whether the platform delivers its own auto-repeat for a held key, as a fresh key press
+    /// per repeat at the operating system's rate. When true, Display arms no synthetic repeat
+    /// off a press: one on top of the native one fired every 10ms, and since the synthetic one
+    /// is cancelled only by a release carrying the same code, a release that went missing or
+    /// arrived under another code left a typed letter streaming into the focused editor.
+    ///
+    /// #### Returns
+    ///
+    /// true if held keys repeat natively; false by default
+    public boolean isNativeKeyRepeat() {
         return false;
     }
 
@@ -9238,6 +9344,21 @@ public abstract class CodenameOneImplementation {
 
     }
 
+    /// The icon the platform's file manager shows for a file or folder, as Finder draws it on
+    /// a Mac. The default has none.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file or folder, a `FileSystemStorage` path
+    /// - `size`: the icon's width and height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the icon, or null when the platform has none
+    public Image getFileIcon(String path, int size) {
+        return null;
+    }
+
     /// Opens a native file chooser when the platform provides one. The callback
     /// source is a `String` path readable by `FileSystemStorage`, or `null` when
     /// the user cancels.
@@ -9726,6 +9847,50 @@ public abstract class CodenameOneImplementation {
     ///
     /// true if deletion succeeded false otherwise
     public boolean deleteContact(String id) {
+        return false;
+    }
+
+    /// Whether this platform can make the running application the default handler for a
+    /// document type, as `setDefaultHandler(String[])` asks. True on native macOS 12 and
+    /// newer; false everywhere else, where both other calls answer false and do nothing.
+    ///
+    /// #### Returns
+    ///
+    /// true when default-handler requests are supported
+    public boolean isDefaultHandlerSupported() {
+        return false;
+    }
+
+    /// Whether the running application is the default handler for a document type.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the type, as a uniform type identifier on Apple platforms (for example
+    ///   `org.openxmlformats.wordprocessingml.document`)
+    ///
+    /// #### Returns
+    ///
+    /// true when this application opens that type by default; false when it does not, the
+    /// type is null, or the platform cannot tell
+    public boolean isDefaultHandler(String type) {
+        return false;
+    }
+
+    /// Asks the platform to make the running application the default handler for each type.
+    /// The operating system may ask the person to confirm, and the change happens after this
+    /// returns, so read `isDefaultHandler(String)` again later rather than right away. An
+    /// application must declare each type in its own metadata (on macOS,
+    /// `CFBundleDocumentTypes`) or the request is refused.
+    ///
+    /// #### Parameters
+    ///
+    /// - `types`: the types, as uniform type identifiers on Apple platforms
+    ///
+    /// #### Returns
+    ///
+    /// true when the request was handed to the platform; false when it is unsupported or
+    /// `types` is null or empty
+    public boolean setDefaultHandler(String[] types) {
         return false;
     }
 
@@ -11660,6 +11825,19 @@ public abstract class CodenameOneImplementation {
         return f.isDocumentModified() ? "*" + t : t;
     }
 
+    /// Called when the file a form shows changes, see `Form#setDocumentFile(String)`.
+    /// The default refreshes the native title, where a desktop port that can show the
+    /// file reads `Form#getDocumentFile()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `f`: the form
+    public void documentFileChanged(Form f) {
+        if (f == getCurrentForm()) { //NOPMD CompareObjectsWithEquals
+            refreshNativeTitle();
+        }
+    }
+
     /// Called when a form's document-modified state changes, see
     /// `Form#setDocumentModified(boolean)`. The default refreshes the native title, which
     /// `#getNativeWindowTitle(Form)` marks.
@@ -11862,6 +12040,46 @@ public abstract class CodenameOneImplementation {
     /// The native path.
     public String toNativePath(String path) {
         return path;
+    }
+
+    /// Whether a file outside the app's own folders stays readable after a restart only
+    /// through a grant made while the person's file dialog choice was in force. See
+    /// `com.codename1.io.FileAccessGrants`.
+    ///
+    /// #### Returns
+    ///
+    /// false by default; a sandboxed Mac build answers true
+    public boolean isFileAccessGrantRequired() {
+        return false;
+    }
+
+    /// Makes a grant token for a path the person picked: a security-scoped bookmark on a
+    /// sandboxed Mac. The default is the path itself, which is all a platform without a
+    /// sandbox needs to find the file again.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: a `file://` path
+    ///
+    /// #### Returns
+    ///
+    /// the token, or null when none could be made
+    public String createFileAccessGrant(String path) {
+        return path;
+    }
+
+    /// Resolves a token from [#createFileAccessGrant(String)] and starts access to it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `token`: the token
+    ///
+    /// #### Returns
+    ///
+    /// null when the file is gone, else the path it resolves to and, when the token is
+    /// stale, a fresh token in the second element (null otherwise)
+    public String[] resolveFileAccessGrant(String token) {
+        return new String[] {token, null};
     }
 
     /// This will return the application home directory.

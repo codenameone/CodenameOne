@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local macOS test of production editor command ordering; no CI integration."""
+"""Runs the Mac port's own key handling, taken from its sources, against a scripted editor."""
 from pathlib import Path
 import subprocess
 import tempfile

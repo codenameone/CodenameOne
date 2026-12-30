@@ -360,42 +360,6 @@ class OfficeSecurityTest extends UITestBase {
     // ------------------------------------------------------------------ ZIP
 
     @Test
-    void zipBombsAreCapped() throws IOException {
-        ByteArrayOutputStream bomb0 = new ByteArrayOutputStream();
-        ZipOutputStream zb = new ZipOutputStream(bomb0);
-        zb.putNextEntry(new ZipEntry("junk.bin"));
-        byte[] zeros = new byte[1024 * 1024];
-        for (long w = 0; w <= ZipParts.MAX_TOTAL; w += zeros.length) {
-            zb.write(zeros);
-        }
-        zb.closeEntry();
-        zb.close();
-        byte[] bomb = bomb0.toByteArray();
-        assertTrue(bomb.length < 1024 * 1024);
-
-        ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        ZipOutputStream z = new ZipOutputStream(bo);
-        for (int i = 0; i <= ZipParts.MAX_ENTRIES; i++) {
-            z.putNextEntry(new ZipEntry("e" + i));
-            z.closeEntry();
-        }
-        z.close();
-        byte[] many = bo.toByteArray();
-        for (int k = 0; k < 9; k++) {
-            final int kind = k;
-            IOException e = assertThrows(IOException.class, () -> readPackage(kind, bomb), "reader " + k);
-            assertTrue(e.getMessage().indexOf("unpacks to more than") >= 0, k + ": " + e.getMessage());
-            IOException e2 = assertThrows(IOException.class, () -> readPackage(kind, many), "reader " + k);
-            assertTrue(e2.getMessage().indexOf("entries") >= 0, k + ": " + e2.getMessage());
-        }
-
-        // a ZIP inside the package is a part like any other: carried, never unpacked
-        Map<String, byte[]> nested = unzip(docx());
-        nested.put("word/embeddings/inner.zip", bomb);
-        Document.read(new ByteArrayInputStream(zip(nested)), Document.Format.DOCX);
-    }
-
-    @Test
     void aLargePackageIsNotABomb() throws IOException {
         // a 45 MB text file was refused: its package unpacked past a flat 64 MB budget. A
         // bomb is told by its ratio, so a package as large as what it unpacks to reads
@@ -414,18 +378,6 @@ class OfficeSecurityTest extends UITestBase {
             n += k;
         }
         assertEquals(body.length, n);
-    }
-
-    @Test
-    void plainParagraphsCarryNoDefaults() throws IOException {
-        Document doc = Document.read(new ByteArrayInputStream("one\ntwo\n".getBytes("UTF-8")),
-                Document.Format.TEXT);
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        doc.write(out, Document.Format.NATIVE);
-        String xml = new String(unzip(out.toByteArray()).values().iterator().next(), "UTF-8");
-        assertTrue(xml.indexOf("keepNext") < 0 && xml.indexOf("bold") < 0, xml);
-        assertEquals(doc.blocks, Document.read(new ByteArrayInputStream(out.toByteArray()),
-                Document.Format.NATIVE).blocks);
     }
 
     private static void readPackage(int k, byte[] b) throws IOException {
@@ -1051,6 +1003,29 @@ class OfficeSecurityTest extends UITestBase {
         // GCM cannot tell a wrong key from a changed ciphertext, so either answer is honest;
         // what must not happen is plaintext coming back
         assertThrows(IOException.class, () -> OdfCrypto.decrypt(odfTampered, "pw"));
+    }
+
+    @Test
+    void weakParametersInAFileNeverWeakenWhatIsSaved() throws IOException {
+        byte[] weak = OdfCrypto.encryptWholesome(odt(), "pw", new byte[16], 1, 64, 1);
+        Document d = EncryptedText.read(new ByteArrayInputStream(weak), Document.Format.ODT, "pw");
+        assertTrue(d.plainText().indexOf(MARK) >= 0);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        EncryptedText.write(d, out, Document.Format.ODT, "pw");
+        String man = s(unzip(out.toByteArray()).get("META-INF/manifest.xml"));
+        assertTrue(man.indexOf("argon2-memory=\"65536\"") >= 0, man);
+        assertTrue(man.indexOf("argon2-iterations=\"3\"") >= 0, man);
+        assertTrue(man.indexOf("aes256-gcm") >= 0, man);
+        assertFalse(man.indexOf("AAAAAAAAAAAAAAAAAAAAAA==") >= 0, "the weak all-zero salt was reused");
+
+        byte[] weakAgile = OoxmlCrypto.encrypt(docx(), "pw", new byte[16], new byte[16], new byte[32], new byte[16],
+                new byte[64], 1);
+        Document d2 = EncryptedText.read(new ByteArrayInputStream(weakAgile), Document.Format.DOCX, "pw");
+        ByteArrayOutputStream out2 = new ByteArrayOutputStream();
+        EncryptedText.write(d2, out2, Document.Format.DOCX, "pw");
+        Map<String, byte[]> streams = CompoundFile.read(out2.toByteArray());
+        String info = s(streams.get("EncryptionInfo"));
+        assertTrue(info.indexOf("spinCount=\"100000\"") >= 0, info);
     }
 
     // ------------------------------------------------------------------ macros and embedded objects

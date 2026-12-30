@@ -83,6 +83,64 @@ class OfficeCryptoTest extends UITestBase {
     }
 
     @Test
+    void readsAgileFromMsoffcryptoTool() throws IOException {
+        byte[] file = streams("agile");
+        assertTrue(OoxmlCrypto.isEncrypted(file));
+        assertEquals("Agile fixture text", text(EncryptedText.read(new ByteArrayInputStream(file),
+                Document.Format.DOCX, PW)));
+        EncryptedFileException none = assertThrows(EncryptedFileException.class,
+                () -> EncryptedText.read(new ByteArrayInputStream(file), Document.Format.DOCX, null));
+        assertFalse(none.isWrongPassword());
+        EncryptedFileException wrong = assertThrows(EncryptedFileException.class,
+                () -> EncryptedText.read(new ByteArrayInputStream(file), Document.Format.DOCX, "nope"));
+        assertTrue(wrong.isWrongPassword());
+    }
+
+    @Test
+    void readsStandardEncryption() throws IOException {
+        Map<String, byte[]> s = new LinkedHashMap<String, byte[]>();
+        s.put("EncryptionInfo", resource("standard-EncryptionInfo.bin"));
+        s.put("EncryptedPackage", resource("standard-EncryptedPackage.bin"));
+        byte[] file = CompoundFileWriter.write(s);
+        assertEquals("Standard fixture text", text(EncryptedText.read(new ByteArrayInputStream(file),
+                Document.Format.DOCX, PW)));
+        assertTrue(assertThrows(EncryptedFileException.class, () -> EncryptedText.read(
+                new ByteArrayInputStream(file), Document.Format.DOCX, "Secret-2")).isWrongPassword());
+    }
+
+    @Test
+    void readsOdfFromTheSpec() throws IOException {
+        byte[] file = resource("odf.odt");
+        assertTrue(OdfCrypto.isEncrypted(file));
+        assertEquals("ODF fixture text", text(EncryptedText.read(new ByteArrayInputStream(file),
+                Document.Format.ODT, PW)));
+        assertTrue(assertThrows(EncryptedFileException.class, () -> EncryptedText.read(
+                new ByteArrayInputStream(file), Document.Format.ODT, "x")).isWrongPassword());
+        assertFalse(assertThrows(EncryptedFileException.class, () -> EncryptedText.read(
+                new ByteArrayInputStream(file), Document.Format.ODT, null)).isWrongPassword());
+    }
+
+    @Test
+    void documentsRoundTripEncrypted() throws IOException {
+        Document d = Document.read(new ByteArrayInputStream(
+                "Round trip text".getBytes(StandardCharsets.UTF_8)), Document.Format.TEXT);
+        for (Document.Format f : new Document.Format[] {Document.Format.DOCX, Document.Format.ODT}) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            EncryptedText.write(d, out, f, PW);
+            byte[] file = out.toByteArray();
+            save("our." + f.name().toLowerCase(), file);
+            if (f == Document.Format.DOCX) {
+                assertTrue(CompoundFile.hasSignature(file));
+            } else {
+                assertTrue(OdfCrypto.isEncrypted(file));
+                assertTrue(new String(file, StandardCharsets.ISO_8859_1).indexOf("Round trip") < 0);
+            }
+            assertEquals("Round trip text", text(EncryptedText.read(new ByteArrayInputStream(file), f, PW)));
+            assertThrows(EncryptedFileException.class, () -> EncryptedText.read(new ByteArrayInputStream(file), f, null));
+        }
+    }
+
+    @Test
     void workbooksRoundTripEncrypted() throws IOException {
         Workbook w = new Workbook();
         Sheet s = w.addSheet("Data");

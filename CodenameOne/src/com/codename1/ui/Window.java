@@ -214,6 +214,7 @@ public class Window extends Container implements TopLevelContainer {
     private boolean decorated = true;
     private boolean resizable = true;
     private boolean alwaysOnTop;
+    private boolean fullScreen;
     private boolean utilityWindow;
     private Image windowIcon;
     private Dimension minimumWindowSize;
@@ -1481,6 +1482,11 @@ public class Window extends Container implements TopLevelContainer {
     ///
     /// - `decorated`: true for native decorations
     public void setDecorated(final boolean decorated) {
+        if (decorated != this.decorated) {
+            // the chrome is a different size now; the next content-size request measures it
+            lastChromeW = -1;
+            lastChromeH = -1;
+        }
         this.decorated = decorated;
         onPeer(new Runnable() {
             @Override
@@ -1532,6 +1538,45 @@ public class Window extends Container implements TopLevelContainer {
     /// true if the window is always on top
     public boolean isAlwaysOnTop() {
         return alwaysOnTop;
+    }
+
+    /// Makes this window cover its whole display, above everything else, as a slide show
+    /// or a video player does: on the Mac the menu bar and the Dock are hidden while it is
+    /// on, and restored when it is turned off or the window is disposed. Unlike
+    /// `Display.requestFullScreen()` this neither animates into a separate Space nor
+    /// touches the application's other windows, so a second window (a presenter view on
+    /// another display) stays where it is.
+    ///
+    /// A platform with no such mode leaves the window as it is.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fullScreen`: true to cover the display
+    public void setFullScreen(final boolean fullScreen) {
+        this.fullScreen = fullScreen;
+        if (nativePeer != null) {
+            if (Display.getInstance().isEdt()) {
+                manager().setFullScreen(nativePeer, fullScreen);
+            } else {
+                Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (nativePeer != null) {
+                            manager().setFullScreen(nativePeer, fullScreen);
+                        }
+                    }
+                });
+            }
+        }
+    }
+
+    /// Indicates whether this window asked to cover its display.
+    ///
+    /// #### Returns
+    ///
+    /// true after `setFullScreen(true)`
+    public boolean isFullScreen() {
+        return fullScreen;
     }
 
     /// Marks this window as a palette or tool window, which the platform typically
@@ -1674,12 +1719,35 @@ public class Window extends Container implements TopLevelContainer {
         WindowManager wm = manager();
         int[] chrome = measureChrome(wm, new int[2]);
         double units = wm.getDesktopUnitsPerPixel(nativePeer);
+        if (contentSizeInFlight && lastChromeW >= 0) {
+            // The frame was resized by an earlier call and the platform has not yet
+            // reported the drawable that goes with it, so frame minus drawable is the
+            // size change, not the chrome. A dialog sized twice in a row grew by
+            // exactly that difference (290x305 on a 1380x1098 request). The chrome
+            // does not change with the size, so the last real measurement stands.
+            chrome[0] = lastChromeW;
+            chrome[1] = lastChromeH;
+        } else {
+            lastChromeW = chrome[0];
+            lastChromeH = chrome[1];
+        }
         int chromeW = chrome[0];
         int chromeH = chrome[1];
+        int drawW = (int) Math.round(width * units);
+        int drawH = (int) Math.round(height * units);
+        // Only a request that changes the drawable is answered by a size-changed callback,
+        // and only that callback ends the flight: asking for the size the window already
+        // has left the flag set for good, and every later request reused a stale chrome.
+        // A platform that clamps or refuses the frame (a minimum size, a maximized window)
+        // also sends no callback, and the flag then stays set. Comparing the frame the
+        // platform reports with the one asked for cannot tell that apart: a native port
+        // applies the frame on its main thread and reports the old one until then, which is
+        // the case the flag exists for. What a stuck flag costs is the reuse of a measured
+        // chrome, which only changes with the decoration -- and that resets it.
+        contentSizeInFlight = contentSizeInFlight || drawW != getWidth() || drawH != getHeight();
         applyingContentSize = true;
         try {
-            setWindowSize((int) Math.round(width * units) + chromeW,
-                    (int) Math.round(height * units) + chromeH);
+            setWindowSize(drawW + chromeW, drawH + chromeH);
         } finally {
             applyingContentSize = false;
         }
@@ -1855,6 +1923,15 @@ public class Window extends Container implements TopLevelContainer {
 
     /// True while `#setWindowContentSize(int, int)` is setting the frame itself.
     private boolean applyingContentSize;
+
+    /// True from a content-size request until the platform reports the new drawable.
+    private boolean contentSizeInFlight;
+
+    /// The chrome measured when no content-size request was in flight; -1 until then.
+    private int lastChromeW = -1;
+
+    /// The height counterpart of `lastChromeW`.
+    private int lastChromeH = -1;
 
     public void setWindowBounds(Rectangle r) {
         // Read now rather than when a queued call runs. The rectangle belongs to the
@@ -2453,6 +2530,9 @@ public class Window extends Container implements TopLevelContainer {
             if (alwaysOnTop) {
                 wm.setAlwaysOnTop(nativePeer, true);
             }
+            if (fullScreen) {
+                wm.setFullScreen(nativePeer, true);
+            }
             if (utilityWindow) {
                 wm.setUtilityWindow(nativePeer, true);
             }
@@ -2896,6 +2976,11 @@ public class Window extends Container implements TopLevelContainer {
         // synchronously through SendMessage, Linux waits for its destroy, Catalyst
         // memsets the slot -- so a read afterwards answers with zeros and leaves the
         // stale requested rectangle in place.
+        if (nativePeer != null && fullScreen) {
+            // the hidden menu bar and Dock come back with the window that hid them, and the
+            // bounds remembered are the window's own and not the display's
+            manager().setFullScreen(nativePeer, false);
+        }
         rememberNativeBounds();
         if (nativePeer != null) {
             WindowManager wm = manager();
@@ -3292,6 +3377,7 @@ public class Window extends Container implements TopLevelContainer {
         int oldWidth = getWidth();
         int oldHeight = getHeight();
         setSize(new Dimension(w, h));
+        contentSizeInFlight = false;
         reapplyPendingContentSize();
         setShouldCalcPreferredSize(true);
         if (windowLayeredPane != null) {
@@ -3848,6 +3934,11 @@ public class Window extends Container implements TopLevelContainer {
         if (keyRepeatValue == keyCode) {
             cancelKeyRepeat();
         }
+    }
+
+    /// Drops the repeat a press armed, keeping its long-press timer.
+    void disarmKeyRepeatOnly() {
+        keyRepeatArmed = false;
     }
 
     void cancelKeyRepeat() {
