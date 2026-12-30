@@ -290,4 +290,21 @@ class ScriptDebuggerTest {
         // x is f's own from the start, and has no value there yet
         assertEquals("[null]", seen.toString());
     }
+
+    @Test
+    void aFrameShowsTheVariablesItWouldFind() {
+        final List<String> seen = new ArrayList<String>();
+        ScriptEngine e = ScriptEngine.python();
+        ScriptDebugger d = new ScriptDebugger();
+        d.setBreakpoint(6);
+        d.setListener((x, l) -> {
+            seen.add(x.evaluate("x", 0) + " " + x.getVariables(0, true).get("x") + " "
+                    + x.getVariables(0, false).get("x"));
+            seen.add(x.evaluate("1 2", 0).startsWith("<") + " " + x.evaluate("1 + 2\n", 0));
+            return ScriptDebugger.CONTINUE;
+        });
+        e.setDebugger(d);
+        e.eval("x = 0\ndef outer():\n    x = 1\n    def inner():\n        global x\n        return x\n    return inner()\nouter()");
+        assertEquals("[0 0 null, true 3]", seen.toString());
+    }
 }

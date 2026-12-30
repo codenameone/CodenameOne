@@ -1331,6 +1331,11 @@ abstract class Node {
                             handlers[i].eval(c, h);
                         } finally {
                             h.declare("$caught", before, false);
+                            Scope owner = c.py && names[i] != null ? s.find(names[i]) : null;
+                            if (owner != null) {
+                                // Python's name for the error ends with the handler
+                                owner.vars.remove(names[i]);
+                            }
                         }
                         return;
                     }

@@ -53,4 +53,13 @@ class TBigDecimalPrecisionTest {
         assertEquals("1.0000E+15", new TBigDecimal(999999999999999L,
                 new TMathContext(5, TRoundingMode.HALF_UP)).toString());
     }
+
+    @Test
+    void aSignDoesNotEndTheLeadingZeros() {
+        assertEquals("-1", new TBigDecimal("-00000000000000000001", new TMathContext(19)).toString());
+        assertEquals(1, new TBigDecimal("-0.5").precision());
+        assertEquals(3, new TBigDecimal("-0012.3").precision());
+        assertEquals("-0.12", new TBigDecimal("-0.123", new TMathContext(2)).toString());
+        assertEquals(2, new TBigDecimal("-12").precision());
+    }
 }

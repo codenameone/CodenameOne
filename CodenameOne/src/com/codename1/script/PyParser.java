@@ -49,7 +49,11 @@ final class PyParser extends Parser {
 
     @Override
     Parser sub(String src, int[] origin) {
-        return new PyParser(src, origin);
+        PyParser p = new PyParser(src, origin);
+        // what an f-string's code assigns belongs to the function the string is in
+        p.bound = bound;
+        p.outer = outer;
+        return p;
     }
 
     /// Notes what assigning to `target` makes a local variable of the function.

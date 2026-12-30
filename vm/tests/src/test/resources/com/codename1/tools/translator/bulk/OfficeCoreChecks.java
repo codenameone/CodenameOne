@@ -27,6 +27,7 @@ import com.codename1.collab.OpCodec;
 import com.codename1.collab.SharedMap;
 import com.codename1.collab.SharedText;
 import com.codename1.script.ScriptEngine;
+import com.codename1.script.ScriptException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
@@ -153,8 +154,9 @@ public final class OfficeCoreChecks {
             try {
                 js.eval("while (true) {}");
                 Bulk.p("limit", "ran");
-            } catch (RuntimeException e) {
-                Bulk.p("limit", "stopped");
+            } catch (ScriptException e) {
+                // nothing wider: another exception is a failure Bulk.check has to report
+                Bulk.p("limit", e.getMessage());
             }
         });
         Bulk.check("OfficeCore.python", () -> {

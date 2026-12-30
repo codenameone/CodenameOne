@@ -302,23 +302,20 @@ public final class ScriptDebugger {
         if (frame < 0 || frame >= scopes.size()) {
             return out;
         }
-        Set<String> hidden = new HashSet<String>();
-        for (Scope s = scopes.get(scopes.size() - 1 - frame); s != null; s = s.parent) {
+        Scope from = scopes.get(scopes.size() - 1 - frame);
+        for (Scope s = from; s != null; s = s.parent) {
             if (s.parent == null && !globals) {
                 break;
             }
             for (Map.Entry<String, Object> e : s.vars.entrySet()) {
                 String k = e.getKey();
                 Object v = e.getValue();
-                // a host object is left out, and still hides an outer variable of its name
-                if (!hidden.add(k) || "this".equals(k) || v instanceof ScriptObject) {
+                // only what the frame itself would find by that name: another variable may hide
+                // this one, be it a host object, a local without a value or a declared global
+                if (from.find(k) != s || "this".equals(k) || v instanceof ScriptObject) { //NOPMD CompareObjectsWithEquals - the same scope
                     continue;
                 }
                 out.put(k, show(v));
-            }
-            if (s.locals != null) {
-                // a local with no value yet hides an outer variable already
-                hidden.addAll(s.locals);
             }
         }
         return out;
@@ -353,7 +350,14 @@ public final class ScriptDebugger {
         ctx.steps = 0;
         ctx.made = 0;
         try {
-            Node n = ctx.py ? new PyParser(expression).expression() : new JsParser(expression).expression();
+            Parser p = ctx.py ? new PyParser(expression) : new JsParser(expression);
+            Node n = p.expression();
+            while (p.peek().type == Lexer.NEWLINE) {
+                p.next();
+            }
+            if (p.peek().type != Lexer.EOF) {
+                throw p.error("a watch is one expression");
+            }
             return show(n.eval(ctx, s));
         } catch (ScriptException e) {
             return "<" + e.getMessage() + ">";

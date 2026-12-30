@@ -280,7 +280,8 @@ class TBigDecimal {
         // Accumulating all digits until a possible decimal point
         for (; (offset <= last) && (in[offset] != '.')
                 && (in[offset] != 'e') && (in[offset] != 'E'); offset++) {
-            if (!wasNonZero) {
+            // the sign comes before the leading zeros and does not end them
+            if (!wasNonZero && (offset != begin || in[offset] != '-')) {
                 if (in[offset] == '0') {
                     counter++;
                 } else {

@@ -735,7 +735,9 @@ final class Builtins {
         if (rest > 0) {
             sb.append('.');
             // half the distance to the next double: digits below it say nothing
-            double unit = (Double.longBitsToDouble(Double.doubleToLongBits(d) + 1) - d) / 2;
+            // (which underflows for the smallest numbers, and the digits then never ended)
+            double unit = Math.max(Double.MIN_VALUE,
+                    (Double.longBitsToDouble(Double.doubleToLongBits(d) + 1) - d) / 2);
             do {
                 rest *= radix;
                 unit *= radix;

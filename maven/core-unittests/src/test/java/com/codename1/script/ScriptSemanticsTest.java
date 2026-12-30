@@ -708,4 +708,28 @@ class ScriptSemanticsTest {
         raises("TypeError", "import math\n    math.hypot(float('inf'), 'a')");
         py("inf", "import math\nstr(math.hypot(1, float('-inf')))");
     }
+
+    @Test
+    void theSmallestNumbersHaveAnEndInAnyBase() {
+        js("1", "var s = (5e-324).toString(2); s.length == 1076 && s.charAt(1075) == '1' ? 1 : s.length");
+        js("0.1", "(0.5).toString(2)");
+        js("true", "(1e-310).toString(36).length < 300");
+    }
+
+    @Test
+    void aHandlersNameForTheErrorEndsWithTheHandler() {
+        py("gone", "def f():\n    try:\n        raise ValueError('x')\n    except ValueError as err:\n        pass\n"
+                + "    try:\n        return err\n    except UnboundLocalError:\n        return 'gone'\nf()");
+        py("gone x", "def g():\n    try:\n        raise ValueError('x')\n    except ValueError as err:\n        return str(err)\n"
+                + "r = g()\nerr = 1\ntry:\n    raise ValueError('y')\nexcept ValueError as err:\n    pass\n"
+                + "try:\n    err\n    r = 'kept'\nexcept NameError:\n    r = 'gone ' + r\nr");
+        py("ok", "try:\n    raise ValueError('x')\nexcept ValueError as err:\n    del err\n'ok'");
+    }
+
+    @Test
+    void whatAnFStringAssignsIsTheFunctions() {
+        py("local", "x = 7\ndef f():\n    try:\n        r = x\n    except UnboundLocalError:\n        r = 'local'\n"
+                + "    f'{(x := 1)}'\n    return r\nf()");
+        py("1 1 7", "x = 7\ndef f():\n    s = f'{(x := 1)}'\n    return s + ' ' + str(x)\nf() + ' ' + str(x)");
+    }
 }
