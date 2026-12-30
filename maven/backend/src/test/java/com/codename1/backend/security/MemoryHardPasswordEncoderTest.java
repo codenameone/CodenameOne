@@ -129,4 +129,14 @@ class MemoryHardPasswordEncoderTest {
         }
         return sb.toString();
     }
+
+    @Test
+    void argon2VerifiesHashesOfManyLanes() {
+        Argon2PasswordEncoder encoder = new Argon2PasswordEncoder(16, 32, 256, 2048, 1);
+        encoder.setMaxParallelism(300);
+        // written by the encoder before it shared the client's implementation
+        assertTrue(encoder.matches("wide lanes", "$argon2id$v=19$m=2048,t=1,p=256$LPDSGf4Cids70G1j/Ph4Mg"
+                + "$+KIl0kiZ9rZ9vGqUDft/rQ/e5WtYhoptSR5AOdlGEEE"));
+        assertTrue(encoder.matches("wide lanes", encoder.encode("wide lanes")));
+    }
 }

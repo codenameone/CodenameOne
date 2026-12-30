@@ -766,6 +766,37 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/K
 
 `Hkdf` is portable Java over `Hmac`, so it behaves identically on every port and on a Codename One backend. The key agreement itself runs in the platform's native crypto provider. Use a fresh key pair for each exchange you want to be forward secret, and never use the raw ECDH output as a key.
 
+==== Post-quantum key exchange and signatures
+
+Somebody can record traffic today and decrypt it once a large quantum computer exists. `HybridKem` protects against that by combining X25519 with ML-KEM-768 (FIPS 203). The key stays secret as long as either of the two holds:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PostQuantumSnippets.java[tag=hybrid-kem,indent=0]
+----
+
+Use the key with AES-GCM. A damaged ciphertext doesn't fail in `decapsulate`: it gives a different key, and the decryption that uses it fails.
+
+`HybridSignature` does the same for signatures with Ed25519 and ML-DSA-65 (FIPS 204). Both halves have to verify. The context keeps a signature made for one purpose from being accepted for another:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PostQuantumSnippets.java[tag=hybrid-signature,indent=0]
+----
+
+A hybrid public key is about 1.2 KB for key exchange and 2 KB for signing, and a signature is 3.4 KB, so check that they fit your protocol. The combinations are Codename One's own formats and don't interoperate with other libraries. When a protocol names one algorithm, use `MlKem768`, `MlDsa65`, `X25519`, or `Sha3` by itself. Each is portable Java and gives the same result on every platform.
+
+==== Turning a password into a key (Argon2)
+
+`Argon2` implements Argon2id (RFC 9106), which makes guessing a password costly in memory as well as in time:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/PostQuantumSnippets.java[tag=argon2-derive,indent=0]
+----
+
+The arguments after the salt are the number of passes, the memory in KiB, the lanes, and the length of the result. Store them with the salt, so you can raise them later. The call takes noticeable time by design, so run it off the EDT and measure it on the slowest phone you support.
+
 ==== JSON Web Tokens
 
 `com.codename1.security.Jwt` provides JWT (RFC 7519) signing and verification. The `HS` family (HMAC-SHA-2) is pure Java so it works on every platform; the `RS` family (RSA-PKCS#1 v1.5 with SHA-2) and the `ES` family (ECDSA with SHA-2) route through the platform's native crypto:

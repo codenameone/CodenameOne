@@ -527,6 +527,15 @@
         <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT" />
     </Match>
     <!--
+    ScriptException carries the thrown script value, which need not be
+    serializable; an exception crossing a serialization boundary drops it.
+    -->
+    <Match>
+        <Class name="com.codename1.script.ScriptException" />
+        <Bug pattern="SE_TRANSIENT_FIELD_NOT_RESTORED" />
+    </Match>
+
+    <!--
     The device runtime's interpreted-object wrapper.
 
     EQ_UNUSUAL: equals() delegates to the interpreted class's own equals, which

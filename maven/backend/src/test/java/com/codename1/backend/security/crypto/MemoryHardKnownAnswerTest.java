@@ -48,8 +48,20 @@ class MemoryHardKnownAnswerTest {
         return sb.toString();
     }
 
+    /// Hashes stored before RFC 9106 carry version 1.0, which overwrites memory where the
+    /// later one combines with it. The values are those of the reference implementation.
+    @Test
+    void argon2ReadsTheOlderVersion() {
+        byte[] password = HashText.utf8("password");
+        byte[] salt = HashText.utf8("somesalt");
+        assertEquals("fd4dd83d762c49bdeaf57c47bdcd0c2f1babf863fdeb490df63ede9975fccf06",
+                hex(com.codename1.security.Argon2.hash(1, 0x10, password, salt, null, null, 2, 256, 1, 32)));
+        assertEquals("89e9029f4637b295beb027056a7336c414fadd43f6b208645281cb214a56452f",
+                hex(com.codename1.security.Argon2.hash(1, 0x13, password, salt, null, null, 2, 256, 1, 32)));
+    }
+
     private static String rfc9106(int type) {
-        return hex(Argon2PasswordEncoder.hash(type, 0x13, fill(32, 1), fill(16, 2), fill(8, 3),
+        return hex(com.codename1.security.Argon2.hash(type, 0x13, fill(32, 1), fill(16, 2), fill(8, 3),
                 fill(12, 4), 3, 32, 4, 32));
     }
 

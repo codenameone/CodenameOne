@@ -6,6 +6,7 @@ Public API in `com.codename1.security` and its subpackages.
 
 Aes | AES, encrypt, decrypt, symmetric encryption, javax.crypto Cipher | com.codename1.security.Aes | AES (FIPS 197) in CBC mode over whole 16 byte blocks, with no padding: the building block of formats that define their own padding or key handling, such as the PDF security handler. | 
 AppShield | certificate pinning, SSL pinning, tamper detection, app protection, RASP | com.codename1.security.shield.AppShield | API shielding: proves to your own backend that a request came from a genuine, unmodified build of your app running on a device that has not been tampered with. | 
+Argon2 |  | com.codename1.security.Argon2 | Argon2id password hashing (RFC 9106, version 0x13), computed on one thread whatever the lane count; the lanes change the result, not the speed. | 
 AssociatedData |  | com.codename1.security.vault.AssociatedData | The context an envelope is bound to, serialized to bytes exactly one way. | 
 AuthenticationOptions |  | com.codename1.security.AuthenticationOptions | Configures a single call to Biometrics#authenticate(AuthenticationOptions). | 
 Base32 |  | com.codename1.security.Base32 | Base32 encoder/decoder per RFC 4648. | 
@@ -35,6 +36,8 @@ Hash | SHA-256, MD5, hash, digest, MessageDigest, CryptoKit hash | com.codename1
 Hkdf |  | com.codename1.security.Hkdf | HMAC-based key derivation (HKDF), per RFC 5869. | 
 Hmac | HMAC, message authentication code, sign request | com.codename1.security.Hmac | Keyed-hash message authentication (HMAC, RFC 2104) on top of any hash algorithm supported by Hash. | 
 HostPolicy |  | com.codename1.security.shield.HostPolicy | What the shield does for a given host: whether to attach an attestation token, whether to enforce certificate pins, and what to do when a token cannot be obtained. | 
+HybridKem |  | com.codename1.security.HybridKem | A hybrid post-quantum key encapsulation: X25519 and ML-KEM-768 combined, so the shared key stays secret as long as EITHER of them holds. | 
+HybridSignature |  | com.codename1.security.HybridSignature | A composite signature of Ed25519 and ML-DSA-65: a signature is valid only when both halves verify, so it stays secure while either algorithm holds. | 
 Jwt | JWT, JSON web token, decode token, verify token | com.codename1.security.Jwt | JSON Web Token (RFC 7519) signing and verification. | 
 KdfProfile |  | com.codename1.security.vault.KdfProfile | The portable password key derivation this package uses, as a versioned profile rather than a set of numbers each caller picks. | 
 Key |  | com.codename1.security.Key | Common base for every key type in the security package -- SecretKey for symmetric algorithms, PublicKey and PrivateKey for asymmetric ones. | 
@@ -43,6 +46,8 @@ KeyGenerator |  | com.codename1.security.KeyGenerator | Generates fresh cryptogr
 KeyHandle |  | com.codename1.security.vault.KeyHandle | A key you can use and cannot read. | 
 KeyPair |  | com.codename1.security.KeyPair | A matched pair of PublicKey / PrivateKey. | 
 KeyUsage |  | com.codename1.security.vault.KeyUsage | What a KeyHandle is allowed to do. | 
+MlDsa65 |  | com.codename1.security.MlDsa65 | ML-DSA-65, the module-lattice digital signature algorithm of FIPS 204, in pure Java. | 
+MlKem768 |  | com.codename1.security.MlKem768 | ML-KEM-768, the module-lattice key encapsulation mechanism of FIPS 203, in pure Java. | 
 NativeCryptoEngine |  | com.codename1.security.NativeCryptoEngine | The CryptoEngine of the ParparVM targets (iOS, macOS, native Windows and Linux, and the backend): secp256k1, Schnorr, Ed25519 and Keccak run in the linked C kernels, everything else goes to the engine it wraps. | 
 Otp | TOTP, HOTP, two factor code, authenticator app code, 2FA | com.codename1.security.Otp | Counter-based (HOTP, RFC 4226) and time-based (TOTP, RFC 6238) one-time password generators. | 
 Pbkdf2 |  | com.codename1.security.Pbkdf2 | PBKDF2 (RFC 8018) with HMAC-SHA-256 or HMAC-SHA-512: the password hash of key stores and vaults, and with SHA-512 and 2048 iterations the seed of a BIP-39 mnemonic. | 
@@ -61,6 +66,7 @@ SecureKeyboard |  | com.codename1.security.SecureKeyboard | An on-screen keyboar
 SecureRandom | secure random, random bytes, nonce | com.codename1.security.SecureRandom | Cryptographically secure random number generator. | 
 SecureStorage | Keychain, Keystore, EncryptedSharedPreferences, flutter_secure_storage, secure storage, store API key, store token securely | com.codename1.security.SecureStorage | Biometric-gated secure storage backed by the platform keychain. | references/ai-and-speech.md
 SecureStorageDeviceProtection |  | com.codename1.security.vault.SecureStorageDeviceProtection | The DeviceProtection every port gets when it does not supply one of its own: a random wrapping key in SecureStorage, and AES-GCM performed in shared code. | 
+Sha3 |  | com.codename1.security.Sha3 | SHA-3 hashes and SHAKE extendable-output functions (FIPS 202), in pure Java. | 
 ShieldConfig |  | com.codename1.security.shield.ShieldConfig | Configuration for AppShield#init(ShieldConfig). | 
 ShieldEngine |  | com.codename1.security.shield.spi.ShieldEngine | The service-provider seam between the public shield API and the attestation engine that implements it. | 
 ShieldEngineRegistry |  | com.codename1.security.shield.spi.ShieldEngineRegistry | Where the attestation engine registers itself. | 
@@ -78,3 +84,4 @@ VaultCapabilities |  | com.codename1.security.vault.VaultCapabilities | What thi
 VaultError |  | com.codename1.security.vault.VaultError | Why a vault or protected-storage operation failed, as a code rather than a message. | 
 VaultException |  | com.codename1.security.vault.VaultException | The failure every vault and protected-storage operation reports, carrying a VaultError rather than only a message. | 
 VaultOptions |  | com.codename1.security.vault.VaultOptions | What a caller insists on when opening or enrolling a vault. | 
+X25519 |  | com.codename1.security.X25519 | X25519 Diffie-Hellman (RFC 7748), in pure Java. | 

@@ -61,7 +61,6 @@ public abstract class MathUtil {
             pi = 3.1415926535897931160E+00, /* 0x400921FB, 0x54442D18 */
             pi_lo = 1.2246467991473531772E-16; /* 0x3CA1A626, 0x33145C07 */
 
-    private static final double log10 = 2.302585092994046D; /* Natural log(10.0D). */
 
     private static final long HI_MASK = 0xffffffff00000000L,
             LO_MASK = 0x00000000ffffffffL;
@@ -321,7 +320,24 @@ public abstract class MathUtil {
     /// Return the common base-10 logarithm, log10(a).
     /// This in turn uses ieee7854_log(double)/ieee7854_log(10.0).
     public static final double log10(double a) {
-        return ieee754Log(a) / log10;
+        if (a <= 0 || Double.isNaN(a) || Double.isInfinite(a)) {
+            return ieee754Log(a);
+        }
+        // fdlibm's: exact for every power of ten, where dividing by ln(10) gives
+        // 2.9999999999999996 for 1000
+        int k = 0;
+        double m = a;
+        if (m < Double.MIN_VALUE * 4503599627370496.0) {
+            m *= 18014398509481984.0; // 2^54, for a number too small to have a full mantissa
+            k = -54;
+        }
+        long bits = Double.doubleToLongBits(m);
+        k += (int) (bits >> 52) - 1023;
+        int i = k < 0 ? 1 : 0;
+        m = Double.longBitsToDouble(bits & 0xfffffffffffffL | (long) (1023 - i) << 52);
+        double y = k + i;
+        return y * 3.69423907715893078616e-13 + 4.34294481903251816668e-01 * ieee754Log(m)
+                + y * 3.01029995663611771306e-01;
     }
 
     /// Return a to the power of b, sometimes written as a ** b
@@ -591,7 +607,7 @@ public abstract class MathUtil {
         if (ly == 0) {
             if (iy == 0x7ff00000) { /* y is +-inf */
                 if (((ix - 0x3ff00000) | lx) == 0) {
-                    return 0.0;  /* inf**+-1 is NaN */
+                    return Double.NaN;  /* (+-1)**+-inf is NaN */
                 } else if (ix >= 0x3ff00000)/* (|x|>1)**+-inf = inf,0 */ {
                     return (hy >= 0) ? y : zero;
                 } else /* (|x|<1)**-,+inf = inf,0 */ {
@@ -625,7 +641,7 @@ public abstract class MathUtil {
                 }
                 if (hx < 0) {
                     if (((ix - 0x3ff00000) | yisint) == 0) {
-                        z = 1.0; /* (-1)**non-int is NaN */
+                        z = Double.NaN; /* (-1)**non-int is NaN */
                     } else if (yisint == 1) {
                         z = -z;   /* (x<0)**odd = -(|x|**odd) */
                     }
@@ -638,7 +654,7 @@ public abstract class MathUtil {
 
         /* (x<0)**(non-int) is NaN */
         if ((n | yisint) == 0) {
-            return 1.0;
+            return Double.NaN;
         }
 
         s = one; /* s (sign of result -ve**odd) = -1 else = 1 */
@@ -663,7 +679,7 @@ public abstract class MathUtil {
             }
             /* now |1-x| is tiny <= 2**-20, suffice to compute
             log(x) by x-x^2/2+x^3/3-x^4/4 */
-            t = x - one;    /* t has 20 trailing zeros */
+            t = ax - one;    /* t has 20 trailing zeros */
             w = (t * t) * (0.5 - t * (0.3333333333333333333333 - t * 0.25));
             u = ivln2_h * t;  /* ivln2_h has 21 sig. bits */
             v = t * ivln2_l - w * ivln2;

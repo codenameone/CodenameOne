@@ -23,6 +23,7 @@
 package com.codename1.ai.rag;
 
 import com.codename1.ai.LlmEndpoint;
+import com.codename1.search.TextAnalyzer;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -270,40 +271,13 @@ public final class KnowledgeBase {
 
     static List<String> terms(String text) {
         List<String> out = new ArrayList<String>();
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i <= text.length(); i++) {
-            char c = i < text.length() ? text.charAt(i) : ' ';
-            if (c >= 'A' && c <= 'Z') {
-                c = (char) (c + ('a' - 'A'));
-            }
-            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c > 0x7f) {
-                b.append(c);
-            } else if (b.length() > 0) {
-                String w = stem(b.toString());
-                if (w.length() > 1 && !STOPWORDS.contains(w)) {
-                    out.add(w);
-                }
-                b.setLength(0);
+        // the words and stems of full-text search, so both read a text the same way
+        for (TextAnalyzer.Token t : TextAnalyzer.tokenize(text)) {
+            if (t.term.length() > 1 && !STOPWORDS.contains(t.surface) && !STOPWORDS.contains(t.term)) {
+                out.add(t.term);
             }
         }
         return out;
-    }
-
-    /// A deliberately small English stemmer: plural and common verb endings.
-    static String stem(String w) {
-        if (w.length() > 4 && w.endsWith("ies")) {
-            return w.substring(0, w.length() - 3) + "y";
-        }
-        if (w.length() > 5 && w.endsWith("ing")) {
-            return w.substring(0, w.length() - 3);
-        }
-        if (w.length() > 4 && w.endsWith("ed")) {
-            return w.substring(0, w.length() - 2);
-        }
-        if (w.length() > 3 && w.endsWith("s") && !w.endsWith("ss")) {
-            return w.substring(0, w.length() - 1);
-        }
-        return w;
     }
 
     static List<ScoredChunk> top(List<ScoredChunk> scored, int k) {

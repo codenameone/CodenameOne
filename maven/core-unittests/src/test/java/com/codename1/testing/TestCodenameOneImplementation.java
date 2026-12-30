@@ -1646,6 +1646,7 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         renameDisabled = false;
         unrenamable = null;
         dipScale = 1f;
+        aesUnsupported = false;
         setFold(com.codename1.ui.DevicePosture.POSTURE_UNKNOWN,
                 com.codename1.ui.DevicePosture.FOLD_ORIENTATION_NONE, null);
         shapeSupported = false;
@@ -3928,6 +3929,25 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public OutputStream openOutputStream(Object connection, int offset) {
+        if (connection instanceof String) {
+            // FileSystemStorage.openOutputStream(path, offset): the stream writes over the file
+            // from offset, and what it does not reach stays, as the JavaSE port's seek does
+            final String key = (String) connection;
+            TestFile existing = fileSystem.get(key);
+            final byte[] whole = existing == null ? new byte[0] : existing.content;
+            final byte[] head = existing == null ? new byte[0]
+                    : java.util.Arrays.copyOf(existing.content, Math.min(offset, existing.content.length));
+            return new ByteArrayOutputStream() {
+                @Override
+                public void close() throws IOException {
+                    super.close();
+                    byte[] tail = toByteArray();
+                    byte[] data = java.util.Arrays.copyOf(whole, Math.max(whole.length, head.length + tail.length));
+                    System.arraycopy(tail, 0, data, head.length, tail.length);
+                    fileSystem.put(key, TestFile.file(data));
+                }
+            };
+        }
         TestConnection conn = (TestConnection) connection;
         conn.outputOffset = offset;
         return conn.openOutputStream();
@@ -3936,7 +3956,9 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
     @Override
     public InputStream openInputStream(Object connection) {
         if (connection instanceof TestConnection) {
-            return ((TestConnection) connection).openInputStream();
+            InputStream in = ((TestConnection) connection).openInputStream();
+            // as every port does: the progress a ConnectionRequest reports comes from this class
+            return in == null ? null : new com.codename1.io.BufferedInputStream(in);
         }
         return null;
     }
@@ -5056,7 +5078,17 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     private Runnable duringAes;
 
+    private boolean aesUnsupported;
+
+    /// Makes AES fail as a port without it does, every call until reset.
+    public void setAesUnsupported(boolean unsupported) {
+        aesUnsupported = unsupported;
+    }
+
     private void fireDuringAes() {
+        if (aesUnsupported) {
+            throw new RuntimeException("Crypto operation aes is not supported on this platform.");
+        }
         if (duringAes != null) {
             Runnable once = duringAes;
             duringAes = null;

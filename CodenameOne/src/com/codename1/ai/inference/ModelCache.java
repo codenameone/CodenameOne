@@ -31,6 +31,7 @@ import com.codename1.security.Hash;
 import com.codename1.ui.Display;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.util.AsyncResource;
+import com.codename1.util.AsyncResult;
 import com.codename1.util.SuccessCallback;
 
 import java.io.IOException;
@@ -78,6 +79,26 @@ public final class ModelCache {
     /// invalid, or if the digest is omitted on iOS
     public static AsyncResource<ModelSource> fetch(
             final String url, final String cacheKey, final String sha256) {
+        return fetch(url, cacheKey, sha256, null);
+    }
+
+    /// Fetches a model as [#fetch(String, String, String)] does, reporting the
+    /// download's progress to `progress`: each event's
+    /// [NetworkEvent#getSentReceived()] is the bytes received so far and
+    /// [NetworkEvent#getLength()] the size the server announced, or -1. Only
+    /// the caller that starts a download hears it; one that joins a download
+    /// already under way for the same entry, or finds the model cached, gets
+    /// none.
+    ///
+    /// @param url initial HTTPS URL of the model
+    /// @param cacheKey stable cache name, independent of the URL
+    /// @param sha256 SHA-256 hex digest; optional on ports that expose
+    /// redirects and required on iOS
+    /// @param progress told of the download's progress on the EDT, or null
+    /// @return asynchronous cached model source
+    /// @throws IllegalArgumentException as [#fetch(String, String, String)]
+    public static AsyncResource<ModelSource> fetch(final String url, final String cacheKey,
+            final String sha256, final ActionListener<NetworkEvent> progress) {
         if (!isHttpsUrl(url)) {
             throw new IllegalArgumentException("Model URL must use HTTPS");
         }
@@ -124,7 +145,7 @@ public final class ModelCache {
                 Display.getInstance().callSerially(new Runnable() {
                     @Override
                     public void run() {
-                        download(completion, url, sha256, target, fileName);
+                        download(completion, url, sha256, target, fileName, progress, out);
                     }
                 });
             }
@@ -151,7 +172,9 @@ public final class ModelCache {
 
     private static void download(final Completion<ModelSource> completion,
                                  String url, final String sha256,
-                                 final String target, final String fileName) {
+                                 final String target, final String fileName,
+                                 final ActionListener<NetworkEvent> progress,
+                                 final AsyncResource<ModelSource> caller) {
         final FileSystemStorage fs = FileSystemStorage.getInstance();
         final String temporary = target + ".download";
         prepareTemporary(fs, temporary);
@@ -163,9 +186,33 @@ public final class ModelCache {
         request.setDuplicateSupported(true);
         request.setUrl(url);
         request.setDestinationFile(temporary);
+        final ActionListener<NetworkEvent> tracker = progress == null ? null
+                : new ActionListener<NetworkEvent>() {
+                    @Override
+                    public void actionPerformed(NetworkEvent event) {
+                        // the response coming in, not the request going out; a caller that
+                        // cancelled hears no more, though the download goes on for others
+                        if (!caller.isCancelled() && event.getConnectionRequest() == request //NOPMD CompareObjectsWithEquals - this download, not an equal one
+                                && event.getProgressType() == NetworkEvent.PROGRESS_TYPE_INPUT) {
+                            progress.actionPerformed(event);
+                        }
+                    }
+                };
+        if (tracker != null) {
+            NetworkManager.getInstance().addProgressListener(tracker);
+            // a redirect refused in onRedirect kills the request without a response or an
+            // error event, so the listener also goes when the result settles
+            completion.resource.onResult(new AsyncResult<ModelSource>() {
+                @Override
+                public void onReady(ModelSource value, Throwable error) {
+                    stopTracking(tracker);
+                }
+            });
+        }
         request.addResponseListener(new ActionListener<NetworkEvent>() {
             @Override
             public void actionPerformed(NetworkEvent event) {
+                stopTracking(tracker);
                 Display.getInstance().scheduleBackgroundTask(new Runnable() {
                     @Override
                     public void run() {
@@ -184,6 +231,7 @@ public final class ModelCache {
         ActionListener<NetworkEvent> failure = new ActionListener<NetworkEvent>() {
             @Override
             public void actionPerformed(NetworkEvent event) {
+                stopTracking(tracker);
                 if (fs.exists(temporary)) {
                     fs.delete(temporary);
                 }
@@ -197,6 +245,12 @@ public final class ModelCache {
         request.addExceptionListener(failure);
         request.addResponseCodeListener(failure);
         NetworkManager.getInstance().addToQueue(request);
+    }
+
+    private static void stopTracking(ActionListener<NetworkEvent> tracker) {
+        if (tracker != null) {
+            NetworkManager.getInstance().removeProgressListener(tracker);
+        }
     }
 
     private static boolean verify(String path, String expected) throws IOException {
