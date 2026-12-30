@@ -216,3 +216,6 @@ server, `com.codename1.backend.sync.SyncFiles` reads and stores them, and
   `cn1_sync_scope` and `cn1_sync_change` tables before you start it. Devices then
   read their rows again. What they had sent after the backup was made is lost with
   the rest: they no longer have it waiting.
+
+The Fieldline sample is a whole application built this way: see its `FieldWork`
+class in the app and `FieldSync` on the server.

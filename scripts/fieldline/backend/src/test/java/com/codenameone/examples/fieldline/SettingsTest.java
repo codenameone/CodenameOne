@@ -18,6 +18,7 @@
  */
 package com.codenameone.examples.fieldline;
 
+import com.codename1.backend.DataSource;
 import com.codename1.backend.annotations.Autowired;
 import com.codename1.backend.test.BackendTest;
 import com.codename1.backend.test.MockMvc;
@@ -42,6 +43,12 @@ class SettingsTest {
     private MockMvc mvc;
     @Autowired
     private Accounts accounts;
+    @Autowired
+    private DataSource db;
+
+    private int onRecord() throws Exception {
+        return db.query("SELECT uid FROM cn1_sync_applied WHERE uid = ?", new Object[] {"leaving-1"}).size();
+    }
 
     @Test
     void preferencesAreSavedAndReadBack() throws Exception {
@@ -159,6 +166,11 @@ class SettingsTest {
                 .andExpect(status().isForbidden());
         mvc.perform(People.asTechnician(get("/api/me"), who)).andExpect(status().isOk());
 
+        // What a phone sent is on record under the e-mail address.
+        mvc.perform(People.asTechnician(Http.body(post("/api/sync"), "{\"scopes\":{},\"push\":[{\"id\":\"leaving-1\","
+                        + "\"ops\":[{\"e\":\"Job\",\"k\":\"nosuch\",\"b\":{\"notes\":\"\"},\"a\":{\"notes\":\"x\"}}]}]}"), who))
+                .andExpect(status().isOk());
+        assertEquals(1, onRecord());
         mvc.perform(People.asTechnician(Http.body(post("/api/account/delete"), closure), who))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.username").value(who));
@@ -166,6 +178,7 @@ class SettingsTest {
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnauthorized());
         assertEquals(null, SignIn.session(mvc, who, People.PASSWORD));
+        assertEquals(0, onRecord());
         // And the address is retired with it.
         mvc.perform(post("/api/account/register").contentType("application/json")
                         .content("{\"email\":\"" + who + "\",\"password\":\"" + People.PASSWORD

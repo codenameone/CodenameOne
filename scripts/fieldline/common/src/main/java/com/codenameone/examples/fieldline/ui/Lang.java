@@ -90,6 +90,17 @@ public final class Lang {
         return UIManager.getInstance().localize(text, text);
     }
 
+    /// The server's words, or those of a rule, translated: they may end in a name,
+    /// which is not.
+    public static String words(String text) {
+        if (text == null) {
+            return "";
+        }
+        String whole = tr(text);
+        int name = text.indexOf(": ");
+        return name < 0 || !whole.equals(text) ? whole : tr(text.substring(0, name)) + text.substring(name);
+    }
+
     /// `one` translated when `count` is 1, otherwise `many` with the count in
     /// place of `{0}`: "1 job left", "3 jobs left".
     public static String count(int count, String one, String many) {

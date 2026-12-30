@@ -634,7 +634,7 @@ public final class Ui {
     public static void fail(int status, String message) {
         // What the server says is the server's wording; what the app says of
         // its own is translated. Looking both up costs nothing.
-        ToastBar.showErrorMessage(Lang.tr(message));
+        ToastBar.showErrorMessage(Lang.words(message));
     }
 
     /// What a list's load ends with when it fails: the user is told, as with

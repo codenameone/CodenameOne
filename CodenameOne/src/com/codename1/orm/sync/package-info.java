@@ -29,7 +29,10 @@
 /// carries the changes both ways whenever there is a network.
 ///
 /// ```java
-/// class Job {   // @Entity @Synced
+/// @Entity
+/// @Synced
+/// class Job {
+///     @Id(autoIncrement = false)
 ///     String id;
 ///     String status;
 /// }

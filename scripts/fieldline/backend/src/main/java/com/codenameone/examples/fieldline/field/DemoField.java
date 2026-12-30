@@ -21,10 +21,12 @@ package com.codenameone.examples.fieldline.field;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codenameone.examples.fieldline.ai.Manuals;
+import com.codenameone.examples.fieldline.domain.Catalog;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.Site;
 import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.repository.JobRepository;
+import com.codenameone.examples.fieldline.repository.ScheduleRunRepository;
 import com.codenameone.examples.fieldline.repository.SiteRepository;
 import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 
@@ -115,10 +117,12 @@ public class DemoField {
     private final SiteRepository sites;
     private final JobRepository jobRows;
     private final Timekeeping clock;
+    private final ScheduleRunRepository runs;
 
     public DemoField(Jobs jobs, Crew crew, Planner planner, Manuals manuals,
             TechnicianRepository technicians, SiteRepository sites, JobRepository jobRows,
-            Timekeeping clock) {
+            Timekeeping clock, ScheduleRunRepository runs) {
+        this.runs = runs;
         this.clock = clock;
         this.jobRows = jobRows;
         this.jobs = jobs;
@@ -132,11 +136,17 @@ public class DemoField {
     /// The crew, the sites and the week, then the first plan. `signIns` are
     /// the accounts the first crew members are, in [#CREW] order.
     public void seed(String... signIns) throws IOException {
-        if (sites.count() > 0) {
+        // An earlier start may have been stopped after any of these steps.
+        if (sites.count() == 0) {
+            build(signIns);
+        }
+        long plans = runs.count();
+        if (plans > 1) {
             return;
         }
-        build(signIns);
-        planner.optimize("system");
+        if (plans == 0) {
+            planner.optimize("system");
+        }
         // Two jobs late in the week are held at intake, so the intake board
         // has something in each column: one waits for a part, one for access.
         hold("t110", Catalog.AWAITING_PARTS);
@@ -144,6 +154,10 @@ public class DemoField {
     }
 
     private void hold(String techId, String status) throws IOException {
+        if (jobRows.countTakenFrom(techId).longValue() > 0) {
+            // Held at an earlier start, and perhaps released since.
+            return;
+        }
         Horizon h = planner.horizon();
         Job last = null;
         for (Job job : jobRows.inSpan(h.origin(), h.end())) {

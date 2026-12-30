@@ -35,6 +35,10 @@ public interface JobRepository extends CrudRepository<Job, String> {
             + "order by j.plannedStart asc, j.id asc")
     List<Job> inSpan(@Param("from") long from, @Param("to") long to);
 
+    /// How many jobs were last taken off this technician's route.
+    @Query("select count(j) from Job j where j.previousTechId = :tech")
+    Long countTakenFrom(@Param("tech") String techId);
+
     /// One technician's planned jobs in the span, in driving order.
     @Query("select j from Job j where j.techId = :tech and j.plannedStart >= :from "
             + "and j.plannedStart < :to order by j.plannedStart asc")

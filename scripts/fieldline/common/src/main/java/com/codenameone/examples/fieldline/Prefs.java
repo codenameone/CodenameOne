@@ -19,6 +19,7 @@
 package com.codenameone.examples.fieldline;
 
 import com.codename1.io.Preferences;
+import com.codenameone.examples.fieldline.field.CalendarSync;
 
 /// What the user has chosen in Settings.
 ///
@@ -42,7 +43,14 @@ public final class Prefs {
     public static final String AI_ASSIST = "aiAssist";
     /// The ids of the events this device put in the calendar, by job.
     public static final String CALENDAR_EVENTS = "calendarEvents";
+    /// The events whose jobs are over, which stay in the calendar until the account goes.
+    private static final String CALENDAR_PAST = "calendarPast";
+    /// The events still to be taken out of the calendar. They are nobody's settings,
+    /// so they outlast the account they are of.
+    private static final String CALENDAR_LEFT = "calendarLeft";
     private static final String OWNER = "owner";
+    /// Set once the server gave the values of the account they belong to.
+    private static final String ACCOUNT_SEEN = "accountSeen";
 
     public static final String THEME_SYSTEM = "system";
     public static final String THEME_LIGHT = "light";
@@ -51,7 +59,7 @@ public final class Prefs {
     private static final String PREFIX = "fieldline.pref.";
     /// The plain values that are a copy of the account's; see [#ownedBy].
     private static final String[] ACCOUNT_OWNED = {NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE,
-        CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS};
+        CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS, CALENDAR_PAST, ACCOUNT_SEEN};
 
     private static Listener listener;
 
@@ -134,6 +142,24 @@ public final class Prefs {
         Preferences.set(PREFIX + CALENDAR_EVENTS, lines == null ? "" : lines);
     }
 
+    /// The events of jobs that are over, a line each.
+    public static String calendarPast() {
+        return text(CALENDAR_PAST, "");
+    }
+
+    public static void setCalendarPast(String lines) {
+        Preferences.set(PREFIX + CALENDAR_PAST, lines);
+    }
+
+    /// The events that are to go and have not been deleted yet, a line each.
+    public static String calendarLeft() {
+        return text(CALENDAR_LEFT, "");
+    }
+
+    public static void setCalendarLeft(String lines) {
+        Preferences.set(PREFIX + CALENDAR_LEFT, lines);
+    }
+
     /// Says whose device this is now; empty for nobody. When the account
     /// changes, the copy of the last account's settings is dropped, so the
     /// next person never sends it as their own. How the app looks stays.
@@ -142,10 +168,22 @@ public final class Prefs {
         if (owner.equals(text(OWNER, ""))) {
             return;
         }
+        // The events themselves, while it is known which they are.
+        CalendarSync.clear();
         for (String name : ACCOUNT_OWNED) {
             Preferences.delete(PREFIX + name);
         }
         Preferences.set(PREFIX + OWNER, owner);
+    }
+
+    /// Whether the values here are the account's own, with what was changed since,
+    /// and not only the defaults a new sign-in starts with.
+    public static boolean isAccountSeen() {
+        return flag(ACCOUNT_SEEN, false);
+    }
+
+    public static void setAccountSeen() {
+        Preferences.set(PREFIX + ACCOUNT_SEEN, true);
     }
 
     // ------------------------------------------------------------- the store

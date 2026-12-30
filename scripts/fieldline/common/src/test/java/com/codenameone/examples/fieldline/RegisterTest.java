@@ -33,6 +33,7 @@ public class RegisterTest extends E2e {
         type("phone", "+1 555 010 4242");
         type("password", PASSWORD);
         shot("register");
+        uses(email);
         click("submit");
 
         // A new account is a technician with the ordinary week, and nothing

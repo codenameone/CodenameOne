@@ -21,9 +21,11 @@ package com.codenameone.examples.fieldline.domain;
 import com.codename1.annotations.Column;
 import com.codename1.annotations.Entity;
 import com.codename1.annotations.Id;
+import com.codename1.annotations.db.Synced;
 
 /// A place work is done at, and the equipment there.
 @Entity
+@Synced
 public class Site {
     @Id(autoIncrement = false)
     @Column(nullable = false, type = "VARCHAR(40)")
