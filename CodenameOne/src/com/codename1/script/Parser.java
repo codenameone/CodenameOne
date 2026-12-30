@@ -92,7 +92,10 @@ abstract class Parser {
     }
 
     ScriptException error(String m) {
-        Token t = peek();
+        return error(m, peek());
+    }
+
+    static ScriptException error(String m, Token t) {
         return new ScriptException("SyntaxError: " + m, t.line, t.col, t.pos, Math.max(t.end, t.pos + 1),
                 new ScriptError("SyntaxError", m, t.line, t.col));
     }

@@ -35,6 +35,9 @@ final class Scope {
     /// nothing, as in JavaScript outside strict mode.
     String self;
     final Map<String, Object> vars = new HashMap<String, Object>();
+    /// The names a Python function binds anywhere in its body. They are its own from the
+    /// start, so reading one before it has a value is an error, not a look further out.
+    Set<String> locals;
     private Set<String> consts;
     private Set<String> outer;
     private Set<String> globals;
@@ -62,7 +65,7 @@ final class Scope {
 
     Scope find(String name) {
         for (Scope s = this; s != null; s = s.parent) {
-            if (s.vars.containsKey(name)) {
+            if (s.vars.containsKey(name) || s.locals != null && s.locals.contains(name)) {
                 return s;
             }
             if (s.globals != null && s.globals.contains(name)) {

@@ -259,25 +259,26 @@ final class Builtins {
 
     /// The parameters of Python's built-in functions and methods, in order. One that is not
     /// here takes any number of arguments, or keywords of its own that its code reads. `*`
-    /// starts the parameters given by keyword only and `_` marks one that has no keyword.
+    /// starts the parameters given by keyword only, `_` marks one that has no keyword and `?`
+    /// one that can be left out.
     private static final String[] SIGNATURES = {
-        "len:_o", "range:_a,_b,_c", "str:object", "repr:_o", "int:_x,base", "float:_x", "bool:_x",
-        "abs:_x", "sum:_i,start", "reversed:_i", "enumerate:iterable,start",
-        "round:number,ndigits", "list:_i", "tuple:_i", "set:_i", "isinstance:_o,_t", "type:_o",
+        "len:_o", "range:_a,_b?,_c?", "str:object?", "repr:_o", "int:_x?,base?", "float:_x?", "bool:_x?",
+        "abs:_x", "sum:_i,start?", "reversed:_i", "enumerate:iterable,start?",
+        "round:number,ndigits?", "list:_i?", "tuple:_i?", "set:_i?", "isinstance:_o,_t", "type:_o",
         "any:_i", "all:_i", "map:_f,_i", "filter:_f,_i", "chr:_i", "ord:_c", "divmod:_a,_b",
         "pow:base,exp", "json.dumps:obj,*,indent,sort_keys", "json.loads:s",
         "random.random:", "random.randint:a,b", "random.uniform:a,b", "random.choice:seq",
         "random.shuffle:x",
-        "str.upper:", "str.lower:", "str.strip:_c", "str.lstrip:_c", "str.rstrip:_c",
-        "str.split:sep,maxsplit", "str.splitlines:", "str.join:_i", "str.replace:_o,_n,count",
-        "str.startswith:_p,_s,_e", "str.endswith:_p,_s,_e", "str.find:_s,_s,_e",
-        "str.index:_s,_s,_e", "str.rfind:_s,_s,_e", "str.count:_s,_s,_e", "str.isdigit:",
+        "str.upper:", "str.lower:", "str.strip:_c?", "str.lstrip:_c?", "str.rstrip:_c?",
+        "str.split:sep?,maxsplit?", "str.splitlines:", "str.join:_i", "str.replace:_o,_n,count?",
+        "str.startswith:_p,_s?,_e?", "str.endswith:_p,_s?,_e?", "str.find:_s,_s?,_e?",
+        "str.index:_s,_s?,_e?", "str.rfind:_s,_s?,_e?", "str.count:_s,_s?,_e?", "str.isdigit:",
         "str.isalpha:", "str.isspace:", "str.isupper:", "str.islower:", "str.title:",
-        "str.capitalize:", "str.zfill:_w", "str.ljust:_w,_f", "str.rjust:_w,_f",
-        "list.append:_o", "list.extend:_i", "list.insert:_i,_o", "list.pop:_i", "list.remove:_o",
-        "list.index:_o,_s,_e", "list.count:_o", "list.reverse:",
-        "list.copy:", "list.clear:", "dict.keys:", "dict.values:", "dict.items:", "dict.get:_k,_d",
-        "dict.pop:_k,_d", "dict.setdefault:_k,_d", "dict.copy:", "dict.clear:"};
+        "str.capitalize:", "str.zfill:_w", "str.ljust:_w,_f?", "str.rjust:_w,_f?",
+        "list.append:_o", "list.extend:_i", "list.insert:_i,_o", "list.pop:_i?", "list.remove:_o",
+        "list.index:_o,_s?,_e?", "list.count:_o", "list.reverse:",
+        "list.copy:", "list.clear:", "dict.keys:", "dict.values:", "dict.items:", "dict.get:_k,_d?",
+        "dict.pop:_k,_d?", "dict.setdefault:_k,_d?", "dict.copy:", "dict.clear:"};
 
     /// The arguments of a Python built-in as its code reads them, by position: a keyword moves
     /// to its parameter's place, and what the function does not take is an error, as it is for
@@ -309,12 +310,29 @@ final class Builtins {
             names.remove(only);
         }
         int most = only >= 0 ? only : names.size();
+        int least = 0;
+        for (int i = 0; i < names.size(); i++) {
+            String n = (String) names.get(i);
+            if (n.endsWith("?")) {
+                names.set(i, n.substring(0, n.length() - 1));
+            } else if (i < most) {
+                least = i + 1;
+            }
+        }
         if (args.length > most) {
             throw c.error("TypeError", name + "() takes at most " + most + " arguments ("
                     + args.length + " given)", line);
         }
         if (kn == null || kn.length == 0) {
+            if (args.length < least) {
+                throw missing(c, name, (String) names.get(args.length), line);
+            }
             return args;
+        }
+        for (int i = args.length; i < least; i++) {
+            if (!in(kn, (String) names.get(i))) {
+                throw missing(c, name, (String) names.get(i), line);
+            }
         }
         Object[] all = new Object[names.size()];
         System.arraycopy(args, 0, all, 0, args.length);
@@ -336,6 +354,11 @@ final class Builtins {
         return out;
     }
 
+    private static ScriptException missing(Ctx c, String name, String parameter, int line) {
+        return c.error("TypeError", name + "() is missing a required argument"
+                + (parameter.startsWith("_") ? "" : ": '" + parameter + "'"), line);
+    }
+
     private static ScriptException unexpected(Ctx c, String name, String keyword, int line) {
         return c.error("TypeError", name + "() got an unexpected keyword argument '" + keyword
                 + "'", line);
@@ -355,7 +378,7 @@ final class Builtins {
     static final String[] PY_ERRORS = {"Exception", "BaseException", "ValueError", "TypeError",
         "KeyError", "IndexError", "ZeroDivisionError", "RuntimeError", "NameError",
         "AttributeError", "NotImplementedError", "AssertionError", "LookupError",
-        "ArithmeticError", "StopIteration", "OverflowError", "RecursionError"};
+        "ArithmeticError", "StopIteration", "OverflowError", "RecursionError", "UnboundLocalError"};
     static final String[] JS_ERRORS = {"Error", "TypeError", "RangeError", "ReferenceError",
         "SyntaxError"};
 
@@ -601,9 +624,10 @@ final class Builtins {
         Ops.chargeRepeat(c, line, 1, n - s.length());
         StringBuilder p = new StringBuilder();
         while (p.length() < n - s.length()) {
-            p.append(fill);
+            // never more of `fill` than is needed, as only the padding is paid for
+            int left = n - s.length() - p.length();
+            p.append(fill.length() <= left ? fill : fill.substring(0, left));
         }
-        p.setLength(n - s.length());
         return start ? p + s : s + p;
     }
 
@@ -1804,7 +1828,7 @@ final class Builtins {
                             line);
                 }
             }
-            if (o == null) {
+            if (a.length == 0) {
                 return Long.valueOf(0);
             }
             // an int is already one; going through a double would round it past 2^53
@@ -1840,7 +1864,7 @@ final class Builtins {
                 }
                 return Double.valueOf(Double.parseDouble(t));
             }
-            return Double.valueOf(o == null ? 0 : Ops.toDouble(o, c, line));
+            return Double.valueOf(a.length == 0 ? 0 : Ops.toDouble(o, c, line));
         }
         if ("bool".equals(name)) {
             return Boolean.valueOf(Ops.truthy(arg(a, 0), true));
@@ -2062,11 +2086,46 @@ final class Builtins {
             }
             return Double.valueOf(Double.parseDouble(fixed(d, (int) n, true)));
         }
-        double scale = MathUtil.pow(10, -Math.max(n, -400));
+        if (Ops.isPyInt(v)) {
+            return Long.valueOf(roundWhole(c, Ops.toLong(v), n, line));
+        }
+        if (n < -308 && !Double.isNaN(d) && !Double.isInfinite(d)) {
+            // the scale would not fit a double, and half of it is more than any that does
+            return Double.valueOf(d < 0 || 1 / d < 0 ? -0.0 : 0.0);
+        }
+        double scale = MathUtil.pow(10, -Math.max(n, -308));
         double q = d / scale;
         double r = Double.isNaN(d) || Double.isInfinite(d) ? d
                 : Math.abs(q) >= 9007199254740992.0 ? d : roundHalfEven(q) * scale;
-        return Ops.isPyInt(v) ? (Object) Long.valueOf((long) r) : Double.valueOf(r);
+        return Double.valueOf(r);
+    }
+
+    /// An integer rounded to `-n` zeros, ties to even, in whole numbers: a double has no
+    /// room for the digits that decide it past 2^53.
+    private static long roundWhole(Ctx c, long v, long n, int line) {
+        if (n < -19) {
+            return 0;
+        }
+        if (n == -19) {
+            // 10^19 does not fit, though half of it does
+            if (v <= 5000000000000000000L && v >= -5000000000000000000L) {
+                return 0;
+            }
+            throw c.error("OverflowError", "integer too large for 64 bits", line);
+        }
+        long scale = 1;
+        for (long i = n; i < 0; i++) {
+            scale *= 10;
+        }
+        long q = v / scale;
+        long twice = Math.abs(v % scale) * 2;
+        if (twice > scale || twice == scale && (q & 1) != 0) {
+            q += v < 0 ? -1 : 1;
+        }
+        if (q > Long.MAX_VALUE / scale || q < Long.MIN_VALUE / scale) {
+            throw c.error("OverflowError", "integer too large for 64 bits", line);
+        }
+        return q * scale;
     }
 
     /// Whether `d` has a whole part an integer can hold. A cast would answer the largest one
@@ -2341,6 +2400,9 @@ final class Builtins {
         if ("random".equals(fn)) {
             return Ops.num(RANDOM.nextDouble());
         }
+        if ("hypot".equals(fn)) {
+            return Ops.num(hypot(c, a, line));
+        }
         double x = Ops.toDouble(arg(a, 0), c, line);
         double y = a.length > 1 ? Ops.toDouble(a[1], c, line) : 0;
         if ("floor".equals(fn) || "ceil".equals(fn) || "trunc".equals(fn)) {
@@ -2360,7 +2422,10 @@ final class Builtins {
         if ("isfinite".equals(fn)) {
             return Boolean.valueOf(!Double.isNaN(x) && !Double.isInfinite(x));
         }
-        if (py && ("sqrt".equals(fn) && x < 0 || "log".equals(fn) && x <= 0)) {
+        if (py && ("sqrt".equals(fn) && x < 0
+                || ("log".equals(fn) || "log10".equals(fn)) && (x <= 0 || a.length > 1 && y <= 0)
+                || ("asin".equals(fn) || "acos".equals(fn)) && (x < -1 || x > 1)
+                || ("sin".equals(fn) || "cos".equals(fn) || "tan".equals(fn)) && Double.isInfinite(x))) {
             throw c.error("ValueError", "math domain error", line);
         }
         double r;
@@ -2397,8 +2462,6 @@ final class Builtins {
             r = MathUtil.exp(x);
         } else if ("sign".equals(fn)) {
             r = x > 0 ? 1 : x < 0 ? -1 : x;
-        } else if ("hypot".equals(fn)) {
-            r = Math.sqrt(x * x + y * y);
         } else if ("radians".equals(fn)) {
             r = Math.toRadians(x);
         } else if ("degrees".equals(fn)) {
@@ -2407,6 +2470,30 @@ final class Builtins {
             throw c.error("TypeError", fn + " is not a function", line);
         }
         return Ops.num(r);
+    }
+
+    /// The length of a vector of any number of coordinates.
+    private static double hypot(Ctx c, Object[] a, int line) {
+        double sum = 0;
+        double max = 0;
+        for (Object o : a) {
+            double d = Math.abs(Ops.toDouble(o, c, line));
+            if (Double.isInfinite(d)) {
+                return d;
+            }
+            max = Math.max(max, d);
+            sum += d * d;
+        }
+        if (max > 0 && (Double.isInfinite(sum) || sum < 1e-290)) {
+            // the squares do not fit a double, though the length does
+            sum = 0;
+            for (Object o : a) {
+                double d = Ops.toDouble(o, c, line) / max;
+                sum += d * d;
+            }
+            return max * Math.sqrt(sum);
+        }
+        return Math.sqrt(sum);
     }
 
     // ------------------------------------------------------------------ slicing, formats
@@ -2657,12 +2744,12 @@ final class Builtins {
             }
         } else {
             body = Ops.toStr(v, c.py, c);
-            if (alternate && numeric && body.indexOf('e') > 0 && body.indexOf('.') < 0) {
-                body = body.substring(0, body.indexOf('e')) + "." + body.substring(body.indexOf('e'));
-            }
             if (precision >= 0 && body.length() > precision) {
                 body = body.substring(0, precision);
             }
+        }
+        if (type == 0 && alternate && numeric && body.indexOf('e') > 0 && body.indexOf('.') < 0) {
+            body = body.substring(0, body.indexOf('e')) + "." + body.substring(body.indexOf('e'));
         }
         if (type == 'X' || type == 'E' || type == 'G') {
             body = caseOf(body, true);

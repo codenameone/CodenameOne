@@ -282,7 +282,7 @@ public final class KnowledgeBase {
             } else if (b.length() > 0) {
                 // the stemmer full-text search uses, so both read a word the same way
                 String whole = b.toString();
-                String w = TextAnalyzer.stem(whole);
+                String w = TextAnalyzer.stem(TextAnalyzer.fold(whole));
                 if (w.length() > 1 && !STOPWORDS.contains(whole) && !STOPWORDS.contains(w)) {
                     out.add(w);
                 }

@@ -224,13 +224,28 @@ public final class TextAnalyzer {
         if (s.endsWith("ing") && n > 5 && hasVowel(s, n - 3)) {
             return dropE(undouble(s.substring(0, n - 3)));
         }
+        if (s.endsWith("eed") && hasVowel(s, n - 3) && !isBaseEed(s)) {
+            // "agreed", of "agree"
+            return dropE(s.substring(0, n - 1));
+        }
         if (s.endsWith("ed") && !s.endsWith("eed") && n > 4 && hasVowel(s, n - 2)) {
             return dropE(undouble(s.substring(0, n - 2)));
         }
         if (s.endsWith("ly") && n > 4) {
-            return s.substring(0, n - 2);
+            return dropE(s.substring(0, n - 2));
         }
         return dropE(s);
+    }
+
+    /// Whether the word is `proceed`, `linseed` or the like, whose last letters are no ending.
+    private static boolean isBaseEed(String s) {
+        for (String w : new String[] {"ceed", "seed", "feed", "need", "weed", "heed", "deed", "breed",
+                "bleed", "speed"}) {
+            if (s.endsWith(w)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Whether one of the first `n` letters is a vowel: "string" is not a form of "str".

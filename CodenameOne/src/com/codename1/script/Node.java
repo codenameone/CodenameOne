@@ -25,6 +25,7 @@ package com.codename1.script;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// The tree both parsers build and the interpreter walks. Statements leave their outcome
 /// in `Ctx.flow`; expressions return their value.
@@ -72,7 +73,12 @@ abstract class Node {
                 throw c.py ? c.error("NameError", "name '" + name + "' is not defined", line)
                         : c.error("ReferenceError", name + " is not defined", line);
             }
-            return f.vars.get(name);
+            Object v = f.vars.get(name);
+            if (v == null && f.locals != null && !f.vars.containsKey(name)) {
+                throw c.error("UnboundLocalError", "local variable '" + name
+                        + "' is read before it has a value", line);
+            }
+            return v;
         }
     }
 
@@ -513,6 +519,8 @@ abstract class Node {
         final boolean arrow;
         /// A function expression with a name, which the function itself can use.
         boolean named;
+        /// The names a Python function binds, see [Scope#locals].
+        Set<String> locals;
 
         FuncLit(int line, String name, String[] params, Node[] defaults, String rest,
                 Node body, boolean expressionBody, boolean arrow) {
@@ -542,6 +550,7 @@ abstract class Node {
             Scope where = named ? new Scope(s, false) : s;
             Closure f = new Closure(name, params, positional < 0 ? params.length : positional,
                     defaults, fixed, rest, body, expressionBody, arrow, where, c, self);
+            f.locals = locals;
             if (named) {
                 where.declare(name, f, false);
                 where.self = name;
@@ -779,6 +788,11 @@ abstract class Node {
                     Ops.chargeList(c, line, ((List<?>) rhs).size());
                     l.addAll((List<?>) rhs);
                     v = l;
+                } else if (c.py && "*".equals(op) && cur instanceof List && Ops.isPyInt(rhs)) {
+                    @SuppressWarnings("unchecked")
+                    List<Object> l = (List<Object>) cur;
+                    Ops.repeatInPlace(c, line, l, Ops.toLong(rhs));
+                    v = l;
                 } else {
                     v = Binary.apply(op, cur, rhs, c, line);
                 }
@@ -902,6 +916,13 @@ abstract class Node {
         @Override
         Object eval(Ctx c, Scope s) {
             return e.eval(c, s);
+        }
+    }
+
+    /// Tells the debugger that a loop is on its second turn or a later one.
+    static void nextTurn(Ctx c, boolean again) {
+        if (again && c.debugger != null) {
+            c.debugger.turn();
         }
     }
 
@@ -1056,12 +1077,13 @@ abstract class Node {
                 init.eval(c, inner);
             }
             boolean first = testAfter;
-            while (true) {
+            for (boolean again = false;; again = true) {
                 c.step(line);
                 if (!first && test != null && !Ops.truthy(test.eval(c, inner), c.py)) {
                     break;
                 }
                 first = false;
+                nextTurn(c, again);
                 exec(c, body, inner);
                 if (c.flow == Ctx.BREAK) {
                     c.flow = Ctx.NORMAL;
@@ -1113,7 +1135,7 @@ abstract class Node {
                 Range r = (Range) src;
                 long n = r.size();
                 for (long i = 0; i < n; i++) {
-                    if (once(c, s, Long.valueOf(r.get(i)))) {
+                    if (once(c, s, Long.valueOf(r.get(i)), i > 0)) {
                         return null;
                     }
                 }
@@ -1121,15 +1143,17 @@ abstract class Node {
                 // read as the loop goes, because the body may change the list
                 List<?> l = (List<?>) src;
                 for (int i = 0; i < l.size(); i++) { // NOPMD ForLoopCanBeForeach - an iterator fails when the body changes the list
-                    if (once(c, s, l.get(i))) {
+                    if (once(c, s, l.get(i), i > 0)) {
                         return null;
                     }
                 }
             } else {
+                boolean again = false;
                 for (Object o : Ops.iterate(src, c, line, keys)) {
-                    if (once(c, s, o)) {
+                    if (once(c, s, o, again)) {
                         return null;
                     }
+                    again = true;
                 }
             }
             if (orElse != null) {
@@ -1139,7 +1163,7 @@ abstract class Node {
         }
 
         /// One iteration; true when the loop ends early.
-        private boolean once(Ctx c, Scope s, Object o) {
+        private boolean once(Ctx c, Scope s, Object o, boolean again) {
             c.step(line);
             Scope inner = c.py ? s : new Scope(s, false);
             if (kind == null) {
@@ -1153,6 +1177,7 @@ abstract class Node {
                     Assign.constant(target, inner);
                 }
             }
+            nextTurn(c, again);
             exec(c, body, inner);
             if (c.flow == Ctx.BREAK) {
                 c.flow = Ctx.NORMAL;
@@ -1243,8 +1268,15 @@ abstract class Node {
             int flow = c.flow;
             Object ret = c.ret;
             c.flow = Ctx.NORMAL;
-            fin.eval(c, s);
-            if (c.flow != Ctx.NORMAL && !stopped(pending)) {
+            try {
+                fin.eval(c, s);
+            } catch (RuntimeException e) {
+                if (stopped(pending)) {
+                    throw pending; //NOPMD PreserveStackTrace - what the finally threw does not undo the stop
+                }
+                throw e;
+            }
+            if (c.flow != Ctx.NORMAL && !stopped(pending) && (pending == null || c.steps <= c.maxSteps)) {
                 return null;
             }
             c.flow = flow;
@@ -1472,10 +1504,16 @@ abstract class Node {
                     ((Map<?, ?>) o).remove(m.name);
                 }
             } else if (target instanceof Name) {
-                Scope f = s.find(((Name) target).name);
-                if (f != null) {
-                    f.vars.remove(((Name) target).name);
+                String n = ((Name) target).name;
+                Scope f = s.find(n);
+                if (!c.py) {
+                    // JavaScript deletes properties; a variable stays
+                    return Boolean.valueOf(f == null);
                 }
+                if (f == null || !f.vars.containsKey(n)) {
+                    throw c.error("NameError", "name '" + n + "' is not defined", line);
+                }
+                f.vars.remove(n);
             }
             return Boolean.TRUE;
         }

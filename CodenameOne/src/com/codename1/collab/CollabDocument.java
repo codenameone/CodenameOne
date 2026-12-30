@@ -396,6 +396,10 @@ public final class CollabDocument {
     /// Undoes this replica's most recent step. Only local edits are undone; what
     /// other replicas did since stays. The undo is itself a set of new
     /// operations, sent to the other replicas like any edit.
+    ///
+    /// Undoing a deletion puts the text back even when another replica deleted the same text
+    /// at the same time. Whether that other deletion has arrived yet must not decide what an
+    /// undo does, and the user asked for the text.
     public void undo() {
         if (undoStack.isEmpty()) {
             return;
@@ -425,8 +429,22 @@ public final class CollabDocument {
         } finally {
             undoing = wasUndoing;
             redoing = wasRedoing;
-            replayed = outer;
+            // when this replay took the outer one's step back, what a listener goes on to edit
+            // belongs to the step that did: the other is in neither history any more
+            if (outer == null || holds(undoStack, outer) || holds(redoStack, outer)) {
+                replayed = outer;
+            }
         }
+    }
+
+    /// Whether `step` itself, not one with equal edits, is in a history.
+    private static boolean holds(List<List<Edit>> history, List<Edit> step) {
+        for (List<Edit> s : history) {
+            if (s == step) { //NOPMD CompareObjectsWithEquals - this step, not an equal one
+                return true;
+            }
+        }
+        return false;
     }
 
     /// The id under which what `id` named is in the document now, after undo and redo.
@@ -1091,6 +1109,11 @@ public final class CollabDocument {
         try {
             while (!changes.isEmpty()) {
                 Change c = changes.removeFirst();
+                if (objects.get(c.object.getName()) != c.object) { //NOPMD CompareObjectsWithEquals - the same object
+                    // replaced by one of another kind since: a listener that looks the name up
+                    // would find that one, which reports its own content
+                    continue;
+                }
                 for (CollabListener l : new ArrayList<CollabListener>(listeners)) {
                     if (c.kind == Op.INSERT) {
                         l.inserted(c.object, c.index, c.value, c.remote);

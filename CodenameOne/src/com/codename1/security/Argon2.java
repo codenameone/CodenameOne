@@ -82,7 +82,7 @@ public final class Argon2 {
     /// - `iterations`: the number of passes, at least 1
     /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane and below 16 GiB, the
     ///   most one array holds
-    /// - `lanes`: the degree of parallelism, 1 to 255
+    /// - `lanes`: the degree of parallelism, 1 or more
     /// - `length`: the tag length in bytes, at least 4
     ///
     /// #### Returns
@@ -104,7 +104,7 @@ public final class Argon2 {
     /// - `iterations`: the number of passes, at least 1
     /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane and below 16 GiB, the
     ///   most one array holds
-    /// - `lanes`: the degree of parallelism, 1 to 255
+    /// - `lanes`: the degree of parallelism, 1 or more
     /// - `length`: the tag length in bytes, at least 4
     ///
     /// #### Returns
@@ -131,7 +131,7 @@ public final class Argon2 {
     /// - `ad`: optional associated data, or null
     /// - `iterations`: the number of passes, at least 1
     /// - `memoryKiB`: the memory in kibibytes, at least 8 per lane
-    /// - `lanes`: the degree of parallelism, 1 to 255
+    /// - `lanes`: the degree of parallelism, 1 or more
     /// - `length`: the tag length in bytes, at least 4
     ///
     /// #### Returns
@@ -144,7 +144,7 @@ public final class Argon2 {
     public static byte[] hash(int type, int version, byte[] password, byte[] salt, byte[] key, byte[] ad, //NOPMD ExcessiveParameterList - the inputs RFC 9106 names
             int iterations, int memoryKiB, int lanes, int length) {
         if (type < ARGON2_D || type > ARGON2_ID || version != VERSION_10 && version != VERSION_13
-                || iterations < 1 || lanes < 1 || lanes > 255 || length < 4
+                || iterations < 1 || lanes < 1 || lanes > 0xFFFFFF || length < 4
                 || memoryKiB < 8 * lanes || memoryKiB > Integer.MAX_VALUE / WORDS) {
             throw new IllegalArgumentException("Argon2 parameters out of range");
         }

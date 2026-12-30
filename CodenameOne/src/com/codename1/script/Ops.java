@@ -347,6 +347,10 @@ final class Ops {
             }
             return num(r);
         }
+        if (c.py) {
+            throw c.error("TypeError", "unsupported operand types for " + op + ": "
+                    + typeName(a, true) + " and " + typeName(b, true), line);
+        }
         int ix = toInt32(x);
         int iy = toInt32(y);
         if ("&".equals(op)) {
@@ -431,6 +435,19 @@ final class Ops {
     static void chargeRepeat(Ctx c, int line, int size, long n) {
         if (n > 0 && size > 0) {
             c.charge(n > Long.MAX_VALUE / size ? Long.MAX_VALUE : n * size, line);
+        }
+    }
+
+    /// Python's `l *= n`, which changes the list itself, as `+=` does.
+    static void repeatInPlace(Ctx c, int line, List<Object> l, long n) {
+        chargeRepeat(c, line, l.size(), n);
+        if (n <= 0) {
+            l.clear();
+            return;
+        }
+        List<Object> once = new ArrayList<Object>(l);
+        for (long i = 1; i < n && !once.isEmpty(); i++) {
+            l.addAll(once);
         }
     }
 

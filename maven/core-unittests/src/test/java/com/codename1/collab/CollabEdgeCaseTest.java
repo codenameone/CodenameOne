@@ -541,4 +541,61 @@ class CollabEdgeCaseTest {
             assertEquals("aQ", t.toString());
         }
     }
+
+    @Test
+    void anEditAfterANestedRedoCanBeUndone() {
+        final CollabDocument doc = new CollabDocument("a");
+        final SharedMap m = doc.getMap("m");
+        m.put("k", "1");
+        final boolean[] done = new boolean[1];
+        doc.addListener(new CollabAdapter() {
+            @Override
+            public void entryChanged(SharedMap map, String key, String before, String now, boolean remote) {
+                if (!done[0] && now == null) {
+                    done[0] = true;
+                    doc.redo();
+                    map.put("derived", "yes");
+                }
+            }
+        });
+        doc.undo();
+        assertEquals("1", m.get("k"));
+        doc.undo();
+        assertNull(m.get("k"));
+        assertNull(m.get("derived"));
+    }
+
+    @Test
+    void anIdWithHalfACharacterIsRefused() {
+        for (String bad : new String[] {"a\ud800", "\udc00a", "a\ud800b"}) {
+            assertFalse(OpId.isValidReplica(bad));
+        }
+        assertTrue(OpId.isValidReplica("a\ud83d\ude00b"));
+    }
+
+    @Test
+    void aChangeOfAReplacedObjectIsNotReported() {
+        // the list "x" of b loses to the text "x" of a, which was created first
+        CollabDocument a = new CollabDocument("a");
+        a.getText("x").insert(0, "T");
+        CollabDocument b = new CollabDocument("b");
+        b.getText("other").insert(0, "zz");
+        b.getList("x").add("L");
+        final CollabDocument c = new CollabDocument("c");
+        c.addListener(new CollabAdapter() {
+            @Override
+            public void inserted(SharedObject object, int index, String value, boolean remote) {
+                if (object instanceof SharedList) {
+                    assertEquals(object, c.getList(object.getName()));
+                }
+            }
+        });
+        // both arrive while a group is open, so what happened is told afterwards
+        c.beginGroup();
+        c.receiveAll(b.getLog());
+        c.receiveAll(a.getLog());
+        c.endGroup();
+        // the text takes over what the list held
+        assertEquals("LT", c.getText("x").toString());
+    }
 }

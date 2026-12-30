@@ -148,4 +148,118 @@ class ScriptDebuggerTest {
         e.eval(src);
         assertEquals("[4:<script>{}, 2:sq{n=4}, 3:sq{n=4, r=16}, 5:<script>{}]", seen.toString());
     }
+
+    private static int stops(final ScriptEngine e, String src, int line) {
+        final int[] n = new int[1];
+        ScriptDebugger d = new ScriptDebugger();
+        d.setBreakpoint(line);
+        d.setListener((x, l) -> {
+            n[0]++;
+            return ScriptDebugger.CONTINUE;
+        });
+        e.setDebugger(d);
+        e.eval(src);
+        return n[0];
+    }
+
+    @Test
+    void aBreakpointInALoopStopsOnEveryTurn() {
+        assertEquals(3, stops(ScriptEngine.javascript(),
+                "let t = 0;\nfor (let i = 0; i < 3; i++) {\n  t += i; t += 0;\n}", 3));
+        assertEquals(3, stops(ScriptEngine.python(), "t = 0\nfor i in [1, 2, 3]:\n    t += i; t += 0\n", 3));
+        assertEquals(1, stops(ScriptEngine.javascript(), "let t = 0; t = 1; t = 2", 1));
+    }
+
+    @Test
+    void functionsCalledFromJavaEachStop() {
+        ScriptEngine e = ScriptEngine.javascript();
+        e.eval("function f() { return 1; } function g() { return 2; }");
+        final int[] n = new int[1];
+        ScriptDebugger d = new ScriptDebugger();
+        d.setBreakpoint(1);
+        d.setListener((x, l) -> {
+            n[0]++;
+            assertEquals(1, x.getFrameCount());
+            return ScriptDebugger.CONTINUE;
+        });
+        e.setDebugger(d);
+        e.call("f");
+        e.call("g");
+        assertEquals(2, n[0]);
+    }
+
+    @Test
+    void anotherInterpretersLineStopsEachTime() {
+        final int[] n = new int[1];
+        ScriptDebugger d = new ScriptDebugger();
+        d.setBreakpoint(1);
+        d.setListener((x, l) -> {
+            n[0]++;
+            return ScriptDebugger.CONTINUE;
+        });
+        ScriptDebugger.Frames frames = new ScriptDebugger.Frames() {
+            @Override
+            public int count() {
+                return 1;
+            }
+
+            @Override
+            public String name(int frame) {
+                return "main";
+            }
+
+            @Override
+            public int line(int frame) {
+                return 1;
+            }
+
+            @Override
+            public java.util.Map<String, String> variables(int frame) {
+                return new java.util.HashMap<String, String>();
+            }
+        };
+        for (int i = 0; i < 3; i++) {
+            d.step(frames, 1);
+        }
+        assertEquals(3, n[0]);
+    }
+
+    @Test
+    void aStopOutlivesAThrowingFinally() {
+        ScriptEngine e = ScriptEngine.javascript();
+        ScriptDebugger d = new ScriptDebugger();
+        d.setBreakpoint(3);
+        d.setListener((x, l) -> ScriptDebugger.STOP);
+        e.setDebugger(d);
+        assertThrows(ScriptException.class, () -> e.eval(
+                "let r = 0;\ntry { try {\nr = 1;\n} finally { throw 'x' } } catch (e) { r = 2 }\nr"));
+    }
+
+    @Test
+    void variablesAreShownAsTheFrameSeesThem() {
+        ScriptEngine e = ScriptEngine.javascript();
+        e.set("host", new ScriptObject() {
+            @Override
+            public Object getMember(String name) {
+                return null;
+            }
+
+            @Override
+            public boolean setMember(String name, Object value) {
+                return false;
+            }
+        });
+        final List<java.util.Map<String, String>> seen = new ArrayList<java.util.Map<String, String>>();
+        ScriptDebugger d = new ScriptDebugger();
+        d.setBreakpoint(3);
+        d.setListener((x, l) -> {
+            seen.add(x.getVariables(0, true));
+            return ScriptDebugger.CONTINUE;
+        });
+        e.setDebugger(d);
+        e.eval("let x = 7; let a = [0]; for (let i = 0; i < 40; i++) { a = [a, a] }\n"
+                + "function f() { let x = host;\nreturn 1 }\nf()");
+        assertFalse(seen.get(0).containsKey("x"));
+        assertEquals("<too large to show>", seen.get(0).get("a"));
+    }
 }

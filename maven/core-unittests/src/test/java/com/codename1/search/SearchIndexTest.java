@@ -240,4 +240,15 @@ class SearchIndexTest extends UITestBase {
         assertEquals(1, ix.search("\"three cookie\"", 5).size());
         assertEquals(0, ix.search("\u0301", 5).size());
     }
+
+    @EdtTest
+    void wordFormsShareAStem() {
+        String[][] pairs = {{"agree", "agreed"}, {"agree", "agreeing"}, {"guarantee", "guaranteed"},
+            {"safe", "safely"}, {"love", "lovely"}, {"proceed", "proceeding"}, {"succeed", "succeeded"}};
+        for (String[] p : pairs) {
+            assertEquals(TextAnalyzer.stem(p[0]), TextAnalyzer.stem(p[1]), p[1]);
+        }
+        assertEquals("speed", TextAnalyzer.stem("speed"));
+        assertEquals("freed", TextAnalyzer.stem("freed"));
+    }
 }

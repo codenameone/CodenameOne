@@ -119,13 +119,21 @@ final class Lexer {
     static List<Token> tokenize(String src, boolean py, int[] origin) {
         Lexer l = new Lexer(src, py, origin);
         l.run();
+        for (int i = 0; i < l.out.size(); i++) {
+            Token t = l.out.get(i);
+            if (t.value instanceof StringBuilder) {
+                l.out.set(i, new Token(t.type, t.text, t.value.toString(), t.line, t.nl, t.pos, t.end, t.col));
+            }
+        }
         return l.out;
     }
 
     private ScriptException error(String m) {
-        int c = columnAt(at);
-        return new ScriptException("SyntaxError: " + m, line, c, origin[2] + at,
-                origin[2] + Math.min(src.length(), at + 1),
+        // an escape cut short leaves `at` past the end
+        int p = Math.min(at, src.length());
+        int c = columnAt(p);
+        return new ScriptException("SyntaxError: " + m, line, c, origin[2] + p,
+                origin[2] + Math.min(src.length(), p + 1),
                 new ScriptError("SyntaxError", m, line, c));
     }
 
@@ -349,6 +357,14 @@ final class Lexer {
         return false;
     }
 
+    /// Whether an exponent such as `e2` or `E-2` starts `ahead` characters on. `1.e2` is a
+    /// number, and `1.e` a member.
+    private boolean isExponent(int ahead) {
+        char e = peek(ahead);
+        char d = peek(ahead + 1);
+        return (e == 'e' || e == 'E') && (isDigit(d) || (d == '-' || d == '+') && isDigit(peek(ahead + 2)));
+    }
+
     private void number() {
         int start = at;
         if (src.charAt(at) == '0' && (peek(1) == 'x' || peek(1) == 'X' || peek(1) == 'b'
@@ -377,11 +393,10 @@ final class Lexer {
             char ch = src.charAt(at);
             if (isDigit(ch) || ch == '_') {
                 at++;
-            } else if (ch == '.' && !real && isDigitOrEnd(peek(1))) {
+            } else if (ch == '.' && !real && (isDigitOrEnd(peek(1)) || isExponent(1))) {
                 real = true;
                 at++;
-            } else if ((ch == 'e' || ch == 'E') && !exponent && (isDigit(peek(1))
-                    || (peek(1) == '-' || peek(1) == '+') && isDigit(peek(2)))) {
+            } else if (!exponent && isExponent(0)) {
                 real = true;
                 exponent = true;
                 at += 2;
@@ -553,8 +568,13 @@ final class Lexer {
             Token last = out.isEmpty() ? null : out.get(out.size() - 1);
             if (last != null && last.type == STR && (!nl || depth > 0)) {
                 // adjacent literals concatenate, across lines too inside brackets
-                out.set(out.size() - 1, new Token(STR, last.text, (String) last.value
-                        + sb, last.line, last.nl, last.pos, origin[2] + at, last.col));
+                // gathered in a builder, made a string by `run`: copying what is there for
+                // each one takes quadratic time
+                StringBuilder all = last.value instanceof StringBuilder ? (StringBuilder) last.value
+                        : new StringBuilder((String) last.value);
+                all.append(sb);
+                out.set(out.size() - 1, new Token(STR, last.text, all, last.line, last.nl,
+                        last.pos, origin[2] + at, last.col));
                 return;
             }
             out.add(token(STR, "", sb.toString(), startLine, nl));

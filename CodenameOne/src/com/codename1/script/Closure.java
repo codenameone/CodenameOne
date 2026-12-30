@@ -39,6 +39,8 @@ final class Closure extends Callable {
     final Scope scope;
     final Ctx ctx;
     final Object boundThis;
+    /// The names a Python function binds, see [Scope#locals].
+    java.util.Set<String> locals;
 
     Closure(String name, String[] params, int positional, Node[] defaults, Object[] fixedDefaults, String rest,
             Node body, boolean expressionBody, boolean arrow, Scope scope, Ctx ctx,
@@ -82,6 +84,7 @@ final class Closure extends Callable {
         }
         try {
             Scope s = new Scope(scope, true);
+            s.locals = locals;
             if (!c.py) {
                 s.declare("this", arrow ? boundThis : self, false);
             }

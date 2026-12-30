@@ -100,8 +100,6 @@ public final class ScriptDebugger {
     }
 
     private Frames foreign;
-    private int foreignPrevLine = -1;
-    private int foreignPrevDepth = -1;
 
     /// Called by an interpreter outside this package before each source line,
     /// with breakpoints, stepping and pausing decided as for a script.
@@ -119,10 +117,8 @@ public final class ScriptDebugger {
             return true;
         }
         int depth = frames.count();
-        boolean bp = breakpoints.contains(Integer.valueOf(line))
-                && !(line == foreignPrevLine && depth == foreignPrevDepth);
-        foreignPrevLine = line;
-        foreignPrevDepth = depth;
+        // every call is a line reached anew, the only line of a loop included
+        boolean bp = breakpoints.contains(Integer.valueOf(line));
         boolean stop = pauseRequested || bp
                 || mode == STEP_INTO
                 || mode == STEP_OVER && depth <= stepDepth
@@ -306,6 +302,7 @@ public final class ScriptDebugger {
         if (frame < 0 || frame >= scopes.size()) {
             return out;
         }
+        Set<String> hidden = new HashSet<String>();
         for (Scope s = scopes.get(scopes.size() - 1 - frame); s != null; s = s.parent) {
             if (s.parent == null && !globals) {
                 break;
@@ -313,7 +310,8 @@ public final class ScriptDebugger {
             for (Map.Entry<String, Object> e : s.vars.entrySet()) {
                 String k = e.getKey();
                 Object v = e.getValue();
-                if (out.containsKey(k) || "this".equals(k) || v instanceof ScriptObject) {
+                // a host object is left out, and still hides an outer variable of its name
+                if (!hidden.add(k) || "this".equals(k) || v instanceof ScriptObject) {
                     continue;
                 }
                 out.put(k, show(v));
@@ -363,14 +361,44 @@ public final class ScriptDebugger {
         }
     }
 
+    /// How much of a value is written out, in steps.
+    private static final int SHOW_STEPS = 20000;
+
+    /// A value as text, within a budget of its own: a small graph whose parts are shared can
+    /// have more paths through it than memory holds, and looking at it is not the script's
+    /// work to pay for.
     private String show(Object v) {
         if (v instanceof String) {
             return Ops.repr(v);
         }
-        return Ops.toStr(v, ctx != null && ctx.py);
+        if (ctx == null) {
+            return Ops.toStr(v, false);
+        }
+        long steps = ctx.steps;
+        long max = ctx.maxSteps;
+        ctx.steps = 0;
+        ctx.maxSteps = SHOW_STEPS;
+        try {
+            return Ops.toStr(v, ctx.py, ctx);
+        } catch (ScriptException e) {
+            return "<too large to show>";
+        } finally {
+            ctx.steps = steps;
+            ctx.maxSteps = max;
+        }
     }
 
-    void begin(Ctx c) {
+    /// A loop starts another turn: its first statement is a new stop, though it is on the
+    /// line the last turn ended on.
+    void turn() {
+        if (!paused) {
+            prevLine = -1;
+        }
+    }
+
+    /// - `script`: whether a script runs, which is a frame; a function called from Java
+    /// enters its own
+    void begin(Ctx c, boolean script) {
         ctx = c;
         names.clear();
         lines.clear();
@@ -379,7 +407,9 @@ public final class ScriptDebugger {
         prevLine = -1;
         prevDepth = -1;
         mode = CONTINUE;
-        enter("<script>", 1);
+        if (script) {
+            enter("<script>", 1);
+        }
     }
 
     void end() {

@@ -26,6 +26,7 @@ import com.codename1.script.Lexer.Token;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -50,32 +51,35 @@ final class JsParser extends Parser {
         return new JsParser(src, origin);
     }
 
+    /// Where each declared name is written, by its node.
+    private final Map<Node, Token> places = new IdentityHashMap<Node, Token>();
+
     /// Refuses a name declared twice in one block when `let` or `const` is one of the two.
     /// JavaScript finds this before anything runs. It is checked for each script, so
     /// evaluating a script again on the same engine declares its constants anew.
-    private static void checkDeclarations(List<Node> body) {
+    private void checkDeclarations(List<Node> body) {
         Map<String, Boolean> lexical = new HashMap<String, Boolean>();
         for (Node n : body) {
             if (n instanceof Node.Decl) {
                 Node.Decl d = (Node.Decl) n;
                 for (Node t : d.targets) {
-                    declared(t, !"var".equals(d.kind), d.line, lexical);
+                    declared(t, !"var".equals(d.kind), lexical);
                 }
             }
         }
     }
 
-    private static void declared(Node target, boolean lex, int line, Map<String, Boolean> lexical) {
+    private void declared(Node target, boolean lex, Map<String, Boolean> lexical) {
         if (target instanceof Node.ArrayLit) {
             for (Node t : ((Node.ArrayLit) target).items) {
-                declared(t, lex, line, lexical);
+                declared(t, lex, lexical);
             }
         } else if (target instanceof Node.Name) {
             String n = ((Node.Name) target).name;
             Boolean before = lexical.put(n, Boolean.valueOf(lex));
             if (before != null && (lex || before.booleanValue())) {
                 String m = "Identifier '" + n + "' has already been declared";
-                throw new ScriptException("SyntaxError: " + m, line, new ScriptError("SyntaxError", m));
+                throw error(m, places.get(target));
             }
         }
     }
@@ -170,9 +174,9 @@ final class JsParser extends Parser {
             }
             if ("function".equals(w) && peek(1).type == Lexer.NAME) {
                 next();
-                String n = name();
-                Node f = function(line, n);
-                return new Node.Decl(line, "var", new Node[] {new Node.Name(line, n)},
+                Node declared = declaredName();
+                Node f = function(line, ((Node.Name) declared).name);
+                return new Node.Decl(line, "var", new Node[] {declared},
                         new Node[] {f}, true);
             }
             if ("if".equals(w)) {
@@ -249,7 +253,7 @@ final class JsParser extends Parser {
             if (is("[")) {
                 target = pattern();
             } else {
-                target = new Node.Name(line(), name());
+                target = declaredName();
             }
             targets.add(target);
             hoist(kw.text, target);
@@ -258,12 +262,20 @@ final class JsParser extends Parser {
         return new Node.Decl(kw.line, kw.text, nodes(targets), nodes(values), false);
     }
 
+    /// A name being declared, whose place is kept for the error that declares it twice.
+    private Node declaredName() {
+        Token t = peek();
+        Node n = new Node.Name(t.line, name());
+        places.put(n, t);
+        return n;
+    }
+
     /// `[a, b]` destructuring.
     private Node pattern() {
         int line = expect("[").line;
         List<Node> items = new ArrayList<Node>();
         while (!is("]")) {
-            items.add(new Node.Name(line(), name()));
+            items.add(declaredName());
             if (!accept(",")) {
                 break;
             }

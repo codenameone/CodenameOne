@@ -31,12 +31,12 @@ paragraph number, a cell, or anything else that lets you scroll to the hit.
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DeviceSearchSnippets.java[tag=device-search-index,indent=0]
 ----
 
-A passage that has more of the query's words ranks above one that repeats a single
-word. A phrase in quotation marks has to occur for a document to be found. The last word
+A passage scores higher for each more of the query's words it has, so it usually ranks
+above one that repeats a single word. A phrase in quotation marks has to occur for a document to be found. The last word
 also matches as the start of a longer one, so results follow the typing, and `*` asks for
 that on any word. Case, accents, and common English endings make no difference.
 
-The best passage decides a document's rank, and a word in a title or a heading
+A document ranks by its best passage, and other matching passages add a little. A word in a title or a heading
 counts for more than one in the body. `setBoost` changes the weights.
 `searchPassages` returns every matching passage instead of one hit for each document.
 

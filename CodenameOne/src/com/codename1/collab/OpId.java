@@ -78,6 +78,15 @@ public final class OpId implements Comparable<OpId> {
             if (c == ',' || c == '=' || c == '\\' || c == '\t' || c == '\n' || c == '\r') {
                 return false;
             }
+            if (c >= 0xD800 && c <= 0xDFFF) {
+                // half a character on its own does not survive UTF-8, and an id that changes
+                // on the way is another replica's
+                if (c >= 0xDC00 || i + 1 == replica.length() || replica.charAt(i + 1) < 0xDC00
+                        || replica.charAt(i + 1) > 0xDFFF) {
+                    return false;
+                }
+                i++; //NOPMD AvoidReassigningLoopVariables - past the second half
+            }
         }
         return true;
     }

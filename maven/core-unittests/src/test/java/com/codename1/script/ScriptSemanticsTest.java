@@ -582,9 +582,118 @@ class ScriptSemanticsTest {
             "'{:+}'.format('a')", "'{:#c}'.format(65)"}) {
             raises("ValueError", bad);
         }
+        py("1.e+16|1.e+16|1.5", "'{:#}|{:#,}|{:#}'.format(1e16, 1e16, 1.5)");
         py("****1", "'{:*=#5}'.format(1)");
         for (String large : new String[] {"int(1e100)", "'%d' % 1e19", "round(-1e300)"}) {
             raises("OverflowError", large);
         }
+    }
+
+    @Test
+    void pythonCallsNeedTheirArguments() {
+        for (String s : new String[] {"[].append()", "len()", "[1].insert(0)", "round()", "'a'.join()",
+            "int(None)", "float(None)", "round(ndigits=1)", "math.hypot('a')"}) {
+            raises("TypeError", "import math\n    " + s);
+        }
+        py("0 0.0 False [] 1 2", "'%s %s %s %s %s %s' % (int(), float(), bool(), list(), {'a': 1}.get('a'), round(number=2.4))");
+    }
+
+    @Test
+    void roundingKeepsEveryDigit() {
+        py("100000000000000010 -20 20 40 0", "'%d %d %d %d %d' % (round(100000000000000006, -1),"
+                + " round(-25, -1), round(15, -1), round(35, -1), round(5000000000000000000, -19))");
+        py("0.0 -0.0 0.0", "'%s %s %s' % (round(1.0, -309), round(-1.0, -400), round(1.0, -308))");
+        raises("OverflowError", "round(9223372036854775807, -1)");
+        raises("OverflowError", "round(6000000000000000000, -19)");
+    }
+
+    @Test
+    void mathRefusesWhatItCannotAnswer() {
+        for (String s : new String[] {"log10(0)", "asin(2)", "acos(-1.5)", "log(8, 0)", "sin(float('inf'))"}) {
+            raises("ValueError", "import math\n    math." + s);
+        }
+        js("13,0,5,4.9999999999999995e+200", "[Math.hypot(3, 4, 12), Math.hypot(), Math.hypot(-5), Math.hypot(3e200, 4e200)].join()");
+    }
+
+    @Test
+    void pythonBitwiseNeedsIntegers() {
+        for (String s : new String[] {"1.5 & 1", "1 | 2.0", "1 ^ 1.0", "1.0 << 2", "4 >> 1.0"}) {
+            raises("TypeError", s);
+        }
+        py("1 True", "'%s %s' % (5 & True, True & True)");
+    }
+
+    @Test
+    void aFunctionsVariablesAreItsOwnFromTheStart() {
+        py("caught 1", "x = 1\ndef f():\n    y = x\n    x = 2\n    return y\n"
+                + "try:\n    f()\n    r = 'wrong'\nexcept NameError:\n    r = 'caught'\nr + ' ' + str(x)");
+        py("caught", "def f():\n    x = 1\n    del x\n    return x\n"
+                + "try:\n    f()\n    r = 'wrong'\nexcept UnboundLocalError:\n    r = 'caught'\nr");
+        // what is not assigned here, or is declared, is still found further out
+        py("1 5 3", "x = 1\ny = 1\ndef f():\n    def g():\n        global y\n        y = y + 4\n    g()\n"
+                + "    n = 2\n    def h():\n        nonlocal n\n        n += 1\n    h()\n    return '%d %d %d' % (x, y, n)\nf()");
+        raises("NameError", "del nothing");
+    }
+
+    @Test
+    void repeatingInPlaceKeepsTheList() {
+        py("[1, 1, 1] [1, 1, 1] []", "a = [1]\nb = a\na *= 3\nbox = [[2]]\nc = box[0]\nbox[0] *= 0\n'%s %s %s' % (a, b, c)");
+    }
+
+    @Test
+    void aFinallyHidesNoLimit() {
+        final ScriptEngine e = ScriptEngine.javascript();
+        e.setMaxSteps(10000);
+        assertThrows(ScriptException.class, () -> e.eval(
+                "function f(){try{while(true){}}finally{return 42}} f()"));
+        js("42", "function f(){try{throw 'x'}finally{return 42}} f()");
+    }
+
+    @Test
+    void deleteLeavesAVariable() {
+        js("false,number,true", "let x = 1; let r = delete x; [r, typeof x, delete nothing].join()");
+    }
+
+    @Test
+    void literalsReadAsWritten() {
+        js("100,100", "[1.e2, 1.0e2].join()");
+        py("100.0 0.5", "'%s %s' % (1.e2, 5.e-1)");
+        js("caught", "let r = 'read'; try { JSON.parse('\\u000b1') } catch (e) { r = 'caught' } r");
+        // adjacent literals are joined once, not copied for each
+        final StringBuilder many = new StringBuilder();
+        for (int i = 0; i < 300000; i++) {
+            many.append("'x' ");
+        }
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> {
+            assertEquals(300000, String.valueOf(ScriptEngine.python().eval(many.toString())).length());
+        });
+    }
+
+    @Test
+    void syntaxErrorsNameAPlaceInTheSource() {
+        for (String s : new String[] {"'\\u", "'\\x"}) {
+            for (ScriptEngine e : new ScriptEngine[] {ScriptEngine.javascript(), ScriptEngine.python()}) {
+                ScriptException x = assertThrows(ScriptException.class, () -> e.compile(s));
+                assertTrue(x.getStartOffset() <= x.getEndOffset() && x.getEndOffset() <= s.length(), s);
+            }
+        }
+        ScriptException x = assertThrows(ScriptException.class,
+                () -> ScriptEngine.javascript().compile("let x=1; let x=2"));
+        assertEquals("14 13 14", x.getColumn() + " " + x.getStartOffset() + " " + x.getEndOffset());
+    }
+
+    @Test
+    void aValueNestedTooDeeplyForJavaIsRefused() {
+        assertThrows(ScriptException.class, () -> ScriptEngine.python().eval(
+                "x = range(1)\nfor i in range(1200):\n    x = [x]\nx"));
+    }
+
+    @Test
+    void paddingCopiesNoMoreThanItAdds() {
+        final ScriptEngine e = ScriptEngine.javascript();
+        e.setMaxSteps(30000000);
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> {
+            e.eval("var f = 'x'.repeat(1000000); for (var i = 0; i < 1000000; i++) { ''.padStart(1, f) }");
+        });
     }
 }

@@ -187,7 +187,7 @@ final class Json {
     }
 
     private void ws() {
-        while (at < s.length() && s.charAt(at) <= ' ') {
+        while (at < s.length() && " \t\r\n".indexOf(s.charAt(at)) >= 0) {
             at++;
         }
     }

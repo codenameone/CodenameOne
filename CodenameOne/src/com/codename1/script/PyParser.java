@@ -25,12 +25,19 @@ package com.codename1.script;
 import com.codename1.script.Lexer.Token;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /// Parses the Python subset into `Node`s.
 final class PyParser extends Parser {
     private static final String[] AUG = {"+=", "-=", "*=", "/=", "//=", "%=", "**=", "&=",
         "|=", "^=", "<<=", ">>="};
+
+    /// The names the function being read binds, and those it declares `global` or `nonlocal`;
+    /// null outside a function.
+    private Set<String> bound;
+    private Set<String> outer;
 
     PyParser(String src) {
         this(src, start());
@@ -43,6 +50,29 @@ final class PyParser extends Parser {
     @Override
     Parser sub(String src, int[] origin) {
         return new PyParser(src, origin);
+    }
+
+    /// Notes what assigning to `target` makes a local variable of the function.
+    private void binds(Node target) {
+        if (bound == null) {
+            return;
+        }
+        if (target instanceof Node.Name) {
+            bound.add(((Node.Name) target).name);
+        } else if (target instanceof Node.Spread) {
+            binds(((Node.Spread) target).e);
+        } else if (target instanceof Node.ArrayLit) {
+            for (Node n : ((Node.ArrayLit) target).items) {
+                binds(n);
+            }
+        }
+    }
+
+    private String binds(String name) {
+        if (bound != null) {
+            bound.add(name);
+        }
+        return name;
     }
 
     Node program() {
@@ -121,6 +151,7 @@ final class PyParser extends Parser {
             if ("for".equals(w)) {
                 next();
                 Node target = targetList();
+                binds(target);
                 expect("in");
                 Node items = tupleOrExpr();
                 Node body = suite();
@@ -130,7 +161,7 @@ final class PyParser extends Parser {
             }
             if ("def".equals(w)) {
                 next();
-                String n = name();
+                String n = binds(name());
                 Node f = function(line, n);
                 out.add(new Node.Decl(line, "def", new Node[] {new Node.Name(line, n)},
                         new Node[] {f}, false));
@@ -205,7 +236,7 @@ final class PyParser extends Parser {
                 }
                 ty = l.toArray(new String[l.size()]);
                 if (accept("as")) {
-                    n = name();
+                    n = binds(name());
                 }
             }
             types.add(ty);
@@ -263,10 +294,23 @@ final class PyParser extends Parser {
         if (accept("->")) {
             expression();
         }
-        Node body = suite();
+        Set<String> wasBound = bound;
+        Set<String> wasOuter = outer;
+        bound = new HashSet<String>();
+        outer = new HashSet<String>();
+        Node body;
+        Set<String> locals = bound;
+        try {
+            body = suite();
+            locals.removeAll(outer);
+        } finally {
+            bound = wasBound;
+            outer = wasOuter;
+        }
         Node.FuncLit f = new Node.FuncLit(line, n, params.toArray(new String[params.size()]),
                 nodes(defaults), rest, body, false, false);
         f.positional = positional;
+        f.locals = locals;
         return f;
     }
 
@@ -313,6 +357,9 @@ final class PyParser extends Parser {
                 do {
                     names.add(name());
                 } while (accept(","));
+                if (outer != null) {
+                    outer.addAll(names);
+                }
                 return new Node.Outer(line, "global".equals(w), names.toArray(new String[names.size()]));
             }
             if ("import".equals(w)) {
@@ -320,7 +367,9 @@ final class PyParser extends Parser {
                 List<Node> l = new ArrayList<Node>();
                 do {
                     String m = name();
-                    l.add(new Node.Import(line, m, accept("as") ? name() : null, null, null));
+                    String as = accept("as") ? name() : null;
+                    binds(as == null ? m : as);
+                    l.add(new Node.Import(line, m, as, null, null));
                 } while (accept(","));
                 return new Node.Block(line, nodes(l), false);
             }
@@ -335,8 +384,11 @@ final class PyParser extends Parser {
                     if (paren && is(")")) {
                         break;
                     }
-                    names.add(name());
-                    aliases.add(accept("as") ? name() : null);
+                    String from = name();
+                    String as = accept("as") ? name() : null;
+                    binds(as == null ? from : as);
+                    names.add(from);
+                    aliases.add(as);
                 } while (accept(","));
                 if (paren) {
                     expect(")");
@@ -353,6 +405,7 @@ final class PyParser extends Parser {
                             || what instanceof Node.Slice || what instanceof Node.Member)) {
                         throw error("cannot delete expression");
                     }
+                    binds(what);
                     l.add(new Node.Delete(line, what));
                 } while (accept(","));
                 return new Node.Block(line, nodes(l), false);
@@ -380,11 +433,13 @@ final class PyParser extends Parser {
                 if (!isTarget(target)) {
                     throw error("cannot assign to expression");
                 }
+                binds(target);
             }
             return new Node.ExprStmt(line, new Node.AssignAll(line, nodes(targets), value));
         }
         if (accept(":")) {
             // an annotated assignment: x: int = 3
+            binds(first);
             expression();
             if (accept("=")) {
                 return new Node.ExprStmt(line, new Node.Assign(line, first, null,
@@ -399,6 +454,7 @@ final class PyParser extends Parser {
                     throw error("illegal expression for augmented assignment");
                 }
                 next();
+                binds(first);
                 return new Node.ExprStmt(line, new Node.Assign(line, first,
                         a.substring(0, a.length() - 1), tupleOrExpr()));
             }
@@ -467,7 +523,7 @@ final class PyParser extends Parser {
         if (peek().type == Lexer.NAME && peek(1).is(":=")) {
             Token n = next();
             next();
-            return new Node.Assign(n.line, new Node.Name(n.line, n.text), null, expression());
+            return new Node.Assign(n.line, new Node.Name(n.line, binds(n.text)), null, expression());
         }
         return expression();
     }

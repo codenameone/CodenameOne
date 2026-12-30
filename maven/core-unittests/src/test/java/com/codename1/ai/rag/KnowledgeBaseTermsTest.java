@@ -34,4 +34,9 @@ class KnowledgeBaseTermsTest {
     void wordsToLeaveOutAreRecognizedBeforeTheyAreStemmed() {
         assertEquals(Arrays.asList("budget"), KnowledgeBase.terms("Where is the budget?"));
     }
+
+    @Test
+    void anAccentDoesNotKeepAPluralApart() {
+        assertEquals(KnowledgeBase.terms("caf\u00e9"), KnowledgeBase.terms("caf\u00e9s"));
+    }
 }

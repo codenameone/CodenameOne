@@ -83,7 +83,7 @@ final class ScriptError implements ScriptObject {
         if ("RuntimeError".equals(t)) {
             return "RecursionError".equals(type) || "NotImplementedError".equals(type);
         }
-        return false;
+        return "NameError".equals(t) && "UnboundLocalError".equals(type);
     }
 
     @Override

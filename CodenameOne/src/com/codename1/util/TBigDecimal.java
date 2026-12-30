@@ -2124,16 +2124,26 @@ class TBigDecimal {
         }
         int bitLength = this.bitLength;
         int decimalDigits = 1; // the precision to be calculated
-        double doubleUnsc = 1;  // intVal in 'double'
 
         if (bitLength < 1024) {
             // To calculate the precision for small numbers
             if (bitLength >= 64) {
-                doubleUnsc = getUnscaledValue().doubleValue();
-            } else if (bitLength >= 1) {
-                doubleUnsc = smallValue;
+                // the logarithm of a value just under a power of ten rounds up to it
+                TBigInteger unscaled = getUnscaledValue().abs();
+                decimalDigits += MathUtil.log10(unscaled.doubleValue());
+                if (unscaled.compareTo(TMultiplication.powerOf10(decimalDigits)) >= 0) {
+                    decimalDigits++;
+                } else if (unscaled.compareTo(TMultiplication.powerOf10(decimalDigits - 1)) < 0) {
+                    decimalDigits--;
+                }
+            } else {
+                // counted on the negative side, which has room for every long
+                long rest = smallValue > 0 ? -smallValue : smallValue;
+                while (rest <= -10) {
+                    rest /= 10;
+                    decimalDigits++;
+                }
             }
-            decimalDigits += MathUtil.log10(Math.abs(doubleUnsc));
         } else {
             // (bitLength >= 1024)
             /* To calculate the precision for large numbers
@@ -3119,7 +3129,7 @@ class TBigDecimal {
                     signum(fraction) * (5 + compRem),
                     mc.getRoundingMode());
             // If after to add the increment the precision changed, we normalize the size
-            if (MathUtil.log10(Math.abs(integer)) >= mc.getPrecision()) {
+            if (Math.abs(integer) >= LONG_TEN_POW[mc.getPrecision()]) {
                 integer /= 10;
                 newScale--;
             }

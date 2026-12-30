@@ -176,14 +176,14 @@ public final class ScriptEngine {
         int flow = ctx.flow;
         Object ret = ctx.ret;
         int depth = ctx.depth;
-        ScriptDebugger dbg = outer && program != null ? ctx.debugger : null;
+        ScriptDebugger dbg = outer ? ctx.debugger : null;
         if (outer) {
             running = true;
             ctx.begin();
         }
         ctx.flow = Ctx.NORMAL;
         if (dbg != null) {
-            dbg.begin(ctx);
+            dbg.begin(ctx, program != null);
         }
         try {
             if (program != null) {
@@ -416,8 +416,12 @@ public final class ScriptEngine {
 
     @SuppressWarnings("unchecked")
     private void hostRanges(Object v, Map<Object, Object> seen, int nest) {
-        if (nest > Ops.MAX_NEST || seen.put(v, v) != null) {
+        if (seen.put(v, v) != null) {
             return;
+        }
+        if (nest > Ops.MAX_NEST) {
+            // not left as it is: a range further in is a class Java does not know
+            throw ctx.error(py ? "RecursionError" : "RangeError", "the value is nested too deeply", 0);
         }
         if (v instanceof List) {
             List<Object> l = (List<Object>) v;
