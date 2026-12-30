@@ -2797,6 +2797,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
         accessibilityContainer = (HTMLElement)document.createElement("div");
         accessibilityContainer.setAttribute("id", "cn1-accessibility-tree");
         accessibilityContainer.setAttribute("role", "application");
+        if (isDesktop()) {
+            // Form.keyPressed moves the focus on Tab. The bridge keeps the browser from doing so too.
+            accessibilityContainer.setAttribute("data-cn1-tab-order", "true");
+        }
         accessibilityContainer.getStyle().setCssText("position:absolute;left:0;top:0;width:100%;height:100%;overflow:hidden;pointer-events:none;z-index:2147483646;");
         outputCanvas.getParentNode().insertBefore(accessibilityContainer, outputCanvas);
         // The text layer sits above the canvas but below the semantic tree. It carries the

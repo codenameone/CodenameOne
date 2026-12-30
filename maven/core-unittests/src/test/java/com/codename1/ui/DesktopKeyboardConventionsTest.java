@@ -79,6 +79,36 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         assertSame(button(f, 1), f.getFocused(), "Tab must advance focus to the next component");
     }
 
+    /** Whether a ring is drawn in a component. */
+    private boolean ringed(Component c) {
+        // It is painted at its place in the form, which a smaller image would leave outside.
+        Image i = Image.createImage(c.getComponentForm().getWidth(), c.getComponentForm().getHeight());
+        int before = implementation.getRoundRects();
+        c.paintComponent(i.getGraphics(), true);
+        return implementation.getRoundRects() > before;
+    }
+
+    @FormTest
+    void theKeyboardShowsWhereItIsUntilAPointerIsUsed() {
+        implementation.setDesktop(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+
+        f.setFocused(button(f, 0));
+        assertFalse(ringed(button(f, 0)), "focus nobody moved by keyboard has no ring");
+        f.keyPressed(KEY_TAB);
+        DisplayTest.flushEdt();
+        assertTrue(ringed(button(f, 1)), "Tab shows where it went");
+        assertFalse(ringed(button(f, 0)), "and nowhere else");
+        f.keyPressed(KEY_TAB);
+        DisplayTest.flushEdt();
+        assertFalse(ringed(button(f, 1)), "the ring goes along");
+        assertTrue(ringed(button(f, 2)));
+        f.pointerPressed(1, 1);
+        assertFalse(ringed(button(f, 2)), "a pointer needs none");
+    }
+
     @FormTest
     void shiftTabMovesFocusBackwardOnDesktop() {
         implementation.setDesktop(true);

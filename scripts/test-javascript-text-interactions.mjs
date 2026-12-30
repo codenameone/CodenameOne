@@ -122,6 +122,7 @@ canvas.dispatchEvent = e => { relayed.push(e.type); listeners[e.type](e); };
 vm.runInContext('function installTextSelection() {}\n' + extract('installNativeTextInteractions'), context);
 context.installNativeTextInteractions();
 text.tagName = 'TEXTAREA';
+text.addEventListener = canvas.addEventListener = () => {};
 const tab = Object.assign(event('keydown', text), { key: 'Tab' });
 listeners.keydown(tab);
 assert.equal(tab.defaultPrevented, true, 'cancel native Tab synchronously so CN1 chooses the next field');
@@ -160,9 +161,10 @@ for (const focusEnd of [false, true]) {
   context.global.getSelection = () => ({isCollapsed: false,
     anchorNode: {parentNode: focusEnd ? otherRun : text}, focusNode: {parentNode: focusEnd ? text : otherRun}});
   touch('touchstart', 100);
-  assert.equal(touch('touchmove', 70).defaultPrevented, false);
+  assert.equal(touch('touchmove', 70).defaultPrevented, true);
   touch('touchend', 70, false);
-  assert.deepEqual(relayed, [], 'either endpoint of a cross-run selection keeps its touch handle');
+  assert.deepEqual(relayed, ['touchstart', 'touchmove', 'touchend'], 'a swipe over selected text that is only read scrolls the page');
+  relayed.length = 0;
 }
 context.global.getSelection = () => null;
 text.tagName = 'TEXTAREA';
@@ -242,7 +244,7 @@ const bridgeStart = source.indexOf("  hostBridge.register('__cn1_jso_bridge__',"
 const bridgeEnd = source.indexOf('\n  });', bridgeStart) + '\n  });'.length;
 vm.runInContext(source.slice(bridgeStart, bridgeEnd), context);
 let focusCalls = 0;
-const semanticTarget = { closest: selector => selector === '#cn1-accessibility-tree', focus() { focusCalls++; } };
+const semanticTarget = { tagName: 'DIV', closest: selector => selector === '#cn1-accessibility-tree', focus() { focusCalls++; } };
 for (const [tagName, readOnly, disabled, shouldFocus] of [
   ['INPUT', false, false, false], ['TEXTAREA', false, false, false],
   ['INPUT', true, false, true], ['TEXTAREA', true, false, true],
@@ -255,6 +257,20 @@ for (const [tagName, readOnly, disabled, shouldFocus] of [
   assert.equal(focusCalls, shouldFocus ? 1 : 0, `${tagName} readonly=${readOnly} disabled=${disabled} focus handoff`);
 }
 console.log('PASS semantic focus protection only applies to editable native controls');
+
+// The worker moved the focus, so it must not hear of that as if the user had: after a quick
+// second Tab the late answer took the focus back.
+{
+  doc.activeElement = null;
+  messages.length = 0;
+  const button = { tagName: 'DIV', getAttribute: () => null, closest: selector => selector === '#cn1-accessibility-tree',
+    focus() { callback(event('focus', button, button)); } };
+  bridge({ kind: 'method', member: 'focus', receiver: button });
+  assert.equal(messages.length, 0, 'focus given by the worker is not reported back to it');
+  button.focus();
+  assert.equal(messages.pop().args[0].type, 'focus', 'focus moved by the user or a screen reader is');
+}
+console.log('PASS focus given by the worker is not echoed');
 
 // A browser selection owns its entire gesture even after leaving the glyphs.
 for (const prefix of ['mouse', 'pointer']) {
@@ -289,7 +305,8 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
         return !e.defaultPrevented; } };
     return el;
   }
-  const page = { activeElement: null, getElementById: () => screen,
+  const semantic = { on: null, within: { id: 'button' }, getAttribute: () => semantic.on, contains: el => el === semantic.within };
+  const page = { activeElement: null, body: { id: 'body' }, getElementById: id => id === 'cn1-accessibility-tree' ? semantic : screen,
     execCommand(command, ui, value) { typed.push(command + ' ' + (value || '')); } };
   const screen = element('codenameone-canvas'), editor = element('', 'cn1-edit-string');
   class InputEvent {
@@ -307,7 +324,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
       setTimeout(fn) { timers.push(fn); return timers.length; }, addEventListener(type, fn) { windowListeners[type] = fn; } } };
   vm.createContext(fields);
   vm.runInContext(['numberText', 'isFieldEditor', 'beginFieldSwitch', 'isCommandKey', 'belongsToNextField', 'holdForNextField', 'takeKeeperText', 'holdText',
-    'installFieldSwitch', 'typeInto', 'replayForNextField', 'endFieldSwitch'].map(extract).join('\n'), fields);
+    'frameworkOwnsTab', 'installFieldSwitch', 'typeInto', 'replayForNextField', 'endFieldSwitch'].map(extract).join('\n'), fields);
   fields.installFieldSwitch();
   const send = (type, target, data) => {
     const e = new InputEvent(type, Object.assign({ target }, data));
@@ -315,6 +332,19 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
     return e;
   };
   const switched = value => { typed.length = 0; answers.__cn1_field_switched__(value); return typed.join(); };
+
+  // Where the framework moves the focus, the browser must not move it as well.
+  for (const on of [null, 'true']) {
+    semantic.on = on;
+    for (const target of [screen, page.body, semantic.within]) {
+      const tab = send('keydown', target, { key: 'Tab', code: 'Tab' });
+      assert.equal(tab.defaultPrevented, on === 'true', 'one step for each Tab');
+      assert.equal(tab.stopped, false, 'the worker hears of it');
+    }
+    assert.equal(send('keydown', { id: 'outside' }, { key: 'Tab', code: 'Tab' }).defaultPrevented, false, 'a page around the app keeps its Tab');
+    assert.equal(send('keydown', screen, { key: 'Tab', code: 'Tab', ctrlKey: true }).defaultPrevented, false, 'and the browser its shortcuts');
+  }
+  semantic.on = null;
 
   editor.focus();
   assert.equal(send('pointerdown', screen).stopped, false, 'the click itself goes through');

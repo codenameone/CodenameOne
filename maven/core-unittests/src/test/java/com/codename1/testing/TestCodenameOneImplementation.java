@@ -3233,7 +3233,15 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public void drawRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {
+        roundRects++;
     }
+
+    /// How many outlines with round corners were drawn so far.
+    public int getRoundRects() {
+        return roundRects;
+    }
+
+    private int roundRects;
 
     @Override
     public void fillRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {

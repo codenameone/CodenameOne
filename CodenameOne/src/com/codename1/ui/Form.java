@@ -4355,8 +4355,30 @@ public class Form extends Container implements TopLevelContainer {
             return false;
         }
         setFocused(next);
-        next.scrollRectToVisible(0, 0, next.getWidth(), next.getHeight(), next);
+        // What is made of several components and acts as one is seen as one.
+        Component ring = next;
+        for (Component c = next.getParent(); c != null && c.getLeadComponent() == next; c = c.getParent()) { //NOPMD CompareObjectsWithEquals
+            ring = c;
+        }
+        showFocusRing(ring);
+        ring.scrollRectToVisible(0, 0, ring.getWidth(), ring.getHeight(), ring);
         return true;
+    }
+
+    /// The component a keyboard went to with Tab, which says so by a ring around it. Themes for
+    /// phones style no focus, so without the ring nobody could tell where the keyboard is.
+    private Component focusRing;
+
+    /// Moves the ring to a component, or takes it away for null: a pointer needs none.
+    private void showFocusRing(Component to) {
+        Component was = focusRing;
+        focusRing = to;
+        if (was != null && was != to) { //NOPMD CompareObjectsWithEquals
+            was.setFocusRing(false);
+        }
+        if (to != null) {
+            to.setFocusRing(true);
+        }
     }
 
     /// Escape on an ordinary form: the back command when there is one, nothing otherwise.
@@ -4563,6 +4585,7 @@ public class Form extends Container implements TopLevelContainer {
     /// {@inheritDoc}
     @Override
     public void pointerPressed(int x, int y) {
+        showFocusRing(null);
         // Device-input dispatch happens here, at the form level, so it works uniformly for every
         // component (including ones such as Button that override pointerPressed without calling
         // super). A secondary (right / stylus barrel) button press is a context menu request; if a

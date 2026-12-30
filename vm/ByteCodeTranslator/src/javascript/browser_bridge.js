@@ -2612,6 +2612,15 @@
     }, true);
   }
 
+  // Whether the framework decides where a Tab on this element leads: on the canvas, on nothing
+  // in particular and in the semantic tree, unless this is a device without desktop focus.
+  function frameworkOwnsTab(el) {
+    var doc = global.document;
+    var tree = doc.getElementById('cn1-accessibility-tree');
+    return !!(tree && el && tree.getAttribute('data-cn1-tab-order') === 'true'
+        && (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas' || tree.contains(el)));
+  }
+
   function installFieldSwitch() {
     var doc = global.document;
     if (!doc || !global.addEventListener || doc.__cn1FieldSwitch) return;
@@ -2641,6 +2650,10 @@
           event.preventDefault();
           event.__cn1FieldTab = isFieldEditor(el);
           beginFieldSwitch(el);
+        } else if (frameworkOwnsTab(el)) {
+          // The worker moves the focus on by one. The browser would move it by another, and
+          // every second component would be skipped.
+          event.preventDefault();
         }
       }
     }
@@ -2735,6 +2748,9 @@
     return editable && (key.length === 1 || (!key && (code === 0 || code >= 48 && code <= 90)));
   }
 
+  // The semantic element that takes the focus because the worker says so, while it does.
+  var mirroredFocus = null;
+
   function makeWorkerCallback(callbackId) {
     if (workerCallbackProxies[callbackId]) {
       return workerCallbackProxies[callbackId];
@@ -2747,6 +2763,7 @@
       // The editor moves on to the next field. The key listeners of the window would have the
       // form move the focus as well, and skip a field.
       if (event && event.__cn1FieldTab && event.currentTarget !== event.target) return;
+      if (event && event.type === 'focus' && mirroredFocus && event.target === mirroredFocus) return;
       var nativeText = nativeSelectionElement(event && event.target);
       if (!nativeText && event && event.type === 'copy' && global.getSelection) {
         var selection = global.getSelection();
@@ -3264,7 +3281,15 @@
         && receiver && typeof receiver.focus === 'function') {
       // The field the user has just left must not get the keyboard back.
       if (fieldSwitch && isFieldEditor(receiver)) return null;
-      receiver.focus({ preventScroll: true });
+      // The worker knows where it put the focus. Hearing of it later, after another Tab, it
+      // would take the focus back there.
+      mirroredFocus = receiver.closest && receiver.closest('#cn1-accessibility-tree')
+          && !/^(INPUT|TEXTAREA)$/.test(receiver.tagName) ? receiver : null;
+      try {
+        receiver.focus({ preventScroll: true });
+      } finally {
+        mirroredFocus = null;
+      }
       return null;
     }
     if (member === 'cn1ReplaceValue') {
