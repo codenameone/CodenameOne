@@ -1,5 +1,7 @@
 // Run against scripts/build-javascript-selection-fixture.sh's output.
 // NODE_PATH may point to an existing Playwright installation.
+// Not run by CI. Written when labels and read-only text were prepared for the browser's selection
+// in advance, which its cases for those still expect; see scripts/test-javascript-field-editing.mjs.
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';

@@ -1922,6 +1922,14 @@ bindNative([
   return null;
 });
 
+// A press landed on text that can be selected; the browser selects it from here on.
+bindNative([
+  "cn1_com_codename1_impl_html5_HTML5Implementation__selectText_int_int_boolean_java_lang_String"
+], function*(clientX, clientY, touch, runs) {
+  yield jvm.invokeHostNative("__cn1_select_text__", [clientX, clientY, touch ? 1 : 0, jvm.toNativeString(runs)]);
+  return null;
+});
+
 // The iframe's window lives on the main thread, so posting to its page and telling its
 // messages from those of other windows both happen there.
 bindNative([
@@ -2269,6 +2277,53 @@ bindNative([
 ], function*(el) {
   const error = yield jvm.invokeHostNative("__cn1_media_play__", [{ el: jvm.unwrapJsValue(el) }]);
   return error == null ? null : jvm.createStringLiteral(String(error));
+});
+
+// WebAudioSoundPool and HTML5AudioOutput: Web Audio exists on the page alone, which knows pools,
+// clips, voices and contexts by number. What a frame of a game waits for is only the message.
+bindNative(["cn1_com_codename1_impl_html5_WebAudioSoundPool_open_R_int"], function*() {
+  return (yield jvm.invokeHostNative("__cn1_sound_open__", [])) | 0;
+});
+
+bindNative(["cn1_com_codename1_impl_html5_WebAudioSoundPool_load_int_byte_1ARRAY_R_int"], function*(pool, data) {
+  return (yield jvm.invokeHostNative("__cn1_sound_load__", [{ pool: pool | 0, data: Int8Array.from(data) }])) | 0;
+});
+
+bindNative(["cn1_com_codename1_impl_html5_WebAudioSoundPool_start_int_int_int_double_double_double_int"], function(pool, voice, sound, volume, pan, rate, loop) {
+  cn1SurfacePost("__cn1_sound_start__", { pool: pool | 0, voice: voice | 0, sound: sound | 0, volume: +volume, pan: +pan, rate: +rate, loop: loop | 0 });
+});
+
+bindNative(["cn1_com_codename1_impl_html5_WebAudioSoundPool_set_int_int_java_lang_String_double"], function(pool, voice, what, value) {
+  cn1SurfacePost("__cn1_sound_set__", { pool: pool | 0, voice: voice | 0, what: jvm.toNativeString(what), value: +value });
+});
+
+bindNative(["cn1_com_codename1_impl_html5_WebAudioSoundPool_control_int_java_lang_String_int"], function(pool, what, sound) {
+  cn1SurfacePost("__cn1_sound_control__", { pool: pool | 0, what: jvm.toNativeString(what), sound: sound | 0 });
+});
+
+bindNative(["cn1_com_codename1_impl_html5_WebAudioSoundPool_awaitEnds_int_R_java_lang_String"], function*(pool) {
+  const ids = yield jvm.invokeHostNative("__cn1_sound_ends__", [{ pool: pool | 0 }]);
+  return jvm.createStringLiteral(ids == null ? "" : String(ids));
+});
+
+bindNative(["cn1_com_codename1_impl_html5_HTML5AudioOutput_openContext_int_R_int"], function*(rate) {
+  return (yield jvm.invokeHostNative("__cn1_audio_open__", [{ rate: rate | 0 }])) | 0;
+});
+
+bindNative(["cn1_com_codename1_impl_html5_HTML5AudioOutput_ask_int_java_lang_String_R_double"], function*(id, what) {
+  return +(yield jvm.invokeHostNative("__cn1_audio_ask__", [{ id: id | 0, what: jvm.toNativeString(what) }]));
+});
+
+bindNative(["cn1_com_codename1_impl_html5_HTML5AudioOutput_push_int_float_1ARRAY_int_int_int_double_R_double"], function*(id, pcm, offset, frames, channels, most) {
+  const block = new Float32Array(frames * channels);
+  for (let i = 0; i < block.length; i++) {
+    block[i] = pcm[offset * channels + i];
+  }
+  return +(yield jvm.invokeHostNative("__cn1_audio_push__", [{ id: id | 0, pcm: block, channels: channels | 0, most: +most }]));
+});
+
+bindNative(["cn1_com_codename1_impl_html5_HTML5AudioOutput_control_int_java_lang_String"], function(id, what) {
+  cn1SurfacePost("__cn1_audio_control__", { id: id | 0, what: jvm.toNativeString(what) });
 });
 
 bindNative([

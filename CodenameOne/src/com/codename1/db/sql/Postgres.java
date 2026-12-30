@@ -27,9 +27,7 @@ import com.codename1.security.Hmac;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 
 /// A PostgreSQL client speaking the v3 frontend/backend protocol directly.
@@ -679,7 +677,7 @@ public final class Postgres extends ServerSession {
                         throw new IOException("A PostgreSQL row has " + columns
                                 + " columns where its description had " + names.length);
                     }
-                    Map row = new LinkedHashMap();
+                    Object[] row = new Object[columns];
                     int at = 2;
                     for (int iter = 0 ; iter < columns ; iter++) {
                         requireBytes(message.body, at, 4);
@@ -707,9 +705,9 @@ public final class Postgres extends ServerSession {
                                     types == null ? 0 : types[iter]);
                             at += length;
                         }
-                        row.put(names == null ? String.valueOf(iter) : names[iter], value);
+                        row[iter] = value;
                     }
-                    result.rows.add(row);
+                    result.rows.add(result.rows.row(row));
                     break;
                 }
                 case COMMAND_COMPLETE: {

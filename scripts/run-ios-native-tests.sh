@@ -79,7 +79,7 @@ if ! xcodebuild "$XCODE_CONTAINER_FLAG" "$WORKSPACE_PATH" -scheme "$TEST_SCHEME"
     # destination". Detect that, restart the service and retry once.
     DOWNLOAD_OUT="$(xcodebuild -downloadPlatform iOS 2>&1)" || true
     printf '%s\n' "$DOWNLOAD_OUT"
-    if printf '%s' "$DOWNLOAD_OUT" | grep -qi "Unable to connect to simulator"; then
+    if grep -qi "Unable to connect to simulator" <<< "$DOWNLOAD_OUT"; then
       ri_log "CoreSimulator not responding; restarting the service and retrying the platform download"
       killall -9 com.apple.CoreSimulator.CoreSimulatorService 2>/dev/null || true
       sleep 5

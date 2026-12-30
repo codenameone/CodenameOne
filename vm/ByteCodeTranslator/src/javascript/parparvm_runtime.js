@@ -6842,9 +6842,9 @@ bindNative(["cn1_java_lang_String_releaseNSString_long"], function() { return nu
 // string concatenation is the correct result. null maps to "null" like makeConcat.
 // The Java substring constructor is the portable fallback for this optional C fusion.
 bindNative(["cn1_java_lang_String_cn1SubstringFused_int_int_R_java_lang_String"], function() { return null; });
-// The C VM's bulk compare and search; -2 sends String.java to its own loop.
+// The C VM's bulk compare; -2 sends String.java to its own loop.
 bindNative(["cn1_java_lang_String_cn1RegionMatch_int_java_lang_String_int_int_R_int"], function() { return -2; });
-bindNative(["cn1_java_lang_String_cn1IndexOfString_java_lang_String_int_R_int"], function() { return -2; });
+bindNative(["cn1_java_lang_String_cn1IndexOfString_java_lang_String_int_R_int"], function(__cn1ThisObject, sub, from) { return jvm.toNativeString(__cn1ThisObject).indexOf(jvm.toNativeString(sub), from | 0); });
 function cn1FusedConcatArg(x) { return x == null ? "null" : jvm.toNativeString(x); }
 // Reached only for Latin-1 byte[]-backed Strings (see cn1FusedConcatN): unreachable here, bound for reachability.
 bindNative(["cn1_java_lang_String_cn1FusedJoin_java_lang_String_java_lang_Object_1ARRAY_int_int_R_java_lang_String"], function(sep, parts, n) {

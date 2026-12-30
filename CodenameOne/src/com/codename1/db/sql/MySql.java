@@ -27,9 +27,7 @@ import com.codename1.security.Hash;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 
 /// A MySQL client speaking the client/server protocol directly, for the same
@@ -695,7 +693,7 @@ public final class MySql extends ServerSession {
             }
             if (rows != null) {
                 try {
-                    rows.add(decodeBinaryRow(packet.body, resultDefinitions));
+                    rows.add(rows.row(decodeBinaryRow(packet.body, resultDefinitions)));
                 } catch (IOException malformed) {
                     throw desynchronised(malformed);
                 }
@@ -725,15 +723,15 @@ public final class MySql extends ServerSession {
 
         /// A binary row: a 0x00 marker, a null bitmap offset by two bits, then each
     /// non-null value in its column's binary form.
-    private static Map decodeBinaryRow(byte[] body, Column[] columns) throws IOException {
+    private static Object[] decodeBinaryRow(byte[] body, Column[] columns) throws IOException {
         Reader reader = new Reader(body);
         reader.skip(1);
         byte[] nulls = reader.bytes((columns.length + 9) / 8);
-        Map row = new LinkedHashMap();
+        Object[] row = new Object[columns.length];
         for (int iter = 0 ; iter < columns.length ; iter++) {
             int bit = iter + 2;
             boolean isNull = (nulls[bit / 8] & (1 << (bit % 8))) != 0;
-            row.put(columns[iter].name, isNull ? null : readBinaryValue(reader, columns[iter]));
+            row[iter] = isNull ? null : readBinaryValue(reader, columns[iter]);
         }
         return row;
     }

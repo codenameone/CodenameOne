@@ -328,8 +328,7 @@ public final class BackendSqlAccess implements SqlAccess, TenantSource {
             }
             List<Object[]> result = new ArrayList<Object[]>(rows.size());
             for (Object item : rows) {
-                Map row = (Map) item;
-                Object[] values = row.values().toArray();
+                Object[] values = com.codename1.db.sql.QueryRows.values(item);
                 if (values.length != kinds.length) {
                     throw new IOException("Unexpected SQL projection width");
                 }

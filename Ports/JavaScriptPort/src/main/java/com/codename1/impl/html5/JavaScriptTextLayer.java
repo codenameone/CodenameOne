@@ -92,16 +92,22 @@ public final class JavaScriptTextLayer {
         // The stacking index this run carries. A repaint of part of the screen leaves it alone:
         // the run keeps the place in the order it already had.
         private int zIndex;
-        private int selectionOrder = -1;
         private int claimedPass;
+        private final int id;
         // Where the run landed, in Codename One pixels, and the draw order it was promoted at.
         // Both are needed to tell whether something drawn on the canvas afterwards covers it.
         private int coverX;
         private int coverY;
         private int coverW;
         private int coverH;
+        // Where the component stood when it drew this, and whether something has been drawn there
+        // since it moved on.
+        private int atX;
+        private int atY;
+        private boolean overtaken;
 
-        Run(HTMLElement clip, HTMLElement text) {
+        Run(int id, HTMLElement clip, HTMLElement text) {
+            this.id = id;
             this.clip = clip;
             this.text = text;
         }
@@ -167,6 +173,8 @@ public final class JavaScriptTextLayer {
     private int cellRendererDepth;
     private boolean suspended;
     private int drawSequence;
+    private int lastRunId;
+    private boolean runsOvertaken;
     private int paintPass;
     /**
      * Components whose text has been found underneath something drawn on the canvas. The layer
@@ -484,8 +492,6 @@ public final class JavaScriptTextLayer {
         run.clipY = useClipY;
         run.clipW = useClipW;
         run.clipH = useClipH;
-        // The clipping box must not capture the component's whole paint region.
-        // Only eligible glyph spans below opt into browser pointer selection.
         StringBuilder clipCss = new StringBuilder(
                 "position:absolute;overflow:hidden;pointer-events:none;");
         clipCss.append("left:").append(useClipX / scale).append("px;");
@@ -536,15 +542,9 @@ public final class JavaScriptTextLayer {
         int coverTop = Math.max(y, useClipY);
         int coverRight = Math.min(x + textWidth, useClipX + useClipW);
         int coverBottom = Math.min(y + textHeight, useClipY + useClipH);
-        boolean selectable = HTML5Implementation.nativeSelectionRequested()
-                && frame.component instanceof com.codename1.ui.Label
-                && com.codename1.ui.Accessor.allowsNativeTextSelection(frame.component)
-                && !HTML5Implementation.hasNativeTextOcclusion(frame.component, coverLeft, coverTop, coverRight, coverBottom)
-                && ((com.codename1.ui.Label) frame.component).isTextSelectionEnabled()
-                && frame.component.getComponentForm().getTextSelection().isEnabled();
-        StringBuilder textCss = new StringBuilder("position:absolute;white-space:pre;");
-        textCss.append(selectable ? "pointer-events:auto;user-select:text;-webkit-user-select:text;cursor:text;"
-                : "pointer-events:none;user-select:none;-webkit-user-select:none;");
+        // No text takes the pointer, whatever may be selected: a press reaches the application like
+        // any other, and only then is it asked whether the text under it can be selected.
+        StringBuilder textCss = new StringBuilder("position:absolute;white-space:pre;pointer-events:none;");
         textCss.append("left:").append((x - useClipX) / scale).append("px;");
         textCss.append("top:").append((y - useClipY) / scale).append("px;");
         // The font shorthand carries its own line-height ("18.9px/1.0"), so it has to be
@@ -582,6 +582,9 @@ public final class JavaScriptTextLayer {
         }
         run.lastY = y;
         run.lastX = x;
+        run.atX = frame.component.getAbsoluteX();
+        run.atY = frame.component.getAbsoluteY();
+        run.overtaken = false;
         run.coverX = coverLeft;
         run.coverY = coverTop;
         run.coverW = Math.max(0, coverRight - coverLeft);
@@ -610,7 +613,24 @@ public final class JavaScriptTextLayer {
      * @param form the form currently displayed, may be null
      */
     public void syncToForm(Form form) {
-        if (form != null) syncSelectionOrder(form, 0);
+        if (runsOvertaken) {
+            runsOvertaken = false;
+            for (Map.Entry<Component, ComponentRuns> entry : byComponent.entrySet()) {
+                for (Run run : entry.getValue().runs) {
+                    if (run.overtaken && run.attached) {
+                        sink.record(SurfaceCommandRecorder.OP_TEXT_DETACH, container, run.clip, null);
+                        run.attached = false;
+                        // It comes back on top of what is drawn before it, like any new text.
+                        run.everAttached = false;
+                        if (!hasMoved(entry.getKey(), run)) {
+                            // It should be there and was not drawn again.
+                            reattachedThisFrame = true;
+                        }
+                    }
+                    run.overtaken = false;
+                }
+            }
+        }
         for (Iterator<Map.Entry<Component, ComponentRuns>> it = byComponent.entrySet().iterator();
                 it.hasNext();) {
             Map.Entry<Component, ComponentRuns> entry = it.next();
@@ -638,24 +658,96 @@ public final class JavaScriptTextLayer {
         }
     }
 
-    private int syncSelectionOrder(Component component, int order) {
-        ComponentRuns componentRuns = byComponent.get(component);
-        if (componentRuns != null) {
-            for (Run run : componentRuns.runs) {
-                if (!run.attached) continue;
-                if (run.selectionOrder != order) {
-                    run.selectionOrder = order;
-                    sink.record(SurfaceCommandRecorder.OP_TEXT_ORDER, run.clip, null, "" + order);
+    // The letters of an icon font are drawn like text and say nothing to whoever pastes them.
+    private static boolean isIcon(String content) {
+        for (int i = 0; i < content.length(); i++) {
+            char c = content.charAt(i);
+            if (c < 0xe000 || c > 0xf8ff) return false;
+        }
+        return true;
+    }
+
+    private static boolean hasMoved(Component component, Run run) {
+        return run.atX != component.getAbsoluteX() || run.atY != component.getAbsoluteY();
+    }
+
+    /** Whether the page holds text of a component that can be selected, and not the canvas. */
+    boolean holdsTextOf(Component component) {
+        ComponentRuns held = suspended ? null : byComponent.get(component);
+        if (held == null) return false;
+        for (Run run : held.runs) {
+            if (isSelectable(run)) return true;
+        }
+        return false;
+    }
+
+    private static boolean isSelectable(Run run) {
+        return run.attached && run.content != null && !isIcon(run.content);
+    }
+
+    /**
+     * The texts of a component from the top down. The pool has them in the order they were first
+     * painted in, and a line that was scrolled into view later is behind the lines below it.
+     */
+    private static List<Run> inReadingOrder(ComponentRuns held) {
+        List<Run> out = new ArrayList<Run>();
+        for (Run run : held.runs) {
+            if (!isSelectable(run)) continue;
+            int at = out.size();
+            int top = run.coverY - run.atY;
+            while (at > 0 && out.get(at - 1).coverY - out.get(at - 1).atY > top) at--;
+            out.add(at, run);
+        }
+        return out;
+    }
+
+    /**
+     * The texts of a form that may be selected, in reading order. Asked for by a press on a text
+     * and by nothing else: no paint does any work for a selection that may never be made.
+     *
+     * @return the number of every run followed by what stands between it and the next: s for a
+     *     space, n for a new line, c for nothing. A semicolon ends a component.
+     */
+    String selectableRuns(Component root, boolean touch) {
+        StringBuilder out = new StringBuilder();
+        appendSelectableRuns(root, touch, out);
+        return out.toString();
+    }
+
+    private void appendSelectableRuns(Component component, boolean touch, StringBuilder out) {
+        ComponentRuns held = byComponent.get(component);
+        // For a finger the page keeps the texts under it, so the next tap on one is the page's too.
+        // A text the application listens on must not be among them.
+        if (held != null && HTML5Implementation.offersTextSelection(component)
+                && (!touch || com.codename1.ui.Accessor.allowsNativeTextSelection(component))) {
+            String text = component instanceof com.codename1.ui.TextArea
+                    ? ((com.codename1.ui.TextArea) component).getText() : null;
+            int at = 0;
+            Run previous = null;
+            for (Run run : inReadingOrder(held)) {
+                if (previous != null) {
+                    char between = 's';
+                    int found = text == null ? -1 : text.indexOf(run.content, at);
+                    if (found >= 0) {
+                        String gap = text.substring(at, found);
+                        between = gap.indexOf('\n') >= 0 ? 'n' : gap.length() > 0 ? 's' : 'c';
+                    }
+                    out.append(between);
                 }
-                order++;
+                if (text != null) {
+                    int found = text.indexOf(run.content, at);
+                    if (found >= 0) at = found + run.content.length();
+                }
+                out.append(run.id);
+                previous = run;
             }
+            if (previous != null) out.append(';');
         }
         if (component instanceof com.codename1.ui.Container) {
-            for (Component child : ((com.codename1.ui.Container)component).getChildrenAsList(false)) {
-                order = syncSelectionOrder(child, order);
+            for (Component child : ((com.codename1.ui.Container) component).getChildrenAsList(false)) {
+                if (child.isVisible()) appendSelectableRuns(child, touch, out);
             }
         }
-        return order;
     }
 
     /**
@@ -739,6 +831,15 @@ public final class JavaScriptTextLayer {
                     // the text stays where it is.
                     continue;
                 }
+                if (painter == null || hasMoved(entry.getKey(), run)) {
+                    // Not covered yet. Either it moved, and this is what stands in its old place
+                    // now, like the next row of a list that scrolls. Or nobody paints: these are
+                    // the backgrounds put down before a component that is repainted by itself,
+                    // which goes on to draw its texts again. syncToForm sees what became of it.
+                    run.overtaken = true;
+                    runsOvertaken = true;
+                    continue;
+                }
                 if (covered == null) {
                     covered = new ArrayList<Component>();
                 }
@@ -749,13 +850,22 @@ public final class JavaScriptTextLayer {
         if (covered == null) {
             return;
         }
+        boolean hidden = false;
         for (int i = 0; i < covered.size(); i++) {
             Component component = covered.get(i);
-            canvasOnly.add(component);
             ComponentRuns runs = byComponent.remove(component);
             if (runs != null) {
                 releaseFrom(runs, 0);
             }
+            // One that was taken off its form has nothing to be drawn again: what covers it is
+            // what took its place. Its text would have gone at the end of this frame anyway.
+            if (component.getComponentForm() != null) {
+                canvasOnly.add(component);
+                hidden = true;
+            }
+        }
+        if (!hidden) {
+            return;
         }
         // The text has to be drawn again, and this time on the canvas, so the whole form is
         // asked for rather than the dirty region: the flush already carries the reattach flag
@@ -879,14 +989,14 @@ public final class JavaScriptTextLayer {
         while (runs.runs.size() <= index) {
             HTMLElement clip = document.createElement("div");
             HTMLElement text = document.createElement("span");
-            text.setAttribute("class", "cn1-native-selection");
-            text.setAttribute("data-cn1-native-selection", "true");
+            int id = ++lastRunId;
+            text.setAttribute("data-cn1-run", String.valueOf(id));
             // Building the pair is not a frame mutation: neither element is in the document
             // yet, so nothing can be seen half-built and there is nothing to keep in step with
             // the canvas. It stays an immediate write, which is also what guarantees the pair
             // exists by the time the recorded OP_TEXT_ATTACH for it is replayed.
             clip.appendChild(text);
-            runs.runs.add(new Run(clip, text));
+            runs.runs.add(new Run(id, clip, text));
         }
         return runs.runs.get(index);
     }

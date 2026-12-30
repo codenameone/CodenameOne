@@ -519,6 +519,17 @@ async function media(name, browserType, blocked) {
     const page = await browser.newPage({ viewport: { width: 700, height: 600 } });
     await page.addInitScript(([refuse, mute]) => {
       window.__cn1Media = { ended: 0, refused: 0, silent: 0, told: [] };
+      window.__cn1Audio = [];
+      const begin = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function(when) {
+        const data = this.buffer.getChannelData(0);
+        const is = { when, seconds: this.buffer.duration, loudest: data.reduce((m, v) => Math.max(m, Math.abs(v)), 0),
+          sound: (data.findLastIndex((v) => v !== 0) - data.findIndex((v) => v !== 0) + 1) / this.buffer.sampleRate,
+          rate: this.playbackRate.value, loop: this.loop, ended: false };
+        this.addEventListener('ended', () => { is.ended = true; });
+        window.__cn1Audio.push(is);
+        return begin.apply(this, arguments);
+      };
       // What a page around the app hears, to know when its user is being asked.
       window.addEventListener('cn1userprompt', () => { window.__cn1Media.told.push('asked'); });
       window.addEventListener('cn1userpromptresponse', (e) => { window.__cn1Media.told.push(e.detail); });
@@ -617,6 +628,34 @@ async function media(name, browserType, blocked) {
       check(await says('Clip completed'), `${label}: a clip plays on the element cleanup() gave back`);
       await press('Bad clip');
       check(await says('Broken refused'), `${label}: a broken clip is an IOException`);
+      // Web Audio: a SoundPool, and the output of the audio graph. What the page was asked to play
+      // is watched here, because a pool that fell back to media elements would sound as well.
+      const heardBy = () => page.evaluate(() => window.__cn1Audio.splice(0));
+      await heardBy();
+      await press('Play effects');
+      check(await says('Effects true true true -1'), `${label}: a pool plays as many voices as it has`);
+      check(await says('Bad effect refused'), `${label}: a broken effect is an IOException`);
+      check(await says('Effect ended true'), `${label}: the end of an effect is reported`);
+      const effects = await heardBy();
+      // The first is played twice, the second until it is stopped.
+      check(effects.length === 3 && effects.every((e) => e.ended && e.loudest > 0.2),
+        `${label}: the page played the effects`, JSON.stringify(effects));
+      check(effects.filter((e) => e.loop).length === 1 && effects.filter((e) => e.rate === 2).length === 1,
+        `${label}: with their rate and loop`, JSON.stringify(effects));
+      await press('Play graph');
+      check(await says('Graph ended'), `${label}: an audio graph plays to its end`);
+      await within(5000, () => page.evaluate(() => window.__cn1Audio.every((b) => b.ended)));
+      const blocks = await heardBy();
+      check(blocks.every((b) => b.ended), `${label}: closing the context at the end cuts nothing off`,
+        `${blocks.filter((b) => !b.ended).length} of ${blocks.length} blocks`);
+      const loud = blocks.filter((b) => b.loudest > 0).reduce((n, b) => n + b.sound, 0);
+      // The least the output hands over is 128 samples, 2.7 ms: missing the last of them has to show.
+      check(Math.abs(loud - 0.3) < 0.0015, `${label}: the page played all of the graph's sound`, `${loud} of 0.3 s`);
+      // The tone peaks at 8000 of 32768. A length alone would accept what nobody can hear.
+      const peak = Math.max(...blocks.map((b) => b.loudest));
+      check(peak > 0.2 && peak < 0.3, `${label}: as loud as it was made`, `a peak of ${peak}`);
+      const gaps = blocks.filter((b, i) => i > 0 && Math.abs(b.when - blocks[i - 1].when - blocks[i - 1].seconds) > 0.001).length;
+      check(gaps <= 1, `${label}: its blocks join`, `${gaps} gaps in ${blocks.length} blocks`);
     }
     // One answer for each question, and before the next question.
     const told = { autoplay: ['asked', true], toggleprompt: ['asked', true], replayprompt: ['asked', false, 'asked', true],

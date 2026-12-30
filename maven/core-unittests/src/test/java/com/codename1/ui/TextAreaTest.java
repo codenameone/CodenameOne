@@ -30,6 +30,7 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.plaf.Style;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,6 +38,43 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 class TextAreaTest extends UITestBase {
+
+    /// Whether a native control may take a press also depends on the containers above it.
+    @FormTest
+    void testNativeOverlayFollowsAChangeAboveIt() throws Exception {
+        final AtomicInteger repaints = new AtomicInteger();
+        TextArea area = new TextArea("text") {
+            @Override
+            public void repaint() {
+                repaints.incrementAndGet();
+                super.repaint();
+            }
+        };
+        repaints.set(0);
+        area.setMaxSize(20);
+        assertEquals(0, repaints.get(), "nothing to paint before it is shown");
+        Container above = new Container(BoxLayout.y());
+        above.add(area);
+        Form form = new Form("Overlay", BoxLayout.y());
+        form.add(above);
+        form.show();
+        java.lang.reflect.Field overlay = Component.class.getDeclaredField("nativeOverlay");
+        overlay.setAccessible(true);
+        // One without a control may have one from now on, and gets it as it is painted.
+        for (boolean has : new boolean[]{false, true}) {
+            overlay.set(area, has ? new Object() : null);
+            Runnable[] changes = {
+                    () -> above.setDraggable(!above.isDraggable()),
+                    () -> form.addPointerPressedListener(e -> { }),
+                    () -> form.setFormBottomPaddingEditingMode(!form.isFormBottomPaddingEditingMode())};
+            for (int i = 0; i < changes.length; i++) {
+                repaints.set(0);
+                changes[i].run();
+                assertEquals(1, repaints.get(), "change " + i + " with an overlay: " + has);
+            }
+        }
+        overlay.set(area, null);
+    }
 
     @FormTest
     void testDefaultConstructor() {
@@ -50,6 +88,25 @@ class TextAreaTest extends UITestBase {
     void testConstructorWithText() {
         TextArea textArea = new TextArea("Hello");
         assertEquals("Hello", textArea.getText());
+    }
+
+    /// The padding is no room for text: a label a little too narrow for its text breaks it instead of cutting it off.
+    @FormTest
+    void aLabelBreaksTextThatOnlyFitsWithItsPadding() {
+        String words = "Maya and Tom";
+        TextArea label = new TextArea(words);
+        label.setEditable(false);
+        label.setActAsLabel(true);
+        label.setColumns(words.length() + 1);
+        label.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_PIXELS);
+        label.getAllStyles().setPadding(0, 0, 6, 6);
+        int wide = label.getUnselectedStyle().getFont().stringWidth(words);
+        label.setHeight(1000);
+        label.setWidth(wide + 12);
+        assertEquals(1, label.getLines(), "it fits exactly");
+        label.setWidth(wide + 4);
+        assertEquals(2, label.getLines(), "it runs into the padding");
+        assertEquals("Tom", label.getTextAt(1).trim());
     }
 
     @FormTest
@@ -556,5 +613,30 @@ class TextAreaTest extends UITestBase {
         field.refreshTheme(false);
         assertEquals(0x00ff00, field.getHintLabel().getUnselectedStyle().getFgColor(),
                 "the hint label is not in the tree; the field refreshes it");
+    }
+
+    @FormTest
+    void whatAFieldShowsIsDrawnAgainWhenItChanges() {
+        final int[] repaints = {0};
+        TextArea area = new TextArea("") {
+            @Override
+            public void repaint() {
+                repaints[0]++;
+                super.repaint();
+            }
+        };
+        area.setHint("Before it is shown");
+        Form form = Display.getInstance().getCurrent();
+        form.add(area);
+        form.revalidate();
+        repaints[0] = 0;
+        area.setHint("New hint");
+        assertTrue(repaints[0] > 0);
+        repaints[0] = 0;
+        area.setConstraint(TextArea.PASSWORD);
+        assertTrue(repaints[0] > 0);
+        repaints[0] = 0;
+        area.setEndsWith3Points(!area.isEndsWith3Points());
+        assertTrue(repaints[0] > 0);
     }
 }

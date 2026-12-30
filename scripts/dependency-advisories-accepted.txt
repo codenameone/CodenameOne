@@ -15,3 +15,4 @@ OLD org.junit.jupiter:junit-jupiter-engine@5.10.2 JUnit 6 needs Java 17, and the
 UNREAD .github/workflows/app-advisor.yml: container: defaults: | The image is pr-ci-container, built in this repository and used by the other workflows
 UNREAD maven/CodeNameOneBuildClient.jar: a binary file, sha256 6365415ddf67c4a9 | Compared entry by entry with the one it replaces: only our own CodeNameOneBuildTask.class differs, which takes a 1024x1024 icon
 UNREAD maven/update-version.sh: [ -f "$f" ] && perl -pi -e "s{<version>\Q$oldVersion\E</version>}{<version>$version</version>}g" "$f" | Writes the version of this release into our own poms, and names no dependency
+UNREAD maven/build-engine/src/main/java/com/codename1/builders/StoreBillingFragments.java: Maven ru.rustore.sdk:pay 11.2.0, its registry has no such package | Published only in RuStore's own repository, whose maven-metadata.xml names 11.2.0 as the latest release; the billing support compiles against it

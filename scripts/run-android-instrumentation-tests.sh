@@ -236,13 +236,46 @@ END_MARKER="CN1SS:SUITE:FINISHED"
 # suite that finishes sooner still breaks out immediately on marker detection,
 # and a genuine hang is still caught by the missing-screenshot count guard.
 TIMEOUT_SECONDS=240
+
+# The recording was seen to end two seconds after it began, in a run that delivered
+# every screenshot: the marker and the results of the tests are read from it, so a
+# suite that passed was reported as one that never finished. The device keeps its own
+# log (16M, above). It takes the place of a recording that no longer grows, if it
+# has more of the suite in it. A suite that hangs has no marker there either.
+recover_test_log() {
+  local whole="$TEST_LOG.device" had has
+  "$ADB_BIN" logcat -d -v threadtime > "$whole" 2>/dev/null || true
+  had="$(grep -c 'CN1SS:' "$TEST_LOG" || true)"
+  has="$(grep -c 'CN1SS:' "$whole" || true)"
+  if [ "$has" -gt "$had" ]; then
+    ra_log "The logcat recording stopped at $had suite line(s); the device's own log has $has and is used instead"
+    if [ "$LOGCAT_PID" -ne 0 ]; then
+      kill "$LOGCAT_PID" >/dev/null 2>&1 || true
+      wait "$LOGCAT_PID" 2>/dev/null || true
+      LOGCAT_PID=0
+    fi
+    mv "$whole" "$TEST_LOG"
+  else
+    rm -f "$whole"
+  fi
+}
+
 START_TIME="$(date +%s)"
+LOG_SIZE=-1
 ra_log "Waiting for DeviceRunner completion marker ($END_MARKER)"
 while true; do
   if grep -q "$END_MARKER" "$TEST_LOG"; then
     ra_log "Detected DeviceRunner completion marker"
     break
   fi
+  SIZE_NOW="$(wc -c < "$TEST_LOG" | tr -d ' ')"
+  if [ "$SIZE_NOW" = "$LOG_SIZE" ] || [ "$LOGCAT_PID" -eq 0 ]; then
+    recover_test_log
+    if grep -q "$END_MARKER" "$TEST_LOG"; then
+      continue
+    fi
+  fi
+  LOG_SIZE="$SIZE_NOW"
   NOW="$(date +%s)"
   if [ $(( NOW - START_TIME )) -ge $TIMEOUT_SECONDS ]; then
     ra_log "STAGE:TIMEOUT -> DeviceRunner did not emit completion marker within ${TIMEOUT_SECONDS}s"

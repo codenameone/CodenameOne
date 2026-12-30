@@ -115,7 +115,14 @@ public class ZoneId implements java.io.Serializable {
     }
 
     public static ZoneId systemDefault() {
-        return of(TimeZone.getDefault().getID());
+        String id = TimeZone.getDefault().getID();
+        try {
+            return of(id);
+        } catch (DateTimeException ex) {
+            // A Unix system may be given the rules themselves in place of a name, as in
+            // TZ=EST5EDT,M3.2.0/2,M11.1.0/2. That is no region ID, and TimeZone knows its rules.
+            return new ZoneId(id, null);
+        }
     }
 
     /// The zone `prefix` followed by `offset`: `UTC+01:00` for `UTC`,

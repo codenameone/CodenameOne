@@ -9,23 +9,19 @@ editable/readonly selection, Unicode rendering, and application-owned interactio
 ```sh
 bash scripts/build-javascript-selection-fixture.sh /tmp/cn1-selection
 node scripts/test-javascript-text-interactions.mjs
-node scripts/test-javascript-text-selection.mjs /tmp/cn1-selection/output/dist/JavaScriptSelectionApp-js
+node scripts/test-javascript-field-editing.mjs /tmp/cn1-selection/output/dist/JavaScriptSelectionApp-js
+node scripts/test-javascript-editor-hint.mjs /tmp/cn1-selection/output/dist/JavaScriptSelectionApp-js /tmp/cn1-hints
 ```
 
-The browser test runs Chromium and Firefox. Set `CN1_JS_CHROME_CHANNEL=chrome` to
-use installed Chrome, or `CN1_JS_FIREFOX_EXECUTABLE` for an existing Playwright
-Firefox binary. Append `--android` to run against the local Android emulator;
-`CN1_ANDROID_SERIAL` selects its adb serial (default `emulator-5584`). The emulator
-accesses the test server through `10.0.2.2`. Screenshots and logs go under
-`artifacts/javascript-text-selection`, or the optional second argument.
+CI runs these. The field editing script covers selecting text with the mouse and by touch,
+in Chromium and Firefox; `CN1_JS_BROWSERS=chromium` runs one of them.
+
+`scripts/test-javascript-text-selection.mjs` is older, and is not run. It expects labels and
+read-only text to be under the browser's control before anybody presses them; they are only
+once a drag begins on them. Its cases for fields that can be typed in describe what still holds.
 
 The translated compact-string regression is
 `JavascriptRuntimeSemanticsTest#preservesCompactLatin1AndWideStrings` in `vm/tests`.
-
-The selection harness also exercises runtime constraint changes, foreground alpha,
-bottom alignment, form shortcuts, fixed-height textarea scrolling in both directions,
-interactive/custom labels, and horizontal container scrolling. Set
-`CN1_JS_REVIEW_ONLY=true` to run only those review regression cases while iterating.
 
 `JavaScriptCryptoBatchApp` runs `CryptoBatch` verifies and hashes through the
 asynchronous forms, which reach WebGPU, and holds every answer to the portable

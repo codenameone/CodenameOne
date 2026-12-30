@@ -70,6 +70,52 @@ class ServerEngineTransactionsTest {
         pool.execute("INSERT INTO cn1_tx_probe (v) VALUES (?)", new Object[] {v});
     }
 
+    /** As when the database is restarted under a server that nobody used for a while. */
+    @ParameterizedTest
+    @ValueSource(strings = {"POSTGRES", "MYSQL"})
+    void aConnectionTheServerDroppedIsNotHandedOut(String engine) throws Exception {
+        boolean postgres = "POSTGRES".equals(engine);
+        DataSource pool = open(engine);
+        try (AutoCloseable end = pool::close) {
+            Database[] held = new Database[4];
+            for (int i = 0; i < held.length; i++) {
+                held[i] = pool.borrow();
+            }
+            Object[] ids = new Object[held.length];
+            for (int i = 0; i < held.length; i++) {
+                ids[i] = held[i].queryOne(postgres ? "SELECT pg_backend_pid() AS id" : "SELECT CONNECTION_ID() AS id", null).get("id");
+            }
+            for (Database db : held) {
+                pool.release(db);
+            }
+            Database other = Database.open(System.getenv("CN1_TX_" + engine));
+            try {
+                for (Object id : ids) {
+                    if (postgres) {
+                        other.queryOne("SELECT pg_terminate_backend(" + id + ") AS done", null);
+                    } else {
+                        other.execute("KILL " + id, null);
+                    }
+                }
+            } finally {
+                other.close();
+            }
+            Thread.sleep(700);
+            for (int i = 0; i < held.length; i++) {
+                held[i] = pool.borrow();
+                assertEquals(0, rows(held[i]));
+            }
+            for (Database db : held) {
+                pool.release(db);
+            }
+            assertEquals(held.length, pool.getOpenCount());
+        }
+    }
+
+    private static int rows(Database db) throws IOException {
+        return ((Number) db.queryOne("SELECT COUNT(*) AS n FROM cn1_tx_probe", null).get("n")).intValue();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"POSTGRES", "MYSQL", "SQLSERVER"})
     void explicitIsolationDoesNotLeakIntoPooledConnections(String engine) throws Exception {

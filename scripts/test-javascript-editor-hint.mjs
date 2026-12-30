@@ -136,6 +136,9 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
       });
       await page.goto(base + '?review=editorhint' + (legacy ? '&selection=off' : ''));
       await page.waitForFunction(() => !document.getElementById('cn1-splash'), null, { timeout: 60000 });
+      // The fields come a moment after the page, in the page itself or as their accessible twins.
+      await page.waitForFunction(() => document.querySelector(
+        '.cn1-selection-editor, #cn1-accessibility-tree [role="textbox"]'), null, { timeout: 60000 });
       await page.waitForTimeout(700);
       return page;
     }

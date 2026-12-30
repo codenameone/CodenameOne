@@ -172,6 +172,7 @@ public final class JavascriptIncremental {
             JavascriptSuspensionAnalysis.exportedDispatchModel = null;
             JavascriptSuspensionAnalysis.exportedSuspendingSigs = null;
             JavascriptMethodGenerator.setClassIndex(all);
+            JavascriptMethodGenerator.nextIncrement();
             StringBuilder body = new StringBuilder();
             for (ByteCodeClass c : supertypesFirst(user)) {
                 body.append(c.generateJavascriptCode(all)).append('\n');

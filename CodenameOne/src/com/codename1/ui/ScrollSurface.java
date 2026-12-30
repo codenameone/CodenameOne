@@ -1163,7 +1163,7 @@ public abstract class ScrollSurface extends Component {
         refreshLayout();
         if (ev.isControlDown() || ev.isMetaDown()) {
             int d = ev.getDeltaY() != 0 ? ev.getDeltaY() : ev.getDeltaX();
-            if (d != 0 && zoomBy(d < 0 ? 1.15f : 1 / 1.15f, ev.getX() - getAbsoluteX(), ev.getY() - getAbsoluteY())) {
+            if (d != 0 && zoomBy(d > 0 ? 1.15f : 1 / 1.15f, ev.getX() - getAbsoluteX(), ev.getY() - getAbsoluteY())) {
                 return true;
             }
         }
@@ -1176,7 +1176,8 @@ public abstract class ScrollSurface extends Component {
         int bx = offX;
         int by = offY;
         stopFling();
-        scrollTo(offX + dx, offY + dy);
+        // A positive delta reveals what is above and to the left, where the offsets are smaller.
+        scrollTo(offX - dx, offY - dy);
         // An event that moved nothing is left for whatever is around this.
         return bx != offX || by != offY;
     }

@@ -2637,7 +2637,8 @@ public class Chart extends Component {
             panBy(-dx, -dy);
             return true;
         }
-        zoomAt(x, y, MathUtil.exp(-ev.getDeltaY() / (double) mm(25)), false);
+        // Turned away from the hand, which is a positive delta, the wheel zooms in, as it does on a map.
+        zoomAt(x, y, MathUtil.exp(ev.getDeltaY() / (double) mm(25)), false);
         return true;
     }
 

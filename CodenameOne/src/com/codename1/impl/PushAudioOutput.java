@@ -41,6 +41,9 @@ public abstract class PushAudioOutput implements AudioOutputPeer {
     /// Frames rendered per block.
     protected static final int FRAMES = 256;
 
+    /// How long the last block may wait for room when the output is closed.
+    private static final int CLOSE_MILLIS = 200;
+
     private final AudioRenderCallback callback;
     private final int sampleRate;
     private final int channels;
@@ -117,8 +120,14 @@ public abstract class PushAudioOutput implements AudioOutputPeer {
         // AudioTrack write) would otherwise wait for a play() that never
         // comes, and close() could not reach nativeClose().
         boolean deviceOn = false;
+        // What is rendered is offered to its end: a pause keeps the rest of the block for later.
+        int done = FRAMES;
         while (alive.get()) {
             if (!running.get()) {
+                if (!alive.get()) {
+                    // A close and not a pause: it is told apart by what close() changes first.
+                    break;
+                }
                 if (deviceOn) {
                     nativeStop();
                     deviceOn = false;
@@ -130,18 +139,30 @@ public abstract class PushAudioOutput implements AudioOutputPeer {
                 nativeStart();
                 deviceOn = true;
             }
-            callback.render(pcm, FRAMES, channels);
-            int done = 0;
-            while (done < FRAMES && alive.get() && running.get()) {
-                int n = offer(pcm, done, FRAMES - done);
-                if (n <= 0) {
-                    sleep(idleSleepMillis());
-                } else {
-                    done += n;
-                }
+            if (done == FRAMES) {
+                callback.render(pcm, FRAMES, channels);
+                done = 0;
             }
+            done = offerRest(pcm, done);
+        }
+        // The end of a sound is told when its last block is rendered, and that is when an application
+        // closes the output: the block may still wait for room then. Not for long, since a device that
+        // is held back never has any.
+        long until = System.currentTimeMillis() + CLOSE_MILLIS;
+        while (deviceOn && done < FRAMES && System.currentTimeMillis() < until) {
+            done = offerRest(pcm, done);
         }
         nativeClose();
+    }
+
+    /// Offers what is left of a block, or sleeps when nothing fits. Answers how much of the block is taken.
+    private int offerRest(float[] pcm, int done) {
+        int n = offer(pcm, done, FRAMES - done);
+        if (n <= 0) {
+            sleep(idleSleepMillis());
+            return done;
+        }
+        return done + n;
     }
 
     private static void sleep(int millis) {
@@ -164,8 +185,9 @@ public abstract class PushAudioOutput implements AudioOutputPeer {
 
     @Override
     public void close() {
-        running.set(false);
+        // In this order, so that the loop never takes a close for a pause.
         alive.set(false);
+        running.set(false);
     }
 
     @Override

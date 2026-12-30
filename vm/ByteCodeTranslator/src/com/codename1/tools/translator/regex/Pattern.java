@@ -55,6 +55,8 @@ public final class Pattern {
     final int loopCount;
     /** A literal every match starts with, or null; used to skip ahead in find(). */
     final String prefix;
+    /** The longest literal that is somewhere in every match, or null; a text without it is not searched. */
+    final String required;
 
     private Pattern(String pattern) {
         this.pattern = pattern;
@@ -68,6 +70,7 @@ public final class Pattern {
         groupCount = p.groups;
         loopCount = p.loops;
         prefix = literalPrefix(body);
+        required = longestLiteral(body);
     }
 
     /** Compiles a pattern; equal pattern strings share one compiled instance. */
@@ -86,7 +89,12 @@ public final class Pattern {
 
     /** {@code input.replaceAll(regex, replacement)}. */
     public static String replaceAll(String input, String regex, String replacement) {
-        return compile(regex).matcher(input).replaceAll(replacement);
+        Pattern p = compile(regex);
+        // Most rules of a long list do not apply to most texts, and this is far quicker than trying them.
+        if (p.required != null && input.indexOf(p.required) < 0) {
+            return input;
+        }
+        return p.matcher(input).replaceAll(replacement);
     }
 
     public String pattern() {
@@ -135,6 +143,23 @@ public final class Pattern {
             }
         }
         return b.length() == 0 ? null : b.toString();
+    }
+
+    /** Only what stands in the sequence itself counts: a group, a repeat or an alternative may match without its literals. */
+    private static String longestLiteral(Node n) {
+        String best = null;
+        StringBuilder b = new StringBuilder();
+        for (Node cur = n; cur != null; cur = cur.unlinkedNext) {
+            if (cur instanceof Literal) {
+                b.append(((Literal) cur).c);
+                if (best == null || b.length() > best.length()) {
+                    best = b.toString();
+                }
+            } else {
+                b.setLength(0);
+            }
+        }
+        return best;
     }
 
     // ------------------------------------------------------------------ nodes
