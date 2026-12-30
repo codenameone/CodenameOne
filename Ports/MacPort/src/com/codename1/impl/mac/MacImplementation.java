@@ -22,6 +22,7 @@
  */
 package com.codename1.impl.mac;
 
+import com.codename1.impl.ios.IOSDesktopFiles;
 import com.codename1.impl.ios.IOSImplementation;
 
 /// The native macOS (AppKit) implementation.
@@ -118,6 +119,46 @@ public class MacImplementation extends IOSImplementation {
     /// The natives this class needs directly. The window manager owns its own;
     /// density is asked for long before any secondary window exists.
     private final MacNative macNative = new MacNative();
+
+    /// @inheritDoc
+    @Override
+    public boolean isFileAccessGrantRequired() {
+        return IOSDesktopFiles.isSandboxed();
+    }
+
+    /// @inheritDoc
+    @Override
+    public String createFileAccessGrant(String path) {
+        return isFileAccessGrantRequired() ? IOSDesktopFiles.bookmark(path) : super.createFileAccessGrant(path);
+    }
+
+    /// @inheritDoc
+    @Override
+    public String[] resolveFileAccessGrant(String token) {
+        if (token == null || token.startsWith("file:") || token.startsWith("/")) {
+            // a path stored by an unsandboxed build of the same app: nothing to resolve
+            return super.resolveFileAccessGrant(token);
+        }
+        return IOSDesktopFiles.resolve(token);
+    }
+
+    /// @inheritDoc
+    @Override
+    public boolean isDefaultHandlerSupported() {
+        return IOSDesktopFiles.isDefaultHandlerSupported();
+    }
+
+    /// @inheritDoc
+    @Override
+    public boolean isDefaultHandler(String type) {
+        return IOSDesktopFiles.isDefaultHandler(type);
+    }
+
+    /// @inheritDoc
+    @Override
+    public boolean setDefaultHandler(String[] types) {
+        return IOSDesktopFiles.setDefaultHandler(types);
+    }
 
     /// A second binding for the static termination path, which has no instance
     /// to reach. MacNative holds no state -- it is a set of native bindings --

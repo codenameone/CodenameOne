@@ -31,19 +31,19 @@ import static org.junit.Assert.assertNull;
 public class MediaFileSuffixTest {
     @Test
     public void suffixMatchesTheClipsType() {
-        assertEquals(".mov", IOSImplementation.mediaFileSuffix("video/quicktime"));
-        assertEquals(".mov", IOSImplementation.mediaFileSuffix("audio/quicktime"));
-        assertEquals(".mp4", IOSImplementation.mediaFileSuffix("video/mp4"));
-        assertEquals(".mp3", IOSImplementation.mediaFileSuffix("audio/mpeg"));
-        assertEquals(".m4a", IOSImplementation.mediaFileSuffix("audio/mp4"));
-        assertEquals(".wav", IOSImplementation.mediaFileSuffix("audio/wav"));
-        assertEquals(".aiff", IOSImplementation.mediaFileSuffix("audio/aiff"));
-        assertEquals(".mov", IOSImplementation.mediaFileSuffix("VIDEO/QuickTime"));
+        assertEquals(".mov", IOSMediaFiles.suffix("video/quicktime"));
+        assertEquals(".mov", IOSMediaFiles.suffix("audio/quicktime"));
+        assertEquals(".mp4", IOSMediaFiles.suffix("video/mp4"));
+        assertEquals(".mp3", IOSMediaFiles.suffix("audio/mpeg"));
+        assertEquals(".m4a", IOSMediaFiles.suffix("audio/mp4"));
+        assertEquals(".wav", IOSMediaFiles.suffix("audio/wav"));
+        assertEquals(".aiff", IOSMediaFiles.suffix("audio/aiff"));
+        assertEquals(".mov", IOSMediaFiles.suffix("VIDEO/QuickTime"));
     }
 
     @Test
     public void unknownTypesKeepTheBytePath() {
-        assertNull(IOSImplementation.mediaFileSuffix(null));
-        assertNull(IOSImplementation.mediaFileSuffix("video/webm"));
+        assertNull(IOSMediaFiles.suffix(null));
+        assertNull(IOSMediaFiles.suffix("video/webm"));
     }
 }

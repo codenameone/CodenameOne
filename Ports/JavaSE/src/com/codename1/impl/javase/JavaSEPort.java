@@ -5839,43 +5839,6 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
         }
 
-        // F2's virtual key code, 113, is also a lowercase q and the right soft key; a grid
-        // takes it as "edit the selected cell", as a spreadsheet does
-        private int gridKeyCode(KeyEvent e, int code) {
-            if (e.getKeyCode() == KeyEvent.VK_F2) {
-                if (isGridFocused()) {
-                    return com.codename1.ui.table.DataGrid.KEY_CODE_F2;
-                }
-            }
-            if (isGridPageKey(e) && isGridFocused()) {
-                // Home, End and the page keys have no character, so their codes were their
-                // virtual key codes -- Home's 36 is a '$', typed into the selected cell. The grid
-                // takes them negated, the code the browser port delivers too.
-                return -e.getKeyCode();
-            }
-            return code;
-        }
-
-        private boolean isGridFocused() {
-            com.codename1.ui.TopLevelContainer f = canvasTopLevel();
-            return f != null && f.getFocused() instanceof com.codename1.ui.table.DataGrid;
-        }
-
-        private boolean isGridPageKey(KeyEvent e) {
-            int vk = e.getKeyCode();
-            return vk == KeyEvent.VK_HOME || vk == KeyEvent.VK_END || vk == KeyEvent.VK_PAGE_UP
-                    || vk == KeyEvent.VK_PAGE_DOWN;
-        }
-
-        // A grid's arrows, Home and End with Control or Command held go to the edge of the
-        // data, as a spreadsheet's do, so they are not blocked as other modified keys are
-        private boolean isGridNavigationChord(KeyEvent e) {
-            int vk = e.getKeyCode();
-            boolean nav = isGridPageKey(e) || vk == KeyEvent.VK_UP || vk == KeyEvent.VK_DOWN
-                    || vk == KeyEvent.VK_LEFT || vk == KeyEvent.VK_RIGHT;
-            return nav && !e.isAltDown() && !e.isAltGraphDown() && isGridFocused();
-        }
-
         private int getCode(java.awt.event.KeyEvent evt) {
             int code = evt.getKeyCode();
             switch (code) {
@@ -6041,8 +6004,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             lastInputEvent = e;
             // block key combos that might generate unreadable events, unless a pure editor is focused and
             // wants the modifier combos (word / line navigation, clipboard shortcuts)
-            if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())
-                    && !isGridNavigationChord(e)) {
+            if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())) {
                 ignorePressedKeys.add(e.getKeyCode());
                 // A component that asked for shortcut keys (the "cn1$shortcutKeys" client
                 // property: NodeGraph, KanbanBoard) gets the plain letter of a Ctrl or Cmd
@@ -6088,7 +6050,6 @@ public class JavaSEPort extends CodenameOneImplementation {
                     code = 27;
                 }
             }
-            code = gridKeyCode(e, code);
             if (e.getKeyCode() != KeyEvent.VK_UNDEFINED) {
                 pressedKeyCodes.put(e.getKeyCode(), code);
             }
@@ -6133,7 +6094,6 @@ public class JavaSEPort extends CodenameOneImplementation {
                     code = 27;
                 }
             }
-            code = gridKeyCode(e, code);
             if (pressedCode != null) {
                 code = pressedCode.intValue();
             }

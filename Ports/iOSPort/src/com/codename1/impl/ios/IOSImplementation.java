@@ -300,70 +300,9 @@ public class IOSImplementation extends CodenameOneImplementation {
         if(InterpIOSLinker.isAvailable()) {
             com.codename1.impl.interp.InterpPlatform.register(new InterpIOSLinker());
         }
-        sweepStaleMediaTempFiles();
+        IOSMediaFiles.sweepStale(nativeInstance);
     }
 
-    // When this process started; a cn1-media-* file older than it belongs to an earlier run.
-    private static long mediaTempEpoch;
-
-    /// Deletes the clips createMedia(InputStream...) copied in an earlier run. IOSMedia deletes
-    /// its own file in cleanup(), but a process that is killed, or an app that never cleans a
-    /// Media up (its completion callback keeps it reachable), leaves the file behind. Only files whose embedded
-    /// timestamp predates this process are removed, so a clip created while the sweep runs is
-    /// never touched; it runs off the EDT so a full Caches directory cannot slow startup.
-    private void sweepStaleMediaTempFiles() {
-        if (mediaTempEpoch != 0) {
-            // init runs again in the same process: this run's files are live, and the earlier
-            // runs' were swept the first time
-            return;
-        }
-        mediaTempEpoch = System.currentTimeMillis();
-        final long epoch = mediaTempEpoch;
-        Display.getInstance().scheduleBackgroundTask(new Runnable() {
-            public void run() {
-                try {
-                    String dir = nativeInstance.getCachesDir();
-                    // Slack over the count: listFilesInDir writes as many names as the
-                    // directory holds when it lists, unbounded by the array, and another
-                    // thread may add a file to Caches between the count and the listing.
-                    String[] names = new String[nativeInstance.fileCountInDir(dir) + 64];
-                    nativeInstance.listFilesInDir(dir, names);
-                    if (!dir.endsWith("/")) {
-                        dir += "/";
-                    }
-                    for (int i = 0; i < names.length; i++) {
-                        if (isStaleMediaTempName(names[i], epoch)) {
-                            nativeInstance.deleteFile(dir + names[i]);
-                        }
-                    }
-                } catch (Throwable t) {
-                    Log.e(t);
-                }
-            }
-        });
-    }
-
-    /// True for a name mediaTempPath() generated ("cn1-media-<millis>-<n><suffix>") whose
-    /// timestamp is before `epoch`.
-    static boolean isStaleMediaTempName(String name, long epoch) {
-        String prefix = "cn1-media-";
-        if (name == null || !name.startsWith(prefix)) {
-            return false;
-        }
-        int end = name.indexOf('-', prefix.length());
-        if (end <= prefix.length()) {
-            return false;
-        }
-        long ts = 0;
-        for (int i = prefix.length(); i < end; i++) {
-            char c = name.charAt(i);
-            if (c < '0' || c > '9' || ts > Long.MAX_VALUE / 10 - 10) {
-                return false;
-            }
-            ts = ts * 10 + (c - '0');
-        }
-        return ts < epoch;
-    }
     
     @Override
     public void setDisableScreenshots(boolean disable) {
@@ -7356,42 +7295,6 @@ public class IOSImplementation extends CodenameOneImplementation {
         return sb.toString();
     }
 
-    // iOS answers false: its document picker imports a copy into the app's own folders, so
-    // nothing outside them is read later. Only a sandboxed Mac build needs grants.
-    @Override
-    public boolean isFileAccessGrantRequired() {
-        return isMacPlatform() && nativeInstance.isAppSandboxed();
-    }
-
-    @Override
-    public String createFileAccessGrant(String path) {
-        if (!isFileAccessGrantRequired()) {
-            return super.createFileAccessGrant(path);
-        }
-        return nativeInstance.createSecurityScopedBookmark(stripFileScheme(path));
-    }
-
-    @Override
-    public String[] resolveFileAccessGrant(String token) {
-        if (token == null || token.startsWith("file:") || token.startsWith("/")) {
-            // a path stored by an unsandboxed build of the same app: nothing to resolve
-            return super.resolveFileAccessGrant(token);
-        }
-        String r = nativeInstance.resolveSecurityScopedBookmark(token);
-        if (r == null || r.length() < 2) {
-            return null;
-        }
-        boolean stale = r.charAt(0) == '1';
-        String rest = r.substring(1);
-        String fresh = null;
-        int nl = rest.indexOf('\n');
-        if (nl >= 0) {
-            fresh = rest.substring(nl + 1);
-            rest = rest.substring(0, nl);
-        }
-        return new String[] {"file://" + rest, stale ? fresh : null};
-    }
-
     private void showMacDialog(com.codename1.io.filechooser.FileDialogRequest<?> request, boolean save,
                                boolean multi, boolean dirs,
                                SuccessCallback<com.codename1.io.filechooser.FileDialogResult> callback) {
@@ -8033,7 +7936,7 @@ public class IOSImplementation extends CodenameOneImplementation {
     
 
     public Media createMedia(InputStream stream, String mimeType, Runnable onCompletion) throws IOException {
-        String suffix = mediaFileSuffix(mimeType);
+        String suffix = IOSMediaFiles.suffix(mimeType);
         if (suffix == null) {
             return new IOSMedia(stream, mimeType, onCompletion);
         }
@@ -8041,7 +7944,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         // native byte paths write every clip to a .mp4, which misnames a QuickTime movie or an
         // MP3 to any player that picks a demuxer by extension, and they hold the whole clip in
         // memory twice on the way. Copying in chunks keeps one buffer of it.
-        String path = mediaTempPath(suffix);
+        String path = IOSMediaFiles.tempPath(nativeInstance, suffix);
         OutputStream out = openFileOutputStream(path);
         try {
             Util.copy(stream, out);
@@ -8057,48 +7960,13 @@ public class IOSImplementation extends CodenameOneImplementation {
         // Media is held by its completion callback in mediaCallbacks until cleanup(), so it is
         // not collected before then). It is NOT deleted on completion,
         // because a completed Media may be played again. Files a killed process left behind
-        // are swept at the next start (sweepStaleMediaTempFiles). The copy is synchronous, as
+        // are swept at the next start (IOSMediaFiles.sweepStale). The copy is synchronous, as
         // the byte path it replaces was: that one read the whole stream into memory first.
         IOSMedia m = new IOSMedia("file://" + path, mimeType.regionMatches(true, 0, "video/", 0, 6), onCompletion);
         m.tempFile = path;
         return m;
     }
 
-    private static int mediaTempCounter;
-
-    // A unique file in the caches directory for one clip; unique because AVPlayer loads
-    // asynchronously, so a second clip must never replace the file under a first one.
-    private String mediaTempPath(String suffix) {
-        String dir = nativeInstance.getCachesDir();
-        if (!dir.endsWith("/")) {
-            dir += "/";
-        }
-        mediaTempCounter++;
-        return dir + "cn1-media-" + System.currentTimeMillis() + "-" + mediaTempCounter + suffix;
-    }
-
-    /// The file name suffix a clip of a MIME type is played from, or null for a type the
-    /// byte paths keep handling: `.mov` for QuickTime (`video/quicktime`, and
-    /// `audio/quicktime` for a sound in that container), `.mp3` for `audio/mpeg`...
-    static String mediaFileSuffix(String mimeType) {
-        if (mimeType == null) {
-            return null;
-        }
-        String[][] table = {
-            {"video/quicktime", ".mov"}, {"audio/quicktime", ".mov"},
-            {"video/mp4", ".mp4"}, {"video/x-m4v", ".m4v"}, {"video/mpeg", ".mpg"},
-            {"audio/mpeg", ".mp3"}, {"audio/mp3", ".mp3"},
-            {"audio/mp4", ".m4a"}, {"audio/x-m4a", ".m4a"}, {"audio/m4a", ".m4a"}, {"audio/aac", ".aac"},
-            {"audio/wav", ".wav"}, {"audio/x-wav", ".wav"}, {"audio/wave", ".wav"},
-            {"audio/aiff", ".aiff"}, {"audio/x-aiff", ".aiff"}
-        };
-        for (int i = 0; i < table.length; i++) {
-            if (table[i][0].equalsIgnoreCase(mimeType)) {
-                return table[i][1];
-            }
-        }
-        return null;
-    }
 
     @Override
     public boolean isSoundPoolSupported() {
@@ -15996,30 +15864,6 @@ public class IOSImplementation extends CodenameOneImplementation {
         }
     }
     
-    @Override
-    public boolean isDefaultHandlerSupported() {
-        return nativeInstance.isDefaultHandlerSupported();
-    }
-
-    @Override
-    public boolean isDefaultHandler(String type) {
-        return type != null && nativeInstance.isDefaultHandlerSupported() && nativeInstance.isDefaultHandlerFor(type);
-    }
-
-    @Override
-    public boolean setDefaultHandler(String[] types) {
-        if (types == null || !nativeInstance.isDefaultHandlerSupported()) {
-            return false;
-        }
-        boolean asked = false;
-        for (int i = 0; i < types.length; i++) {
-            if (types[i] != null && nativeInstance.setDefaultHandlerFor(types[i])) {
-                asked = true;
-            }
-        }
-        return asked;
-    }
-
     @Override
     public boolean isNativeShareSupported(){
         String ver = nativeInstance.getOSVersion();
