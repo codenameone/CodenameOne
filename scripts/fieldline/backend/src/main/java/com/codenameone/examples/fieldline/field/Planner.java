@@ -4,6 +4,7 @@ import com.codename1.backend.ResponseStatusException;
 import com.codename1.backend.annotations.Component;
 import com.codename1.backend.annotations.Transactional;
 import com.codename1.backend.annotations.Value;
+import com.codename1.backend.log.Logger;
 import com.codenameone.examples.fieldline.Ids;
 import com.codenameone.examples.fieldline.api.AbsenceDto;
 import com.codenameone.examples.fieldline.api.ChangeDto;
@@ -16,6 +17,8 @@ import com.codenameone.examples.fieldline.api.ReasonCountDto;
 import com.codenameone.examples.fieldline.api.SkillLoadDto;
 import com.codenameone.examples.fieldline.api.StaffingDto;
 import com.codenameone.examples.fieldline.api.TechLoadDto;
+import com.codenameone.examples.fieldline.domain.Catalog;
+import com.codenameone.examples.fieldline.domain.ClockRules;
 import com.codenameone.examples.fieldline.domain.Job;
 import com.codenameone.examples.fieldline.domain.LabourRate;
 import com.codenameone.examples.fieldline.domain.PlannedBreak;
@@ -27,12 +30,15 @@ import com.codenameone.examples.fieldline.domain.Technician;
 import com.codenameone.examples.fieldline.domain.TimeOff;
 import com.codenameone.examples.fieldline.domain.WorkWindow;
 import com.codenameone.examples.fieldline.live.LiveHub;
+import com.codenameone.examples.fieldline.repository.ClockRulesRepository;
 import com.codenameone.examples.fieldline.repository.JobRepository;
 import com.codenameone.examples.fieldline.repository.LabourRateRepository;
 import com.codenameone.examples.fieldline.repository.PlannedBreakRepository;
 import com.codenameone.examples.fieldline.repository.PlannerPolicyRepository;
+import com.codenameone.examples.fieldline.repository.ProfileRepository;
 import com.codenameone.examples.fieldline.repository.ScheduleChangeRepository;
 import com.codenameone.examples.fieldline.repository.ScheduleRunRepository;
+import com.codenameone.examples.fieldline.repository.SignatureRepository;
 import com.codenameone.examples.fieldline.repository.SiteRepository;
 import com.codenameone.examples.fieldline.repository.TechnicianRepository;
 import com.codenameone.examples.fieldline.repository.TimeOffRepository;
@@ -92,17 +98,23 @@ public class Planner {
     private final LiveHub live;
     private final Notices notices;
     private final PlannerPolicyRepository policies;
+    private final ClockRulesRepository clocks;
     private final PlannedBreakRepository breaks;
     private final LabourRateRepository rates;
+    private final SignatureRepository signatures;
+    private final ProfileRepository profiles;
     private final ZoneId zone;
     private final int iterations;
     private final Object lock = new Object();
+    private static final int ATTEMPTS = 4;
+    private static final Logger LOG = Logger.getLogger(Planner.class);
 
     public Planner(TechnicianRepository technicians, WorkWindowRepository windows,
             TimeOffRepository timeOff, JobRepository jobs, SiteRepository sites,
             ScheduleRunRepository runs, ScheduleChangeRepository changes, Crew crew,
-            LiveHub live, Notices notices, PlannerPolicyRepository policies,
-            PlannedBreakRepository breaks, LabourRateRepository rates,
+            LiveHub live, Notices notices, PlannerPolicyRepository policies, ClockRulesRepository clocks,
+            PlannedBreakRepository breaks, LabourRateRepository rates, SignatureRepository signatures,
+            ProfileRepository profiles,
             @Value("${fieldline.zone:}") String zone,
             @Value("${fieldline.scheduler.iterations:2500}") int iterations) {
         this.technicians = technicians;
@@ -116,8 +128,11 @@ public class Planner {
         this.live = live;
         this.notices = notices;
         this.policies = policies;
+        this.clocks = clocks;
         this.breaks = breaks;
         this.rates = rates;
+        this.signatures = signatures;
+        this.profiles = profiles;
         this.zone = zone == null || zone.trim().length() == 0 ? ZoneId.systemDefault()
                 : ZoneId.of(zone.trim());
         this.iterations = Math.max(50, iterations);
@@ -159,6 +174,18 @@ public class Planner {
     /// held to a range a planner can still use: a weight of 0 switches a
     /// concern off, and nothing may dwarf a missed job.
     public PolicyDto changePolicy(PolicyDto wanted, String actor) throws IOException {
+        PolicyDto stored;
+        // One at a time, or what two of them send could end up mixed.
+        synchronized (lock) {
+            stored = storePolicy(wanted);
+        }
+        repair(POLICY, "Re-planned under new rules", actor);
+        return stored;
+    }
+
+    /// The rules of the planner and those the phones get, which have to agree.
+    @Transactional(rollbackFor = IOException.class)
+    PolicyDto storePolicy(PolicyDto wanted) throws IOException {
         if (wanted == null) {
             throw new ResponseStatusException(400, "No rules sent");
         }
@@ -235,7 +262,14 @@ public class Planner {
         } else {
             policies.save(p);
         }
-        repair(POLICY, "Re-planned under new rules", actor);
+        ClockRules clock = clocks.findById(ClockRules.ID);
+        if (clock == null) {
+            clocks.insert(new ClockRules(rounding, autoOut));
+        } else {
+            clock.setTimeRoundingMinutes(rounding);
+            clock.setAutoClockOutHours(autoOut);
+            clocks.save(clock);
+        }
         return toDto(p);
     }
 
@@ -376,6 +410,10 @@ public class Planner {
                     }
                     int start = h.at(d, w.getStartMinute());
                     int end = h.at(d, w.getEndMinute());
+                    if (end <= start) {
+                        // All of it is in the hour the clocks skip.
+                        continue;
+                    }
                     b.available(start, end);
                     spans.add(new int[] {start, end});
                     int free = end - start - overlap(away, h, start, end);
@@ -430,6 +468,11 @@ public class Planner {
             }
             boolean pinned = pin != null && pin.jobId.equals(job.getId());
             boolean started = Catalog.isUnderWay(job.getStatus()) && m.techs.containsKey(job.getTechId());
+            if (!started && Catalog.isUnderWay(job.getStatus()) && signatures.existsById(job.getId())) {
+                // Its technician works here no more, but the customer signed for
+                // them: the office closes it.
+                continue;
+            }
             int earliest = Math.max(0, h.minute(job.getWindowStart()));
             int latest = Math.min(horizonMinutes, h.minute(job.getWindowEnd())) - job.getDurationMinutes();
             if (!started && !pinned) {
@@ -497,8 +540,7 @@ public class Planner {
     private Map<String, Integer> workedThisWeek(Horizon h) {
         Map<String, Integer> out = new HashMap<String, Integer>();
         int back = h.weekday(0) - 1;
-        long monday = h.origin() - back * 24L * 3600000L;
-        for (Job job : jobs.inSpan(monday, h.origin() + 24L * 3600000L)) {
+        for (Job job : jobs.inSpan(h.dayStart(-back), h.dayStart(1))) {
             if (job.getTechId().length() == 0 || job.getActualStart() <= 0) {
                 continue;
             }
@@ -619,10 +661,11 @@ public class Planner {
     /// Capacity against demand for the next `days` days. Past the published
     /// horizon nothing is planned yet, so the report plans that far itself --
     /// a forecast, never written to the jobs -- and that is what tells a
-    /// manager whether next week's work fits the people rostered for it.
+    /// manager whether next week's work fits the people rostered for it. It covers
+    /// [Horizon#LONGEST] days at most, and has a row for each day it does cover.
     @Transactional(readOnly = true)
     public StaffingDto staffing(int days) throws IOException {
-        Horizon h = horizon(Math.max(1, Math.min(28, days)));
+        Horizon h = horizon(days);
         Model m = model(null, h);
         Plan plan = Reoptimizer.replan(m.problem, m.published, 104729L, Math.max(200, iterations / 3)).plan;
         int n = h.days();
@@ -632,7 +675,7 @@ public class Planner {
         int[] open = new int[n];
         Map<String, int[]> skillDemand = new HashMap<String, int[]>();
         for (Job job : m.jobs.values()) {
-            int d = dayOf(h, Math.max(job.getWindowStart(), h.origin()));
+            int d = h.day(job.getWindowStart());
             demand[d] += job.getDurationMinutes();
             for (String skill : Catalog.split(job.getSkills())) {
                 int[] v = skillDemand.get(skill);
@@ -645,7 +688,7 @@ public class Planner {
         }
         Map<String, int[]> perTech = new HashMap<String, int[]>();
         for (Plan.Visit v : plan.getVisits()) {
-            int d = Math.max(0, Math.min(n - 1, v.start / (24 * 60)));
+            int d = h.day(h.millis(v.start));
             work[d] += v.end - v.start;
             drive[d] += v.travelBefore;
             int[] t = perTech.get(v.techId);
@@ -660,7 +703,7 @@ public class Planner {
         for (String id : plan.getUnassigned()) {
             Job job = m.jobs.get(id);
             if (job != null) {
-                open[dayOf(h, Math.max(job.getWindowStart(), h.origin()))] += job.getDurationMinutes();
+                open[h.day(job.getWindowStart())] += job.getDurationMinutes();
             }
         }
         List<DayLoadDto> dayRows = new ArrayList<DayLoadDto>();
@@ -734,10 +777,6 @@ public class Planner {
                 due + unplaced, due - late, late, unplaced, reasonRows, cost);
     }
 
-    private static int dayOf(Horizon h, long millis) {
-        return Math.max(0, Math.min(h.days() - 1, h.minute(millis) / (24 * 60)));
-    }
-
     // ------------------------------------------------------------ runs
 
     /// The result of one run before it is written, so a validation can look
@@ -779,6 +818,22 @@ public class Planner {
         return o;
     }
 
+    /// What a plan says about a job.
+    private static String plan(Job job) {
+        return job.getStatus() + '|' + job.getTechId() + '|' + job.getPreviousTechId() + '|' + job.getPlannedStart()
+                + '|' + job.getPlannedEnd() + '|' + job.getTravelBefore() + '|' + job.getSequence() + '|'
+                + job.getUnassignedReason();
+    }
+
+    /// Saves a job the plan changed. Phones keep a copy of their jobs, and
+    /// would fetch one again that was saved as it is.
+    private void save(Job job, String was, long now) {
+        if (!was.equals(plan(job))) {
+            job.setUpdatedAt(now);
+            jobs.save(job);
+        }
+    }
+
     /// Writes a plan onto the jobs and records the run. The plan covers every
     /// open job in the horizon, so each one it does not place is unassigned.
     ScheduleRunDto write(Outcome o, String kind, String summary, String actor) throws IOException {
@@ -792,6 +847,7 @@ public class Planner {
                 continue;
             }
             placed.add(v.jobId);
+            String was = plan(job);
             if (!v.techId.equals(job.getTechId()) && job.getTechId().length() > 0) {
                 job.setPreviousTechId(job.getTechId());
             }
@@ -804,8 +860,7 @@ public class Planner {
             if (Catalog.UNASSIGNED.equals(job.getStatus())) {
                 job.setStatus(Catalog.SCHEDULED);
             }
-            job.setUpdatedAt(now);
-            jobs.save(job);
+            save(job, was, now);
         }
         Map<String, String> why = new HashMap<String, String>();
         for (Plan.Reason r : o.after.getReasons()) {
@@ -815,6 +870,7 @@ public class Planner {
             if (placed.contains(job.getId()) || Catalog.isUnderWay(job.getStatus())) {
                 continue;
             }
+            String was = plan(job);
             String reason = why.get(job.getId());
             job.setUnassignedReason(reason == null ? "" : reason.length() > 160 ? reason.substring(0, 160) : reason);
             if (job.getTechId().length() > 0) {
@@ -826,8 +882,7 @@ public class Planner {
             job.setTravelBefore(0);
             job.setSequence(0);
             job.setStatus(Catalog.UNASSIGNED);
-            job.setUpdatedAt(now);
-            jobs.save(job);
+            save(job, was, now);
         }
         // The breaks are the plan's too: they are replaced with it, and the
         // board draws them between the jobs.
@@ -852,7 +907,9 @@ public class Planner {
         run.setOperators(o.operators.length() > 500 ? o.operators.substring(0, 500) : o.operators);
         run.setIterations(iterations);
         run.setMillis(o.millis);
-        run.setActor(actor == null ? "" : actor);
+        // An account that was closed while this was worked out stays out of it.
+        boolean closed = actor != null && actor.indexOf('@') >= 0 && profiles.hold(actor) == 0;
+        run.setActor(actor == null || closed ? "" : actor);
         runs.insert(run);
         List<ChangeDto> out = new ArrayList<ChangeDto>();
         Map<String, String> names = names();
@@ -936,13 +993,32 @@ public class Planner {
     ScheduleRunDto publish(Change body) throws IOException {
         ScheduleRunDto run;
         synchronized (lock) {
-            run = body.run();
+            run = attempt(body);
         }
         if (run != null && run.id() != null) {
             live.scheduleChanged(run.id(), run.summary());
             notices.scheduleChanged(run);
         }
         return run;
+    }
+
+    /// A plan is made from the jobs as they were when it began. When a phone or
+    /// a dispatcher changed one meanwhile, saving it fails, and
+    /// the plan is made again from what is stored now.
+    private static ScheduleRunDto attempt(Change body) throws IOException {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                return body.run();
+            } catch (RuntimeException error) {
+                if (attempt == ATTEMPTS || !Conflicts.isOne(error)) {
+                    throw error;
+                }
+            } catch (IOException error) {
+                if (attempt == ATTEMPTS || !Conflicts.isOne(error)) {
+                    throw error;
+                }
+            }
+        }
     }
 
     /// One transactional change to the plan.
@@ -972,14 +1048,37 @@ public class Planner {
     /// Repairs the plan after something outside it changed: a new job, an
     /// approved absence, a technician's new week. Fewer iterations than a full
     /// optimize, and no attempt from scratch: the point is to move little.
-    public ScheduleRunDto repair(final String kind, final String headline, final String actor)
+    ///
+    /// What it follows is stored already, so it does not fail when others keep
+    /// changing the plan: whoever was told so would make that change twice. The
+    /// plan then stands as it was, and the next run takes the change in.
+    public void repair(final String kind, final String headline, final String actor)
             throws IOException {
-        return publish(new Change() {
+        repair(kind, new Change() {
             @Override
             public ScheduleRunDto run() throws IOException {
                 return repairNow(kind, headline, actor);
             }
         });
+    }
+
+    void repair(String kind, Change body) throws IOException {
+        try {
+            publish(body);
+        } catch (RuntimeException error) {
+            notRepaired(kind, error);
+        } catch (IOException error) {
+            notRepaired(kind, error);
+        }
+    }
+
+    /// The headline names people, whom a log would remember after their account
+    /// is gone.
+    private static <E extends Exception> void notRepaired(String kind, E error) throws E {
+        if (!Conflicts.isOne(error)) {
+            throw error;
+        }
+        LOG.warn("The plan was not repaired: " + kind, error);
     }
 
     @Transactional(rollbackFor = IOException.class)
@@ -1136,18 +1235,9 @@ public class Planner {
         return v;
     }
 
-    /// The first hard rule a placement breaks, said the way a dispatcher would
-    /// say it; null when it breaks none.
-    String hardRule(Job job, Technician tech, long start, Horizon h) {
-        if (!Catalog.isOpen(job.getStatus())) {
-            return "That job is closed";
-        }
-        if (Catalog.isHeld(job.getStatus())) {
-            return "That job is on hold; release it on the intake board first";
-        }
-        if (Catalog.isUnderWay(job.getStatus())) {
-            return "That job has started; it stays with " + job.getTechId();
-        }
+    /// Why this technician cannot do the job at any time that day, or null: a skill or a
+    /// certificate they lack, or the customer's wish.
+    public String unfit(Job job, Technician tech, long start) {
         long need = Catalog.mask(job.getSkills());
         long missing = need & ~Catalog.mask(tech.getSkills());
         if (missing != 0) {
@@ -1171,6 +1261,26 @@ public class Planner {
             if (lapsedBy(held, start)) {
                 return tech.getName() + "'s " + Catalog.label(req[0]) + " certificate lapses on " + held;
             }
+        }
+        return null;
+    }
+
+    /// The first hard rule a placement breaks, said the way a dispatcher would
+    /// say it; null when it breaks none.
+    String hardRule(Job job, Technician tech, long start, Horizon h) {
+        if (!Catalog.isOpen(job.getStatus())) {
+            return "That job is closed";
+        }
+        if (Catalog.isHeld(job.getStatus())) {
+            return "That job is on hold; release it on the intake board first";
+        }
+        if (Catalog.isUnderWay(job.getStatus())) {
+            Technician theirs = technicians.findById(job.getTechId());
+            return "That job has started; it stays with " + (theirs == null ? "its technician" : theirs.getName());
+        }
+        String unfit = unfit(job, tech, start);
+        if (unfit != null) {
+            return unfit;
         }
         long end = start + job.getDurationMinutes() * 60000L;
         if (start < job.getWindowStart() || end > job.getWindowEnd()) {

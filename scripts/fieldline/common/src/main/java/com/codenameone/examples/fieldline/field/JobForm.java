@@ -25,13 +25,20 @@ import com.codenameone.examples.fieldline.api.PhotoDto;
 import com.codenameone.examples.fieldline.api.PhotoUploadDto;
 import com.codenameone.examples.fieldline.api.ReportDto;
 import com.codenameone.examples.fieldline.api.SignatureDto;
+import com.codenameone.examples.fieldline.domain.Catalog;
+import com.codenameone.examples.fieldline.domain.Work;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
+import com.codenameone.examples.fieldline.ui.Nav;
 import com.codenameone.examples.fieldline.ui.Photos;
 import com.codenameone.examples.fieldline.ui.Ui;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /// One job, from the drive there to the customer's signature.
 ///
@@ -43,6 +50,7 @@ import java.util.List;
 public final class JobForm {
     private static final String[] RESULTS = {"PASS", "FAIL", "NA"};
     private static final String[] RESULT_NAMES = {"Pass", "Fail", "N/A"};
+    private static final int DIAGNOSIS_MILLIS = 90000;
 
     private final Form previous;
     private final Form form;
@@ -50,11 +58,37 @@ public final class JobForm {
     private final Container bar = new Container(new BorderLayout());
     private JobDto job;
     private List<CheckDto> checks = new ArrayList<CheckDto>();
+    /// How long the assistant waits for what was just written to reach the server.
+    static final int SENDING = 5000;
+
     private final Container photoGrid = new Container(new GridLayout(1, 3));
+    /// How many there are, when the grid does not show them all.
+    private final Label photoCount = Ui.label("", "FlCardDetail");
     private final Container findings = new Container(BoxLayout.y());
     private final Container report = new Container(BoxLayout.y());
     private final Container signature = new Container(BoxLayout.y());
     private TextArea notes;
+    /// The small pictures of the photos, by identifier.
+    private final Map<String, Image> thumbs = new HashMap<String, Image>();
+    /// Until when a diagnosis of a photo taken here is waited for. It can come
+    /// when the job was closed and opened again.
+    private static final Map<String, Long> EXPECTED = new HashMap<String, Long>();
+    private boolean waking;
+    /// Counts what was stored, to tell an answer from before it.
+    private int writes;
+    /// Counts the questions for the job, and says which one was last answered.
+    private int reads;
+    private int answered;
+    /// How long the button for the next step waits after the one before it.
+    private static final int REST = 1000;
+    /// Whether the next step was asked for and not answered yet, or only just.
+    private boolean advancing;
+    /// Whether a photo was added that the grid was not read again for.
+    private boolean photoDue;
+    /// Counts the questions for the photos: only the last is answered.
+    private int photoReads;
+    /// The pictures being stored, each with its card.
+    private final Map<Component, Component> uploads = new LinkedHashMap<Component, Component>();
     /// What a pane tells the screen it is on when the job changes; null on a
     /// screen of its own, which goes back to `previous` instead.
     private Runnable changed;
@@ -70,12 +104,13 @@ public final class JobForm {
     /// @param changed run after the job's status changes, for the route
     /// @param twoColumns whether there is room for the cards side by side
     public static Container pane(Form on, String jobId, Runnable changed, boolean twoColumns) {
-        final JobForm pane = new JobForm(on, changed, twoColumns);
-        Api.field().job(jobId, Net.to(pane::fill, Ui::fail));
+        final JobForm pane = new JobForm(on, jobId, changed, twoColumns);
+        FieldWork.job(jobId, pane::first, Ui::fail);
         return pane.root;
     }
 
-    private JobForm(Form on, Runnable changed, boolean twoColumns) {
+    private JobForm(Form on, String jobId, Runnable changed, boolean twoColumns) {
+        this.jobId = jobId;
         previous = null;
         form = on;
         this.changed = changed;
@@ -88,7 +123,8 @@ public final class JobForm {
         live(root);
     }
 
-    private JobForm(Form previous) {
+    private JobForm(Form previous, String jobId) {
+        this.jobId = jobId;
         this.previous = previous;
         form = Ui.form("Job", "Job");
         Ui.back(form, () -> {
@@ -99,7 +135,7 @@ public final class JobForm {
             // Listening again is harmless when it never stopped: a second
             // listen for the same owner replaces the first.
             live(form);
-            if (stale && job != null) {
+            if (stale) {
                 stale = false;
                 check(form);
             }
@@ -114,24 +150,27 @@ public final class JobForm {
 
     /// Keeps the open job current: a dispatcher moving it, the planner
     /// re-timing it or a colleague closing it is pushed over the live
-    /// channel, and the job is fetched again. It is redrawn only when
-    /// something the dispatcher controls changed, so a technician halfway
-    /// through the checklist does not lose what they typed. Stops listening
-    /// once the job is no longer on screen.
+    /// channel, and the job is fetched again. It is redrawn only when something
+    /// it shows changed, and [#update(JobDto)] keeps what a technician halfway
+    /// through the checklist has typed. Stops listening once the job is no longer
+    /// on screen.
     private void live(final Component owner) {
         LiveChannel.listen(owner, new LiveChannel.Adapter() {
             @Override
             public void jobChanged(String id, String status) {
-                if (job != null && job.id().equals(id)) {
+                if (jobId.equals(id)) {
                     check(owner);
                 }
             }
 
             @Override
+            public void workChanged() {
+                check(owner);
+            }
+
+            @Override
             public void scheduleChanged(String runId, String summary) {
-                if (job != null) {
-                    check(owner);
-                }
+                check(owner);
             }
         });
     }
@@ -141,8 +180,11 @@ public final class JobForm {
     /// arrives, and the technician should not be told about their own tap.
     private static long localChangeAt;
 
+    /// Whether the signature on the screen has its picture, which can come later.
+    private boolean inked;
     /// A live frame arrived while another form covered this one.
     private boolean stale;
+    private final String jobId;
 
     /// Leaves the standalone job form for good.
     private void close() {
@@ -167,26 +209,130 @@ public final class JobForm {
                 stale = true;
                 return;
             }
-        } else if (owner.getComponentForm() == null) {
+        } else if (owner.getComponentForm() == null || !Nav.isHome(form)) {
+            // The route shows another job, or the whole day was built again.
             LiveChannel.unlisten(owner);
             return;
         }
-        final JobDto before = job;
-        Api.field().job(before.id(), Net.to(now -> {
-            if (moved(before, now)) {
-                fill(now);
+        if (job == null) {
+            // It could not be read when the screen was opened.
+            FieldWork.job(jobId, this::first, this::unread);
+            return;
+        }
+        read(now -> {
+            if (moved(job, now)) {
+                update(now);
                 if (System.currentTimeMillis() - localChangeAt > 8000L) {
                     Ui.say(Lang.tr("This job was updated"));
                 }
+            } else if (photoDue || FieldWork.isLocal(job.id())) {
+                // The photo was here already; now its picture may be, or what
+                // the assistant saw in it. Without a copy on this phone that is
+                // when the answer to the upload comes after news of it.
+                loadPhotos((status, message) -> { });
+                if (job.signed() && !inked) {
+                    showSignature();
+                }
             }
-        }, (status, message) -> { }));
+        }, this::unread);
     }
 
-    /// Whether the job changed in a way the screen shows: who, when, status.
+    /// News of the job could not be read. The next asks again, unless the job is
+    /// somebody else's by now, or gone.
+    private void unread(int status, String message) {
+        if (status != 403 && status != 404) {
+            return;
+        }
+        if (changed == null) {
+            if (CN.getCurrentForm() == form) {
+                close();
+                Ui.fail(status, message);
+            }
+            return;
+        }
+        LiveChannel.unlisten(root);
+        page.removeAll();
+        bar.removeAll();
+        page.add(Ui.text(Lang.words(message), "WlMuted"));
+        form.revalidate();
+    }
+
+    /// Reads the job, again when something was stored meanwhile: the answer may be
+    /// from before that, and would take it off the screen. One that was overtaken by
+    /// the answer to a later question is older than what is shown, which stands.
+    private void read(Net.Ok<JobDto> ok, Net.Failed failed) {
+        final int before = writes;
+        final int mine = ++reads;
+        FieldWork.job(job.id(), now -> {
+            if (before != writes) {
+                read(ok, failed);
+            } else if (mine < answered) {
+                ok.got(job);
+            } else {
+                answered = mine;
+                ok.got(now);
+            }
+        }, failed);
+    }
+
+    /// Whether the job changed in a way the screen shows: who, when, status, or
+    /// what was recorded.
     static boolean moved(JobDto a, JobDto b) {
+        if (replanned(a, b) || a.photos() != b.photos() || !eq(a.notes(), b.notes())
+                || a.checklist().size() != b.checklist().size()) {
+            return true;
+        }
+        for (int i = 0; i < a.checklist().size(); i++) {
+            if (!same(a.checklist().get(i), b.checklist().get(i))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean replanned(JobDto a, JobDto b) {
         return !eq(a.status(), b.status()) || !eq(a.techId(), b.techId())
                 || a.plannedStart() != b.plannedStart() || a.plannedEnd() != b.plannedEnd()
-                || a.signed() != b.signed() || a.photos() != b.photos();
+                || a.signed() != b.signed();
+    }
+
+    private static boolean same(CheckDto a, CheckDto b) {
+        return a.index() == b.index() && eq(a.label(), b.label()) && eq(a.result(), b.result())
+                && eq(Work.note(a.note()), Work.note(b.note()));
+    }
+
+    /// Shows the job as it is now, keeping what the user typed since it was
+    /// last read: saving sends the whole record, and must not send old answers.
+    private void update(JobDto now) {
+        // Compared as they are stored, trimmed and cut.
+        String typed = notes == null || eq(Work.notes(notes.getText()), Work.notes(job.notes())) ? null
+                : notes.getText();
+        takeCheckNotes();
+        boolean closed = isClosed(now);
+        boolean lost = closed && typed != null && !eq(Work.notes(typed), Work.notes(now.notes()));
+        List<CheckDto> answered = new ArrayList<CheckDto>(now.checklist());
+        for (int i = 0; i < checks.size() && i < job.checklist().size() && i < answered.size(); i++) {
+            if (!same(checks.get(i), job.checklist().get(i))) {
+                if (!closed) {
+                    answered.set(i, checks.get(i));
+                } else if (!same(checks.get(i), answered.get(i))) {
+                    lost = true;
+                }
+            }
+        }
+        if (closed) {
+            // What is shown now is the record, and nothing is added to it.
+            fill(now);
+            if (lost) {
+                Ui.say("This job is signed off; its record is closed");
+            }
+            return;
+        }
+        fill(now, answered, typed == null ? now.notes() : typed);
+    }
+
+    private static boolean isClosed(JobDto job) {
+        return job.signed() || "COMPLETED".equals(job.status());
     }
 
     private static boolean eq(String a, String b) {
@@ -194,14 +340,25 @@ public final class JobForm {
     }
 
     public static void show(Form previous, String jobId) {
-        final JobForm screen = new JobForm(previous);
+        final JobForm screen = new JobForm(previous, jobId);
         screen.form.show();
-        Api.field().job(jobId, Net.to(screen::fill, Ui::fail));
+        FieldWork.job(jobId, screen::first, Ui::fail);
+    }
+
+    /// The job is here, unless an earlier question for it was answered before.
+    private void first(JobDto loaded) {
+        if (job == null) {
+            fill(loaded);
+        }
     }
 
     private void fill(JobDto loaded) {
+        fill(loaded, new ArrayList<CheckDto>(loaded.checklist()), loaded.notes());
+    }
+
+    private void fill(JobDto loaded, List<CheckDto> answered, String written) {
         job = loaded;
-        checks = new ArrayList<CheckDto>(loaded.checklist());
+        checks = answered;
         if (changed == null) {
             form.setTitle(Lang.tr(TodayForm.kind(loaded.kind())));
         }
@@ -210,6 +367,7 @@ public final class JobForm {
         // status change fills the page again) and are still inside the cards
         // of the last one: they are taken out before they go into the new.
         photoGrid.remove();
+        photoCount.remove();
         findings.remove();
         report.remove();
         signature.remove();
@@ -243,9 +401,8 @@ public final class JobForm {
 
         Ui.section(right, "Photos");
         Container photos = Ui.card();
-        photoGrid.removeAll();
         photos.add(photoGrid);
-        findings.removeAll();
+        photos.add(photoCount);
         photos.add(findings);
         Container add = new Container(new GridLayout(1, 2));
         add.add(Ui.secondary("Take photo", "takePhoto", e -> Photos.camera(this::upload)));
@@ -256,13 +413,15 @@ public final class JobForm {
                     + "job but not looked at.", "WlMuted"));
         }
         right.add(photos);
-        loadPhotos();
+        loadPhotos(Ui::fail);
 
         Ui.section(left, "Notes");
-        notes = new TextArea(loaded.notes() == null ? "" : loaded.notes(), 3, 30);
+        notes = new TextArea(written == null ? "" : written, 3, 30);
         notes.setUIID("WlField");
         notes.setHint(Lang.tr("What you found and what you did"));
         notes.setName("notes");
+        notes.setMaxSize(Work.MAX_NOTES);
+        notes.setEditable(!isClosed(loaded));
         notes.setGrowByContent(true);
         notes.addActionListener(e -> saveChecklist(null));
         left.add(notes);
@@ -273,9 +432,14 @@ public final class JobForm {
                 "The assistant knows the equipment, the checklist and your photos", null));
         Container aiButtons = new Container(new GridLayout(1, 2));
         aiButtons.add(Ui.secondary("Ask", "askJob", e -> AssistantForm.show(form, job.id())));
-        aiButtons.add(Ui.secondary("Draft report", "draftReport", e -> draftReport()));
+        Button draft = Ui.secondary("Draft report", "draftReport", e -> draftReport());
+        draft.setEnabled(!isClosed(loaded));
+        aiButtons.add(draft);
         ai.add(aiButtons);
-        report.removeAll();
+        if (isClosed(loaded)) {
+            // A draft has nowhere to go any more.
+            report.removeAll();
+        }
         ai.add(report);
         right.add(ai);
 
@@ -352,10 +516,25 @@ public final class JobForm {
     }
 
     private Label progress;
+    /// The notes under the checklist lines, by the index of the line.
+    private final Map<Integer, TextArea> checkNotes = new HashMap<Integer, TextArea>();
+
+    /// What is typed under the lines, also before the field is left.
+    private void takeCheckNotes() {
+        for (Map.Entry<Integer, TextArea> entry : checkNotes.entrySet()) {
+            int index = entry.getKey().intValue();
+            CheckDto was = checks.get(index);
+            String text = entry.getValue().getText();
+            if (!eq(Work.note(text), Work.note(was.note()))) {
+                checks.set(index, new CheckDto(was.index(), was.label(), was.result(), text));
+            }
+        }
+    }
 
     private Container checklist() {
         Container list = Ui.card();
         list.setName("checklist");
+        checkNotes.clear();
         boolean locked = job.signed() || "COMPLETED".equals(job.status());
         progress = Ui.label(answeredText(), "FlCardCaption");
         list.add(progress);
@@ -378,13 +557,12 @@ public final class JobForm {
                 note.setUIID("WlField");
                 note.setHint(Lang.tr("What failed?"));
                 note.setName("checkNote-" + i);
+                note.setMaxSize(Work.MAX_NOTE);
                 note.setEditable(!locked);
-                note.addActionListener(e -> {
-                    CheckDto was = checks.get(index);
-                    checks.set(index, new CheckDto(was.index(), was.label(), was.result(),
-                            note.getText()));
-                    saveChecklist(null);
-                });
+                note.addActionListener(e -> saveChecklist(null));
+                if (!locked) {
+                    checkNotes.put(Integer.valueOf(index), note);
+                }
                 line.add(note);
             }
             list.add(line);
@@ -424,54 +602,153 @@ public final class JobForm {
 
     private void refill() {
         stale = false;
-        Api.field().job(job.id(), Net.to(this::fill, Ui::fail));
+        read(this::update, Ui::fail);
     }
 
-    private void saveChecklist(final Runnable done) {
-        if (job == null || job.signed() || "COMPLETED".equals(job.status())) {
+    private void saveChecklist(Runnable done) {
+        saveChecklist(done, this::unsaved);
+    }
+
+    /// Saving was refused or failed. After a conflict the job is shown as it is
+    /// now, with what was typed: update() tells when its record is closed.
+    private void unsaved(int status, String message) {
+        if (status != 409) {
+            Ui.fail(status, message);
+            return;
+        }
+        read(now -> {
+            update(now);
+            if (!isClosed(now)) {
+                Ui.fail(status, message);
+            }
+        }, (code, why) -> Ui.fail(status, message));
+    }
+
+    private void saveChecklist(final Runnable done, Net.Failed failed) {
+        if (job == null || isClosed(job)) {
             return;
         }
         String text = notes == null ? job.notes() : notes.getText();
+        takeCheckNotes();
         touched();
-        Api.field().saveChecklist(job.id(), new ChecklistDto(checks, text), Net.to(saved -> {
+        FieldWork.saveChecklist(job.id(), new ChecklistDto(checks, text), saved -> {
+            writes++;
+            boolean drawn = !replanned(job, saved);
             job = saved;
             if (done != null) {
                 done.run();
             }
-        }, (status, message) -> {
-            if (status != 409) {
-                Ui.fail(status, message);
+            if (!drawn && job == saved) {
+                // News of the plan came with the answer.
+                update(saved);
             }
-        }));
+        }, failed);
     }
 
-    private void loadPhotos() {
-        Api.field().photos(job.id(), Net.to(list -> {
+    private void loadPhotos(Net.Failed failed) {
+        photoDue = false;
+        final int mine = ++photoReads;
+        FieldWork.photos(job.id(), new HashSet<String>(thumbs.keySet()), list -> {
+            if (mine != photoReads) {
+                return;
+            }
             photoGrid.removeAll();
             findings.removeAll();
             int shown = 0;
+            // The newest, or the one just taken would not be there.
+            int older = Math.max(0, list.size() - FieldWork.PICTURES);
+            photoCount.setText(older == 0 ? "" : Lang.count(list.size(), "1 photo", "{0} photos"));
+            photoCount.setHidden(older == 0);
             for (PhotoDto p : list) {
-                if (shown < 6) {
+                if (older > 0) {
+                    older--;
+                } else {
                     photoGrid.add(thumb(p));
                     shown++;
                 }
                 if (p.diagnosis() != null) {
+                    if (EXPECTED.remove(p.id()) != null) {
+                        Telemetry.photoDiagnosed();
+                    }
                     findings.add(diagnosis(p.diagnosis()));
+                } else if (isExpected(p.id())) {
+                    findings.addComponent(0, thinking());
+                }
+            }
+            // Those still on their way are not in the list yet.
+            for (Map.Entry<Component, Component> upload : uploads.entrySet()) {
+                photoGrid.add(upload.getKey());
+                shown++;
+                if (Prefs.aiAssist()) {
+                    findings.addComponent(0, upload.getValue());
                 }
             }
             photoGrid.setLayout(new GridLayout(Math.max(1, (shown + 2) / 3), 3));
             form.revalidate();
-        }, Ui::fail));
+        }, (status, message) -> {
+            if (mine != photoReads) {
+                return;
+            }
+            // The next news asks again.
+            photoDue = true;
+            failed.failed(status, message);
+        });
+    }
+
+    /// Whether the assistant may still have something to say about a photo. It
+    /// says nothing when it is switched off on the server or fails.
+    private boolean isExpected(String photo) {
+        Long until = EXPECTED.get(photo);
+        long now = System.currentTimeMillis();
+        if (until == null) {
+            return false;
+        }
+        if (FieldWork.isOffline()) {
+            EXPECTED.put(photo, Long.valueOf(now + DIAGNOSIS_MILLIS));
+        } else if (now > until.longValue()) {
+            // Kept: it is counted when it comes after all.
+            return false;
+        }
+        if (!waking) {
+            waking = true;
+            CN.setTimeout(DIAGNOSIS_MILLIS / 3, () -> {
+                waking = false;
+                Form on = page.getComponentForm();
+                if (on != null && (changed != null || on == CN.getCurrentForm())) {
+                    loadPhotos((status, message) -> { });
+                } else {
+                    // Looked at when this screen is back.
+                    stale = true;
+                }
+            });
+        }
+        return true;
+    }
+
+    private static Container thinking() {
+        Container card = Ui.card();
+        card.setUIID("FlDiagnosisPending");
+        boolean offline = FieldWork.isOffline();
+        card.add(Ui.row(FontImage.MATERIAL_AUTO_AWESOME,
+                offline ? "Your photo is not sent yet" : "Looking at your photo...",
+                offline ? "The assistant looks at it once you are back online"
+                        : "The assistant checks it against the equipment and the checklist", null));
+        return card;
     }
 
     private Component thumb(PhotoDto p) {
         Label image = new Label("", "FlThumb");
-        if (p.data() != null && p.data().length() > 0) {
+        Image known = thumbs.get(p.id());
+        if (known != null) {
+            image.setIcon(known);
+        } else if (p.data() != null && p.data().length() > 0) {
             try {
                 byte[] bytes = Base64.decode(p.data().getBytes());
                 Image img = Image.createImage(bytes, 0, bytes.length);
                 int side = CN.convertToPixels(24f);
-                image.setIcon(img.fill(side, side));
+                Image small = img.fill(side, side);
+                thumbs.put(p.id(), small);
+                image.setIcon(small);
             } catch (RuntimeException bad) {
                 Ui.icon(image, FontImage.MATERIAL_BROKEN_IMAGE, 6f);
             }
@@ -484,34 +761,46 @@ public final class JobForm {
     private void upload(byte[] jpeg, Image picture) {
         final Label pending = new Label("", "FlThumb");
         int side = CN.convertToPixels(24f);
-        pending.setIcon(picture.fill(side, side));
+        final Image small = picture.fill(side, side);
+        pending.setIcon(small);
         photoGrid.add(pending);
-        final Container thinking = Ui.card();
-        thinking.setUIID("FlDiagnosisPending");
-        thinking.add(Ui.row(FontImage.MATERIAL_AUTO_AWESOME, "Looking at your photo...",
-                "The assistant checks it against the equipment and the checklist", null));
+        final Container thinking = thinking();
+        uploads.put(pending, thinking);
         if (Prefs.aiAssist()) {
             findings.addComponent(0, thinking);
         }
         form.revalidate();
         String data = Base64.encodeNoNewline(jpeg);
         touched();
-        Api.field().addPhoto(job.id(), new PhotoUploadDto(data, "image/jpeg", ""),
-                Net.to(photo -> {
-                    thinking.remove();
-                    Telemetry.photoTaken(photo.diagnosis() != null);
-                    if (photo.diagnosis() != null) {
-                        Component card = diagnosis(photo.diagnosis());
-                        findings.addComponent(0, card);
+        FieldWork.addPhoto(job.id(), new PhotoUploadDto(data, "image/jpeg", ""),
+                photo -> {
+                    thumbs.put(photo.id(), small);
+                    if (photo.diagnosis() == null && FieldWork.isLocal(job.id()) && Prefs.aiAssist()) {
+                        // On the phone's own copy the photo goes to the server
+                        // in its own time, and the diagnosis comes back like
+                        // any other change: see workChanged().
+                        EXPECTED.put(photo.id(), Long.valueOf(System.currentTimeMillis() + DIAGNOSIS_MILLIS));
                     }
-                    form.revalidate();
-                    updateBar();
+                    Telemetry.photoTaken();
+                    if (photo.diagnosis() != null) {
+                        Telemetry.photoDiagnosed();
+                    }
+                    uploads.remove(pending);
+                    thinking.remove();
+                    // The job counts one photo more, and shows it with what was
+                    // seen in it.
+                    photoDue = true;
+                    // A list that was asked for before does not have it.
+                    photoReads++;
+                    touched();
+                    check(changed == null ? form : root);
                 }, (status, message) -> {
+                    uploads.remove(pending);
                     thinking.remove();
                     pending.remove();
                     form.revalidate();
                     Ui.fail(status, message);
-                }));
+                });
     }
 
     /// What the assistant saw in a photo: the issue in large type, a severity
@@ -610,11 +899,22 @@ public final class JobForm {
         report.removeAll();
         report.add(Ui.label("Drafting...", "WlMuted"));
         form.revalidate();
-        Api.field().draftReport(job.id(), Net.to(this::showReport, Ui::fail));
+        FieldWork.afterSending(SENDING, () -> Api.field().draftReport(job.id(), Net.to(this::showReport, this::noReport)));
+    }
+
+    private void noReport(int status, String message) {
+        report.removeAll();
+        form.revalidate();
+        Ui.fail(status, message);
     }
 
     private void showReport(ReportDto r) {
         report.removeAll();
+        if (isClosed(job)) {
+            form.revalidate();
+            Ui.say("This job is signed off; its record is closed");
+            return;
+        }
         Container card = new Container(BoxLayout.y());
         card.setUIID("FlReport");
         card.setName("report");
@@ -639,9 +939,9 @@ public final class JobForm {
                     text.append("\n- ").append(f);
                 }
             }
-            notes.setText(text.toString());
-            saveChecklist(null);
-            Ui.say("Added to your notes");
+            // As much as is stored, for them to see.
+            notes.setText(Work.notes(text.toString()));
+            saveChecklist(() -> Ui.say("Added to your notes"), Ui::fail);
         }));
         report.add(card);
         Ui.relayout(form, null);
@@ -649,22 +949,50 @@ public final class JobForm {
 
     private void showSignature() {
         if (job.signed()) {
-            Api.field().signature(job.id(), Net.to(this::signed, Ui::fail));
+            FieldWork.signature(job.id(), this::signed, Ui::fail);
+        }
+    }
+
+    /// The card that asks for the signature, which waits for the last answer: the
+    /// record is closed with it.
+    private void offerSignature() {
+        if (job.signed()) {
+            return;
+        }
+        signature.removeAll();
+        if (!Catalog.isOpen(job.status())) {
+            // Only what is still worked on is signed.
             return;
         }
         Container card = Ui.card();
         boolean onSite = "ON_SITE".equals(job.status());
+        int open = open();
         card.add(Ui.row(FontImage.MATERIAL_DRAW, "Customer signature",
-                onSite ? "The customer signs on your screen; the record is sealed with a hash"
-                        : "Available once you have checked in on site", null));
-        Button sign = Ui.primary("Get signature", "getSignature",
-                e -> SignOffForm.show(form, job, this::refill));
-        sign.setEnabled(onSite);
+                !onSite ? "Available once you have checked in on site"
+                        : open > 0 ? Lang.count(open, "1 checklist item to answer", "{0} checklist items to answer")
+                        : "The customer signs on your screen; the record is sealed with a hash", null));
+        Button sign = Ui.primary("Get signature", "getSignature", null);
+        sign.addActionListener(e -> {
+            // Saved before, so that they sign what is on the screen.
+            sign.setEnabled(false);
+            saveChecklist(() -> {
+                sign.setEnabled(true);
+                // Not over a screen that was opened meanwhile.
+                if (page.getComponentForm() == CN.getCurrentForm()) {
+                    SignOffForm.show(form, job, this::refill);
+                }
+            }, (status, message) -> {
+                sign.setEnabled(true);
+                Ui.fail(status, message);
+            });
+        });
+        sign.setEnabled(onSite && open == 0);
         card.add(sign);
         signature.add(card);
     }
 
     private void signed(SignatureDto s) {
+        inked = s.png() != null && s.png().length() > 0;
         signature.removeAll();
         Container card = new Container(BoxLayout.y());
         card.setUIID("FlSigned");
@@ -675,7 +1003,7 @@ public final class JobForm {
         head.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(s.verified()
                 ? Ui.badge("Verified", "FlBadgeDone") : Ui.badge("Altered", "FlBadgeHigh")));
         card.add(head);
-        if (s.png() != null && s.png().length() > 0) {
+        if (inked) {
             try {
                 byte[] bytes = Base64.decode(s.png().getBytes());
                 Label ink = new Label(Image.createImage(bytes, 0, bytes.length), "FlInk");
@@ -703,6 +1031,7 @@ public final class JobForm {
     }
 
     private void updateBar() {
+        offerSignature();
         bar.removeAll();
         String status = job.status();
         if ("COMPLETED".equals(status)) {
@@ -718,35 +1047,78 @@ public final class JobForm {
             text.add(Ui.label(missing, "FlBarHint"));
         }
         String label = "ON_SITE".equals(status) ? "Complete job" : TodayForm.action(status);
-        Button go = Ui.primary(label, "jobAction", e -> {
-            saveChecklist(null);
-            String to = "ON_SITE".equals(job.status()) ? "COMPLETED"
-                    : "EN_ROUTE".equals(job.status()) ? "ON_SITE" : "EN_ROUTE";
-            JobActions.set(job.id(), to, updated -> {
-                if (changed != null) {
-                    fill(updated);
-                    changed.run();
-                } else if ("COMPLETED".equals(to)) {
-                    close();
-                } else {
-                    fill(updated);
-                }
+        Button go = Ui.primary(label, "jobAction", null);
+        // Saved before: finishing the job closes its record.
+        go.addActionListener(e -> {
+            if (advancing) {
+                return;
+            }
+            // Until the step is answered: a second tap would ask for the next.
+            advancing = true;
+            go.setEnabled(false);
+            if (isClosed(job)) {
+                // Signed off, which left nothing to save.
+                advance(status);
+                return;
+            }
+            saveChecklist(() -> advance(status), (code, why) -> {
+                advancing = false;
+                updateBar();
+                unsaved(code, why);
             });
         });
-        go.setEnabled(!"ON_SITE".equals(status) || missing == null);
+        go.setEnabled(!advancing && (!"ON_SITE".equals(status) || missing == null));
         bar.add(BorderLayout.NORTH, text);
         bar.add(BorderLayout.CENTER, go);
         form.revalidate();
     }
 
-    /// What still stands between an on-site job and finishing it, in words.
-    private String missing() {
+    /// Goes on to the status after `from`, which the button was offered for. Not
+    /// when the job went on meanwhile: the step after that is another one, to be
+    /// asked for by itself.
+    private void advance(String from) {
+        if (!eq(from, job.status())) {
+            advancing = false;
+            updateBar();
+            return;
+        }
+        String to = "ON_SITE".equals(from) ? "COMPLETED" : "EN_ROUTE".equals(from) ? "ON_SITE" : "EN_ROUTE";
+        JobActions.set(job.id(), to, updated -> {
+            // On the phone's own copy that is at once, and the second of two quick
+            // taps would be on the button for the step after this.
+            CN.setTimeout(REST, () -> {
+                advancing = false;
+                updateBar();
+            });
+            writes++;
+            if (changed != null) {
+                update(updated);
+                changed.run();
+            } else if ("COMPLETED".equals(to)) {
+                close();
+            } else {
+                update(updated);
+            }
+        }, (code, why) -> {
+            advancing = false;
+            updateBar();
+            unsaved(code, why);
+        });
+    }
+
+    private int open() {
         int open = 0;
         for (CheckDto c : checks) {
             if (c.result() == null || c.result().length() == 0) {
                 open++;
             }
         }
+        return open;
+    }
+
+    /// What still stands between an on-site job and finishing it, in words.
+    private String missing() {
+        int open = open();
         if (open > 0) {
             return Lang.count(open, "1 checklist item to answer", "{0} checklist items to answer");
         }
@@ -756,7 +1128,7 @@ public final class JobForm {
         return null;
     }
 
-    private static String name(String result) {
+    static String name(String result) {
         for (int i = 0; i < RESULTS.length; i++) {
             if (RESULTS[i].equals(result)) {
                 return RESULT_NAMES[i];

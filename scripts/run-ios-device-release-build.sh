@@ -65,7 +65,7 @@ DOWNLOAD_PLATFORMS="${DOWNLOAD_PLATFORMS:-false}"
 rd_log "XCODE_DOWNLOAD_PLATFORMS=${DOWNLOAD_PLATFORMS}"
 
 SDK_LIST="$(xcodebuild -showsdks 2>/dev/null || true)"
-if ! printf '%s\n' "$SDK_LIST" | grep -q "iphoneos"; then
+if ! grep -q "iphoneos" <<< "$SDK_LIST"; then
   if [ "$DOWNLOAD_PLATFORMS" = "true" ]; then
     rd_log "Attempting to download missing iOS platform via xcodebuild -downloadPlatform iOS"
     xcodebuild -downloadPlatform iOS || true
@@ -75,7 +75,7 @@ if ! printf '%s\n' "$SDK_LIST" | grep -q "iphoneos"; then
   fi
 fi
 
-if ! printf '%s\n' "$SDK_LIST" | grep -q "iphoneos"; then
+if ! grep -q "iphoneos" <<< "$SDK_LIST"; then
   rd_log "No iPhoneOS SDK detected in Xcode. Install the iOS platform in Xcode > Settings > Components." >&2
   printf '%s\n' "$SDK_LIST" > "$ARTIFACTS_DIR/xcodebuild-showsdks.log"
   exit 3

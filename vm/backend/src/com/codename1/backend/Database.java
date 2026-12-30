@@ -109,6 +109,8 @@ public final class Database {
     private volatile boolean sqliteClosed; //NOPMD AvoidUsingVolatile - read without the monitor, see above
     /// The server session, or null when this connection is SQLite.
     private final ServerSession engine;
+    /// When it was last given back to its pool, which alone reads and writes this, with its monitor held.
+    long restingSince;
     private final String describedAs;
     /// WHICH ENGINE THIS IS, as the things that differ between them rather than as
     /// a name to branch on. Chosen from the URL before anything is connected, and
@@ -1676,6 +1678,17 @@ public final class Database {
         } finally {
             exit();
         }
+    }
+
+    /// Whether the server answers on this connection, which takes asking it. What it says does
+    /// not matter: an engine that wants another spelling of the question is there as well.
+    boolean answers() {
+        try {
+            queryOne("SELECT 1", null);
+        } catch (IOException err) {
+            return isOpen();
+        }
+        return isOpen();
     }
 
     /// Whether this connection is still usable, which a pool has to know.

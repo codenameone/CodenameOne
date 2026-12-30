@@ -221,6 +221,16 @@ the binary on the distribution it will run on before relying on it.
 * The class library is the Codename One runtime, not Java SE. A server dependency
   that assumes the full JDK won't translate, and Maven Central isn't the
   ecosystem this draws on.
+* These parts of the class library do less than their Java SE namesakes:
+** `java.nio.file` has `Path`, `Paths` and `Files` for creating, reading, writing,
+   copying, moving, deleting, listing and walking files. File attributes, creating links,
+   channels and watching aren't there. `Files.move` with `ATOMIC_MOVE` is one
+   rename that replaces an existing target, and `Files.walk` reads the whole tree
+   before it returns.
+** `Mac` computes HMACs, and `KeyPairGenerator` makes RSA, P-256 and P-384 keys. For
+   signatures and encryption use the backend's `Crypto`.
+** `ThreadPoolExecutor` ends a core thread that has been idle for a minute and starts
+   another when a task needs it.
 * Beans, injection, transactions, scheduling and metrics are resolved at build
   time, so what a runtime container discovers on its own -- beans in a jar found
   by scanning, a proxy created for a class decided at run time -- isn't

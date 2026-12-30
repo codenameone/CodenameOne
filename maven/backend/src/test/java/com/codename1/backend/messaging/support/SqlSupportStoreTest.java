@@ -27,7 +27,11 @@ import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -38,6 +42,31 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// The SQL store keeps what the desk relies on, with every read a fresh copy:
 /// a flow that only worked because the in-memory store shares objects fails here.
 class SqlSupportStoreTest {
+    /// Several first requests at once: each finds the tables missing, one creates them, and none of
+    /// them fails.
+    @Test
+    void theFirstRequestsMayComeTogether() throws Exception {
+        java.nio.file.Path dir = java.nio.file.Files.createTempDirectory("support");
+        for (int round = 0; round < 25; round++) {
+            DataSource db = DataSource.open(dir.resolve("r" + round + ".db").toString(), 4);
+            CyclicBarrier together = new CyclicBarrier(4);
+            ExecutorService pool = Executors.newFixedThreadPool(4);
+            List<Future<Integer>> all = new ArrayList<Future<Integer>>();
+            for (int i = 0; i < 4; i++) {
+                all.add(pool.submit(() -> {
+                    SqlSupportStore store = new SqlSupportStore(db);
+                    together.await();
+                    return store.list(null, 10).size();
+                }));
+            }
+            for (Future<Integer> f : all) {
+                assertEquals(0, f.get().intValue());
+            }
+            pool.shutdown();
+            db.close();
+        }
+    }
+
     @Test
     void conversationsAndMessagesSurviveAFreshRead() throws Exception {
         DataSource db = DataSource.open(":memory:", 1);

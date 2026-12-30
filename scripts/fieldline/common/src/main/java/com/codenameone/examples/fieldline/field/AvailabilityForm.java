@@ -2,6 +2,7 @@ package com.codenameone.examples.fieldline.field;
 
 import com.codename1.appkit.Net;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.FontImage;
@@ -21,7 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /// The constraints a technician sets on their own week: which days, which
-/// hours, how far they will drive between jobs, how many hours at most.
+/// hours, how much they will drive in a day, how many hours a week at most.
 ///
 /// Saving is not just storing. The planner treats these as hard constraints,
 /// so it re-plans the coming days at once and moves whatever no longer fits
@@ -50,11 +51,10 @@ public final class AvailabilityForm {
                 "The planner never books you outside these hours, and re-plans the week "
                 + "the moment you change them.", "FlBannerIcon"));
         final boolean[] on = new boolean[7];
-        final Picker[] from = new Picker[7];
-        final Picker[] to = new Picker[7];
+        // From and to, of each window of each day: there can be several.
+        final List<List<Picker[]>> windows = new ArrayList<List<Picker[]>>();
         for (int d = 0; d < 7; d++) {
-            from[d] = time(d, "from", 8 * 60);
-            to[d] = time(d, "to", 17 * 60);
+            windows.add(new ArrayList<Picker[]>());
         }
         for (WindowDto w : a.week()) {
             // The server numbers the week 1 (Monday) to 7; the rows here
@@ -64,16 +64,20 @@ public final class AvailabilityForm {
             int row = w.day() - 1;
             if (row >= 0 && row < 7) {
                 on[row] = true;
-                from[row].setTime(w.start());
-                to[row].setTime(w.end());
+                add(windows.get(row), row, w.start(), w.end());
             }
         }
         Ui.section(page, "Week");
         Container week = Ui.card();
         for (int d = 0; d < 7; d++) {
             final int day = d;
-            final Container times = new Container(new GridLayout(1, 2));
-            times.add(from[d]).add(to[d]);
+            if (!on[d]) {
+                add(windows.get(d), d, 8 * 60, 17 * 60);
+            }
+            final Container times = new Container(new GridLayout(windows.get(d).size(), 2));
+            for (Picker[] window : windows.get(d)) {
+                times.add(window[0]).add(window[1]);
+            }
             times.setHidden(!on[d]);
             Container head = Ui.row((char) 0, DAYS[d], null, Ui.toggle("day-" + d, on[d], value -> {
                 on[day] = value;
@@ -89,12 +93,13 @@ public final class AvailabilityForm {
 
         Ui.section(page, "Limits");
         Container limits = Ui.card();
-        final Slider drive = slider("maxDrive", 15, 90, a.maxDriveMinutes() <= 0 ? 45
+        final Slider drive = slider("maxDrive", 15, 8 * 60, a.maxDriveMinutes() <= 0 ? 45
                 : a.maxDriveMinutes());
         final Label driveValue = Ui.label("", "FlSliderValue");
-        limits.add(labelled("Longest drive between jobs", driveValue, drive,
+        limits.add(labelled("Most driving in a day", driveValue, drive,
                 v -> Ui.duration(v)));
-        final Slider hours = slider("maxHours", 20, 60, a.maxHoursPerWeek() <= 0 ? 40
+        final Slider hours = slider("maxHours", a.maxHoursPerWeek() <= 0 ? 20
+                : Math.min(20, a.maxHoursPerWeek()), 70, a.maxHoursPerWeek() <= 0 ? 40
                 : a.maxHoursPerWeek());
         final Label hoursValue = Ui.label("", "FlSliderValue");
         limits.add(labelled("Most hours in a week", hoursValue, hours,
@@ -103,26 +108,32 @@ public final class AvailabilityForm {
 
         final Button save = Ui.primary("Save and re-plan", "saveAvailability", null);
         save.addActionListener(e -> {
-            List<WindowDto> windows = new ArrayList<WindowDto>();
+            List<WindowDto> chosen = new ArrayList<WindowDto>();
             for (int d = 0; d < 7; d++) {
                 if (on[d]) {
-                    if (to[d].getTime() <= from[d].getTime()) {
-                        Ui.say(Lang.tr("{0} ends before it starts", Lang.tr(DAYS[d])));
-                        return;
+                    for (Picker[] window : windows.get(d)) {
+                        if (window[1].getTime() <= window[0].getTime()) {
+                            Ui.say(Lang.tr("{0} ends before it starts", Lang.tr(DAYS[d])));
+                            return;
+                        }
+                        chosen.add(new WindowDto(d + 1, window[0].getTime(), window[1].getTime()));
                     }
-                    windows.add(new WindowDto(d + 1, from[d].getTime(), to[d].getTime()));
                 }
             }
             save.setEnabled(false);
-            AvailabilityDto change = new AvailabilityDto(a.techId(), windows,
+            // The regular hours are the office's, and go back as they came.
+            AvailabilityDto change = new AvailabilityDto(a.techId(), chosen,
                     drive.getProgress(), hours.getProgress(), a.regularHoursPerWeek());
-            Api.field().saveAvailability(change, Net.to(saved -> {
+            // The planner moves what it takes for not begun yet.
+            FieldWork.afterSending(JobForm.SENDING, () -> Api.field().saveAvailability(change, Net.to(saved -> {
                 Ui.say("Saved. Your week was re-planned around it.");
-                previous.showBack();
+                if (CN.getCurrentForm() == form) {
+                    previous.showBack();
+                }
             }, (status, message) -> {
                 save.setEnabled(true);
                 Ui.fail(status, message);
-            }));
+            })));
         });
         page.add(save);
         form.revalidate();
@@ -158,11 +169,16 @@ public final class AvailabilityForm {
         return s;
     }
 
-    private static Picker time(int day, String which, int minutes) {
+    private static void add(List<Picker[]> windows, int day, int from, int to) {
+        String name = windows.isEmpty() ? "" : "-" + windows.size();
+        windows.add(new Picker[] {time("from-" + day + name, from), time("to-" + day + name, to)});
+    }
+
+    private static Picker time(String name, int minutes) {
         Picker p = new Picker();
         p.setType(Display.PICKER_TYPE_TIME);
         p.setTime(minutes);
-        p.setName(which + "-" + day);
+        p.setName(name);
         p.setUIID("FlTimePicker");
         return p;
     }

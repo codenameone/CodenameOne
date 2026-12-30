@@ -25,7 +25,6 @@ package com.codename1.db.sql;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -1077,7 +1076,7 @@ public final class SqlServer extends ServerSession {
                         throw new IOException("SQL Server sent a row before its columns");
                     }
                     byte[] nulls = token == TOKEN_NBCROW ? bytes((columns.length + 7) / 8) : null;
-                    Map row = rows != null && resultSets == 1 ? new LinkedHashMap() : null;
+                    Object[] row = rows != null && resultSets == 1 ? new Object[columns.length] : null;
                     for (int iter = 0 ; iter < columns.length ; iter++) {
                         Object value = nulls != null && (nulls[iter / 8] & (1 << (iter % 8))) != 0
                                 ? null : readValue(columns[iter]);
@@ -1085,11 +1084,11 @@ public final class SqlServer extends ServerSession {
                             lastIdentity = identity(value.toString());
                         }
                         if (row != null) {
-                            row.put(columns[iter].name, value);
+                            row[iter] = value;
                         }
                     }
                     if (row != null) {
-                        rows.add(row);
+                        rows.add(rows.row(row));
                     }
                     break;
 

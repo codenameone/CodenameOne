@@ -56,6 +56,8 @@ class TranslatorRegexTest {
         "a*", "a+b?", "(a|ab)(c|bcd)(d*)", "(?:x|y)+z", "^ab", "ab$", "[^a-c]+", "[\\s\\d]+",
         "(a*)+b", "((a)|b)+", "(a?)+", "a{2}", "a{1,3}b", "a{2,}", "\\W+", "\\S\\D", ".+", "x.y",
         "(?=ab)a", "(?!ab)a.", "(a)(b)?\\2", "\\(\\)\\[\\]\\{\\}\\.\\*\\+\\?\\|\\^\\$",
+        // A literal that has to be there somewhere after the start, and ones that may be missing.
+        "[a-c]+x\\(", "a;?\\s*b\\)", "\\d*(?:xy)?z", "(ab)?c|d", "x?ab", "[ab]*cd[^;]*;",
     };
 
     private static final String ALPHABET = "abcdxyz \t\n;(){}[]\".$_0129sSp=lt*";

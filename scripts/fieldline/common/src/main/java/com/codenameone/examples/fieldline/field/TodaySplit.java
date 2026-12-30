@@ -18,7 +18,6 @@
  */
 package com.codenameone.examples.fieldline.field;
 
-import com.codename1.appkit.Net;
 import com.codename1.maps.LatLng;
 import com.codename1.maps.MapView;
 import com.codename1.maps.Marker;
@@ -37,7 +36,6 @@ import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.api.TodayDto;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.map.Maps;
-import com.codenameone.examples.fieldline.net.Api;
 import com.codenameone.examples.fieldline.ui.Lang;
 import com.codenameone.examples.fieldline.ui.Layouts;
 import com.codenameone.examples.fieldline.ui.Menu;
@@ -80,7 +78,13 @@ public final class TodaySplit implements Nav.Home {
     private MapView map;
     private Maps.Line route;
     private TodayDto day;
+    /// Whether the screen has been up, and the map has had its size.
+    private boolean seen;
+    /// The job in the pane.
     private String shown;
+    /// The day the screen was last filled with, see [TodayForm#drawn(TodayDto)].
+    private String drawn;
+    private final Label date = Ui.label("", "FlBoardDate");
 
     /// Whether the split day fits: any tablet, and any window as wide as one
     /// on its side.
@@ -102,6 +106,7 @@ public final class TodaySplit implements Nav.Home {
                 () -> AvailabilityForm.show(form));
         menu.item(FontImage.MATERIAL_BEACH_ACCESS, "Time off", "timeOff",
                 () -> TimeOffForm.show(form));
+        menu.item(FontImage.MATERIAL_SYNC, "Sync", "sync", () -> SyncForm.show(form));
 
         Container bar = new Container(new BorderLayout());
         bar.setUIID("FlBoardTop");
@@ -111,7 +116,8 @@ public final class TodaySplit implements Nav.Home {
         inner.add(BorderLayout.WEST, FlowLayout.encloseCenterMiddle(menu.flatButton()));
         Container title = new Container(BoxLayout.y());
         title.add(Ui.label("My day", "FlBoardTitle"));
-        title.add(Ui.label(Ui.day(System.currentTimeMillis()), "FlBoardDate"));
+        date.setText(Ui.day(System.currentTimeMillis()));
+        title.add(date);
         inner.add(BorderLayout.CENTER, title);
         inner.add(BorderLayout.EAST, FlowLayout.encloseCenterMiddle(
                 Ui.flat(FontImage.MATERIAL_AUTO_AWESOME, "askAssistant",
@@ -185,6 +191,13 @@ public final class TodaySplit implements Nav.Home {
             }
 
             @Override
+            public void workChanged() {
+                if (Nav.isHome(form)) {
+                    load();
+                }
+            }
+
+            @Override
             public void scheduleChanged(String runId, String summary) {
                 if (Nav.isHome(form)) {
                     if (summary != null && summary.length() > 0) {
@@ -194,7 +207,13 @@ public final class TodaySplit implements Nav.Home {
                 }
             }
         });
-        form.addShowListener(e -> load());
+        form.addShowListener(e -> {
+            if (!seen) {
+                seen = true;
+                frame();
+            }
+            load();
+        });
         load();
     }
 
@@ -223,14 +242,28 @@ public final class TodaySplit implements Nav.Home {
     }
 
     void load() {
-        Api.field().today(Net.to(this::fill, Ui::fail));
+        FieldWork.today(this::show, Ui::fail);
+    }
+
+    private void show(TodayDto today) {
+        if (!Nav.isHome(form)) {
+            return;
+        }
+        // Before the rest: it may have been switched on since.
+        CalendarSync.sync(today.jobs());
+        if (!TodayForm.drawn(today).equals(drawn)) {
+            fill(today);
+        }
     }
 
     private void fill(TodayDto today) {
         if (!Nav.isHome(form)) {
             return;
         }
+        boolean samePlaces = day != null && TodayForm.places(today).equals(TodayForm.places(day));
         day = today;
+        drawn = TodayForm.drawn(today);
+        date.setText(Ui.day(System.currentTimeMillis()));
         boolean underWay = false;
         int done = 0;
         for (JobDto j : today.jobs()) {
@@ -240,7 +273,6 @@ public final class TodaySplit implements Nav.Home {
             }
         }
         Tracker.start(underWay);
-        CalendarSync.sync(today.jobs());
 
         header.removeAll();
         Container top = new Container(new BorderLayout());
@@ -253,7 +285,8 @@ public final class TodaySplit implements Nav.Home {
         ring.set(done, today.jobs().size());
         top.add(BorderLayout.EAST, ring);
         header.add(top);
-        header.add(TodayForm.clockRow(today, this::fill));
+        header.add(TodayForm.clockRow(today, now -> fill(now == null ? day : now)));
+        header.add(new SyncRow(form));
 
         if (picked == null || find(today, picked) == null) {
             JobDto next = TodayForm.next(today);
@@ -281,6 +314,24 @@ public final class TodaySplit implements Nav.Home {
             open(picked);
         }
         Ui.relayout(form, null);
+        if (!samePlaces) {
+            // The map gets what the stops leave of the screen, so not before they
+            // are laid out.
+            CN.callSerially(this::frame);
+        }
+    }
+
+    /// Moves the map so that the whole route is on it.
+    private void frame() {
+        if (day == null) {
+            return;
+        }
+        List<LatLng> all = new ArrayList<LatLng>();
+        all.add(new LatLng(day.me().homeLat(), day.me().homeLng()));
+        for (JobDto each : day.jobs()) {
+            all.add(new LatLng(each.lat(), each.lng()));
+        }
+        Maps.show(map, all.toArray(new LatLng[all.size()]));
     }
 
     private void open(String id) {
@@ -342,7 +393,6 @@ public final class TodaySplit implements Nav.Home {
             markers.add(Maps.person(map, new LatLng(today.me().lat(), today.me().lng()),
                     today.me().initials(), color, today.me().name(), null));
         }
-        Maps.show(map, line.toArray(new LatLng[line.size()]));
     }
 
     private static JobDto find(TodayDto today, String id) {

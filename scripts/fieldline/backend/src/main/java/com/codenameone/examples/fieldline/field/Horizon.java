@@ -2,6 +2,7 @@ package com.codenameone.examples.fieldline.field;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -18,6 +19,9 @@ public final class Horizon {
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("EEE HH:mm", Locale.ENGLISH);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH);
 
+    /// The days the scheduler can look ahead.
+    public static final int LONGEST = 14;
+
     private final ZoneId zone;
     private final LocalDate first;
     private final int days;
@@ -30,10 +34,10 @@ public final class Horizon {
         this.origin = first.atStartOfDay(zone).toInstant().toEpochMilli();
     }
 
-    /// The `days` days starting with the one `millis` falls in.
+    /// The `days` days starting with the one `millis` falls in, [#LONGEST] at most.
     public static Horizon of(long millis, int days, ZoneId zone) {
         LocalDate day = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate();
-        return new Horizon(zone, day, Math.max(1, Math.min(14, days)));
+        return new Horizon(zone, day, Math.max(1, Math.min(LONGEST, days)));
     }
 
     public long origin() {
@@ -67,17 +71,37 @@ public final class Horizon {
         return first.plusDays(d).atStartOfDay(zone).toInstant().toEpochMilli();
     }
 
+    /// The day of the span `millis` falls in, the first or the last for a time
+    /// outside it.
+    public int day(long millis) {
+        int d = 0;
+        while (d < days - 1 && millis >= dayStart(d + 1)) {
+            d++;
+        }
+        return d;
+    }
+
     /// The weekday of day `d`, 1 for Monday to 7 for Sunday.
     public int weekday(int d) {
         return first.plusDays(d).getDayOfWeek().getValue();
     }
 
-    /// The instant `minuteOfDay` minutes after the local midnight of day `d`,
-    /// as a scheduler minute. Read off the zone, so 8:00 is 8:00 on the day the
-    /// clocks change too.
+    /// When the clocks of day `d` show `minuteOfDay`, as a scheduler minute; 1440
+    /// is the midnight that ends it. Not that many minutes after midnight, which
+    /// is an hour off on the day the clocks change. A time the clocks skip is the
+    /// moment they do.
     public int at(int d, int minuteOfDay) {
-        ZonedDateTime t = first.plusDays(d).atStartOfDay(zone).plusMinutes(minuteOfDay);
-        return minute(t.toInstant().toEpochMilli());
+        LocalDateTime shown = first.plusDays(d).atStartOfDay().plusMinutes(minuteOfDay);
+        ZonedDateTime t = shown.atZone(zone);
+        if (t.toLocalDateTime().equals(shown)) {
+            return minute(t.toInstant().toEpochMilli());
+        }
+        LocalDateTime last = shown;
+        do {
+            last = last.minusMinutes(1);
+            t = last.atZone(zone);
+        } while (!t.toLocalDateTime().equals(last));
+        return minute(t.toInstant().toEpochMilli()) + 1;
     }
 
     /// "Thu 09:30", in the service's zone, for messages people read.

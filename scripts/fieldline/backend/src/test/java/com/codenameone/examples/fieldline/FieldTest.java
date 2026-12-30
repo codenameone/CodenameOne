@@ -24,6 +24,8 @@ import com.codename1.backend.test.MockMvc;
 import com.codenameone.examples.fieldline.account.DemoAccounts;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +47,9 @@ class FieldTest {
     /// A 1x1 PNG, standing in for a photograph and a signature.
     static final String PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
             + "YPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    /// The same padded with zeros, since no real signature is as small.
+    static final String DRAWING = Base64.getEncoder().encodeToString(
+            Arrays.copyOf(Base64.getDecoder().decode(PIXEL), 200));
 
     @Autowired
     private MockMvc mvc;
@@ -99,6 +104,11 @@ class FieldTest {
         mvc.perform(People.asTechnician(Http.body(post(path + "/status"),
                         "{\"status\":\"EN_ROUTE\",\"lat\":0,\"lng\":0}"), me))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("EN_ROUTE"));
+        // The board says whose it is by name.
+        String moved = String.valueOf(Http.json(mvc, People.asDispatcher(Http.body(post("/api/dispatch/move"),
+                "{\"jobId\":\"" + id + "\",\"techId\":\"t101\",\"start\":" + System.currentTimeMillis()
+                + ",\"apply\":false}"), DemoAccounts.DISPATCHER)).get("message"));
+        assertTrue(moved.contains("it stays with ") && !moved.contains("t102"), moved);
         // Never backwards.
         mvc.perform(People.asTechnician(Http.body(post(path + "/status"),
                         "{\"status\":\"SCHEDULED\",\"lat\":0,\"lng\":0}"), me))
@@ -141,7 +151,7 @@ class FieldTest {
         assertTrue(((String) report.get("summary")).length() > 0);
 
         Map signed = Http.json(mvc, People.asTechnician(Http.body(post(path + "/signature"),
-                "{\"signerName\":\"Chris Customer\",\"png\":\"" + PIXEL + PIXEL
+                "{\"signerName\":\"Chris Customer\",\"png\":\"" + DRAWING
                         + "\",\"lat\":45.5,\"lng\":-122.6}"), me));
         assertEquals(64, ((String) signed.get("reportHash")).length());
         mvc.perform(People.asTechnician(get(path + "/signature"), me))
@@ -154,6 +164,29 @@ class FieldTest {
         mvc.perform(People.asTechnician(Http.body(post(path + "/status"),
                         "{\"status\":\"COMPLETED\",\"lat\":0,\"lng\":0}"), me))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    @Test
+    void aStatusFromNowhereIsRefused() throws Exception {
+        String path = "/api/jobs/" + jobOf("t105", "REPAIR").get("id") + "/status";
+        for (String place : new String[] {"\"lat\":1e300,\"lng\":0", "\"lat\":0,\"lng\":181"}) {
+            mvc.perform(People.asDispatcher(Http.body(post(path), "{\"status\":\"EN_ROUTE\"," + place + "}"),
+                    DemoAccounts.DISPATCHER)).andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void aTechnicianIsLeftOutOnce() throws Exception {
+        List sites = Http.list(mvc, People.asDispatcher(get("/api/dispatch/sites"), DemoAccounts.DISPATCHER));
+        StringBuilder who = new StringBuilder("\"t101\"");
+        for (int iter = 0; iter < 99; iter++) {
+            who.append(",\"t101\"");
+        }
+        long start = System.currentTimeMillis() + 3600000L;
+        mvc.perform(People.asDispatcher(Http.body(post("/api/dispatch/jobs"), "{\"siteId\":\""
+                + ((Map) sites.get(0)).get("id") + "\",\"title\":\"Pump\",\"kind\":\"REPAIR\",\"durationMinutes\":60,"
+                + "\"windowStart\":" + start + ",\"windowEnd\":" + (start + 7200000L) + ",\"priority\":3,"
+                + "\"excludedTechs\":[" + who + "]}"), DemoAccounts.DISPATCHER)).andExpect(status().isOk());
     }
 
     @Test

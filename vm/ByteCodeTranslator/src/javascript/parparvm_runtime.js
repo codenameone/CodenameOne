@@ -6842,9 +6842,9 @@ bindNative(["cn1_java_lang_String_releaseNSString_long"], function() { return nu
 // string concatenation is the correct result. null maps to "null" like makeConcat.
 // The Java substring constructor is the portable fallback for this optional C fusion.
 bindNative(["cn1_java_lang_String_cn1SubstringFused_int_int_R_java_lang_String"], function() { return null; });
-// The C VM's bulk compare and search; -2 sends String.java to its own loop.
+// The C VM's bulk compare; -2 sends String.java to its own loop.
 bindNative(["cn1_java_lang_String_cn1RegionMatch_int_java_lang_String_int_int_R_int"], function() { return -2; });
-bindNative(["cn1_java_lang_String_cn1IndexOfString_java_lang_String_int_R_int"], function() { return -2; });
+bindNative(["cn1_java_lang_String_cn1IndexOfString_java_lang_String_int_R_int"], function(__cn1ThisObject, sub, from) { return jvm.toNativeString(__cn1ThisObject).indexOf(jvm.toNativeString(sub), from | 0); });
 function cn1FusedConcatArg(x) { return x == null ? "null" : jvm.toNativeString(x); }
 // Reached only for Latin-1 byte[]-backed Strings (see cn1FusedConcatN): unreachable here, bound for reachability.
 bindNative(["cn1_java_lang_String_cn1FusedJoin_java_lang_String_java_lang_Object_1ARRAY_int_int_R_java_lang_String"], function(sep, parts, n) {
@@ -6873,9 +6873,12 @@ bindNative(["cn1_java_lang_String_bytesToChars_byte_1ARRAY_int_int_java_lang_Str
   let text = "";
   if (typeof TextDecoder !== "undefined") {
     try {
-      text = new TextDecoder((encoding ? jvm.toNativeString(encoding) : "utf-8")).decode(array);
+      // As in Java, a byte order mark is a character of the text, except in
+      // UTF-16, where it says the byte order.
+      const name = encoding ? jvm.toNativeString(encoding) : "utf-8";
+      text = new TextDecoder(name, {ignoreBOM: !/^utf-?16$/i.test(name)}).decode(array);
     } catch (err) {
-      text = new TextDecoder("utf-8").decode(array);
+      text = new TextDecoder("utf-8", {ignoreBOM: true}).decode(array);
     }
   } else {
     for (let i = 0; i < array.length; i++) {
@@ -7238,6 +7241,20 @@ bindNative(["cn1_java_io_File_createNewFileImpl_java_lang_String_R_boolean"], fu
 });
 bindNative(["cn1_java_io_File_deleteImpl_java_lang_String_R_boolean"], function(__cn1ThisObject, path) {
   return cn1Fs().remove(cn1FsPath(path)) ? 1 : 0;
+});
+// Only a host with real files has links; the memory file system does not.
+function cn1FsIsLink(abs) {
+  const fs = cn1Fs();
+  return !!fs.isLink && fs.isLink(abs);
+}
+bindNative(["cn1_java_nio_file_NativeFiles_isLink_java_lang_String_R_boolean"], function(path) {
+  return cn1FsIsLink(cn1FsPath(path)) ? 1 : 0;
+});
+bindNative(["cn1_java_nio_file_NativeFiles_remove_java_lang_String_R_boolean"], function(path) {
+  const fs = cn1Fs();
+  const abs = cn1FsPath(path);
+  const names = cn1FsIsLink(abs) ? null : fs.list(abs);
+  return !(names && names.length) && fs.remove(abs) ? 1 : 0;
 });
 bindNative(["cn1_java_io_File_listImpl_java_lang_String_R_java_lang_String_1ARRAY"], function(__cn1ThisObject, path) {
   const names = cn1Fs().list(cn1FsPath(path));

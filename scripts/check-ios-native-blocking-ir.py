@@ -383,6 +383,9 @@ SDK_BLOCKING_FAMILIES = (
 # SDK selectors read and judged never to wait, whatever the receiver: selector -> reason.
 # Moving a selector here from the baseline file is how the ratchet shrinks.
 SDK_NONBLOCKING_SELECTORS = {
+    "getFileSystemRepresentation:maxLength:":
+        "NSString: writes the path's bytes, decomposed as the file system wants them, into the "
+        "caller's buffer; text conversion in memory, which never looks at the file",
 }
 # The unclassified SDK selectors sent while active when the ratchet was set, one per
 # line. Never add to it: classify a new selector in SDK_BLOCKING_SELECTORS or

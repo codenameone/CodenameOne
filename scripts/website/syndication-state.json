@@ -4175,6 +4175,23 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-29T01:01:08+00:00"
+      },
+      "devto": {
+        "id": 5406131,
+        "url": "https://dev.to/codenameone/vibe-code-3d-apps-that-compile-a-threejs-api-in-java-497a",
+        "syndicated_at": "2026-12-29T15:00:14+00:00"
+      }
+    },
+    "your-own-support-chat-in-app-and-on-the-web": {
+      "hashnode": {
+        "url": "https://debugagent.com/your-own-support-chat-in-the-app-and-on-the-web",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b3457a187e2c44baa8ca7b2",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2026-12-30T01:01:12+00:00"
       }
     }
   }

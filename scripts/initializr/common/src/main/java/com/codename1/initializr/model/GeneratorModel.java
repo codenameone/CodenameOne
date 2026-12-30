@@ -130,12 +130,11 @@ public class GeneratorModel {
     static final String SLATE_SINCE = "7.0.282";
 
     /// The first release with everything the field service template's app is
-    /// built on: the resource timeline and the Gantt baseline of
-    /// `com.codename1.ui.scheduler`, write-only calendar access, the camera API
-    /// it photographs equipment with and the round map markers its route draws.
-    /// Older releases lack some of it, so it is neither offered nor generated
+    /// built on. The last of it to come was offline sync (`@Synced` and
+    /// `com.codename1.orm.sync`), which the technician's day is kept with. Older
+    /// releases lack it, so the template is neither offered nor generated
     /// before then.
-    static final String FIELDLINE_SINCE = "7.0.283";
+    static final String FIELDLINE_SINCE = "7.0.295";
 
     /// The first release the commerce template is offered from. Before it the
     /// template is neither offered nor generated.

@@ -404,6 +404,49 @@ public class JavaScriptSelectionApp extends Lifecycle {
             com.codename1.ui.util.UITimer.timer(100, true, form, () -> status.setText("Old padding "
                 + form.getContentPane().getUnselectedStyle().getPadding(Component.BOTTOM)));
             form.addAll(new Button("Initial focus"), field, start, swap, status);
+        } else if (query.indexOf("review=replacepage") >= 0) {
+            final Container middle = new Container(BoxLayout.y());
+            middle.add(new com.codename1.components.SpanLabel("The page that is replaced"));
+            Button replace = new Button("Replace page");
+            replace.addActionListener(e -> {
+                middle.removeAll();
+                // A page that takes a while to build. The event thread paints nothing meanwhile.
+                long until = System.currentTimeMillis() + 700;
+                while (System.currentTimeMillis() < until) {
+                    try {
+                        Thread.sleep(20);
+                    } catch (InterruptedException ex) {
+                        break;
+                    }
+                }
+                middle.add(new com.codename1.components.SpanLabel("The page that takes its place"));
+                form.revalidate();
+            });
+            form.add(replace).add(middle);
+        } else if (query.indexOf("review=selecttext") >= 0) {
+            Label heard = new Label("Nothing pressed");
+            form.add(heard).add(new Label("Alpha beta gamma"));
+            Label icon = new Label();
+            icon.setText(String.valueOf(com.codename1.ui.FontImage.MATERIAL_PERSON));
+            form.add(icon);
+            form.add(new com.codename1.components.SpanLabel("The first paragraph is long enough that it has to be "
+                    + "broken into several lines on a page that is as narrow as this one, and on a wide one too, because it "
+                    + "goes on and on without saying anything that would be worth reading to the end of it.\nSecond paragraph"));
+            Button count = new Button("Count presses");
+            int[] presses = {0};
+            count.addActionListener(e -> heard.setText("Presses " + ++presses[0]));
+            form.add(count);
+            Label own = new Label("Has a listener");
+            own.addPointerPressedListener(e -> heard.setText("Listener pressed"));
+            Label off = new Label("Not to be selected");
+            off.setTextSelectionEnabled(false);
+            com.codename1.components.MultiButton lead = new com.codename1.components.MultiButton("Leads its texts");
+            lead.addActionListener(e -> heard.setText("Lead pressed"));
+            form.add(own).add(off).add(lead);
+            Label mixed = new Label("\u05e9\u05dc\u05d5\u05dd Alpha beta \u05e2\u05d5\u05dc\u05dd");
+            mixed.setRTL(true);
+            if (query.indexOf("mixed=true") >= 0) form.add(mixed);
+            for (int i = 0; i < 40; i++) form.add(new Label("Row number " + i));
         } else if (query.indexOf("review=ignorepointer") >= 0) {
             Label label = new Label("Ignore pointer label");
             TextArea area = new TextArea("Ignore pointer area", 2, 24); area.setName("ignorePointerArea");

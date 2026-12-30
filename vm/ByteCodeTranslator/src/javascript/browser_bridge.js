@@ -2058,7 +2058,7 @@
     if (global.addEventListener) global.addEventListener('blur', function() {
       mouseOwned = lastMouseReleaseOwned = false; pointers = {};
     });
-    doc.addEventListener('selectionchange', reconcileNativeTextOrder);
+    installTextSelection(doc);
     function canvas() { return doc.getElementById('codenameone-canvas'); }
     function relayTouch(type, event) {
       var target = canvas();
@@ -2093,6 +2093,7 @@
         // canvas. Mark the original before worker listeners see it to avoid
         // delivering both the original and the canvas relay.
         touch = { scrolling: true, multi: true };
+        Array.prototype.forEach.call(event.touches, function(t) { follow(t.target); });
         event.__cn1NativeTextGesture = true;
         event.preventDefault();
         relayTouch('touchstart', event);
@@ -2101,15 +2102,24 @@
       if (!el) return;
       touch = null;
       if (event.touches.length !== 1) return;
-      var selected = global.getSelection && global.getSelection();
-      if (/^(INPUT|TEXTAREA)$/.test(el.tagName)) {
-        if (doc.activeElement === el && el.selectionStart !== el.selectionEnd) return;
-      } else if (selected && !selected.isCollapsed
-          && (nativeSelectionElement(selected.anchorNode) === el || nativeSelectionElement(selected.focusNode) === el)) return;
+      // A finger moves the selection of a field. In a text that is only read it swipes over the
+      // selected word as over any other: the handles of a selection belong to the browser.
+      if (/^(INPUT|TEXTAREA)$/.test(el.tagName) && doc.activeElement === el
+          && el.selectionStart !== el.selectionEnd) return;
       var t = event.touches[0];
       touch = { x: t.clientX, y: t.clientY, at: Date.now(), start: event, scrolling: false };
+      follow(event.target);
     }, { passive: false, capture: true });
-    doc.addEventListener('touchmove', function(event) {
+    // While a page scrolls its texts are painted, and the one under the finger is taken out of the
+    // document. It still gets the rest of the touch, which nothing else hears of then.
+    function follow(el) {
+      if (el.__cn1Followed) return;
+      el.__cn1Followed = true;
+      [['touchmove', moveTouch], ['touchend', finishTouch], ['touchcancel', finishTouch]].forEach(function(on) {
+        el.addEventListener(on[0], function(event) { if (!doc.contains(el)) on[1](event); }, { passive: false });
+      });
+    }
+    function moveTouch(event) {
       if (event.__cn1TextTouchRelay) return;
       if (touch && touch.multi) {
         event.__cn1NativeTextGesture = true;
@@ -2117,7 +2127,8 @@
         relayTouch('touchmove', event);
         return;
       }
-      if (!touch || !nativeSelectionElement(event.target) || event.touches.length !== 1) return;
+      // A swipe lets go of the selection, and the text it began on is no longer marked then.
+      if (!touch || (!touch.scrolling && !nativeSelectionElement(event.target)) || event.touches.length !== 1) return;
       var t = event.touches[0];
       if (!touch.scrolling) {
         if (Date.now() - touch.at > 350) { touch = null; return; }
@@ -2127,9 +2138,10 @@
       }
       event.preventDefault();
       relayTouch('touchmove', event);
-    }, { passive: false, capture: true });
+    }
+    doc.addEventListener('touchmove', moveTouch, { passive: false, capture: true });
     function finishTouch(event) {
-      if (event.__cn1TextTouchRelay || !touch || (!touch.multi && !nativeSelectionElement(event.target))) return;
+      if (event.__cn1TextTouchRelay || !touch || (!touch.scrolling && !nativeSelectionElement(event.target))) return;
       if (touch.scrolling) {
         event.__cn1NativeTextGesture = true;
         event.preventDefault();
@@ -2157,6 +2169,230 @@
       }
     }, true);
   }
+
+  // Text that is only read is selected by the browser, but nothing is prepared for that. The text
+  // layer lets every press through to the canvas; the place of the press is noted here, and the
+  // worker says once whether the text there can be selected and what else can be. By then the
+  // pointer may have moved on or left: the selection still starts where the press was.
+  var textPress = null;
+  var textTouched = false;
+  var textRuns = [];
+
+  function forgetTextRuns() {
+    textRuns.forEach(function(run) {
+      run.el.classList.remove('cn1-native-selection', 'cn1-text-held');
+      run.el.removeAttribute('data-cn1-native-selection');
+    });
+    textRuns = [];
+  }
+
+  function installTextSelection(doc) {
+    function clear() {
+      if (textRuns.length) global.getSelection().removeAllRanges();
+      forgetTextRuns();
+    }
+    doc.addEventListener('mousedown', function(event) {
+      // With the control key it is the right button of a Mac.
+      if (!event.target || event.button !== 0 || event.ctrlKey) return;
+      // A browser that was late to hear of a finger takes its long press for a tap, and makes
+      // the press of a mouse of it as the finger leaves. The long press has the text by then.
+      if (textTouched && event.timeStamp - textTouched.up < 100) return;
+      if (event.target.id !== 'codenameone-canvas') {
+        // An answer that is still on its way is to a press that is over.
+        textPress = null;
+        return;
+      }
+      clear();
+      textPress = { x: event.clientX, y: event.clientY, toX: event.clientX, toY: event.clientY,
+        clicks: event.detail, down: true };
+    }, true);
+    doc.addEventListener('mousemove', function(event) {
+      if (!textPress || !textPress.down) return;
+      if (!(event.buttons & 1)) { textPress.down = false; return; }
+      textPress.toX = event.clientX;
+      textPress.toY = event.clientY;
+      if (textPress.ready) selectPressedText();
+    }, true);
+    doc.addEventListener('mouseup', function() { if (textPress) textPress.down = false; }, true);
+    doc.addEventListener('touchstart', function(event) {
+      if (!nativeSelectionElement(event.target)) clear();
+      textPress = null;
+      // The times are those of the finger: a page that is busy hears of it late.
+      textTouched = event.touches.length === 1
+        && { x: event.touches[0].clientX, y: event.touches[0].clientY, at: event.timeStamp };
+    }, true);
+    // One that moves on swipes, however long it stays down after that.
+    doc.addEventListener('touchmove', function(event) {
+      var t = event.touches[0];
+      if (textTouched && Math.max(Math.abs(t.clientX - textTouched.x), Math.abs(t.clientY - textTouched.y)) > 10) textTouched = false;
+    }, { capture: true, passive: true });
+    // A finger that was lifted without a long press leaves nothing behind. After one the answer may
+    // still be on its way, so its place is kept until the next touch.
+    doc.addEventListener('touchend', function(event) {
+      var t = event.changedTouches[0];
+      if (!textTouched || event.touches.length || event.timeStamp - textTouched.at < 500
+          || Math.max(Math.abs(t.clientX - textTouched.x), Math.abs(t.clientY - textTouched.y)) > 10) textTouched = false;
+      else textTouched.up = event.timeStamp;
+      if (!textTouched && textRuns.length && global.getSelection().isCollapsed) forgetTextRuns();
+    }, true);
+    // A touch is cancelled for a scroll of the page, but also for the selection a long press makes.
+    doc.addEventListener('touchcancel', function() {
+      textTouched = false;
+      global.setTimeout(function() {
+        if (!textTouched && textRuns.length && global.getSelection().isCollapsed) forgetTextRuns();
+      }, 300);
+    }, true);
+    // The menu of the browser belongs to a selection, which has to be under the pointer for it.
+    doc.addEventListener('mousedown', function(event) {
+      if (event.button === 0 && !event.ctrlKey || !textRuns.length) return;
+      var selection = global.getSelection();
+      if (selection.isCollapsed) return;
+      var held = textRuns.filter(function(run) { return selection.containsNode(run.el, true); });
+      held.forEach(function(run) { run.el.classList.add('cn1-text-held'); });
+      global.setTimeout(function() {
+        held.forEach(function(run) { run.el.classList.remove('cn1-text-held'); });
+      }, 500);
+    }, true);
+    doc.addEventListener('copy', function(event) {
+      // A field copies what is selected in it, whatever is selected beside it.
+      if (event.target && /^(INPUT|TEXTAREA)$/.test(event.target.tagName)) return;
+      var text = selectedRunText();
+      if (!text || !event.clipboardData) return;
+      event.clipboardData.setData('text/plain', text);
+      event.preventDefault();
+    }, true);
+  }
+
+  // The lines of a paragraph are texts of their own, and what is copied has to be the paragraph.
+  function selectedRunText() {
+    var selection = textRuns.length && global.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) return '';
+    var range = selection.getRangeAt(0), out = '', between = '';
+    textRuns.forEach(function(run) {
+      var node = run.el.firstChild;
+      if (!node || !range.intersectsNode(node)) return;
+      var from = range.startContainer === node ? range.startOffset : 0;
+      var to = range.endContainer === node ? range.endOffset : node.data.length;
+      if (from >= to) return;
+      out += (out ? between : '') + node.data.substring(from, to);
+      between = run.after;
+    });
+    return out;
+  }
+
+  // Which letters run to the left. Text of the one direction has words and numbers of the other in
+  // it, and what stands between two letters of the same direction goes with them.
+  function runToLeft(text, base) {
+    var toLeft = [], from = 0, last = 0;
+    for (var i = 0; i <= text.length; i++) {
+      var c = text.charAt(i);
+      var strong = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(c) ? 1 : /[0-9A-Za-z\u00c0-\u058f\u0900-\ufb1c]/.test(c) ? -1 : 0;
+      if (!strong && i < text.length) continue;
+      while (from < i) toLeft[from++] = strong && strong === last ? strong === 1 : base;
+      if (strong) toLeft[from++] = strong === 1;
+      last = strong;
+    }
+    return toLeft;
+  }
+
+  // The letter nearest to a point of the screen.
+  function textPositionAt(x, y) {
+    var best = null, bestAway = Infinity;
+    textRuns.forEach(function(run) {
+      var node = run.el.firstChild;
+      if (!node || !node.data) return;
+      var box = run.el.getBoundingClientRect();
+      var away = Math.max(box.top - y, y - box.bottom, 0) * 1000 + Math.max(box.left - x, x - box.right, 0);
+      if (away < bestAway) { bestAway = away; best = { run: run, node: node }; }
+    });
+    if (!best) return null;
+    var range = global.document.createRange(), nearest = Infinity;
+    best.offset = 0;
+    var toLefts = runToLeft(best.node.data, best.run.el.style.direction === 'rtl');
+    for (var i = 0; i < best.node.data.length; i++) {
+      range.setStart(best.node, i);
+      range.setEnd(best.node, i + 1);
+      var letter = range.getBoundingClientRect(), rtl = toLefts[i];
+      var toLeft = Math.abs(letter.left - x), toRight = Math.abs(letter.right - x);
+      if (toLeft < nearest) { nearest = toLeft; best.offset = rtl ? i + 1 : i; }
+      if (toRight < nearest) { nearest = toRight; best.offset = rtl ? i : i + 1; }
+    }
+    return best;
+  }
+
+  function wordAt(place) {
+    var letters = /[0-9A-Za-z_\u00aa-\uffff]/, text = place.node.data;
+    var start = place.offset === text.length ? place.offset - 1 : place.offset, end = start;
+    while (start > 0 && letters.test(text.charAt(start - 1))) start--;
+    while (end < text.length && letters.test(text.charAt(end))) end++;
+    return { start: start, end: end };
+  }
+
+  function textIsBefore(one, other) {
+    if (one.node === other.node) return one.offset < other.offset;
+    return !!(one.node.compareDocumentPosition(other.node) & global.Node.DOCUMENT_POSITION_FOLLOWING);
+  }
+
+  function selectPressedText() {
+    var press = textPress;
+    // A hand that is not quite still has not dragged.
+    if (press.clicks < 2 && !press.dragged
+        && Math.max(Math.abs(press.toX - press.x), Math.abs(press.toY - press.y)) < 3) return;
+    press.dragged = true;
+    if (!press.from) press.from = textPositionAt(press.x, press.y);
+    var from = press.from, to = textPositionAt(press.toX, press.toY);
+    if (!from || !to || !from.node.parentNode) return;
+    var a = from.offset, b = to.offset;
+    if (press.clicks === 2) {
+      // From the word that was pressed to the one the pointer is on now, both of them whole.
+      var first = wordAt(from), last = to.node === from.node && to.offset === from.offset ? first : wordAt(to);
+      var back = textIsBefore(to, from);
+      a = back ? first.end : first.start;
+      b = back ? last.start : last.end;
+      if (from.node === to.node && a === b) return;
+    } else if (press.clicks > 2) {
+      var same = textRuns.filter(function(run) { return run.part === from.run.part && run.el.firstChild; });
+      from = { node: same[0].el.firstChild };
+      to = { node: same[same.length - 1].el.firstChild };
+      a = 0;
+      b = to.node.data.length;
+    }
+    global.getSelection().setBaseAndExtent(from.node, a, to.node, b);
+  }
+
+  hostBridge.register('__cn1_select_text__', function(x, y, touch, runs) {
+    var layer = global.document.getElementById('cn1-text-layer');
+    // The answer may be to an earlier press than the last, or to a finger that was lifted already.
+    var press = touch ? textTouched : textPress;
+    if (!layer || !press || Math.abs(press.x - x) > 1 || Math.abs(press.y - y) > 1) return null;
+    forgetTextRuns();
+    String(runs).split(';').forEach(function(part, index) {
+      part.replace(/(\d+)([snc]?)/g, function(all, id, after) {
+        var el = layer.querySelector('[data-cn1-run="' + id + '"]');
+        if (!el) return;
+        textRuns.push({ el: el, part: index, after: after === 's' ? ' ' : after === 'c' ? '' : '\n' });
+        el.classList.add('cn1-native-selection');
+        el.setAttribute('data-cn1-native-selection', 'true');
+      });
+    });
+    // A selection runs through the page in the order of its elements.
+    textRuns.forEach(function(run) { layer.appendChild(run.el.parentNode); });
+    if (touch) {
+      // The browser looks for the text under the finger when the long press is over.
+      textRuns.forEach(function(run) { run.el.classList.add('cn1-text-held'); });
+      // On a slow phone it looked before this answer came, and the word is selected here.
+      global.setTimeout(function() {
+        if (textTouched !== press || !global.getSelection().isCollapsed) return;
+        var place = textPositionAt(press.x, press.y), word = place && wordAt(place);
+        if (word && word.start < word.end) global.getSelection().setBaseAndExtent(place.node, word.start, place.node, word.end);
+        else forgetTextRuns();
+      }, Math.max(0, 700 - (global.performance.now() - press.at)));
+    } else {
+      textPress.ready = true;
+      selectPressedText();
+    }
+    return null;
+  });
 
   // What a NUMERIC field takes of the text typed at its caret, or null when it refuses it.
   // The place of a composition is not known, so a sign is taken anywhere in it.
@@ -3174,7 +3410,7 @@
     // Text-layer DOM mutations. They ride the draw stream so the elements and the pixels of
     // one frame are applied in one task; see SurfaceCommandRecorder.OP_TEXT_* and TextLayerOp.
     TEXT_ATTACH: 90, TEXT_DETACH: 91, TEXT_CLIP_CSS: 92, TEXT_RUN_CSS: 93,
-    TEXT_CONTENT: 94, TEXT_CLEAR: 95, TEXT_DISPLAY: 96, TEXT_SCROLL: 97, TEXT_ORDER: 98
+    TEXT_CONTENT: 94, TEXT_CLEAR: 95, TEXT_DISPLAY: 96, TEXT_SCROLL: 97
   };
   // The display surface id. Mirrors HTML5Implementation.DISPLAY_SURFACE_ID.
   var SURF_DISPLAY_ID = 1;
@@ -4013,22 +4249,6 @@
   }
 
   // Replay one command stream (opcodes + nums + objs) onto ``ctx``.
-  function reconcileNativeTextOrder() {
-    var doc = global.document;
-    var layer = doc && doc.getElementById('cn1-text-layer');
-    if (!layer || !layer.__cn1OrderDirty) return;
-    var selection = global.getSelection && global.getSelection();
-    if (selection && !selection.isCollapsed
-        && (layer.contains(selection.anchorNode) || layer.contains(selection.focusNode))) return;
-    var ordered = Array.prototype.slice.call(layer.children).sort(function(a, b) {
-      return Number(a.__cn1TextOrder || 0) - Number(b.__cn1TextOrder || 0);
-    });
-    for (var i = 0; i < ordered.length; i++) {
-      if (layer.children[i] !== ordered[i]) layer.insertBefore(ordered[i], layer.children[i] || null);
-    }
-    layer.__cn1OrderDirty = false;
-  }
-
   function replaySurfaceCommands(ctx, ops, opCount, nums, objs) {
     var ni = 0; // num cursor
     var oi = 0; // obj cursor
@@ -4256,7 +4476,6 @@
           // it, which drops any selection or focus inside it.
           if (taParent && taChild && taChild.parentNode !== taParent) {
             taParent.appendChild(taChild);
-            taParent.__cn1OrderDirty = true;
           }
           break;
         }
@@ -4274,15 +4493,6 @@
           var tcCss = objs[oi++];
           if (tcEl && tcEl.style) {
             tcEl.style.cssText = tcCss == null ? '' : String(tcCss);
-          }
-          break;
-        }
-        case SURF.TEXT_ORDER: {
-          var toEl = surfaceTextElement(objs[oi++]);
-          var toOrder = Number(objs[oi++]);
-          if (toEl) {
-            toEl.__cn1TextOrder = toOrder;
-            if (toEl.parentNode) toEl.parentNode.__cn1OrderDirty = true;
           }
           break;
         }
@@ -4325,7 +4535,6 @@
           break;
       }
     }
-    reconcileNativeTextOrder();
   }
 
   // Create / resize a surface. Fire-and-forget. Idempotent: an existing surface
@@ -6023,6 +6232,270 @@
       }, failed);
     } catch (e) {
       return failed(e);
+    }
+  });
+
+  // Web Audio for com.codename1.gaming.SoundPool and com.codename1.media.audio.AudioContext. A worker
+  // has none, so the contexts, clips and voices are here and the application knows them by number.
+  //
+  // A browser keeps a context suspended until the user has touched the page, and some let it go on
+  // only inside of that very event, so every context is woken from here and not from a message.
+  var audioContexts = {};
+  var nextAudioId = 1;
+
+  function wakeAudio(entry) {
+    if (!entry.paused && entry.ctx.state !== 'running' && entry.ctx.state !== 'closed') {
+      Promise.resolve(entry.ctx.resume()).catch(function() {});
+    }
+  }
+
+  function wakeAllAudio() {
+    for (var id in audioContexts) {
+      wakeAudio(audioContexts[id]);
+    }
+  }
+
+  function openAudio(rate) {
+    var C = global.AudioContext || global.webkitAudioContext;
+    if (!C) {
+      return 0;
+    }
+    var ctx;
+    try {
+      ctx = rate > 0 ? new C({ sampleRate: rate }) : new C();
+    } catch (e) {
+      return 0;
+    }
+    if (nextAudioId === 1) {
+      ['pointerdown', 'touchend', 'click', 'keydown'].forEach(function(type) {
+        global.addEventListener(type, wakeAllAudio, true);
+      });
+    }
+    audioContexts[nextAudioId] = { ctx: ctx, paused: false, end: 0, clips: {}, nextClip: 1, voices: {}, ended: [], waiter: null };
+    return nextAudioId++;
+  }
+
+  function closeAudio(id) {
+    var entry = audioContexts[id];
+    if (entry) {
+      delete audioContexts[id];
+      tellEnds(entry, true);
+      Promise.resolve(entry.ctx.close()).catch(function() {});
+    }
+  }
+
+  function tellEnds(entry, always) {
+    if (entry.waiter && (always || entry.ended.length)) {
+      var waiter = entry.waiter;
+      entry.waiter = null;
+      waiter(entry.ended.splice(0).join(','));
+    }
+  }
+
+  function endVoice(entry, id) {
+    delete entry.voices[id];
+    entry.ended.push(id);
+    tellEnds(entry, false);
+  }
+
+  function startSource(entry, id, voice) {
+    var source = entry.ctx.createBufferSource();
+    source.buffer = voice.clip;
+    source.loop = voice.loop < 0;
+    source.playbackRate.value = voice.rate;
+    source.connect(voice.gain);
+    source.onended = function() {
+      if (voice.loop > 0 && !voice.stopped) {
+        voice.loop--;
+        startSource(entry, id, voice);
+      } else {
+        endVoice(entry, id);
+      }
+    };
+    voice.source = source;
+    source.start(0);
+  }
+
+  // A browser throws for a volume that is not a number.
+  function finite(n, other) {
+    return isFinite(n) ? n : other;
+  }
+
+  hostBridge.register('__cn1_sound_open__', function() {
+    return openAudio(0);
+  });
+
+  hostBridge.register('__cn1_sound_load__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return 0;
+    }
+    return new Promise(function(resolve) {
+      setTimeout(function() { resolve(0); }, 8000);
+      // The form with callbacks is the one every browser has.
+      var asked = entry.ctx.decodeAudioData(request.data.buffer, function(clip) {
+        entry.clips[entry.nextClip] = clip;
+        resolve(entry.nextClip++);
+      }, function() {
+        resolve(0);
+      });
+      if (asked && asked.catch) {
+        asked.catch(function() { resolve(0); });
+      }
+    });
+  });
+
+  hostBridge.register('__cn1_sound_start__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return;
+    }
+    var ctx = entry.ctx;
+    var clip = entry.clips[request.sound];
+    entry.paused = false;
+    var touched = !navigator.userActivation || navigator.userActivation.hasBeenActive;
+    if (!clip || (request.loop >= 0 && !touched && ctx.state !== 'running')) {
+      // Before the first touch nothing is heard, and a sound of then would come late, with all the others at once.
+      endVoice(entry, request.voice);
+      return;
+    }
+    wakeAudio(entry);
+    var voice = { clip: clip, loop: request.loop, rate: finite(request.rate, 1), stopped: false,
+      gain: ctx.createGain(), pan: ctx.createStereoPanner ? ctx.createStereoPanner() : null };
+    voice.gain.gain.value = finite(request.volume, 1);
+    if (voice.pan) {
+      voice.pan.pan.value = finite(request.pan, 0);
+      voice.gain.connect(voice.pan);
+      voice.pan.connect(ctx.destination);
+    } else {
+      voice.gain.connect(ctx.destination);
+    }
+    entry.voices[request.voice] = voice;
+    try {
+      startSource(entry, request.voice, voice);
+    } catch (e) {
+      endVoice(entry, request.voice);
+    }
+  });
+
+  hostBridge.register('__cn1_sound_set__', function(request) {
+    var entry = audioContexts[request.pool];
+    var voice = entry && entry.voices[request.voice];
+    if (!voice || !isFinite(request.value)) {
+      return;
+    }
+    if (request.what === 'volume') {
+      voice.gain.gain.value = request.value;
+    } else if (request.what === 'pan') {
+      if (voice.pan) {
+        voice.pan.pan.value = request.value;
+      }
+    } else if (request.what === 'rate') {
+      voice.rate = request.value;
+      voice.source.playbackRate.value = request.value;
+    } else if (request.what === 'stop') {
+      voice.stopped = true;
+      voice.source.stop(0);
+    }
+  });
+
+  hostBridge.register('__cn1_sound_control__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return;
+    }
+    if (request.what === 'pause') {
+      entry.paused = true;
+      return entry.ctx.suspend();
+    } else if (request.what === 'resume') {
+      entry.paused = false;
+      wakeAudio(entry);
+    } else if (request.what === 'unload') {
+      delete entry.clips[request.sound];
+    } else if (request.what === 'release') {
+      closeAudio(request.pool);
+    }
+  });
+
+  // Answers once a voice has ended, with the numbers of all that have since the last answer.
+  hostBridge.register('__cn1_sound_ends__', function(request) {
+    var entry = audioContexts[request.pool];
+    if (!entry) {
+      return '';
+    }
+    return new Promise(function(resolve) {
+      entry.waiter = resolve;
+      tellEnds(entry, false);
+    });
+  });
+
+  hostBridge.register('__cn1_audio_open__', function(request) {
+    var id = openAudio(request.rate);
+    if (id) {
+      audioContexts[id].paused = true;
+    }
+    return id;
+  });
+
+  hostBridge.register('__cn1_audio_ask__', function(request) {
+    var entry = audioContexts[request.id];
+    if (!entry) {
+      return 0;
+    }
+    var ctx = entry.ctx;
+    return request.what === 'rate' ? ctx.sampleRate : (ctx.baseLatency || 0) + (ctx.outputLatency || 0);
+  });
+
+  hostBridge.register('__cn1_audio_push__', function(request) {
+    var entry = audioContexts[request.id];
+    if (!entry) {
+      return 0;
+    }
+    var ctx = entry.ctx;
+    var now = ctx.currentTime;
+    if (entry.end - now > request.most) {
+      return now - entry.end;
+    }
+    var channels = request.channels;
+    var frames = request.pcm.length / channels;
+    var block = ctx.createBuffer(channels, frames, ctx.sampleRate);
+    for (var c = 0; c < channels; c++) {
+      var to = block.getChannelData(c);
+      for (var i = 0; i < frames; i++) {
+        to[i] = request.pcm[i * channels + c];
+      }
+    }
+    var source = ctx.createBufferSource();
+    source.buffer = block;
+    source.connect(ctx.destination);
+    if (!(entry.end > now)) {
+      entry.end = now + 0.02;
+    }
+    source.start(entry.end);
+    entry.end += frames / ctx.sampleRate;
+    return entry.end - now;
+  });
+
+  hostBridge.register('__cn1_audio_control__', function(request) {
+    var entry = audioContexts[request.id];
+    if (!entry) {
+      return;
+    }
+    if (request.what === 'resume') {
+      entry.paused = false;
+      wakeAudio(entry);
+    } else if (request.what === 'pause') {
+      entry.paused = true;
+      return entry.ctx.suspend();
+    } else if (request.what === 'close') {
+      // An application closes it when it hears that the sound has ended, and that is when the last of
+      // it was handed over here. It is still to be played.
+      var left = entry.paused || entry.ctx.state !== 'running' ? 0 : entry.end - entry.ctx.currentTime;
+      if (left > 0) {
+        global.setTimeout(function() { closeAudio(request.id); }, Math.ceil(left * 1000) + 20);
+      } else {
+        closeAudio(request.id);
+      }
     }
   });
 

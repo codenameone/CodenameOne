@@ -892,8 +892,9 @@ class ManagedSessionTest {
         try {
             Session s=em.openSession();Record saved=seed(s);
             s.beginTransaction();saved.name="pending update";
+            // The database assigns its key, so persist() inserted it already.
             Record fresh=new Record();fresh.name="pending insert";s.persist(fresh);
-            assertThrows(PersistenceException.class,()->s.refresh(fresh));
+            assertTrue(fresh.id>0);s.refresh(fresh);
             assertTrue(s.contains(saved));assertTrue(s.contains(fresh));
             assertFalse(s.isRollbackOnly());
             assertThrows(PersistenceException.class,()->s.refresh(new Record()));

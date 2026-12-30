@@ -77,9 +77,8 @@ public class DemoAccounts {
             }
             return;
         }
-        boolean first = !accounts.exists(DISPATCHER);
         long now = System.currentTimeMillis();
-        if (first) {
+        if (!accounts.exists(DISPATCHER)) {
             accounts.create(DISPATCHER, PASSWORD, "Morgan Reyes", "+15550200", false, true, false,
                     now);
         }
@@ -94,8 +93,7 @@ public class DemoAccounts {
             accounts.create(SECOND_TECHNICIAN, PASSWORD, "Sam Whitaker", "+15550202", true, false,
                     false, now);
         }
-        if (first) {
-            field.seed(TECHNICIAN, SECOND_TECHNICIAN);
-        }
+        // Each time: it goes on where a first start was stopped.
+        field.seed(TECHNICIAN, SECOND_TECHNICIAN);
     }
 }

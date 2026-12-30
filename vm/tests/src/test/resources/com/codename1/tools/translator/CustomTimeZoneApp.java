@@ -44,7 +44,7 @@ public class CustomTimeZoneApp {
         // 21 and 25 answer GMT. It cannot be a stable oracle, so this port
         // follows the documented form and rejects it.
         "GMT+24", "GMT+1:60", "GMT+23:60", "GMT+01:30:99", "GMT+01:30xyz",
-        "GMT+1x", "GMT+", "UTC+5", "UT+5",
+        "GMT+1x", "GMT+", "UTC+5", "UT+5", "UTC+5EDT,M3.2.0/2,M11.1.0/2",
         // Z-suffixed pseudo ids name no zone; the JDK takes the unknown-id
         // fallback, so the id has to be GMT and not the spelling asked for.
         "GMTZ", "UTCZ", "UTZ",

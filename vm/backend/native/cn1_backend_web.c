@@ -981,6 +981,8 @@ static void cn1WebStreamFree(CN1WebStream* st) {
 
 #define CN1_WEB_FLAG_CLIENT 2
 #define CN1_WEB_FLAG_NO_REUSE 4
+/* From this bit up: the redirect limit of a WebClient plus one, 0 for none set. */
+#define CN1_WEB_REDIRECTS_SHIFT 8
 /* ClientCertificate's types. */
 #define CN1_WEB_CERT_PEM 0
 #define CN1_WEB_CERT_PKCS12 1
@@ -1351,7 +1353,10 @@ JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lan
        redirect policy exactly as a caller's header does. The Java SE twin keeps
        its socket factory across a redirect for the same reason and decides the
        same way. */
-    if(!callerHeaders && bodyLength == 0 && safeMethod && certificate == JAVA_NULL) {
+    if((flags >> CN1_WEB_REDIRECTS_SHIFT) == 1) {
+        /* setFollowRedirects(0): the 3xx is the response, whatever the request. */
+        curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
+    } else if(!callerHeaders && bodyLength == 0 && safeMethod && certificate == JAVA_NULL) {
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     } else {
         /* This #ifdef may never fire, for the same reason the PATH_AS_IS one
@@ -1371,7 +1376,8 @@ JAVA_LONG com_codename1_backend_Web_performImpl___long_java_lang_String_java_lan
         curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
 #endif
     }
-    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, 5L);
+    curl_easy_setopt(curl, CURLOPT_MAXREDIRS, (flags >> CN1_WEB_REDIRECTS_SHIFT) > 0
+            ? (long)((flags >> CN1_WEB_REDIRECTS_SHIFT) - 1) : 5L);
     /* A CONNECT deadline and a STALL deadline, not a deadline on the whole
        transfer. CURLOPT_TIMEOUT caps the entire operation, so a large upload or
        download that is progressing perfectly well is aborted at 30 seconds for

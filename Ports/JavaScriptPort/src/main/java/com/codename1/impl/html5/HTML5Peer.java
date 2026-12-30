@@ -206,13 +206,6 @@ public class HTML5Peer extends PeerComponent {
 
     
     
-    @JSBody(params={"el"}, script="return jQuery(el).outerWidth()")
-    private native static int outerWidth(HTMLElement el);
-    
-    
-    @JSBody(params={"el"}, script="return jQuery(el).outerHeight()")
-    private native static int outerHeight(HTMLElement el);
-    
     private static boolean isTextInputType(String type) {
         return ("text".equals(type) || "email".equals(type) || "password".equals(type) || "search".equals(type) || "tel".equals(type) || "url".equals(type));
     }
@@ -225,6 +218,8 @@ public class HTML5Peer extends PeerComponent {
             return super.calcPreferredSize();
         }
         
+        // Read through the bridge: an @JSBody runs in the worker, where the element is a proxy without a tag name. An
+        // iframe then went on to the copy below, and a copy put in the document loads the whole page once more.
         String tag = el.getTagName();
         if ("iframe".equalsIgnoreCase(tag)) {
             return new Dimension(CN.getDisplayWidth(), CN.getDisplayHeight());
@@ -272,8 +267,8 @@ public class HTML5Peer extends PeerComponent {
         cl.getStyle().setProperty("width", "auto");
         cl.getStyle().setProperty("height", "auto");
         cl.getStyle().setProperty("position", "static");
-        int w = outerWidth(cl);
-        int h = outerHeight(cl);
+        int w = cl.getOffsetWidth();
+        int h = cl.getOffsetHeight();
         cl.getParentNode().removeChild(cl);
         
         HTML5Implementation._debugObj(el);

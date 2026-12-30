@@ -5992,10 +5992,15 @@ static void cn1_zone_state(long long seconds, int* offset, int* dst) {
     struct tm resolved;
     memset(&resolved, 0, sizeof(resolved));
     localtime_r(&epoch, &resolved);
-#if defined(__APPLE__) || defined(__USE_MISC)
-    *offset = (int)resolved.tm_gmtoff;
-#else
+    /* No condition for a Unix and no fallback. This once asked for __USE_MISC, a name inside glibc
+     * that musl does not have, and every zone was UTC on a static musl server. A C library
+     * without the field has to fail the build, not answer 0. */
+#ifdef _WIN32
+    /* Compiled and never called: every caller asked cn1WinZoneOffsetMillis and has returned
+     * by now. The C library there has no such field. */
     *offset = 0;
+#else
+    *offset = (int)resolved.tm_gmtoff;
 #endif
     *dst = resolved.tm_isdst > 0;
 }
@@ -6110,16 +6115,28 @@ static void cn1_zone_at(CODENAME_ONE_THREAD_STATE, const char* zoneId, long long
 
 #if !defined(__APPLE__) || !defined(__OBJC__)
 JAVA_OBJECT java_util_TimeZone_getTimezoneId___R_java_lang_String(CODENAME_ONE_THREAD_STATE) {
-    time_t now = time(NULL);
-    struct tm localTm;
-    localtime_r(&now, &localTm);
-#if defined(__APPLE__) || defined(__USE_MISC)
-    if (localTm.tm_zone != NULL) {
-        return newStringFromCString(threadStateData, localTm.tm_zone);
+    char* zone;
+    JAVA_OBJECT id;
+    /* cn1_zone_at sets TZ to the zone it asks about while it holds this. */
+    CN1_YIELD_THREAD_TS(threadStateData);
+    pthread_mutex_lock(&cn1_timezone_mutex);
+    zone = cn1_strdup(getenv("TZ"));
+#ifndef _WIN32
+    if (zone == NULL || *zone == 0) {
+        /* What a zone is called today, EST say, has no rule for the summer: it is the answer only
+         * where nothing names the zone itself. */
+        time_t now = time(NULL);
+        struct tm localTm;
+        localtime_r(&now, &localTm);
+        free(zone);
+        zone = cn1_strdup(localTm.tm_zone);
     }
 #endif
-    const char* tz = getenv("TZ");
-    return newStringFromCString(threadStateData, tz == NULL ? "GMT" : tz);
+    pthread_mutex_unlock(&cn1_timezone_mutex);
+    CN1_RESUME_THREAD_TS(threadStateData);
+    id = newStringFromCString(threadStateData, zone == NULL ? "GMT" : zone);
+    free(zone);
+    return id;
 }
 
 JAVA_INT java_util_TimeZone_getTimezoneOffset___java_lang_String_int_int_int_int_R_int(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT name, JAVA_INT year, JAVA_INT month, JAVA_INT day, JAVA_INT timeOfDayMillis) {

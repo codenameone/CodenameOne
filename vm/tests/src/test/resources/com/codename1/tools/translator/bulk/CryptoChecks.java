@@ -41,6 +41,8 @@ import com.codename1.security.CryptoEngine;
 import com.codename1.security.Ed25519;
 import com.codename1.security.Hash;
 import com.codename1.security.Hmac;
+import com.codename1.security.HybridKem;
+import com.codename1.security.MlDsa65;
 import com.codename1.security.NativeCryptoEngine;
 import com.codename1.security.Pbkdf2;
 import com.codename1.security.Schnorr;
@@ -66,6 +68,13 @@ public final class CryptoChecks {
         } catch (Exception e) {
             return e.getClass().getSimpleName();
         }
+    }
+
+    /// As `run` for what has to succeed: an exception reaches `Bulk.check`, which reports it.
+    /// The same exception on both machines would otherwise pass as the same answer.
+    private static String must(Op op) throws Exception {
+        Object o = op.run();
+        return o instanceof byte[] ? Hash.toHex((byte[]) o) : String.valueOf(o);
     }
 
     /// Deterministic pseudo-random bytes, so both runs see the same inputs.
@@ -185,6 +194,51 @@ public final class CryptoChecks {
             final byte[] sig = Ed25519.sign(bytes(9, 32), new byte[0]);
             Bulk.p("verify[y=p]", run(() -> Ed25519.verify(new byte[0], sig, yp)));
             Bulk.p("verify[x=0,sign]", run(() -> Ed25519.verify(new byte[0], sig, negOne)));
+        });
+        // the post-quantum halves of an end-to-end identity: a phone that signs up makes
+        // both keys before anything is encrypted, so a translation that differs here
+        // leaves the account with no keys at all
+        Bulk.check(name + ".mldsa65", () -> {
+            for (int k = 0; k < 3; k++) {
+                final byte[] seed = bytes(k + 800, 32);
+                final byte[] msg = bytes(k + 900, k * 29 + 1);
+                final byte[] ctx = bytes(k + 950, k);
+                final int at = k * 7;
+                Bulk.p("keys[" + k + "]", must(() -> {
+                    byte[][] kp = MlDsa65.generateKeyPair(seed);
+                    return Hash.toHex(Hash.sha256(kp[0])) + "," + Hash.toHex(Hash.sha256(kp[1]));
+                }));
+                Bulk.p("sign[" + k + "]", must(() -> Hash.sha256(MlDsa65.signDeterministic(
+                        MlDsa65.generateKeyPair(seed)[1], msg, ctx))));
+                Bulk.p("verify[" + k + "]", must(() -> {
+                    byte[][] kp = MlDsa65.generateKeyPair(seed);
+                    byte[] sig = MlDsa65.signDeterministic(kp[1], msg, ctx);
+                    return MlDsa65.verify(msg, sig, kp[0], ctx) + "," + MlDsa65.verify(msg, flip(sig, at), kp[0], ctx)
+                            + "," + MlDsa65.verify(flip(msg, 0), sig, kp[0], ctx);
+                }));
+            }
+        });
+        Bulk.check(name + ".hybridkem", () -> {
+            for (int k = 0; k < 3; k++) {
+                final byte[] d = bytes(k + 1000, 32);
+                final byte[] z = bytes(k + 1100, 32);
+                final byte[] x = bytes(k + 1200, 32);
+                final byte[] e = bytes(k + 1300, 32);
+                final byte[] m = bytes(k + 1400, 32);
+                final int at = k * 11;
+                Bulk.p("keys[" + k + "]", must(() -> {
+                    byte[][] kp = HybridKem.generateKeyPair(d, z, x);
+                    return Hash.toHex(Hash.sha256(kp[0])) + "," + Hash.toHex(Hash.sha256(kp[1]));
+                }));
+                Bulk.p("round[" + k + "]", must(() -> {
+                    byte[][] kp = HybridKem.generateKeyPair(d, z, x);
+                    byte[][] enc = HybridKem.encapsulate(kp[0], e, m);
+                    byte[] shared = HybridKem.decapsulate(kp[1], enc[1]);
+                    return Hash.toHex(Hash.sha256(enc[1])) + "," + Hash.toHex(enc[0]) + ","
+                            + java.util.Arrays.equals(enc[0], shared) + ","
+                            + java.util.Arrays.equals(enc[0], HybridKem.decapsulate(kp[1], flip(enc[1], at)));
+                }));
+            }
         });
         Bulk.check(name + ".keccak256", () -> {
             for (final int len : new int[] {0, 1, 3, 55, 135, 136, 137, 272, 1000}) {

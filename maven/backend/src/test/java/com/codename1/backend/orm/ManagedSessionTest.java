@@ -25,6 +25,7 @@ package com.codename1.backend.orm;
 import com.codename1.backend.Database;
 import com.codename1.impl.orm.Attribute;
 import com.codename1.impl.orm.EntityModel;
+import com.codename1.impl.orm.EntityState;
 import com.codename1.impl.orm.Models;
 import com.codename1.orm.session.OptimisticLockException;
 import com.codename1.orm.session.PersistenceException;
@@ -1684,13 +1685,173 @@ class ManagedSessionTest {
         }
     }
 
+    @Test void aGeneratedKeyIsThereWhenPersistAndSaveReturn() throws Exception {
+        int[] events=new int[7];
+        Models.register(new Model(){public void lifecycle(Record row,int event){events[event]++;}});
+        EntityManager em=EntityManager.open(Database.open(":memory:"));
+        try {
+            Session s=em.openSession();s.createTables();s.beginTransaction();
+            Record one=new Record();one.name="one";s.persist(one);
+            Record two=new Record();two.name="two";assertSame(two,s.save(two));
+            Record source=new Record();source.name="three";Record three=s.merge(source);
+            assertTrue(one.id>0&&two.id>one.id&&three.id>two.id);
+            // Inserted once, and nothing about them is a change afterwards.
+            s.flush();s.commitTransaction();
+            assertEquals(3,events[0]);assertEquals(3,events[1]);assertEquals(0,events[2]);
+            assertEquals(0,one.version);
+            assertEquals(Long.valueOf(3),s.createQuery("select count(r) from "+Record.class.getName()+" r",Long.class).first());
+            s.beginTransaction();Record gone=new Record();s.persist(gone);s.rollbackTransaction();s.clear();
+            assertNull(s.find(Record.class,gone.id));
+            s.close();
+        } finally { em.close(); }
+    }
+
+    static class Node implements com.codename1.impl.orm.ManagedEntity {
+        long id; Node parent; EntityState state;
+        public EntityState __cn1OrmState() { return state; }
+        public void __cn1OrmState(EntityState value) { state=value; }
+    }
+    static class NodeModel extends EntityModel<Node> {
+        public Class<Node> type() { return Node.class; }
+        public String table() { return "managed_node"; }
+        public Attribute[] attributes() { return new Attribute[]{new Attribute("id","id",Attribute.BIGINT,true,true,false,false),new Attribute("parent","parent_id",Attribute.BIGINT,false,false,true,false)}; }
+        public Node create() { return new Node(); }
+        public Object get(Node value,int index) { return index==0?(Object)Long.valueOf(value.id):value.parent==null?null:Long.valueOf(value.parent.id); }
+        public void set(Node value,int index,Object field) { if(index==0) value.id=((Number)field).longValue(); }
+        public com.codename1.impl.orm.Relationship[] relationships() { return new com.codename1.impl.orm.Relationship[]{new com.codename1.impl.orm.Relationship("parent",Node.class,false,false,1,"","","","",0,false)}; }
+        public Object relation(Node value,int index) { return value.parent; }
+        public void relation(Node value,int index,Object target) { value.parent=(Node)target; }
+    }
+    private static long parentOf(Session s,Node node) {
+        return ((Number)s.createNativeQuery("SELECT parent_id FROM managed_node WHERE id=:id",Long.class).setParameter("id",node.id).first()).longValue();
+    }
+
+    /// Immutable, as a record is: saving one makes another instance.
+    static final class Tag {
+        final long id; final String name;
+        Tag(long id,String name) { this.id=id;this.name=name; }
+    }
+    static class TagModel extends EntityModel<Tag> {
+        public Class<Tag> type() { return Tag.class; }
+        public String table() { return "managed_tag"; }
+        public Attribute[] attributes() { return new Attribute[]{new Attribute("id","id",Attribute.BIGINT,true,true,false,false),new Attribute("name","name",Attribute.TEXT,false,false,false,false)}; }
+        public boolean immutable() { return true; }
+        public Tag create() { throw new IllegalStateException(); }
+        public Object get(Tag value,int index) { return index==0?(Object)Long.valueOf(value.id):value.name; }
+        public void set(Tag value,int index,Object field) { throw new IllegalStateException(); }
+        public Tag with(Tag value,int index,Object field) { return index==0?new Tag(((Number)field).longValue(),value.name):new Tag(value.id,(String)field); }
+        public Tag hydrate(Object[] values) { return new Tag(((Number)values[0]).longValue(),(String)values[1]); }
+    }
+    static class Tagged implements com.codename1.impl.orm.ManagedEntity {
+        long id; Tag tag; EntityState state;
+        public EntityState __cn1OrmState() { return state; }
+        public void __cn1OrmState(EntityState value) { state=value; }
+    }
+    static class TaggedModel extends EntityModel<Tagged> {
+        public Class<Tagged> type() { return Tagged.class; }
+        public String table() { return "managed_tagged"; }
+        public Attribute[] attributes() { return new Attribute[]{new Attribute("id","id",Attribute.BIGINT,true,true,false,false),new Attribute("tag","tag_id",Attribute.BIGINT,false,false,true,false)}; }
+        public Tagged create() { return new Tagged(); }
+        public Object get(Tagged value,int index) { return index==0?(Object)Long.valueOf(value.id):value.tag==null?null:Long.valueOf(value.tag.id); }
+        public void set(Tagged value,int index,Object field) { if(index==0) value.id=((Number)field).longValue(); }
+        public com.codename1.impl.orm.Relationship[] relationships() { return new com.codename1.impl.orm.Relationship[]{new com.codename1.impl.orm.Relationship("tag",Tag.class,false,false,1,"","","","",0,false)}; }
+        public Object relation(Tagged value,int index) { return value.tag; }
+        public void relation(Tagged value,int index,Object target) { value.tag=(Tag)target; }
+    }
+
+    /// The instance handed to `persist` has no key, the one in the session does.
+    @Test void aReferenceToASavedRecordIsWrittenAtOnce() throws Exception {
+        Models.register(new TagModel());Models.register(new TaggedModel());
+        EntityManager em=EntityManager.open(Database.open(":memory:"));
+        try {
+            Session s=em.openSession();s.createTables();s.beginTransaction();
+            Tag tag=new Tag(0,"a");s.persist(tag);s.flush();
+            Tagged entity=new Tagged();entity.tag=tag;s.persist(entity);
+            assertTrue(entity.id>0);assertTrue(entity.tag.id>0);
+            assertEquals(entity.tag.id,((Number)s.createNativeQuery("SELECT tag_id FROM managed_tagged",Long.class).first()).longValue());
+            s.commitTransaction();s.close();
+        } finally { em.close(); }
+    }
+
+    /// The table refers to a row in a way the model does not show.
+    @Test void whatWasPersistedEarlierIsInsertedFirst() throws Exception {
+        Models.register(new TagModel() {
+            public Attribute[] attributes() { return new Attribute[]{new Attribute("id","id",Attribute.BIGINT,true,false,false,false),new Attribute("name","name",Attribute.TEXT,false,false,false,false)}; }
+        });
+        Models.register(new NodeModel() {
+            public com.codename1.impl.orm.Relationship[] relationships() { return new com.codename1.impl.orm.Relationship[0]; }
+            public Object get(Node value,int index) { return index==0?(Object)Long.valueOf(value.id):Long.valueOf(7); }
+        });
+        EntityManager em=EntityManager.open(Database.open(":memory:"));
+        try {
+            em.database().execute("PRAGMA foreign_keys=ON",new Object[0]);
+            em.database().execute("CREATE TABLE managed_tag (id INTEGER PRIMARY KEY,name TEXT NOT NULL)",new Object[0]);
+            em.database().execute("CREATE TABLE managed_node (id INTEGER PRIMARY KEY AUTOINCREMENT,parent_id INTEGER REFERENCES managed_tag(id))",new Object[0]);
+            Session s=em.openSession();s.beginTransaction();
+            s.persist(new Tag(7,"parent"));Node node=new Node();s.persist(node);
+            assertTrue(node.id>0);s.commitTransaction();s.close();
+        } finally { em.close(); }
+    }
+
+    /// A callback persists another entity and detaches it again.
+    @Test void whatWasDetachedMeanwhileIsNotInserted() throws Exception {
+        Session[] session=new Session[1];Record[] other=new Record[1];
+        EntityManager em=manager();
+        Models.register(new Model() { public void lifecycle(Record record,int event) {
+            if(event==0 && "outer".equals(record.name)) { other[0]=new Record();other[0].name="inner";session[0].persist(other[0]);session[0].detach(other[0]); }
+        } });
+        try {
+            Session s=em.openSession();session[0]=s;s.createTables();s.beginTransaction();
+            Record outer=new Record();outer.name="outer";s.persist(outer);
+            assertTrue(outer.id>0);assertEquals(0,other[0].id);s.commitTransaction();
+            assertEquals(1,s.query(Record.class).count());s.close();
+        } finally { em.close(); }
+    }
+
+    @Test void aReferenceToAnUnsavedEntityWaitsForIt() throws Exception {
+        Models.register(new NodeModel());
+        EntityManager em=EntityManager.open(Database.open(":memory:"));
+        try {
+            Session s=em.openSession();s.createTables();s.beginTransaction();
+            Node parent=new Node(),child=new Node();child.parent=parent;
+            s.persist(child);
+            assertEquals(0,child.id);assertFalse(s.isRollbackOnly());
+            // Saving the parent makes both writable.
+            s.persist(parent);assertTrue(parent.id>0);
+            s.flush();assertTrue(child.id>0);assertEquals(parent.id,parentOf(s,child));
+            Node next=new Node();next.parent=child;s.save(next);
+            assertTrue(next.id>0);assertEquals(child.id,parentOf(s,next));
+            // Two that refer to each other.
+            Node a=new Node(),b=new Node();a.parent=b;b.parent=a;s.persist(a);s.persist(b);
+            s.commitTransaction();
+            assertEquals(b.id,parentOf(s,a));assertEquals(a.id,parentOf(s,b));
+            s.close();
+        } finally { em.close(); }
+    }
+
+    @Test void anEntityThatCannotBeWrittenYetWaitsForTheFlush() throws Exception {
+        Models.register(new RequiredNameModel());
+        EntityManager em=EntityManager.open(Database.open(":memory:"));
+        try {
+            Session s=em.openSession();s.createTables();s.beginTransaction();
+            Record late=new Record();s.persist(late);
+            assertEquals(0,late.id);assertFalse(s.isRollbackOnly());
+            late.name="filled in";s.save(late);assertTrue(late.id>0);
+            Record atCommit=new Record();s.persist(atCommit);atCommit.name="later";
+            s.commitTransaction();assertTrue(atCommit.id>0);
+            s.beginTransaction();s.persist(new Record());
+            assertThrows(PersistenceException.class,s::flush);s.rollbackTransaction();s.close();
+        } finally { em.close(); }
+    }
+
     @Test void invalidRefreshPreservesPendingChangesAndTransaction() throws Exception {
         EntityManager em=manager();
         try {
             Session s=em.openSession();Record saved=seed(s);
             s.beginTransaction();saved.name="pending update";
+            // The database assigns its key, so persist() inserted it already.
             Record fresh=new Record();fresh.name="pending insert";s.persist(fresh);
-            assertThrows(PersistenceException.class,()->s.refresh(fresh));
+            assertTrue(fresh.id>0);s.refresh(fresh);
             assertTrue(s.contains(saved));assertTrue(s.contains(fresh));
             assertFalse(s.isRollbackOnly());
             assertThrows(PersistenceException.class,()->s.refresh(new Record()));

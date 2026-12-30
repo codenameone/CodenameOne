@@ -1152,6 +1152,10 @@ same request with settings of its own:
 * a pool of connections, so the next request to the same server skips the TCP
   and TLS handshakes. `setReuseConnections(false)` opens a new connection for
   each request.
+* the redirects it follows, `setFollowRedirects`. With 0 every `3xx` is handed
+  back, for a caller that has to check where it leads. Whatever the number, only a
+  `GET` or `HEAD` without headers, body or client certificate follows to another
+  host. Any other request can be handed the `3xx` even when it leads to the same host.
 * a cap on concurrent requests, `setMaxConcurrentRequests`, 8 by default (the
   connections the client keeps); 0 removes it.
 

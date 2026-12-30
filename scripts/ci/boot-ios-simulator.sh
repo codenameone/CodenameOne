@@ -185,7 +185,7 @@ attempt_boot() {
   if [ "$boot_status" -eq 124 ]; then
     return 124
   fi
-  if [ "$boot_status" -ne 0 ] && ! printf '%s\n' "$LAST_OUTPUT" | grep -qi 'current state: Booted'; then
+  if [ "$boot_status" -ne 0 ] && ! grep -qi 'current state: Booted' <<< "$LAST_OUTPUT"; then
     echo "::error::simctl boot failed for ${udid}." >&2
     printf '%s\n' "$LAST_OUTPUT" >&2
     return 1

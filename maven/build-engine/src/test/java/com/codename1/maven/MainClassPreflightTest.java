@@ -200,6 +200,37 @@ class MainClassPreflightTest {
         assertTrue(new File(host.buildDir, "test-android-device-jar-with-dependencies.jar").isFile());
     }
 
+    /// The ORM's enhancer writes its copy of a dependency's entity into the application's
+    /// classes. Both copies used to be staged, and the plain one won when the jar was unpacked.
+    @Test
+    void aStagedClassComesOnceAndFromTheFirstOfItsSources() throws Exception {
+        byte[] plain = clazz("com/example/Thing$Part", "java/lang/Object", false, Opcodes.ACC_PUBLIC);
+        byte[] enhanced = clazz("com/example/Thing$Part", "java/lang/Object", true, Opcodes.ACC_PUBLIC);
+        File dependency = jar(app("com/example/MyApp"), plain);
+        TestProjectHost host = host("ios", dependency, settings("com.example", "MyApp"));
+        host.classpath.add(jar(plain, app("com/example/Other")).getAbsolutePath());
+        File own = new File(host.outputDir, "com/example/Thing$Part.class");
+        assertTrue(own.getParentFile().mkdirs());
+        Files.write(own.toPath(), enhanced);
+        new AppBuilder(host).platform("ios").buildTarget("ios-device").stageOnly(true).execute();
+
+        java.util.List<String> names = new java.util.ArrayList<>();
+        try (java.util.zip.ZipInputStream in = new java.util.zip.ZipInputStream(Files.newInputStream(
+                new File(host.buildDir, "test-ios-device-jar-with-dependencies.jar").toPath()))) {
+            for (java.util.zip.ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                if (entry.getName().endsWith(".class")) {
+                    names.add(entry.getName());
+                }
+                if (entry.getName().equals("com/example/Thing$Part.class")) {
+                    assertArrayEquals(enhanced, org.apache.commons.io.IOUtils.toByteArray(in));
+                }
+            }
+        }
+        java.util.Collections.sort(names);
+        assertEquals(java.util.Arrays.asList("com/example/MyApp.class", "com/example/Other.class",
+                "com/example/Thing$Part.class"), names);
+    }
+
     private void cachedApk(TestProjectHost host) throws Exception {
         File apk = new File(host.buildDir, "test.apk");
         Files.write(apk.toPath(), new byte[] {1});

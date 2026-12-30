@@ -24,10 +24,13 @@ package com.codename1.ui;
 
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
+import com.codename1.ui.events.PointerEvent;
+import com.codename1.ui.events.WheelEvent;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BoxLayout;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// A surface that cannot scroll along a drag hands the drag to the scrollable
@@ -39,10 +42,17 @@ class ScrollSurfaceParentDragTest extends UITestBase {
         private final int cw;
         private final int ch;
         int hovers;
+        float zoomed;
 
         Surface(int cw, int ch) {
             this.cw = cw;
             this.ch = ch;
+        }
+
+        @Override
+        protected boolean zoomBy(float factor, int x, int y) {
+            zoomed = factor;
+            return true;
         }
 
         @Override
@@ -98,6 +108,29 @@ class ScrollSurfaceParentDragTest extends UITestBase {
             f.pointerDragged(x + dx * i / 5, y + dy * i / 5);
         }
         f.pointerReleased(x + dx, y + dy);
+    }
+
+    /// A positive delta reveals what is above, as [com.codename1.ui.events.WheelEvent] says. It was taken the other
+    /// way around, so a wheel turned down at the top of a table did nothing.
+    @FormTest
+    void theWheelShowsWhatIsBelowWhenItIsTurnedDown() {
+        Surface s = new Surface(5000, 5000);
+        page(s);
+        s.setSize(new Dimension(200, 300));
+        s.scrollTo(0, 0);
+        assertFalse(s.mouseWheel(wheel(s, 0, 60, 0)), "nothing is above the top");
+        assertTrue(s.mouseWheel(wheel(s, 0, -60, 0)));
+        assertEquals(60, s.getOffsetY());
+        assertTrue(s.mouseWheel(wheel(s, -40, 0, 0)));
+        assertEquals(40, s.getOffsetX());
+        assertTrue(s.mouseWheel(wheel(s, 0, 60, 0)));
+        assertEquals(0, s.getOffsetY());
+        assertTrue(s.mouseWheel(wheel(s, 0, 60, PointerEvent.MODIFIER_CONTROL)));
+        assertTrue(s.zoomed > 1, "turned up it zooms in, as on a map");
+    }
+
+    private static WheelEvent wheel(Surface s, int dx, int dy, int modifiers) {
+        return new WheelEvent(s, s.getAbsoluteX() + 50, s.getAbsoluteY() + 50, dx, dy, true, modifiers);
     }
 
     @FormTest

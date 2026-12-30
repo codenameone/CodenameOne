@@ -24,10 +24,13 @@ import com.codename1.io.JSONParser;
 import com.codename1.io.NetworkManager;
 import com.codename1.io.RequestAuthorizer;
 import com.codename1.ui.CN;
+import com.codenameone.examples.fieldline.api.JobDto;
 import com.codenameone.examples.fieldline.net.Session;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /// The other person in a test. The app on screen is one user; a dispatcher
@@ -35,21 +38,35 @@ import java.util.Map;
 ///
 /// Their requests opt out of the app's authorizer, which would otherwise put
 /// the on-screen user's token on anything sent to `/api`.
-final class Actor {
+public final class Actor {
     private final String token;
-    int status;
+    /// What the last request was answered with; 0 for no answer.
+    public int status;
 
-    /// One sign-in for each account for the whole run. The server limits how
-    /// often an address may sign in, as it should, and a suite that signed in
-    /// again for every step would be turned away by it.
+    /// One sign-in for each account in a test. The server limits how often an
+    /// address may sign in, as it should, and a test that signed in again for
+    /// every step would be turned away by it.
     private static final Map<String, Actor> SIGNED_IN = new HashMap<String, Actor>();
 
     private Actor(String token) {
         this.token = token;
     }
 
+    /// The server was started again, and knows none of the tokens.
+    static void forget() {
+        SIGNED_IN.clear();
+    }
+
+    /// The answer, or a failure that says what the server had against it.
+    private Map<String, Object> answered(Map<String, Object> answer, String what) {
+        if (status != 200) {
+            throw new RuntimeException(what + " was answered with " + status);
+        }
+        return answer;
+    }
+
     /// Signs `email` in the way the app does, and keeps the token to itself.
-    static Actor signIn(String email) {
+    public static Actor signIn(String email) {
         Actor known = SIGNED_IN.get(email);
         if (known != null) {
             return new Actor(known.token);
@@ -90,15 +107,16 @@ final class Actor {
         return new Actor(token[0]);
     }
 
-    Map<String, Object> get(String path) {
+    /// A list is in what this answers under "root".
+    public Map<String, Object> get(String path) {
         return send("GET", path, null);
     }
 
-    Map<String, Object> put(String path, String json) {
+    public Map<String, Object> put(String path, String json) {
         return send("PUT", path, json);
     }
 
-    Map<String, Object> post(String path, String json) {
+    public Map<String, Object> post(String path, String json) {
         return send("POST", path, json == null ? "{}" : json);
     }
 
@@ -119,7 +137,7 @@ final class Actor {
         NetworkManager.getInstance().addToQueueAndWait(request);
         status = request.getResponseCode();
         byte[] body = request.getResponseData();
-        if (body == null || body.length == 0 || body[0] != '{') {
+        if (body == null || body.length == 0 || body[0] != '{' && body[0] != '[') {
             return new HashMap<String, Object>();
         }
         try {
@@ -130,7 +148,40 @@ final class Actor {
         }
     }
 
-    static String text(Map<String, Object> json, String key) {
+    /// Gives `job` to whoever can take it, as a dispatcher.
+    ///
+    /// @return whether somebody could
+    static boolean giveAway(JobDto job) {
+        Actor dispatcher = signIn(E2e.DISPATCH);
+        for (int tech = 101; tech <= 112; tech++) {
+            if (!job.techId().equals("t" + tech)) {
+                Map<String, Object> answer = dispatcher.answered(dispatcher.post("/api/dispatch/move", "{\"jobId\":\"" + job.id()
+                        + "\",\"techId\":\"t" + tech + "\",\"start\":" + job.plannedStart() + ",\"apply\":true}"),
+                        "Moving " + job.id());
+                if ("true".equals(String.valueOf(answer.get("ok")))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /// The jobs of `techId` nobody has set off for, of any day: today may have only
+    /// one left.
+    static List<String> scheduled(String techId) {
+        List<String> out = new ArrayList<String>();
+        Actor dispatcher = signIn(E2e.DISPATCH);
+        Map<String, Object> board = dispatcher.answered(dispatcher.get("/api/dispatch/board?day=0&days=7"), "The board");
+        for (Object each : (List<?>) board.get("jobs")) {
+            Map<?, ?> found = (Map<?, ?>) each;
+            if (techId.equals(found.get("techId")) && "SCHEDULED".equals(found.get("status"))) {
+                out.add(String.valueOf(found.get("id")));
+            }
+        }
+        return out;
+    }
+
+    public static String text(Map<String, Object> json, String key) {
         Object value = json.get(key);
         return value instanceof String ? (String) value : "";
     }

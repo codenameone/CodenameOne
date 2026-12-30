@@ -49,6 +49,7 @@ import java.util.Collections;
 /// [#refuse(SyncWrite, Session)] for rows that only some may write:
 ///
 /// ```java
+/// @Override
 /// public String refuse(SyncWrite write, Session session) {
 ///     Object row = write.isDelete() ? write.getBefore() : write.getAfter();
 ///     return row instanceof Product ? "Only the office changes the catalog."

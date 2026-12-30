@@ -38,6 +38,8 @@
 /// - [Schnorr] and [Ed25519] -- BIP-340 signatures (Bitcoin's Taproot) and
 ///   RFC 8032 signatures (Solana and many protocols beside).
 /// - [Pbkdf2] -- the key derivation behind a BIP-39 recovery phrase.
+/// - [Argon2] -- the password hash of RFC 9106. The backend's Argon2PasswordEncoder computes
+///   with it.
 /// - [CryptoBatch] -- many verifications or hashes in one call: the deposits
 ///   of a block an exchange scans. Each entry gets the single call's answer.
 /// - [CertificateRequest] -- PKCS#10 certificate signing requests. A headless

@@ -27,7 +27,11 @@
 #if defined(__APPLE__) && defined(__OBJC__)
 #import <Foundation/Foundation.h>
 // realpath and PATH_MAX, named rather than left to whatever Foundation happens to pull in.
+#include <fcntl.h>
 #include <limits.h>
+#include <stdio.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -113,7 +117,17 @@ JAVA_BOOLEAN java_io_File_createNewFileImpl___java_lang_String_R_boolean(CODENAM
     NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     BOOL res = NO;
-    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] createFileAtPath:p contents:nil attributes:nil]);
+    // O_EXCL, as in the POSIX arm: createFileAtPath empties a file that is there
+    // and answers YES.
+    char name[PATH_MAX];
+    if ([p getFileSystemRepresentation:name maxLength:sizeof(name)]) {
+        int fd = -1;
+        CN1_PARKED_TS(threadStateData, fd = open(name, O_CREAT | O_EXCL | O_WRONLY, 0666));
+        if (fd >= 0) {
+            close(fd);
+            res = YES;
+        }
+    }
     CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
@@ -189,8 +203,46 @@ JAVA_BOOLEAN java_io_File_renameToImpl___java_lang_String_java_lang_String_R_boo
     NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     NSString* d = toNSString(CN1_THREAD_STATE_PASS_ARG dest);
     BOOL res = NO;
-    CN1_PARKED_TS(threadStateData, res = [[NSFileManager defaultManager] moveItemAtPath:p toPath:d error:NULL]);
+    // rename(2), as below and as the JDK: it replaces an existing file in one step,
+    // where moveItemAtPath fails on one, and java.nio.file's ATOMIC_MOVE relies on it.
+    // getFileSystemRepresentation answers NO for a path that has none, the empty one
+    // among them, where fileSystemRepresentation raises an NSException.
+    char from[PATH_MAX];
+    char to[PATH_MAX];
+    if ([p getFileSystemRepresentation:from maxLength:sizeof(from)]
+            && [d getFileSystemRepresentation:to maxLength:sizeof(to)]) {
+        CN1_PARKED_TS(threadStateData, res = rename(from, to) == 0);
+    }
     CN1_KEEP_ALIVE(dest); CN1_KEEP_ALIVE(path);
+    [pool release];
+    return res;
+}
+
+JAVA_BOOLEAN java_nio_file_NativeFiles_isLink___java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) {
+    if(path == JAVA_NULL) return JAVA_FALSE;
+    NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
+    NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    char name[PATH_MAX];
+    struct stat st;
+    BOOL res = NO;
+    if ([p getFileSystemRepresentation:name maxLength:sizeof(name)]) {
+        CN1_PARKED_TS(threadStateData, res = lstat(name, &st) == 0 && S_ISLNK(st.st_mode));
+    }
+    CN1_KEEP_ALIVE(path);
+    [pool release];
+    return res;
+}
+
+JAVA_BOOLEAN java_nio_file_NativeFiles_remove___java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) {
+    if(path == JAVA_NULL) return JAVA_FALSE;
+    NSAutoreleasePool* pool = [[NSAutoreleasePool alloc] init];
+    NSString* p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    char name[PATH_MAX];
+    BOOL res = NO;
+    if ([p getFileSystemRepresentation:name maxLength:sizeof(name)]) {
+        CN1_PARKED_TS(threadStateData, res = remove(name) == 0);
+    }
+    CN1_KEEP_ALIVE(path);
     [pool release];
     return res;
 }
@@ -442,7 +494,7 @@ JAVA_OBJECT java_io_File_getCanonicalPathImpl___java_lang_String_R_java_lang_Str
  * readers all the time, so this was a real race on every platform, not just the
  * newly added Windows arm.
  *
- * The names are held in C memory on purpose: allocArray and newStringFromCString
+ * The names are held in C memory on purpose: allocArray and newStringFromNative
  * can both collect, and nothing here may be holding a directory handle when that
  * happens.
  */
@@ -486,7 +538,8 @@ static JAVA_OBJECT cn1NameListToArray(CODENAME_ONE_THREAD_STATE, struct cn1NameL
     JAVA_OBJECT arr = allocArray(threadStateData, l->count, &class_array1__java_lang_String, sizeof(JAVA_OBJECT), 1);
     int i;
     for(i = 0 ; i < l->count ; i++) {
-        JAVA_OBJECT s = newStringFromCString(threadStateData, l->names[i]);
+        /* A name is text from outside the program: decoded, not widened. */
+        JAVA_OBJECT s = newStringFromNative(threadStateData, l->names[i]);
         CN1_SET_ARRAY_ELEMENT_OBJECT(arr, i, s);
     }
     return arr;
@@ -530,7 +583,6 @@ static int cn1FileIsAbsolute(const char* p) {
 
 // Helper: assumes stringToUTF8 is available (implemented in test stubs or runtime)
 extern const char* stringToUTF8(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT str);
-extern JAVA_OBJECT newStringFromCString(CODENAME_ONE_THREAD_STATE, const char *str);
 
 JAVA_BOOLEAN java_io_File_existsImpl___java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT  __cn1ThisObject, JAVA_OBJECT path) {
     if(path == JAVA_NULL) return JAVA_FALSE;
@@ -626,6 +678,34 @@ JAVA_BOOLEAN java_io_File_deleteImpl___java_lang_String_R_boolean(CODENAME_ONE_T
     const char* p = stringToUTF8(threadStateData, path);
     if (remove(p) == 0) return JAVA_TRUE;
     return JAVA_FALSE;
+}
+
+JAVA_BOOLEAN java_nio_file_NativeFiles_isLink___java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) {
+    if(path == JAVA_NULL) return JAVA_FALSE;
+    const char* p = stringToUTF8(threadStateData, path);
+#ifdef _WIN32
+    /* A reparse point is also what a cloud placeholder or a deduplicated file is;
+       the tag tells a link from those. */
+    WIN32_FIND_DATAA found;
+    HANDLE h = FindFirstFileA(p, &found);
+    if (h == INVALID_HANDLE_VALUE) return JAVA_FALSE;
+    FindClose(h);
+    return (found.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT)
+            && found.dwReserved0 == IO_REPARSE_TAG_SYMLINK ? JAVA_TRUE : JAVA_FALSE;
+#else
+    struct stat st;
+    return lstat(p, &st) == 0 && S_ISLNK(st.st_mode) ? JAVA_TRUE : JAVA_FALSE;
+#endif
+}
+
+JAVA_BOOLEAN java_nio_file_NativeFiles_remove___java_lang_String_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT path) {
+    if(path == JAVA_NULL) return JAVA_FALSE;
+    const char* p = stringToUTF8(threadStateData, path);
+#ifdef _WIN32
+    /* The CRT's remove() refuses a directory; RemoveDirectory takes an empty one. */
+    if (RemoveDirectoryA(p)) return JAVA_TRUE;
+#endif
+    return remove(p) == 0 ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_OBJECT java_io_File_listImpl___java_lang_String_R_java_lang_String_1ARRAY(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT  __cn1ThisObject, JAVA_OBJECT path) {
@@ -819,7 +899,7 @@ JAVA_OBJECT java_io_File_getAbsolutePathImpl___java_lang_String_R_java_lang_Stri
             if (drive != 0 && _getdcwd(drive, buf, (int)sizeof(buf)) != NULL) {
                 /* p + 2 skips the drive letter and colon. */
                 if (snprintf(joined, sizeof(joined), "%s%c%s", buf, CN1_FILE_SEP, p + 2) < (int)sizeof(joined)) {
-                    return newStringFromCString(threadStateData, joined);
+                    return newStringFromNative(threadStateData, joined);
                 }
             }
             return path;
@@ -830,7 +910,7 @@ JAVA_OBJECT java_io_File_getAbsolutePathImpl___java_lang_String_R_java_lang_Stri
         if ((p[0] == '\\' || p[0] == '/') && _getcwd(buf, (int)sizeof(buf)) != NULL
                 && buf[0] != '\0' && buf[1] == ':') {
             if (snprintf(joined, sizeof(joined), "%c%c%s", buf[0], buf[1], p) < (int)sizeof(joined)) {
-                return newStringFromCString(threadStateData, joined);
+                return newStringFromNative(threadStateData, joined);
             }
             return path;
         }
@@ -842,7 +922,7 @@ JAVA_OBJECT java_io_File_getAbsolutePathImpl___java_lang_String_R_java_lang_Stri
                relative path onto a PATH_MAX buffer already holding the cwd, with no
                room left to check. */
             if (snprintf(joined, sizeof(joined), "%s%c%s", buf, CN1_FILE_SEP, p) < (int)sizeof(joined)) {
-                return newStringFromCString(threadStateData, joined);
+                return newStringFromNative(threadStateData, joined);
             }
         }
     }
@@ -854,7 +934,7 @@ JAVA_OBJECT java_io_File_getCanonicalPathImpl___java_lang_String_R_java_lang_Str
     const char* p = stringToUTF8(threadStateData, path);
     char buf[PATH_MAX];
     if (realpath(p, buf) != NULL) {
-        return newStringFromCString(threadStateData, buf);
+        return newStringFromNative(threadStateData, buf);
     }
     // Fallback
     return java_io_File_getAbsolutePathImpl___java_lang_String_R_java_lang_String(threadStateData, __cn1ThisObject, path);

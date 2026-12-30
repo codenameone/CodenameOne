@@ -1105,12 +1105,7 @@ public final class Oracle extends ServerSession {
             rows.setColumnTypes(kinds);
         }
         for (Object each : read) {
-            Object[] values = (Object[]) each;
-            Map row = new LinkedHashMap();
-            for (int column = 0 ; column < columns.length ; column++) {
-                row.put(columns[column].name, values[column]);
-            }
-            rows.add(row);
+            rows.add(rows.row((Object[]) each));
         }
     }
 

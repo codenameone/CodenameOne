@@ -31,6 +31,10 @@ To see it running first, the two commands under <<Running it>> are all it takes.
   interfaces that name every call. The app's build generates a client from them
   and the server's build generates the interfaces it implements, so a change the
   other side did not follow is a compile error.
+  Package `domain` has the entities a technician's phone keeps a copy of and the
+  rules both sides hold a change to: `Work` for jobs, photos and signatures,
+  `TimeClock` for the hours, `Catalog` for the lists. So the phone answers without a
+  signal as the server will.
   It also holds the scheduling engine, package `scheduler`, with no
   dependencies and no I/O: the model
   (`Technician`, `Job`, `Shift`), the hard and soft constraints and their
@@ -42,7 +46,10 @@ To see it running first, the two commands under <<Running it>> are all it takes.
 
 | `common`
 | The application: sign-in, the technician's day and jobs, the dispatch board and
-  back office, the assistant, the map, the settings and the live channel. Styled in
+  back office, the assistant, the map, the settings and the live channel. A
+  technician's day, jobs, photos and hours work without a connection: `FieldWork`
+  keeps them on the phone, and the Sync screen shows what still has to be sent and
+  what the server refused. Styled in
   `src/main/css/theme.css`, whose first block of variables holds the colors and
   the corner radius everything else is drawn with. The text is in
   `src/main/l10n`, in English, Spanish, French, German and Hebrew.
@@ -54,7 +61,8 @@ To see it running first, the two commands under <<Running it>> are all it takes.
   jobs, checklists, photos and signatures, the planner's runs, time tracking and
   timesheets, the assistant behind the server's own key, push notifications, and
   a WebSocket that pushes changes as they happen.
-  The data is entity classes in `domain`, read and written by the repository
+  The data is entity classes in `domain` (the ones a phone works on without a
+  signal are in `shared`), read and written by the repository
   beside each service. The schema is the migration scripts in
   `src/main/resources/db/migration`, and the same server runs on SQLite,
   PostgreSQL, MySQL and MariaDB.
@@ -172,14 +180,16 @@ mvn -pl shared,backend -Dcodename1.platform=backend test -Dcn1.backend.compiledT
 ./check-template.sh   # <4>
 ./run-web-e2e.sh   # <5>
 ----
-<1> The server's tests, on the JVM.
+<1> The server's tests and those of `shared`, on the JVM: the scheduler, and the
+    rules for jobs and working time that the server and the phone both use.
 <2> The same tests again, translated to a native binary, which is how the server
     ships.
 <3> Starts the server on the `test` profile and runs the application's tests
     against it in the simulator: they sign in as a technician and a dispatcher,
     work a job, register and change the settings while a second user acts
-    through the API, and compare the screens in `screenshots/`. Pass `--native` to run them against the compiled
-    server.
+    through the API. The script also stops, restarts and stalls the server, for
+    a day of work without one that is sent afterwards. Pass `--native` to run
+    them against the compiled server.
 <4> Generates a project from the Initializr template, under another name and
     package, and builds it.
 <5> Builds the browser version of the application, starts the server hosting

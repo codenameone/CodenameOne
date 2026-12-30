@@ -146,6 +146,16 @@ class JavascriptIncrementalLoopTest {
         return names;
     }
 
+    /// What a translation keeps of the one before must not show in what comes out.
+    @Test
+    void translatedAgainItIsTheSame() throws Exception {
+        String first = translateMaker(Collections.<String>emptySet());
+        assertEquals(first, again.call());
+        assertEquals(first, again.call());
+    }
+
+    private static java.util.concurrent.Callable<String> again;
+
     private static String translateMaker(Set<String> unoptimized) throws Exception {
         CompilerHelper.CompilerConfig config = selectCompiler();
         assertNotNull(config, "No JavaAPI-compatible compiler available");
@@ -175,7 +185,7 @@ class JavascriptIncrementalLoopTest {
                 user.put(name.substring(0, name.length() - ".class".length()), Files.readAllBytes(p));
             }
         }
-        return JavascriptIncremental.translate(user, name -> {
+        again = () -> JavascriptIncremental.translate(user, name -> {
             try {
                 Path p = javaApiDir.resolve(name + ".class");
                 return Files.exists(p) ? Files.readAllBytes(p) : null;
@@ -183,6 +193,7 @@ class JavascriptIncrementalLoopTest {
                 throw new java.io.UncheckedIOException(e);
             }
         }, unoptimized);
+        return again.call();
     }
 
     private static CompilerHelper.CompilerConfig selectCompiler() {

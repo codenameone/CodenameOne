@@ -28,6 +28,7 @@ import com.codename1.maps.MapView;
 import com.codename1.maps.vector.BundledTileSource;
 import com.codename1.maps.vector.TileCallback;
 import com.codename1.maps.vector.TileSource;
+import com.codename1.orm.sync.EntitySync;
 import com.codename1.testing.AbstractTest;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
@@ -42,6 +43,7 @@ import com.codename1.ui.TextArea;
 import com.codename1.ui.spinner.Picker;
 import com.codename1.ui.util.ImageIO;
 import com.codename1.util.AsyncResource;
+import com.codenameone.examples.fieldline.field.FieldWork;
 import com.codenameone.examples.fieldline.live.LiveChannel;
 import com.codenameone.examples.fieldline.map.Locator;
 import com.codenameone.examples.fieldline.map.Maps;
@@ -53,8 +55,12 @@ import com.codenameone.examples.fieldline.ui.Photos;
 
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /// What the end-to-end tests share. Each of them drives the real app, through
 /// its real screens, against a real server -- the one `run-e2e.sh` starts on the
@@ -73,8 +79,16 @@ public abstract class E2e extends AbstractTest {
     /// Where the device stands: the middle of the bundled tiles.
     public static final LatLng HERE = new LatLng(45.5152, -122.6784);
 
+    /// Whose work this test may have left on this machine.
+    private final Set<String> users = new HashSet<String>();
+
     protected interface Check {
         boolean ok();
+    }
+
+    /// Something only the event thread may be asked for.
+    protected interface Source<T> {
+        T get() throws java.io.IOException;
     }
 
     @Override
@@ -115,7 +129,21 @@ public abstract class E2e extends AbstractTest {
             log("Not a test for " + (desktopRun() ? "the desktop" : "the phone") + "; skipped");
             return true;
         }
-        return run();
+        boolean ended = false;
+        try {
+            boolean passed = run();
+            ended = true;
+            return passed;
+        } finally {
+            // The runner does not call cleanup() after one that threw.
+            if (!ended) {
+                try {
+                    reset();
+                } catch (RuntimeException error) {
+                    log(String.valueOf(error));
+                }
+            }
+        }
     }
 
     @Override
@@ -147,8 +175,8 @@ public abstract class E2e extends AbstractTest {
     }
 
     /// Puts the client back where a test expects to find it. The server's
-    /// demo data is reseeded by the run script, and each test that changes a
-    /// job changes one of its own.
+    /// demo data is reseeded by the run script. OfflineDayTest works through the
+    /// first technician's day, so a test that needs open jobs takes the second's.
     private void quiet() {
         Photos.useSource(null);
     }
@@ -158,39 +186,116 @@ public abstract class E2e extends AbstractTest {
         if (!mine()) {
             return;
         }
+        reset();
+    }
+
+    /// Stops the app, and deletes the copy on this machine: after a test that failed
+    /// it has edits for a server that the next run starts empty.
+    private void reset() {
         onEdt(() -> {
             LiveChannel.stop();
+            FieldWork.stop();
+            uses(Session.user() == null ? null : Session.user().username());
+            // First, since a copy is of one server's account.
             Session.start(AppConfig.serverUrl());
+            for (String each : users) {
+                FieldWork.forget(Session.owner(each));
+            }
         });
+        // One with a request under way goes after that.
+        for (int iter = 0; iter < 100 && ask(FieldWork::isForgetting); iter++) {
+            waitFor(200);
+        }
     }
 
     // ------------------------------------------------------------- driving
 
-    protected void onEdt(Runnable work) {
-        CN.callSeriallyAndWait(work);
+    /// What goes wrong there is thrown here: left there, it would keep this thread
+    /// waiting for an end that does not come.
+    protected static void onEdt(final Runnable work) {
+        final RuntimeException[] failed = new RuntimeException[1];
+        CN.callSeriallyAndWait(() -> {
+            try {
+                work.run();
+            } catch (RuntimeException error) {
+                failed[0] = error;
+            }
+        });
+        if (failed[0] != null) {
+            throw failed[0];
+        }
+    }
+
+    /// Asks on the event thread.
+    protected static <T> T ask(final Source<T> source) {
+        final List<T> out = new ArrayList<T>();
+        onEdt(() -> {
+            try {
+                out.add(source.get());
+            } catch (java.io.IOException error) {
+                throw new RuntimeException(String.valueOf(error));
+            }
+        });
+        return out.get(0);
+    }
+
+    /// The test signs `email` in, or opens the account.
+    protected void uses(String email) {
+        if (email != null) {
+            users.add(email);
+        }
+    }
+
+    /// Whether the phone has sent everything and heard from the server since it was
+    /// started. Not when there is no copy of anybody's work.
+    protected static boolean isSettled() {
+        return ask(() -> FieldWork.sync() != null && FieldWork.pending() == 0 && !FieldWork.sync().isSyncing()
+                && FieldWork.sync().getLastSync() != null);
+    }
+
+    protected void settled() {
+        until(E2e::isSettled, 60000, "everything to be sent");
+    }
+
+    /// Does something to the component called `name` as soon as there is one it can be
+    /// done to. Found and used in one turn of the event thread: the screen can change
+    /// between two.
+    private void on(final String name, String what, final Use use) {
+        until(() -> ask(() -> {
+            Component found = findByName(name);
+            return found != null && use.on(found);
+        }), 20000, what + " called " + name);
+    }
+
+    private interface Use {
+        /// Whether it was one this can be done to.
+        boolean on(Component found);
     }
 
     /// Clicks the button called `name` on the screen that is showing, once it
     /// is there.
     protected void click(final String name) {
-        until(() -> findByName(name) instanceof Button, 20000, "a button called " + name);
-        onEdt(() -> {
-            Button button = (Button) findByName(name);
+        on(name, "a button", found -> {
+            if (!(found instanceof Button) || !found.isEnabled()) {
+                return false;
+            }
+            Button button = (Button) found;
             button.pressed();
             button.released();
+            return true;
         });
     }
 
     /// Flips the switch called `name`, as a tap on it does: the change event
     /// its screen listens for is fired by the new value.
     protected void flip(final String name) {
-        until(() -> findByName(name) instanceof Switch, 20000, "a switch called " + name);
-        onEdt(() -> {
-            Component found = findByName(name);
-            if (found instanceof Switch) {
-                Switch toggle = (Switch) found;
-                toggle.setValue(!toggle.isValue());
+        on(name, "a switch", found -> {
+            if (!(found instanceof Switch)) {
+                return false;
             }
+            Switch toggle = (Switch) found;
+            toggle.setValue(!toggle.isValue());
+            return true;
         });
     }
 
@@ -211,10 +316,12 @@ public abstract class E2e extends AbstractTest {
     }
 
     protected void type(final String name, final String text) {
-        until(() -> findByName(name) instanceof TextArea, 20000, "a field called " + name);
-        onEdt(() -> {
-            TextArea field = (TextArea) findByName(name);
-            field.setText(text);
+        on(name, "a field", found -> {
+            if (!(found instanceof TextArea)) {
+                return false;
+            }
+            ((TextArea) found).setText(text);
+            return true;
         });
     }
 
@@ -239,10 +346,31 @@ public abstract class E2e extends AbstractTest {
             if (System.currentTimeMillis() > deadline) {
                 Form current = Display.getInstance().getCurrent();
                 throw new RuntimeException("Timed out waiting for " + what + " (on "
-                        + (current == null ? "no form" : current.getName()) + ")");
+                        + (current == null ? "no form" : current.getName()) + "; " + syncState() + ")");
             }
             waitFor(100);
         }
+    }
+
+    /// What the phone's copy is waiting for, for the message of a test that failed.
+    private String syncState() {
+        final String[] out = {"no sync"};
+        onEdt(() -> {
+            EntitySync sync = FieldWork.sync();
+            if (sync != null) {
+                try {
+                    out[0] = sync.getPendingCount() + " edits and " + sync.files().getPendingCount()
+                            + " files to send, " + (sync.isSyncing() ? "syncing" : "idle") + ", last error "
+                            + sync.getErrorCode() + " " + sync.getError();
+                } catch (java.io.IOException broken) {
+                    out[0] = String.valueOf(broken);
+                } catch (RuntimeException broken) {
+                    // What is being reported matters more.
+                    out[0] = String.valueOf(broken);
+                }
+            }
+        });
+        return out[0];
     }
 
     /// Waits for the screen called `name` to be the one showing.
@@ -255,8 +383,11 @@ public abstract class E2e extends AbstractTest {
     }
 
     protected void untilText(final String name, final String expected) {
-        until(() -> expected.equals(text(name)), 30000,
-                name + " to read \"" + expected + "\" (it reads \"" + text(name) + "\")");
+        try {
+            until(() -> expected.equals(text(name)), 30000, name + " to read \"" + expected + "\"");
+        } catch (RuntimeException late) {
+            throw new RuntimeException(late.getMessage() + "; it reads \"" + text(name) + "\"");
+        }
     }
 
     /// Signs in through the app's own screens.
@@ -265,6 +396,7 @@ public abstract class E2e extends AbstractTest {
         waitForForm("SignIn");
         type("email", email);
         type("password", PASSWORD);
+        uses(email);
         click("submit");
         waitForForm(homeForm);
     }
@@ -276,9 +408,7 @@ public abstract class E2e extends AbstractTest {
 
     /// Scrolls whatever is called `name` into view.
     protected void reveal(final String name) {
-        until(() -> findByName(name) != null, 20000, name + " to be there");
-        onEdt(() -> {
-            Component found = findByName(name);
+        on(name, "something", found -> {
             // The nearest thing above it that scrolls, which on a home screen
             // is not the form.
             Container holder = found.getParent();
@@ -288,6 +418,7 @@ public abstract class E2e extends AbstractTest {
             if (holder != null) {
                 holder.scrollComponentToVisible(found);
             }
+            return true;
         });
     }
 
@@ -306,13 +437,16 @@ public abstract class E2e extends AbstractTest {
     /// Sets the date field called `name`. A test cannot turn the wheels of
     /// the platform's date picker, which is not part of the app.
     protected void date(final String name, final int year, final int month, final int day) {
-        until(() -> findByName(name) instanceof Picker, 20000, "a date called " + name);
-        onEdt(() -> {
+        on(name, "a date", found -> {
+            if (!(found instanceof Picker)) {
+                return false;
+            }
             Calendar calendar = Calendar.getInstance();
             calendar.set(Calendar.YEAR, year);
             calendar.set(Calendar.MONTH, month - 1);
             calendar.set(Calendar.DAY_OF_MONTH, day);
-            ((Picker) findByName(name)).setDate(calendar.getTime());
+            ((Picker) found).setDate(calendar.getTime());
+            return true;
         });
     }
 
@@ -333,10 +467,43 @@ public abstract class E2e extends AbstractTest {
         return picture;
     }
 
+    /// Has `run-e2e.sh` take the server away, or bring it back, and waits
+    /// until it has.
+    protected void server(final boolean up) throws java.io.IOException {
+        control("down", !up);
+        // It signs with another key each time.
+        Actor.forget();
+    }
+
+    /// Has it take every request and answer none, as some networks do, or go on.
+    protected void stall(boolean stalled) throws java.io.IOException {
+        control("stalled", stalled);
+    }
+
+    private void control(String what, final boolean wanted) throws java.io.IOException {
+        String control = fileUrl(System.getProperty("fieldline.control.dir"));
+        final FileSystemStorage files = FileSystemStorage.getInstance();
+        final String is = control + "/is-" + what;
+        if (wanted) {
+            OutputStream out = files.openOutputStream(control + "/" + what);
+            out.close();
+        } else {
+            files.delete(control + "/" + what);
+        }
+        until(() -> files.exists(is) == wanted || files.exists(control + "/failed"), 100000,
+                "the server to be " + (wanted ? "" : "no longer ") + what);
+        assertTrue(!files.exists(control + "/failed"), "The server is gone; see target/e2e-server.log");
+    }
+
+    /// Whether there is a script to do that; a run from an IDE has none.
+    protected static boolean controlsServer() {
+        return System.getProperty("fieldline.control.dir") != null;
+    }
+
     // -------------------------------------------------------- screenshots
 
     /// Captures the screen as `name`.png and holds it against the golden of
-    /// the same name.
+    /// the same name, where there is one.
     ///
     /// `fieldline.shots.dir` is where the capture goes; without it nothing is
     /// captured, which is a run from an IDE. `fieldline.goldens.dir` is where
@@ -396,7 +563,7 @@ public abstract class E2e extends AbstractTest {
 
     /// A directory the build names as an ordinary path, in the form
     /// `FileSystemStorage` takes one; null when it names none.
-    private static String fileUrl(String path) {
+    static String fileUrl(String path) {
         if (path == null || path.length() == 0) {
             return null;
         }
@@ -475,7 +642,7 @@ public abstract class E2e extends AbstractTest {
     }
 
     /// Tokens kept for the length of the run and nowhere else.
-    static final class MemoryStore implements TokenStore {
+    static class MemoryStore implements TokenStore {
         private OidcTokens kept;
 
         @Override

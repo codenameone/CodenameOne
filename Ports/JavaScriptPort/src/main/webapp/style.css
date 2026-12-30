@@ -311,6 +311,19 @@ div#cn1-video-capture > video {
     /* Vertical swipes are routed to CN1; long press and selection remain native. */
     touch-action: pinch-zoom;
 }
+#cn1-text-layer {
+    user-select: none;
+    -webkit-user-select: none;
+}
+/* Set by a press on a text: what may be selected, and, for a long press or the menu of the
+   browser, what the pointer finds. */
+#cn1-text-layer .cn1-native-selection {
+    user-select: text;
+    -webkit-user-select: text;
+}
+#cn1-text-layer .cn1-text-held {
+    pointer-events: auto !important;
+}
 .cn1-native-selection::selection {
     color: var(--cn1-selection-color, #ffffff);
     background: var(--cn1-selection-background, #1967d2);

@@ -129,6 +129,16 @@ public class LinkedBlockingQueue<E> extends AbstractQueue<E> implements Blocking
         }
     }
 
+    /// Removes one element equal to `o`, if there is one.
+    @Override
+    public boolean remove(Object o) {
+        synchronized(list) {
+            boolean removed = list.remove(o);
+            if (removed) list.notifyAll();
+            return removed;
+        }
+    }
+
     public int remainingCapacity() {
         synchronized(list) {
             return capacity - list.size();

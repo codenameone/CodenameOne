@@ -1351,6 +1351,18 @@ public class HTML5Implementation extends CodenameOneImplementation {
             else picture.getStyle().setCssText(css);
         }
 
+        /** Takes the picture off the page along with the pixels of the next frame. */
+        void detachPicture() {
+            if (picture != null && picture.getParentNode() != null) {
+                graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_DETACH,
+                        (HTMLElement) picture.getParentNode(), picture, null);
+            }
+            picture = null;
+            pictureImage = null;
+            pictureKey = null;
+            pictureCss = null;
+        }
+
         void removePicture() {
             if (picture != null && picture.getParentNode() != null) picture.getParentNode().removeChild(picture);
             picture = null;
@@ -1360,9 +1372,8 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
     }
 
-    // Persistent native controls are required for selection to begin in the browser's
-    // original event dispatch. Creating an editor after a worker round trip loses
-    // the first drag, right click and mobile long press.
+    // A field that can be typed in keeps a native control, which has to be there before the browser
+    // handles the first press on it. Text that is only read has none: see selectTextAt.
     private final Set<SelectionTextOverlay> selectionTextOverlays = new HashSet<SelectionTextOverlay>();
 
     static boolean nativeSelectionRequested() {
@@ -1383,9 +1394,48 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 && supportsSelectionStyle(ta.getUnselectedStyle())
                 && supportsSelectionStyle(ta.getSelectedStyle())
                 && (ta.getConstraint() & TextArea.PASSWORD) == 0
-                && (ta.isEditable() || ta.isTextSelectionEnabled() && ta.getComponentForm() != null
-                    && ta.getComponentForm().getTextSelection().isEnabled());
+                && ta.isEditable();
     }
+
+    /** Whether a component lets its text be selected, as far as the component itself says. */
+    static boolean offersTextSelection(Component c) {
+        return c.getClass() == Label.class && ((Label) c).isTextSelectionEnabled()
+                || c.getClass() == TextArea.class && !((TextArea) c).isEditable()
+                    && ((TextArea) c).isTextSelectionEnabled();
+    }
+
+    // The press under way belongs to the browser, which selects text with it.
+    private boolean selectingText;
+    // The framework's own selection leaves the current press alone.
+    private TextSelection quietSelection;
+
+    /**
+     * Asks, once for a press, whether it is on text that can be selected. If so browser_bridge.js
+     * takes over from the place it saw the press at, so a drag that is faster than this answer
+     * still selects from its beginning. Everything a selection needs is worked out here, and
+     * nothing is prepared for one while the application paints.
+     */
+    private void selectTextAt(int x, int y, int clientX, int clientY, boolean touch) {
+        selectingText = false;
+        if (quietSelection != null) {
+            quietSelection.setIgnoreEvents(false);
+            quietSelection = null;
+        }
+        Form form = getCurrentForm();
+        if (form == null || textLayer == null || textLayerDisabledByReadback || !nativeSelectionRequested()
+                || !form.getTextSelection().isEnabled()) return;
+        Component hit = form.getComponentAt(x, y);
+        if (hit == null || !offersTextSelection(hit) || !textLayer.holdsTextOf(hit)) return;
+        // Before the next question on purpose. The framework's selection consumes a press, so a
+        // text the application listens on would never hear of one: it belongs to neither.
+        quietSelection = form.getTextSelection();
+        quietSelection.setIgnoreEvents(true);
+        if (!Accessor.allowsNativeTextSelection(hit)) return;
+        selectingText = !touch;
+        _selectText(clientX, clientY, touch, textLayer.selectableRuns(form, touch));
+    }
+
+    private static native void _selectText(int clientX, int clientY, boolean touch, String runs);
 
     private boolean supportsSelectionStyle(Style style) {
         return !Accessor.isBitmapFont(style.getFont())
@@ -1949,8 +1999,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
             ta.removeDataChangedListener(changes);
             ta.removeFocusListener(focus);
             selectionTextOverlays.remove(this);
-            hint.removePicture();
-            if (el.getParentNode() != null) el.getParentNode().removeChild(el);
+            if (el.getParentNode() == null) {
+                hint.removePicture();
+                return;
+            }
+            // With the frame that paints over the component, not now: what is on the canvas still
+            // shows it, and a page that is replaced by another would lose its texts first and the
+            // rest of itself when the new one is ready. Until then nothing can be typed or picked.
+            el.setAttribute("inert", "");
+            graphics.recordTextLayerOp(SurfaceCommandRecorder.OP_TEXT_DETACH, selectionEditorContainer, el, null);
+            hint.detachPicture();
         }
     }
 
@@ -3144,6 +3202,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     public void run() {
                         try {
                             applyMouseMetadata(me);
+                            selectingText = false;
+                            if (!isRightMouseButtonDown()) {
+                                selectTextAt(x, y, me.getClientX(), me.getClientY(), false);
+                            }
                             HTML5Implementation.this.pointerPressed(new int[]{x}, new int[]{y});
                         } finally {
                             completePressInFlight(press);
@@ -3212,7 +3274,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         nativeCallSerially(new Runnable() {
                             public void run() {
                                 int session = editingSessionCount;
-                                HTML5Implementation.this.pointerReleased(new int[]{x}, new int[]{y});
+                                if (selectingText) {
+                                    // The application did not hear of the drag. A release away from
+                                    // its press is taken for a flick whose moves were lost, and
+                                    // would pull the page along after all.
+                                    Display.getInstance().pointerReleased(new int[]{x}, new int[]{y});
+                                } else {
+                                    HTML5Implementation.this.pointerReleased(new int[]{x}, new int[]{y});
+                                }
                                 releaseHeldKeys(session);
                             }
                         });
@@ -3333,6 +3402,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                 // Cancelled after it was queued: the finger is gone and no
                                 // release will follow, so the press is dropped too.
                                 if (press == null || !press.cancelled) {
+                                    if (x.length == 1) {
+                                        MouseEvent finger = ((TouchEvent) evt).getTargetTouches().get(0);
+                                        selectTextAt(x[0], y[0], finger.getClientX(), finger.getClientY(), true);
+                                    }
                                     HTML5Implementation.this.pointerPressed(x, y);
                                 }
                             } finally {
@@ -3523,6 +3596,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         nativeCallSerially(new Runnable() {
                             @Override
                             public void run() {
+                                if (selectingText) return; // or the page would scroll along
                                 HTML5Implementation.this.pointerDragged(x, y);
                             }
                         });

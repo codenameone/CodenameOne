@@ -638,9 +638,13 @@ The generated `index.html` sets up the page for the application:
 
 The app's text is present in the page, so find-in-page matches it and assistive technology reads it. Selecting it with the mouse isn't available by default, because the app itself receives every press and drag.
 
-Set the `javascript.textSelection=true` build hint to enable browser-native selection for labels, span labels and text areas. Eligible text areas use a persistent native input or textarea, including before focus, so the first drag or right click works. Use the browser's word/paragraph selection gestures, context menu and copy shortcut; on touch screens, long-press to select or swipe to scroll. Buttons, custom `Label` subclasses (including sliders), draggable components, password fields, text inside a lead component such as a `MultiButton`, and components with application pointer or action listeners retain their existing interaction.
+Set the `javascript.textSelection=true` build hint to let the browser select the text of labels, span labels and read-only text areas. Drag over a text to select it, across several texts if you like. Double-click for a word, and triple-click for the whole text. On a touch screen, long-press to select or swipe to scroll. The copy shortcut and the browser's context menu work on the selection, and a paragraph is copied as a paragraph rather than line by line.
 
-The hint also calls `TextSelection.setDefaultSelectable(true)` and enables `Form.getTextSelection()` for canvas text that can't use the DOM layer. An individual read-only component still decides for itself with `setTextSelectionEnabled()`. Editable native controls retain their normal browser editing selection.
+Selection costs nothing until it's used. The app is asked once, when a press lands on a text, whether that text can be selected. Buttons, custom `Label` subclasses (including sliders), draggable components, text inside a lead component such as a `MultiButton`, and components with application pointer or action listeners keep their existing interaction.
+
+Editable fields use a persistent native input or textarea, including before focus, so the first drag or right click works in them too. Password fields don't.
+
+The hint also calls `TextSelection.setDefaultSelectable(true)` and enables `Form.getTextSelection()` for text that's painted on the canvas. An individual read-only component still decides for itself with `setTextSelectionEnabled()`.
 
 Customize the highlight in the generated application's CSS with the stable `.cn1-native-selection::selection` selector, or override its color variables:
 

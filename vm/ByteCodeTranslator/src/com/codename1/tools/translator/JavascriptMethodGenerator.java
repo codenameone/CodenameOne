@@ -1817,7 +1817,7 @@ final class JavascriptMethodGenerator {
             if (JavascriptIncremental.isUnoptimized(cls.getClsName(), method.getMethodName())) {
                 out.append(methodOut);
             } else {
-                out.append(applyMethodPeephole(methodOut));
+                out.append(JavascriptIncremental.isActive() ? rewrittenBefore(methodOut) : applyMethodPeephole(methodOut));
             }
         } finally {
             currentEmissionClass = null;
@@ -1950,6 +1950,30 @@ final class JavascriptMethodGenerator {
         String masked = maskStringLiterals(body, literals);
         String rewritten = applyMethodPeepholeUnmasked(masked);
         return literals.isEmpty() ? rewritten : unmaskStringLiterals(rewritten, literals);
+    }
+
+    /** What the methods of the last incremental translation became, and what those of this one do. */
+    private static Map<String, String> rewrittenLast = new HashMap<String, String>();
+    private static Map<String, String> rewrittenNow = new HashMap<String, String>();
+
+    /**
+     * Begins an incremental translation. An editor translates the same classes again after each change, and most of
+     * their methods are the ones of the time before.
+     */
+    static void nextIncrement() {
+        rewrittenLast = rewrittenNow;
+        rewrittenNow = new HashMap<String, String>();
+    }
+
+    /** The peepholes read nothing but the text they are given, so the same text becomes the same again. */
+    private static String rewrittenBefore(CharSequence body) {
+        String was = body.toString();
+        String is = rewrittenLast.get(was);
+        if (is == null) {
+            is = applyMethodPeephole(was);
+        }
+        rewrittenNow.put(was, is);
+        return is;
     }
 
     private static final String LITERAL_OPEN = "_L(\"";

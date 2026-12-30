@@ -19,6 +19,8 @@
 package com.codenameone.examples.fieldline.repository;
 
 import com.codename1.orm.repository.CrudRepository;
+import com.codename1.orm.repository.Modifying;
+import com.codename1.orm.repository.Param;
 import com.codename1.orm.repository.Query;
 import com.codename1.orm.repository.Repository;
 import com.codenameone.examples.fieldline.domain.ScheduleRun;
@@ -30,4 +32,12 @@ import java.util.List;
 public interface ScheduleRunRepository extends CrudRepository<ScheduleRun, String> {
     @Query("select r from ScheduleRun r order by r.ranAt desc")
     List<ScheduleRun> newestFirst();
+
+    /// The runs stay when the account that asked for them is closed.
+    @Modifying
+    @Query("update ScheduleRun r set r.actor = '' where r.actor = :username")
+    int forgetActor(@Param("username") String username);
+
+    @Query("select r from ScheduleRun r where r.summary like :pattern")
+    List<ScheduleRun> withSummary(@Param("pattern") String pattern);
 }

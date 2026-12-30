@@ -39,4 +39,7 @@
 /// engine applies filters, sorting and facets in memory over at most
 /// [SqlSearchEngine#MAX_CANDIDATES] matches, which is right for a catalogue of
 /// thousands and wrong for one of millions.
+///
+/// An app that searches the user's own documents on the device, offline, uses the client's
+/// `com.codename1.search.SearchIndex` instead.
 package com.codename1.backend.search;

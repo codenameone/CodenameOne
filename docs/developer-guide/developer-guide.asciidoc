@@ -139,6 +139,10 @@ include::Annotation-SQLite-ORM.asciidoc[]
 
 include::Offline-Sync.asciidoc[only=jvm]
 
+include::Collaboration.asciidoc[]
+
+include::On-Device-Search.asciidoc[]
+
 include::Media-And-Audio.asciidoc[]
 
 include::Video-IO.asciidoc[]
@@ -309,6 +313,8 @@ include::Deep-Links-Routing.asciidoc[]
 include::State-Restoration-And-Continuity.asciidoc[]
 
 include::App-Intents.asciidoc[]
+
+include::Scripting.asciidoc[]
 
 include::Document-Provider.asciidoc[]
 

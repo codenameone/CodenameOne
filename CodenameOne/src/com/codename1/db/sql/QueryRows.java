@@ -23,6 +23,8 @@
 package com.codename1.db.sql;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /// Driver result rows with their physical projection width, before duplicate labels
 /// are collapsed into the row maps. Retained even when a query returns no rows.
@@ -33,6 +35,9 @@ public final class QueryRows extends ArrayList {
     private int columnCount;
     private String[] columnTypes;
     private String[] columnNames;
+    /// The names [#distinct] looked through last, and what it found.
+    private String[] checked;
+    private boolean distinct;
 
     public QueryRows(int columnCount) {
         this.columnCount = columnCount;
@@ -78,5 +83,41 @@ public final class QueryRows extends ArrayList {
 
     public void setColumnNames(String[] columnNames) {
         this.columnNames = columnNames == null ? null : (String[]) columnNames.clone();
+    }
+
+    /// One row with these values, in projection order. Takes the array as it is. A
+    /// label that is there twice has the value of the last one, at the place of the
+    /// first.
+    Map row(Object[] values) {
+        String[] names = columnNames;
+        if (names != null && names.length == values.length && distinct(names)) {
+            return new Row(names, values);
+        }
+        Map row = new LinkedHashMap();
+        for (int i = 0; i < values.length; i++) {
+            row.put(names == null ? String.valueOf(i) : names[i], values[i]);
+        }
+        return row;
+    }
+
+    private boolean distinct(String[] names) {
+        if (names != checked) { //NOPMD CompareObjectsWithEquals - the same array, looked through already
+            distinct = true;
+            for (int i = 0; i < names.length && distinct; i++) {
+                // A server can send a column without a name, and only a real map has a place for that.
+                distinct = names[i] != null;
+                for (int j = 0; j < i && distinct; j++) {
+                    distinct = !names[i].equals(names[j]);
+                }
+            }
+            checked = names;
+        }
+        return distinct;
+    }
+
+    /// The values of one of these rows in projection order: its own array where it
+    /// has one, so a caller that changes it changes the row.
+    public static Object[] values(Object row) {
+        return row instanceof Row ? ((Row) row).own() : ((Map) row).values().toArray();
     }
 }

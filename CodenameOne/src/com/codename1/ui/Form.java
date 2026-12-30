@@ -654,7 +654,7 @@ public class Form extends Container implements TopLevelContainer {
     public void setFormBottomPaddingEditingMode(boolean b) {
         if (bottomPaddingMode != b) {
             bottomPaddingMode = b;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 

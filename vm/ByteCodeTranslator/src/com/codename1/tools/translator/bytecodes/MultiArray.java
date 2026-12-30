@@ -83,24 +83,38 @@ public class MultiArray extends Instruction {
                     break;
             }
         }
-        ByteCodeClass.addArrayType(actualType, dims);
+        // By rank, so `new int[2][3][][]` (rank four, two sizes) is refused here with the
+        // message addArrayType gives for any array deeper than three. That is deliberate, not
+        // a regression: registered and allocated by its two sizes it used to build, but as an
+        // int[][] whose rows held 4-byte ints, so storing an int[][] in one wrote a pointer past
+        // the row and the collector never marked it -- memory corruption, not a working array.
+        // The runtime has no rank-four array class to give the outermost level, and
+        // `new int[2][][][]` (ANEWARRAY) was already refused the same way.
+        ByteCodeClass.addArrayType(actualType, getRank());
+    }
+
+    /// The rank of the array the instruction makes, from its descriptor: `new int[6][5][]`
+    /// is `[[[I`, rank three, with only two dimensions on the stack. The allocator, the
+    /// array classes and the element size of every level follow the rank, never the count
+    /// of sizes -- read from the sizes, that array was an `int[][]` whose rows held ints, a
+    /// reference stored in one wrote past its end and the collector never saw it.
+    public int getRank() {
+        int rank = 0;
+        while (rank < desc.length() && desc.charAt(rank) == '[') {
+            rank++;
+        }
+        return rank;
     }
 
     @Override
     public void appendInstruction(StringBuilder b, List<Instruction> l) {
-        int actualDim = dims;
-        /*int offset = 0;
-        offset = desc.indexOf('[', offset);
-        while(offset > -1) {
-            actualDim++;
-            offset = desc.indexOf('[', offset);
-        }*/
-        switch(actualDim) {
+        switch(getRank()) {
             case 2:
                 b.append("    SP -= ").append(dims).append("; PUSH_OBJ(alloc2DArray(threadStateData, ");
                 switch(dims) {
                     case 1:
-                        b.append("(*SP).data.i, -1");
+                        // alloc2DArray takes the inner length first, as alloc3DArray does
+                        b.append("-1, (*SP).data.i");
                         break;
                     case 2:
                         b.append("(*(SP+1)).data.i, (*SP).data.i");

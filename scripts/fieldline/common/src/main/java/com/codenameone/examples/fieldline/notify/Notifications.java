@@ -43,6 +43,8 @@ import com.codenameone.examples.fieldline.ui.Nav;
 /// set. The simulator has no push service to register with, and a browser
 /// build is told everything over the live channel while its page is open.
 public final class Notifications {
+    /// How long signing out waits for the server to forget this phone.
+    private static final int PATIENCE = 5000;
     private static final Net.Failed QUIET = (status, message) -> { };
     private static PushClient client;
     private static PushSubscription subscription;
@@ -75,14 +77,23 @@ public final class Notifications {
     }
 
     /// Someone is signing out: the server forgets this phone for them, and
-    /// then `then` runs. It runs whether or not the server could be reached;
-    /// signing out never waits on a notification.
-    public static void signingOut(Runnable then) {
+    /// then `then` runs. It runs whether or not the server could be reached, and
+    /// after [#PATIENCE] when it has not said: signing out never waits long on a
+    /// notification.
+    public static void signingOut(final Runnable then) {
         PushDeviceDto device = device();
         if (device == null || Session.user() == null) {
             then.run();
             return;
         }
+        final boolean[] over = new boolean[1];
+        final Runnable once = () -> {
+            if (!over[0]) {
+                over[0] = true;
+                then.run();
+            }
+        };
+        CN.setTimeout(PATIENCE, once);
         // A failure is not kept for retrying. The row it would remove names
         // this phone's token, and the next sign-in on the phone takes that row
         // over for whoever signs in, as the server keeps a phone on the
@@ -90,8 +101,16 @@ public final class Notifications {
         // the window until then, on the phone of the account that signed out
         // -- noted in the implementor's guide among the hardening a
         // production deployment adds, not worth a durable queue in a sample.
-        Api.account().unregisterPush(device, Net.to(gone -> then.run(),
-                (status, message) -> then.run()));
+        // One that was not waited for can reach the server after the same account
+        // signed in again, and takes its new row away: it is put back.
+        final Runnable answered = () -> {
+            if (over[0]) {
+                signedIn();
+            }
+            once.run();
+        };
+        Api.account().unregisterPush(device, Net.to(gone -> answered.run(),
+                (status, message) -> answered.run()));
     }
     // end::fieldline-push-register[]
 

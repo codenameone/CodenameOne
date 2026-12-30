@@ -102,6 +102,9 @@ class BulkConformanceIntegrationTest {
         for (String shared : CORE_SOURCES) {
             sources.add(coreSources().resolve(shared));
         }
+        for (String stub : CORE_STUBS) {
+            sources.add(bulkDir.resolve("core-stubs").resolve(stub));
+        }
         Path main = sourceDir.resolve("BulkApp.java");
         Files.write(main, mainSource(groups).getBytes(StandardCharsets.UTF_8));
         sources.add(main);
@@ -138,6 +141,7 @@ class BulkConformanceIntegrationTest {
         // ParparVM implements the new form.
         Path hotspotHome = referenceJdk(config);
         Path hotspotDir = Files.createDirectories(work.resolve("run-hotspot"));
+        linksForServerGapChecks(hotspotDir);
         String javaExe = hotspotHome.resolve("bin").resolve(CompilerHelper.executableName("java")).toString();
         Run hotspot = run(Arrays.asList(javaExe, "-Dbulk.host=hotspot", "-Duser.language=en",
                 "-Duser.country=US", "-cp", classesDir + java.io.File.pathSeparator + javaApiDir, "BulkApp"),
@@ -198,6 +202,7 @@ class BulkConformanceIntegrationTest {
         Path executable = buildDir.resolve(CompilerHelper.executableName("BulkApp"));
         assertTrue(Files.exists(executable), "ParparVM build should produce " + executable);
         Path parparDir = Files.createDirectories(work.resolve("run-parparvm"));
+        linksForServerGapChecks(parparDir);
         Run parpar = run(Collections.singletonList(executable.toString()), parparDir);
 
         Map<String, List<String>> expected = parse(hotspot.output);
@@ -320,9 +325,12 @@ class BulkConformanceIntegrationTest {
     /// Core classes compiled into the bulk program, from `CodenameOne/src`
     /// itself: the pure-Java digests a built application's host answers
     /// `MessageDigest` with, and the `com.codename1.crypto` stack over them, so
-    /// the program runs the same code an application does rather than a copy. All are
-    /// `@SharedWithBackend`, i.e. depend on the JDK subset alone. Each is in
-    /// the `paths` of `.github/workflows/parparvm-tests.yml`.
+    /// the program runs the same code an application does rather than a copy. Each
+    /// depends on the JDK subset and this list alone: most are `@SharedWithBackend`,
+    /// and the post-quantum ones (`HybridKem`, `MlDsa65`, `MlKem768`, over `Sha3` and
+    /// `X25519`) are client classes that need nothing else of core but
+    /// [#CORE_STUBS]. The bulk member's `paths` in `.github/ci/ci-members.json`
+    /// cover every one.
     static final String[] CORE_SOURCES = {
         "com/codename1/impl/SharedWithBackend.java",
         "com/codename1/io/CharArrayReader.java",
@@ -335,6 +343,39 @@ class BulkConformanceIntegrationTest {
         "com/codename1/crypto/UInt256.java",
         "com/codename1/util/BigInteger.java",
         "com/codename1/util/MathUtil.java",
+        // the office suite's collaboration and scripting engines (OfficeCoreChecks)
+        "com/codename1/collab/CollabAdapter.java",
+        "com/codename1/collab/CollabDocument.java",
+        "com/codename1/collab/CollabListener.java",
+        "com/codename1/collab/Edit.java",
+        "com/codename1/collab/Op.java",
+        "com/codename1/collab/OpCodec.java",
+        "com/codename1/collab/OpId.java",
+        "com/codename1/collab/Rga.java",
+        "com/codename1/collab/SharedList.java",
+        "com/codename1/collab/SharedMap.java",
+        "com/codename1/collab/SharedObject.java",
+        "com/codename1/collab/SharedSequence.java",
+        "com/codename1/collab/SharedText.java",
+        "com/codename1/script/Builtins.java",
+        "com/codename1/script/Callable.java",
+        "com/codename1/script/Closure.java",
+        "com/codename1/script/Ctx.java",
+        "com/codename1/script/JsParser.java",
+        "com/codename1/script/Json.java",
+        "com/codename1/script/Lexer.java",
+        "com/codename1/script/Node.java",
+        "com/codename1/script/Ops.java",
+        "com/codename1/script/Parser.java",
+        "com/codename1/script/PyParser.java",
+        "com/codename1/script/Range.java",
+        "com/codename1/script/Scope.java",
+        "com/codename1/script/ScriptDebugger.java",
+        "com/codename1/script/ScriptEngine.java",
+        "com/codename1/script/ScriptError.java",
+        "com/codename1/script/ScriptException.java",
+        "com/codename1/script/ScriptFunction.java",
+        "com/codename1/script/ScriptObject.java",
         "com/codename1/util/TBigInteger.java",
         "com/codename1/util/TBitLevel.java",
         "com/codename1/util/TConversion.java",
@@ -401,7 +442,10 @@ class BulkConformanceIntegrationTest {
         "com/codename1/security/Hash.java",
         "com/codename1/security/Hkdf.java",
         "com/codename1/security/Hmac.java",
+        "com/codename1/security/HybridKem.java",
         "com/codename1/security/MessageDigestImpl.java",
+        "com/codename1/security/MlDsa65.java",
+        "com/codename1/security/MlKem768.java",
         "com/codename1/security/NativeCryptoEngine.java",
         "com/codename1/security/NativeCryptoKernels.java",
         "com/codename1/security/Otp.java",
@@ -409,6 +453,17 @@ class BulkConformanceIntegrationTest {
         "com/codename1/security/Schnorr.java",
         "com/codename1/security/Secp256k1.java",
         "com/codename1/security/Secp256k1Math.java",
+        "com/codename1/security/Sha3.java",
+        "com/codename1/security/X25519.java",
+    };
+
+    /// Stand-ins, under the bulk directory's `core-stubs`, for the core classes the
+    /// sources above name and the program cannot compile: `SecureRandom` asks the
+    /// platform through `Util`, which is the rest of core. Every check passes its own
+    /// seeds, so a stand-in only has to compile, and refuses if anything asks it for
+    /// randomness.
+    static final String[] CORE_STUBS = {
+        "com/codename1/security/SecureRandom.java",
     };
 
     /// `CodenameOne/src`: `-Dbulk.repo` names the checkout, otherwise it is
@@ -593,5 +648,14 @@ class BulkConformanceIntegrationTest {
             }
         }
         return fallback.jdkHome;
+    }
+
+    /// Java code here cannot make a link, only meet one.
+    private static void linksForServerGapChecks(Path dir) throws IOException {
+        Path target = Files.createDirectories(dir.resolve("gap-target"));
+        Files.write(target.resolve("kept.txt"), new byte[4]);
+        Files.createSymbolicLink(dir.resolve("gap-link"), java.nio.file.Paths.get("gap-target"));
+        Files.createSymbolicLink(dir.resolve("gap-file-link"), java.nio.file.Paths.get("gap-target/kept.txt"));
+        Files.createSymbolicLink(dir.resolve("gap-dangling"), java.nio.file.Paths.get("gap-nowhere"));
     }
 }

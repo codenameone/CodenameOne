@@ -146,6 +146,12 @@ public class OutputStreamWriter extends java.io.Writer {
         if ("ISO88591".equals(key) || "LATIN1".equals(key)) {
             return "ISO8859_1";
         }
+        if ("UTF16BE".equals(key)) {
+            return "UnicodeBigUnmarked";
+        }
+        if ("WINDOWS1252".equals(key)) {
+            return "Cp1252";
+        }
         return name;
     }
 
@@ -275,6 +281,19 @@ public class OutputStreamWriter extends java.io.Writer {
                 // caller asked for -- or throws when len < off.
                 str = str.substring(off, off + len);
             }
+            if(str.length() == 0) {
+                return;
+            }
+            if(pendingHigh != 0) {
+                str = pendingHigh + str;
+                pendingHigh = 0;
+            }
+            // Held for the next write, as encodeChar does for UTF-8.
+            char last = str.charAt(str.length() - 1);
+            if(last >= 0xd800 && last <= 0xdbff) {
+                pendingHigh = last;
+                str = str.substring(0, str.length() - 1);
+            }
             byte[] b = str.getBytes(enc);
             writeBytes(b, 0, b.length);
         }
@@ -354,6 +373,12 @@ public class OutputStreamWriter extends java.io.Writer {
      * completed. flush does not, because more characters may still follow it. */
     private void finishPending() throws java.io.IOException {
         if(pendingHigh != 0) {
+            if(!utf8) {
+                byte[] b = String.valueOf(pendingHigh).getBytes(enc);
+                pendingHigh = 0;
+                writeBytes(b, 0, b.length);
+                return;
+            }
             pendingHigh = 0;
             if(count + 1 > buf.length) {
                 flushBuffer();

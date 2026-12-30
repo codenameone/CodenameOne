@@ -769,14 +769,13 @@ public class Component implements Animation, StyleListener, Editable {
                 || hasApplicationPointerListeners(owner.longPressListeners);
     }
 
-    // Native text controls and promoted labels share eligibility across the form.
-    void repaintTextSelection() {
-        TopLevelContainer top = getTopLevelContainer();
-        if (top != null) {
-            top.asContainer().repaint();
+    // A control the platform keeps over this component follows it with the next frame, so a
+    // property the control shows asks for one. Every other component has nothing to follow, and
+    // constructors call the setters that end up here before the component is ready to be drawn.
+    void nativeOverlayChanged() {
+        if (nativeOverlay != null) {
+            repaint();
         }
-        // Unattached components have no overlay. Avoid virtual repaint calls
-        // from setters invoked before a subclass constructor has finished.
     }
 
     // Port accessors use this before giving pointer gestures to a native text control.
@@ -1422,7 +1421,7 @@ public class Component implements Animation, StyleListener, Editable {
         if (clientProperties != null) {
             clientProperties.clear();
             clientProperties = null;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -1452,7 +1451,7 @@ public class Component implements Animation, StyleListener, Editable {
             clientProperties.put(key, value);
         }
         if ("cn1$autocomplete".equals(key)) {
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -2497,7 +2496,7 @@ public class Component implements Animation, StyleListener, Editable {
         if (this.componentLabel != componentLabel) { // NOPMD CompareObjectsWithEquals
             this.componentLabel = componentLabel;
             accessibilityChanged(AccessibilityManager.CHANGE_CONTENT);
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -4278,7 +4277,7 @@ public class Component implements Animation, StyleListener, Editable {
     public final void setFocusable(boolean focusable) {
         this.focusable = focusable;
         onSetFocusable(focusable);
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Since setFocusable is final this callback is invoked when
@@ -4813,7 +4812,10 @@ public class Component implements Animation, StyleListener, Editable {
         hasLead = !blockLead && getLeadComponent() != null;
         // Which descendants a merged lead node keeps depends on blockLead.
         accessibilityChanged(AccessibilityManager.CHANGE_ALL);
-        repaintTextSelection();
+        // It is drawn in its own state now, or in that of the component that leads it.
+        if (isInitialized()) {
+            repaint();
+        }
         if (tracker != null) {
             tracker.finishLeadChange(this);
         }
@@ -4832,7 +4834,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void setIgnorePointerEvents(boolean ignorePointerEvents) {
         if (this.ignorePointerEvents != ignorePointerEvents) {
             this.ignorePointerEvents = ignorePointerEvents;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -7228,9 +7230,7 @@ public class Component implements Animation, StyleListener, Editable {
             pointerPressedListeners = new EventDispatcher();
         }
         pointerPressedListeners.addListener(l);
-        if (!(l instanceof NativeTextSelectionListener)) {
-            repaintTextSelection();
-        }
+        nativeOverlayChanged();
     }
 
     /// Adds a listener to the pointer event
@@ -7244,9 +7244,7 @@ public class Component implements Animation, StyleListener, Editable {
             longPressListeners = new EventDispatcher();
         }
         longPressListeners.addListener(l);
-        if (!(l instanceof NativeTextSelectionListener)) {
-            repaintTextSelection();
-        }
+        nativeOverlayChanged();
     }
 
     /// Adds a listener that is notified when the user requests a context menu on this component.
@@ -7263,7 +7261,7 @@ public class Component implements Animation, StyleListener, Editable {
             contextMenuListeners = new EventDispatcher();
         }
         contextMenuListeners.addListener(l);
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Removes a context menu listener.
@@ -7274,7 +7272,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void removeContextMenuListener(ActionListener l) {
         if (contextMenuListeners != null) {
             contextMenuListeners.removeListener(l);
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -7318,7 +7316,7 @@ public class Component implements Animation, StyleListener, Editable {
             stylusListeners = new EventDispatcher();
         }
         stylusListeners.addListener(l);
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Removes a stylus listener.
@@ -7329,7 +7327,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void removeStylusListener(ActionListener l) {
         if (stylusListeners != null) {
             stylusListeners.removeListener(l);
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -7428,7 +7426,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void setContextMenuCommands(Command... commands) {
         if (commands == null || commands.length == 0) {
             contextMenuCommands = null;
-            repaintTextSelection();
+            nativeOverlayChanged();
             return;
         }
         // Nulls are dropped HERE rather than at every use, so `length > 0` keeps meaning "has a
@@ -7443,7 +7441,7 @@ public class Component implements Animation, StyleListener, Editable {
         }
         if (kept == 0) {
             contextMenuCommands = null;
-            repaintTextSelection();
+            nativeOverlayChanged();
             return;
         }
         contextMenuCommands = new Command[kept];
@@ -7453,7 +7451,7 @@ public class Component implements Animation, StyleListener, Editable {
                 contextMenuCommands[at++] = cmd;
             }
         }
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     private Command[] contextMenuCommands;
@@ -7597,9 +7595,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void removePointerPressedListener(ActionListener l) {
         if (pointerPressedListeners != null) {
             pointerPressedListeners.removeListener(l);
-            if (!(l instanceof NativeTextSelectionListener)) {
-                repaintTextSelection();
-            }
+            nativeOverlayChanged();
         }
     }
 
@@ -7612,9 +7608,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void removeLongPressListener(ActionListener l) {
         if (longPressListeners != null) {
             longPressListeners.removeListener(l);
-            if (!(l instanceof NativeTextSelectionListener)) {
-                repaintTextSelection();
-            }
+            nativeOverlayChanged();
         }
     }
 
@@ -7639,9 +7633,7 @@ public class Component implements Animation, StyleListener, Editable {
             pointerReleasedListeners = new EventDispatcher();
         }
         pointerReleasedListeners.addListener(l);
-        if (!(l instanceof NativeTextSelectionListener)) {
-            repaintTextSelection();
-        }
+        nativeOverlayChanged();
     }
 
     /// Removes the listener from the pointer event
@@ -7652,9 +7644,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void removePointerReleasedListener(ActionListener l) {
         if (pointerReleasedListeners != null) {
             pointerReleasedListeners.removeListener(l);
-            if (!(l instanceof NativeTextSelectionListener)) {
-                repaintTextSelection();
-            }
+            nativeOverlayChanged();
         }
     }
 
@@ -7668,9 +7658,7 @@ public class Component implements Animation, StyleListener, Editable {
             pointerDraggedListeners = new EventDispatcher();
         }
         pointerDraggedListeners.addListener(l);
-        if (!(l instanceof NativeTextSelectionListener)) {
-            repaintTextSelection();
-        }
+        nativeOverlayChanged();
     }
 
     /// Removes the listener from the pointer event
@@ -7681,9 +7669,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void removePointerDraggedListener(ActionListener l) {
         if (pointerDraggedListeners != null) {
             pointerDraggedListeners.removeListener(l);
-            if (!(l instanceof NativeTextSelectionListener)) {
-                repaintTextSelection();
-            }
+            nativeOverlayChanged();
         }
     }
 
@@ -9040,7 +9026,7 @@ public class Component implements Animation, StyleListener, Editable {
             getDisabledStyle().markAsRendererStyle();
         }
         if (changed) {
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -9581,7 +9567,7 @@ public class Component implements Animation, StyleListener, Editable {
     /// - `name`: a name for the component
     public void setName(String name) {
         this.name = name;
-        repaintTextSelection();
+        nativeOverlayChanged();
     }
 
     /// Allows components to create a style of their own, this method binds the listener
@@ -9982,7 +9968,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void setGrabsPointerEvents(boolean grabsPointerEvents) {
         if (this.grabsPointerEvents != grabsPointerEvents) {
             this.grabsPointerEvents = grabsPointerEvents;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 
@@ -10076,7 +10062,7 @@ public class Component implements Animation, StyleListener, Editable {
     public void setDraggable(boolean draggable) {
         if (this.draggable != draggable) {
             this.draggable = draggable;
-            repaintTextSelection();
+            nativeOverlayChanged();
         }
     }
 

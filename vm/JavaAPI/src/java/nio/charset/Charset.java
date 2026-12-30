@@ -27,9 +27,9 @@ import java.util.HashSet;
 import java.util.Locale;
 import java.util.Set;
 
-/// A named character encoding. This runtime has the three charsets every
-/// Java platform must: UTF-8, US-ASCII and ISO-8859-1, under their canonical
-/// names and the JDK's aliases. Encoding and decoding go through the
+/// A named character encoding. This runtime has UTF-8, US-ASCII, ISO-8859-1,
+/// UTF-16BE and windows-1252, under their canonical names and the JDK's
+/// aliases. Encoding and decoding go through the
 /// String constructors and `getBytes` that take a Charset, and the readers
 /// and writers of `java.io`.
 public class Charset implements Comparable<Charset> {
@@ -46,6 +46,11 @@ public class Charset implements Comparable<Charset> {
     private static final Charset UTF8 = new SimpleCharset("UTF-8", UTF8_ALIASES);
     private static final Charset USASCII = new SimpleCharset("US-ASCII", USASCII_ALIASES);
     private static final Charset ISO88591 = new SimpleCharset("ISO-8859-1", ISO88591_ALIASES);
+
+    private static final Charset UTF16BE = new SimpleCharset("UTF-16BE",
+            new String[] {"UTF_16BE", "ISO-10646-UCS-2", "X-UTF-16BE", "UnicodeBigUnmarked"});
+    private static final Charset WINDOWS1252 = new SimpleCharset("windows-1252",
+            new String[] {"cp1252", "cp5348", "ibm-1252", "ibm1252"});
 
     private final String name;
     private final String[] aliases;
@@ -86,13 +91,13 @@ public class Charset implements Comparable<Charset> {
         return Collections.unmodifiableSet(out);
     }
 
-    /// Whether the charset is registered with IANA: the three this runtime
+    /// Whether the charset is registered with IANA: those this runtime
     /// has are, and a name with the reserved `X-` prefix never is.
     public final boolean isRegistered() {
         return !name.regionMatches(true, 0, "X-", 0, 2);
     }
 
-    /// Whether the charset can encode; the three this runtime has can.
+    /// Whether the charset can encode; those this runtime has can.
     public boolean canEncode() {
         return true;
     }
@@ -173,6 +178,12 @@ public class Charset implements Comparable<Charset> {
         }
         if (matches(USASCII, charsetName)) {
             return USASCII;
+        }
+        if (matches(UTF16BE, charsetName)) {
+            return UTF16BE;
+        }
+        if (matches(WINDOWS1252, charsetName)) {
+            return WINDOWS1252;
         }
         return null;
     }

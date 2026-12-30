@@ -1,3 +1,25 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
 package com.codename1.util;
 
 import com.codename1.junit.FormTest;
@@ -10,6 +32,7 @@ import java.util.TimeZone;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class UtilStringsAndCallbacksTest extends UITestBase {
@@ -118,5 +141,24 @@ class UtilStringsAndCallbacksTest extends UITestBase {
 
         assertEquals(Double.doubleToLongBits(Math.scalb(2.0, 3)), Double.doubleToLongBits(MathUtil.scalb(2.0, 3)));
         assertEquals(Double.doubleToLongBits(Math.scalb(2.0, -3)), Double.doubleToLongBits(MathUtil.scalb(2.0, -3)));
+    }
+
+    @Test
+    void powersAndLogarithmsAtTheEdges() {
+        assertTrue(Double.isNaN(MathUtil.pow(-8, 0.5)));
+        assertTrue(Double.isNaN(MathUtil.pow(-1, 1.0 / 3)));
+        assertTrue(Double.isNaN(MathUtil.pow(1, Double.POSITIVE_INFINITY)));
+        assertEquals(-8, MathUtil.pow(-2, 3), 0);
+        assertEquals(Double.POSITIVE_INFINITY, MathUtil.pow(-1.0000001, 9007199254740992.0), 0);
+        double power = 1;
+        for (int i = 0; i <= 22; i++) {
+            assertEquals(i, MathUtil.log10(power), 0);
+            power *= 10;
+        }
+        for (double d : new double[] {0.001, 0.5, 2, 1e-300, 1e300, Double.MIN_VALUE, Double.MAX_VALUE, 0.999}) {
+            assertEquals(Math.log10(d), MathUtil.log10(d), Math.ulp(Math.log10(d)));
+        }
+        assertEquals(Double.NEGATIVE_INFINITY, MathUtil.log10(0), 0);
+        assertTrue(Double.isNaN(MathUtil.log10(-1)));
     }
 }

@@ -64,7 +64,7 @@ public final class StoreBillingFragments {
     static final String HUAWEI_IAP = "com.huawei.hms:iap:6.16.6.306";
     static final String SAMSUNG_IAP = "com.samsung.developer:iap:6.6.0";
     static final String ONESTORE_IAP = "com.onestorecorp.sdk:sdk-iap:21.04.00";
-    static final String RUSTORE_PAY = "ru.rustore.sdk:pay:11.3.0";
+    static final String RUSTORE_PAY = "ru.rustore.sdk:pay:11.2.0";
 
     /**
      * Huawei's and RuStore's own repositories, each limited to its vendor's

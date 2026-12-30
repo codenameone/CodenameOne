@@ -73,6 +73,7 @@ public final class WebClient {
     private int readTimeoutMillis = 30000;
     private int requestTimeoutMillis;
     private boolean reuseConnections = true;
+    private int followRedirects = DEFAULT_REDIRECTS;
     private int maxConcurrentRequests = DEFAULT_MAX_CONCURRENT_REQUESTS;
     /// Created by the first request, when the configuration is fixed.
     private java.util.concurrent.Semaphore slots;
@@ -80,6 +81,11 @@ public final class WebClient {
     /// What the runtime keeps idle per client; a request beyond it would open,
     /// handshake and then discard a connection of its own.
     static final int DEFAULT_MAX_CONCURRENT_REQUESTS = 8;
+    /// [#setFollowRedirects] was not called.
+    static final int DEFAULT_REDIRECTS = -1;
+    /// More hops than any chain worth following, and what fits beside the
+    /// native request flags.
+    private static final int MAX_REDIRECTS = 1000;
     private boolean used;
     private boolean closed;
     private int inFlight;
@@ -163,6 +169,34 @@ public final class WebClient {
 
     public synchronized boolean isReuseConnections() {
         return reuseConnections;
+    }
+
+    /// How many redirects a request follows, at most 1000. 0 follows none: a 3xx is
+    /// the response, `Location` and all, for a caller that has to check where it
+    /// leads -- one that validated the URL against private addresses, say. A chain
+    /// longer than `maxHops` fails with an IOException.
+    ///
+    /// The number does not widen WHICH requests follow. Redirects are followed
+    /// anywhere only for a GET or HEAD with no headers of the caller's, no body
+    /// and no client certificate, since each of those would be sent on to a host
+    /// the caller never named. Any other request stays on the host it was sent to,
+    /// or is handed its 3xx. A streamed exchange never follows.
+    ///
+    /// Not called, a client follows as [Web#request(String, String, List, byte[])]
+    /// does: by the same rule, with a limit the runtime chooses.
+    public synchronized WebClient setFollowRedirects(int maxHops) {
+        checkUnused();
+        if (maxHops < 0 || maxHops > MAX_REDIRECTS) {
+            throw new IllegalArgumentException("Redirects to follow are 0 to " + MAX_REDIRECTS
+                    + ": " + maxHops);
+        }
+        this.followRedirects = maxHops;
+        return this;
+    }
+
+    /// The limit given to [#setFollowRedirects], or -1 when none was.
+    public synchronized int getFollowRedirects() {
+        return followRedirects;
     }
 
     /// How many requests and exchanges this client runs at once; later ones wait
