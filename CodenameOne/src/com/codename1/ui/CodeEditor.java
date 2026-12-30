@@ -669,7 +669,9 @@ public class CodeEditor extends AbstractEditorComponent {
     }
 
     private void handleDocRequest(final boolean hover, String value) {
-        if (value == null || (hover ? hoverProvider == null : signatureHelpProvider == null)) {
+        final CodeHoverProvider hovers = hoverProvider;
+        final CodeSignatureHelpProvider signatures = signatureHelpProvider;
+        if (value == null || (hover ? hovers == null : signatures == null)) {
             return;
         }
         int colon = value.indexOf(':');
@@ -695,9 +697,9 @@ public class CodeEditor extends AbstractEditorComponent {
                     }
                 };
                 if (hover) {
-                    hoverProvider.getHover(CodeEditor.this, safeCode, offset, answer);
+                    hovers.getHover(CodeEditor.this, safeCode, offset, answer);
                 } else {
-                    signatureHelpProvider.getSignatureHelp(CodeEditor.this, safeCode, offset,
+                    signatures.getSignatureHelp(CodeEditor.this, safeCode, offset,
                             com.codename1.ui.editor.CodeView.callArgumentIndex(safeCode, offset), answer);
                 }
             }

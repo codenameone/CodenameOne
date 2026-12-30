@@ -73,10 +73,6 @@ public abstract class AbstractEditorComponent extends Container implements Edito
     protected AbstractEditorComponent(String uiid) {
         setUIID(uiid);
         setLayout(new BorderLayout());
-        // The view inside is the field a screen reader reads, named by this component (see
-        // EditorView.getAccessibilityText); this one as a node of its own was the same name
-        // read a second time, around it.
-        getSemantics().setGrouping(com.codename1.ui.accessibility.AccessibilityGrouping.EXCLUDE);
         placeholder.setShowEvenIfBlank(true);
         addComponent(BorderLayout.CENTER, placeholder);
         CN.callSerially(new Runnable() {
@@ -106,6 +102,10 @@ public abstract class AbstractEditorComponent extends Container implements Edito
         nativeMode = false;
         pureEditor = createPureEditor();
         removeComponent(placeholder);
+        // The view inside is the field a screen reader reads, named by this component (see
+        // EditorView.getAccessibilityText); this one as a node of its own was the same name
+        // read a second time, around it. A native peer has no such view.
+        getSemantics().setGrouping(com.codename1.ui.accessibility.AccessibilityGrouping.EXCLUDE);
         addComponent(BorderLayout.CENTER, pureEditor.getView());
         markReady();
         revalidateLater();

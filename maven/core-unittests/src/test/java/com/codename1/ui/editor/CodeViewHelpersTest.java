@@ -1,0 +1,156 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.editor;
+
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.ui.Form;
+import com.codename1.ui.TextInputClient;
+import com.codename1.ui.TextInputConfig;
+import com.codename1.ui.TextInputState;
+import com.codename1.ui.layouts.BorderLayout;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// The line numbers of a code editor as a place to press, signature help following the caret,
+/// and what the markup highlighters mark.
+class CodeViewHelpersTest extends UITestBase {
+    private final List<String> gutter = new ArrayList<String>();
+    private int signature;
+
+    private final class Host implements EditorHost {
+        public boolean isTextInputSupported() {
+            return false;
+        }
+
+        public Object startTextInput(TextInputClient client, TextInputConfig config) {
+            return null;
+        }
+
+        public void updateTextInputState(Object handle, TextInputState state) {
+        }
+
+        public void stopTextInput(Object handle) {
+        }
+
+        public void editorChanged() {
+        }
+
+        public void fireEditorEvent(String type, String value) {
+            if ("gutter".equals(type)) {
+                gutter.add(value);
+            } else if ("signature".equals(type)) {
+                signature = Integer.parseInt(value.substring(0, value.indexOf(':')));
+            }
+        }
+    }
+
+    private CodeView show(String text) {
+        CodeView v = new CodeView(new Host());
+        Form f = new Form("Code", new BorderLayout());
+        f.add(BorderLayout.CENTER, v);
+        f.show();
+        flushSerialCalls();
+        v.setShowLineNumbers(true);
+        v.setText(text);
+        return v;
+    }
+
+    @FormTest
+    void aPressOnALineNumberActsWhenLetGoAndKeepsTheSelection() {
+        CodeView v = show("one\ntwo\nthree\n");
+        v.setSelectionRange(1, 3);
+        int x = v.getAbsoluteX() + v.getStyle().getPaddingLeftNoRTL() + 1;
+        int y = v.getAbsoluteY() + v.getStyle().getPaddingTop() + 2;
+        v.pointerPressed(x, y);
+        assertTrue(gutter.isEmpty(), "nothing yet: it may be the start of a scroll");
+        v.pointerReleased(x, y);
+        assertEquals("[1]", gutter.toString());
+        assertEquals(1, v.getSelectionStart());
+        assertEquals(3, v.getSelectionEnd());
+        v.pointerPressed(x, y);
+        v.pointerDragged(x, y + 200);
+        v.pointerReleased(x, y + 200);
+        assertEquals("[1]", gutter.toString(), "a drag that starts on the numbers is not a press on one");
+    }
+
+    @FormTest
+    void signatureHelpGoesWithTheCaret() {
+        CodeView v = show("");
+        v.setSignatureHelpEnabled(true);
+        for (char c : "foo(".toCharArray()) {
+            v.commitText(String.valueOf(c));
+        }
+        flushSerialCalls();
+        v.showSignature(signature, "foo(a, b)");
+        assertEquals("foo(a, b)", v.getSignatureText());
+        v.moveCaret(1, false);
+        flushSerialCalls();
+        assertNull(v.getSignatureText(), "the caret has left the call");
+    }
+
+    @FormTest
+    void aGroupingParenthesisIsNoCall() {
+        assertEquals(-1, CodeView.callArgumentIndex("(a + ", 5));
+        assertEquals(1, CodeView.callArgumentIndex("foo(a, (b + ", 12), "the call around the grouping");
+        assertEquals(0, CodeView.callArgumentIndex("foo (", 5));
+        assertEquals(0, CodeView.callArgumentIndex("a[0](", 5));
+    }
+
+    private static void inOrder(String line, SyntaxHighlightResult r) {
+        int end = 0;
+        for (SyntaxToken t : r.tokens) {
+            assertTrue(t.start >= end, line + ": a token at " + t.start + " after one ending at " + end);
+            end = t.start + t.length;
+        }
+    }
+
+    @FormTest
+    void markdownTokensAreInOrder() {
+        MarkupSyntax.register();
+        SyntaxHighlighter h = com.codename1.ui.CodeEditor.getRegisteredSyntaxHighlighter(MarkupSyntax.MARKDOWN);
+        String[] lines = {"| `a|b` | **b** |", "* item with *stress*", "- [x](y) | z"};
+        for (String line : lines) {
+            inOrder(line, h.tokenize(line, 0));
+        }
+        assertEquals(3, h.tokenize("| a | b |", 0).tokens.size(), "the bars of a table row");
+    }
+
+    @FormTest
+    void latexCommentsAndCode() {
+        LatexSyntax.register();
+        SyntaxHighlighter h = com.codename1.ui.CodeEditor.getRegisteredSyntaxHighlighter(LatexSyntax.LATEX);
+        List<SyntaxToken> t = h.tokenize("a \\\\% note", 0).tokens;
+        assertEquals(SyntaxToken.COMMENT, t.get(t.size() - 1).kind, "a line break, then a comment");
+        for (SyntaxToken k : h.tokenize("5\\% off", 0).tokens) {
+            assertTrue(k.kind != SyntaxToken.COMMENT, "an escaped percent sign");
+        }
+        assertEquals(0, LatexSyntax.validate("\\begin{verbatim}\nif (a) {\n\\end{verbatim}\n", null).size());
+        assertEquals(1, LatexSyntax.validate("\\begin{verbatim}\n{\n\\end{verbatim}\n}", null).size());
+    }
+}

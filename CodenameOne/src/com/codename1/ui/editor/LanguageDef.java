@@ -187,14 +187,14 @@ public final class LanguageDef {
     private static final LanguageDef DEF_VB = basicDef();
     private static final LanguageDef DEF_TEXT = new LanguageDef(XML, false, false, false, false, true, GENERIC);
 
-    /// Returns the language definition for the given language id, defaulting to a plain text definition
-    /// (no highlighting) for unknown ids.
     private static LanguageDef basicDef() {
         LanguageDef d = new LanguageDef(VB, false, false, false, false, false, GENERIC);
         d.basic = true;
         return d;
     }
 
+    /// Returns the language definition for the given language id, defaulting to a plain text definition
+    /// (no highlighting) for unknown ids.
     public static LanguageDef forName(String language) {
         if ("vb".equals(language) || "vba".equals(language) || "basic".equals(language)) {
             return DEF_VB;

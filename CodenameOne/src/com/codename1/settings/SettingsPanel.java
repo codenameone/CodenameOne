@@ -177,17 +177,20 @@ public class SettingsPanel extends Container {
         sectionListeners.remove(l);
     }
 
+    // The section of the settings that name no group, where the settings are shown by section
+    private static final String UNGROUPED = "General";
+
     /// The sections that have a setting to show, in registration order.
     ///
     /// #### Returns
     ///
-    /// the section names; a setting with no group is in none of them
+    /// the section names; the settings with no group are in one named General
     public List<String> sections() {
         List<String> out = new ArrayList<String>();
         List<Setting> all = Settings.getAll();
         for (Setting s : all) {
-            String g = s.getGroup();
-            if (g != null && !out.contains(g) && Settings.isVisible(s, true)) {
+            String g = s.getGroup() == null ? UNGROUPED : s.getGroup();
+            if (!out.contains(g) && Settings.isVisible(s, true)) {
                 out.add(g);
             }
         }
@@ -452,7 +455,8 @@ public class SettingsPanel extends Container {
     private List<Setting> rowsOf(List<Setting> all, String group, boolean withAdvanced) {
         List<Setting> out = new ArrayList<Setting>();
         for (Setting s : all) {
-            boolean sameGroup = group == null ? s.getGroup() == null : group.equals(s.getGroup());
+            boolean sameGroup = group == null ? s.getGroup() == null : group.equals(s.getGroup())
+                    || s.getGroup() == null && UNGROUPED.equals(group) && presentation != LIST && filter.length() == 0;
             if (sameGroup && Settings.isVisible(s, withAdvanced) && matches(s)) {
                 // Insertion keeps the registration order between equal orders.
                 int at = out.size();
@@ -590,6 +594,9 @@ public class SettingsPanel extends Container {
             Container under = FlowLayout.encloseIn(control);
             space(under, 1, 0, 0, 0);
             row.add(BorderLayout.SOUTH, under);
+            if (control instanceof Button) {
+                row.setLeadComponent(control);
+            }
         } else if (control != null) {
             Container east = FlowLayout.encloseRightMiddle(control);
             space(east, 0, 0, 2, 0);
@@ -725,9 +732,6 @@ public class SettingsPanel extends Container {
 
     private static void showChoiceMenu(final ChoiceSetting s, final Button value) {
         final Dialog menu = new Dialog(BoxLayout.y());
-        // anchored on the value it changes, so the framework places it: never an operating
-        // system window, which would centre it and lose the anchor
-        menu.setNativeWindowMode(false);
         menu.setName("settingsChoiceMenu." + s.getKey());
         menu.setDisposeWhenPointerOutOfBounds(true);
         String item = uiid("SettingsChoiceItem", "MenuItem");
@@ -942,6 +946,12 @@ public class SettingsPanel extends Container {
             try {
                 v = Long.parseLong(t);
             } catch (NumberFormatException e) {
+                refresh();
+                return;
+            }
+            if (v == setting.get()) {
+                // nothing was typed: a value off the steps is a valid one, and an untouched
+                // default stays the default
                 refresh();
                 return;
             }

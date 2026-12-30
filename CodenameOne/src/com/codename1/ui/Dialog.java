@@ -646,8 +646,9 @@ public class Dialog extends Form implements AbstractDialog {
         TextArea t = new TextArea(text, 3, 30);
         t.setUIID("DialogBody");
         t.setEditable(false);
-        // a message, read as text rather than as a field nobody can type in
-        t.setFocusable(false);
+        // On a desktop the first button takes the focus and the wheel scrolls a long message;
+        // elsewhere the message keeps the focus, which is how arrow keys scroll it.
+        t.setFocusable(!Display.getInstance().isDesktop());
         return show(title, t, defaultCommand, cmds, type, icon, timeout, transition);
     }
 
@@ -709,8 +710,9 @@ public class Dialog extends Form implements AbstractDialog {
         TextArea t = new TextArea(body, 3, 30);
         t.setUIID("DialogBody");
         t.setEditable(false);
-        // a message, read as text rather than as a field nobody can type in
-        t.setFocusable(false);
+        // On a desktop the first button takes the focus and the wheel scrolls a long message;
+        // elsewhere the message keeps the focus, which is how arrow keys scroll it.
+        t.setFocusable(!Display.getInstance().isDesktop());
         return show(title, t, cmds);
     }
 
@@ -1949,7 +1951,7 @@ public class Dialog extends Form implements AbstractDialog {
         buttonCommands = cmds;
         Container buttonArea;
         // A desktop message box is a row of separate rounded buttons at the trailing edge,
-        // the default one rightmost and accented, never the phone theme's edge-to-edge
+        // in the order they were given and the default one accented, never the phone theme's edge-to-edge
         // button grid with hairline separators.
         boolean desktop = desktopButtons();
         boolean commandGrid = !desktop && getUIManager().isThemeConstant("dlgCommandGridBool", false);
@@ -3549,16 +3551,29 @@ public class Dialog extends Form implements AbstractDialog {
     ///
     /// the command picked, if the items are commands
     public Command showPopupMenu(Component anchor, Component current) {
+        // placed over its anchor, which a window of the operating system could not be
+        inPopupShow = true;
+        try {
+            return showPopupMenuImpl(anchor, current);
+        } finally {
+            inPopupShow = false;
+        }
+    }
+
+    // Stands for "dismissed" when the application gave no back command. Kept, because the
+    // dialog keeps it: a second showing would take it for the application's own.
+    private Command popupBack;
+
+    private Command showPopupMenuImpl(Component anchor, Component current) {
         if ("Dialog".equals(getDialogUIID())) {
             setDialogUIID("PopupDialog");
             getContentPane().setUIID("PopupContentPane");
         }
         disposeWhenPointerOutOfBounds = true;
         disposeOnRotation = true;
-        Command back = null;
         if (getBackCommand() == null) {
-            back = new Command("Back");
-            setBackCommand(back);
+            popupBack = new Command("Back");
+            setBackCommand(popupBack);
         }
         if (getTitle() == null || getTitle().length() == 0) {
             getTitleArea().setVisible(false);
@@ -3577,7 +3592,7 @@ public class Dialog extends Form implements AbstractDialog {
         int availH = hostHeight();
         int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds));
         Command result = show(pos[1], availH - pos[3] - pos[1], pos[0], availW - pos[2] - pos[0], false, true);
-        return result == back ? null : result; //NOPMD CompareObjectsWithEquals
+        return result == popupBack ? null : result; //NOPMD CompareObjectsWithEquals
     }
 
     // where the middle of `current` lies below the top of the menu, or -1
@@ -3903,17 +3918,6 @@ public class Dialog extends Form implements AbstractDialog {
         return new Dimension(prefWidth, prefHeight);
     }
 
-    /// Convenience method to show a dialog sized to match its content.
-    ///
-    /// #### Parameters
-    ///
-    /// - `position`: one of the values from the BorderLayout class e.g. BorderLayout.CENTER, BorderLayout.NORTH etc.
-    ///
-    /// - `modal`: whether the dialog should be modal or modaless
-    ///
-    /// #### Returns
-    ///
-    /// the command selected if the dialog is modal and disposed via a command
     // Lays out a container and every container under it. One level was not enough: the body
     // of a message dialog is a TextArea two containers down, it kept the width it was first
     // given, wrapped into fewer rows than the card had room for, and an About box on a
@@ -3934,6 +3938,17 @@ public class Dialog extends Form implements AbstractDialog {
         }
     }
 
+    /// Convenience method to show a dialog sized to match its content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `position`: one of the values from the BorderLayout class e.g. BorderLayout.CENTER, BorderLayout.NORTH etc.
+    ///
+    /// - `modal`: whether the dialog should be modal or modaless
+    ///
+    /// #### Returns
+    ///
+    /// the command selected if the dialog is modal and disposed via a command
     private Command showPackedImpl(String position, boolean modal, boolean stretch) {
         if (getTitle() == null) {
             setTitle("");

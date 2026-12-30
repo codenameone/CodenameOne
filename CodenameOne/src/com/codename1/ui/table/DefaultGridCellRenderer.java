@@ -91,7 +91,7 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         }
         int valign = styler.getVerticalAlignment(grid, cell.getRow(), c);
         int color = styler.getTextColor(grid, cell.getRow(), c);
-        if (cell.isRowSelected()) {
+        if (cell.shownSelected) {
             int fill = styler.getFillColor(grid, cell.getRow(), c);
             if (fill >= 0) {
                 // a filled cell keeps its fill under the selection's wash, so its text

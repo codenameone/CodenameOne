@@ -434,4 +434,52 @@ class SettingsTest extends UITestBase {
         }
         return null;
     }
+
+    /// Clicking into a number's field and out again types nothing, so it changes nothing: a
+    /// value between two steps is a valid one.
+    @EdtTest
+    void leavingAStepperUntouchedKeepsItsValue() {
+        implementation.setDesktop(true);
+        try {
+            IntSetting size = new IntSetting("size", "Size", 5, 0, 100);
+            size.setStep(10);
+            Settings.add(size);
+            SettingsPanel panel = new SettingsPanel();
+            com.codename1.ui.TextField field = (com.codename1.ui.TextField) named(panel, "settingsStepper.size.field");
+            ((SettingsPanel.Stepper) field.getParent()).commit();
+            assertEquals(5, size.get());
+            field.setText("27");
+            ((SettingsPanel.Stepper) field.getParent()).commit();
+            assertEquals(20, size.get(), "a typed one goes to its step");
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    /// A setting that names no group is still reachable when the settings are shown by section.
+    @EdtTest
+    void settingsWithNoGroupHaveASection() {
+        BooleanSetting grouped = new BooleanSetting("a", "A", true);
+        grouped.setGroup("Look");
+        Settings.add(grouped);
+        Settings.add(new BooleanSetting("b", "B", true));
+        SettingsPanel panel = new SettingsPanel();
+        assertEquals("[Look, General]", panel.sections().toString());
+        panel.setPresentation(SettingsPanel.TABS);
+        panel.setSection("General");
+        assertNotNull(named(panel, "settingsTab.General"));
+        assertEquals(1, switches(panel), "B and not A");
+    }
+
+    private static int switches(com.codename1.ui.Container c) {
+        int n = 0;
+        for (com.codename1.ui.Component k : c) {
+            if (k instanceof com.codename1.components.Switch) {
+                n++;
+            } else if (k instanceof com.codename1.ui.Container) {
+                n += switches((com.codename1.ui.Container) k);
+            }
+        }
+        return n;
+    }
 }

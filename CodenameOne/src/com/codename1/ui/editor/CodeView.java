@@ -976,6 +976,15 @@ public class CodeView extends EditorView {
         }
     }
 
+    // The help is for the call the caret is in: moved out, it goes; moved to another argument
+    // or call, it is asked for again.
+    @Override
+    void caretMoved() {
+        if (signatureText != null) {
+            requestSignature();
+        }
+    }
+
     private void requestSignature() {
         int caret = getCaretOffset();
         if (callArgumentIndex(getText(), caret) < 0) {
@@ -1060,7 +1069,8 @@ public class CodeView extends EditorView {
                 if (depth == opens.length) {
                     return -1;
                 }
-                opens[depth] = ch;
+                // a parenthesis with no name or closing bracket before it only groups
+                opens[depth] = ch == '(' && !followsName(text, lineStart, i) ? 'g' : ch;
                 commas[depth] = 0;
                 depth++;
             } else if (ch == ')' || ch == ']' || ch == '}') {
@@ -1071,17 +1081,27 @@ public class CodeView extends EditorView {
                 commas[depth - 1]++;
             }
         }
+        while (depth > 0 && opens[depth - 1] == 'g') {
+            depth--;
+        }
         if (depth == 0 || opens[depth - 1] != '(') {
             return -1;
         }
-        // a call, not a grouping: a name or a closing bracket stands before the parenthesis
         return commas[depth - 1];
+    }
+
+    private static boolean followsName(String text, int from, int at) {
+        int i = at - 1;
+        while (i >= from && text.charAt(i) == ' ') {
+            i--;
+        }
+        return i >= from && (isIdentPart(text.charAt(i)) || text.charAt(i) == ')' || text.charAt(i) == ']');
     }
 
     @Override
     public void longPointerPress(int x, int y) {
         // a long press that began on the completion popup belongs to the popup
-        if (pressOnCompletion) {
+        if (pressOnCompletion || gutterLine > 0) {
             return;
         }
         super.longPointerPress(x, y);
@@ -1125,6 +1145,9 @@ public class CodeView extends EditorView {
                 hoverLocalX = localX;
                 hoverLocalY = y[0] - getAbsoluteY();
                 docTooltip = false;
+                // the word under it is asked about again once the pointer is back on it
+                hoverPending = -1;
+                hoverWordStart = -1;
                 repaint();
                 return;
             }
@@ -1322,6 +1345,10 @@ public class CodeView extends EditorView {
     private int popupItemH = 1;
     private int popupStart;
     private boolean pressOnCompletion;
+    // the line whose number is pressed, from 1, or 0; and where
+    private int gutterLine;
+    private int gutterX;
+    private int gutterY;
 
     @Override
     public void pointerPressed(int x, int y) {
@@ -1340,13 +1367,18 @@ public class CodeView extends EditorView {
             return;
         }
         pressOnCompletion = false;
+        gutterLine = 0;
         dismissCompletion();
         // a click or tap on the line-number gutter toggles a breakpoint on that line, unless it
         // landed on a diagnostic icon, which keeps showing its message below
         if (showLineNumbers && !singleLine && lx >= 0 && lx < getStyle().getPaddingLeftNoRTL() + gutterWidth()) {
             int off = offsetAtPoint(x, y);
             if (diagnostics == null || diagnosticMessageAt(off, lx) == null) {
-                host().fireEditorEvent("gutter", String.valueOf(getDocument().lineOfOffset(off) + 1));
+                // it acts when it is let go of where it went down: a finger that moves
+                // is scrolling
+                gutterLine = getDocument().lineOfOffset(off) + 1;
+                gutterX = x;
+                gutterY = y;
                 return;
             }
         }
@@ -1372,15 +1404,33 @@ public class CodeView extends EditorView {
 
     @Override
     public void pointerDragged(int x, int y) {
-        if (!pressOnCompletion) {
-            super.pointerDragged(x, y);
+        if (pressOnCompletion) {
+            return;
         }
+        if (gutterLine > 0) {
+            int slop = Display.getInstance().convertToPixels(1.5f);
+            if (Math.abs(x - gutterX) <= slop && Math.abs(y - gutterY) <= slop) {
+                return;
+            }
+            // a drag after all, from where it went down
+            gutterLine = 0;
+            super.pointerPressed(gutterX, gutterY);
+        }
+        super.pointerDragged(x, y);
     }
 
     @Override
     public void pointerReleased(int x, int y) {
         if (pressOnCompletion) {
             pressOnCompletion = false;
+            return;
+        }
+        if (gutterLine > 0) {
+            int line = gutterLine;
+            gutterLine = 0;
+            if (host() != null) {
+                host().fireEditorEvent("gutter", String.valueOf(line));
+            }
             return;
         }
         super.pointerReleased(x, y);

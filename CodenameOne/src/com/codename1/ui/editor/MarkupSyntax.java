@@ -130,11 +130,6 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         } else {
             listMarker(line, out, "*-+");
             inline(line, out, '*', '_', false);
-            for (int i = 0; i < line.length(); i++) {
-                if (line.charAt(i) == '|') {
-                    out.add(new SyntaxToken(i, 1, SyntaxToken.NUMBER));
-                }
-            }
         }
         return new SyntaxHighlightResult(out, NORMAL);
     }
@@ -202,9 +197,17 @@ public final class MarkupSyntax implements SyntaxHighlighter {
     /// Code spans, emphasis delimiters, links and attribute references within a line.
     private static void inline(String line, List<SyntaxToken> out, char strong, char em, boolean asciidoc) {
         int n = line.length();
-        for (int i = 0; i < n; i++) {
+        // the tokens are painted in order, so a list's marker is not marked a second time
+        int from = 0;
+        if (!out.isEmpty()) {
+            SyntaxToken last = out.get(out.size() - 1);
+            from = last.start + last.length;
+        }
+        for (int i = from; i < n; i++) {
             char c = line.charAt(i);
-            if (c == '`') {
+            if (!asciidoc && c == '|') {
+                out.add(new SyntaxToken(i, 1, SyntaxToken.NUMBER));
+            } else if (c == '`') {
                 int e = line.indexOf('`', i + 1);
                 if (e > i) {
                     out.add(new SyntaxToken(i, e - i + 1, SyntaxToken.STRING));

@@ -55,6 +55,16 @@ public final class LatexSyntax implements SyntaxHighlighter {
     private LatexSyntax() {
     }
 
+    // Whether the character is escaped: an odd run of backslashes stands before it, where
+    // two of them are a line break of their own.
+    private static boolean escaped(String line, int at) {
+        int i = at - 1;
+        while (i >= 0 && line.charAt(i) == '\\') {
+            i--;
+        }
+        return (at - 1 - i) % 2 != 0;
+    }
+
     /// Registers the LaTeX highlighter with `CodeEditor`.
     public static void register() {
         CodeEditor.registerSyntaxHighlighter(LATEX, new LatexSyntax());
@@ -70,7 +80,7 @@ public final class LatexSyntax implements SyntaxHighlighter {
         int n = line.length();
         while (i < n) {
             char c = line.charAt(i);
-            if (c == '%' && (i == 0 || line.charAt(i - 1) != '\\')) {
+            if (c == '%' && !escaped(line, i)) {
                 closeMath(out, math, mathStart, i);
                 out.add(new SyntaxToken(i, n - i, SyntaxToken.COMMENT));
                 return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
@@ -208,6 +218,17 @@ public final class LatexSyntax implements SyntaxHighlighter {
                 if (arg != null && ("begin".equals(name) || "end".equals(name))) {
                     environment(name, arg, at, envs, envAt, out);
                     i = close + 1;
+                    if ("begin".equals(name) && (arg.startsWith("verbatim") || "lstlisting".equals(arg))) {
+                        // code, shown as written: its braces and backslashes mean nothing
+                        int end = text.indexOf("\\end{" + arg + "}", i);
+                        end = end < 0 ? n : end;
+                        for (; i < end; i++) {
+                            if (text.charAt(i) == '\n') {
+                                line++;
+                                lineStart = i + 1;
+                            }
+                        }
+                    }
                     continue;
                 }
                 if (arg != null) {

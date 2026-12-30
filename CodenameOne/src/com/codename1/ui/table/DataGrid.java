@@ -201,6 +201,8 @@ public class DataGrid extends ScrollSurface {
     private int dragRow = -1;
     private int dragStartY;
     private int dragStartH;
+    // the height the row had of its own when the drag started, or 0
+    private float dragStartMM;
     private int headerH;
     // the row-number gutter at the start of the frozen region, 0 when hidden
     private boolean rowNumbers;
@@ -1341,9 +1343,28 @@ public class DataGrid extends ScrollSurface {
         applyZoom(zoom, 0, 0);
     }
 
+    // Off unless asked for: a table of data keeps its size under a wheel turned with
+    // Control held, where a spreadsheet zooms.
+    private boolean zoomGestures;
+
+    /// Whether a pinch, or the mouse wheel with Control or Command held, zooms the grid.
+    public boolean isZoomGestures() {
+        return zoomGestures;
+    }
+
+    /// Lets the user zoom with a pinch, or the mouse wheel with Control or Command held.
+    /// Off by default.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to zoom with them
+    public void setZoomGestures(boolean enabled) {
+        zoomGestures = enabled;
+    }
+
     @Override
     protected boolean zoomBy(float factor, int x, int y) {
-        if (factor <= 0) {
+        if (factor <= 0 || !zoomGestures) {
             return false;
         }
         applyZoom(zoom * factor, Math.max(0, x - getBodyX()), Math.max(0, y - headerH));
@@ -2358,10 +2379,27 @@ public class DataGrid extends ScrollSurface {
         cell.value = rows.value(r, c.getModelColumn());
         cell.group = rows.isGroup(r);
         cell.rowSelected = selection.contains(r);
+        cell.shownSelected = cell.rowSelected && inSelectedColumns(c);
         cell.lead = r == lead && c == (leadColumn < vis.length ? vis[leadColumn] : null); //NOPMD CompareObjectsWithEquals - a column is an identity
         cell.editable = !cell.group && c.isEditable() && rows.isEditable(r, c.getModelColumn());
         cell.depth = rows.depth(r);
-        cell.style = zs(st);
+        // every caller hands a style already zoomed: zooming it here made the text grow twice
+        cell.style = st;
+    }
+
+    // Whether the selection reaches a column: a cell range stops at its sides, where any
+    // other mode selects whole rows.
+    private boolean inSelectedColumns(GridColumn c) {
+        if (selectionMode != SelectionMode.CELL_RANGE) {
+            return true;
+        }
+        int to = Math.min(vis.length - 1, Math.max(anchorColumn, leadColumn));
+        for (int i = Math.max(0, Math.min(anchorColumn, leadColumn)); i <= to; i++) {
+            if (vis[i] == c) { //NOPMD CompareObjectsWithEquals - a column is an identity
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Paints the styler's fill of one cell, if it has one. In a selected row
@@ -2695,14 +2733,22 @@ public class DataGrid extends ScrollSurface {
         super.addContextMenuListener(contextSelect);
     }
 
-    private void selectCellUnder(int x, int y) {
+    // what a right click or a long press does to the selection before its menu opens
+    void selectCellUnder(int x, int y) {
         int r = rowAt(y);
         int c = columnAt(x);
         if (r < 0 || c < 0) {
             return;
         }
+        int[] m = mergeAt(r, c);
+        if (m != null) {
+            r = m[0];
+            c = m[1];
+        }
         int[] cols = getSelectedColumnRange();
-        if (selection.contains(r) && cols != null && c >= cols[0] && c <= cols[1]) {
+        // where rows are selected, any cell of a selected row is in the selection
+        if (selection.contains(r) && (selectionMode == SelectionMode.MULTIPLE_ROWS
+                || cols != null && c >= cols[0] && c <= cols[1])) {
             return;
         }
         setSelectedCell(r, c);
@@ -2920,6 +2966,7 @@ public class DataGrid extends ScrollSurface {
             dragRow = redge;
             dragStartY = y;
             dragStartH = rowHeight(redge);
+            dragStartMM = getRowHeightMM(redge);
             return true;
         }
         int edge = edgeAt(x, y);
@@ -2947,6 +2994,11 @@ public class DataGrid extends ScrollSurface {
                 gesture = GESTURE_SELECT;
                 int old = lead;
                 int col = columnAt(x);
+                int[] m = col >= 0 && selectionMode == SelectionMode.CELL_RANGE ? mergeAt(row, col) : null;
+                if (m != null) {
+                    row = m[0];
+                    col = m[1];
+                }
                 if (!Display.getInstance().isShiftKeyDown() || anchor < 0) {
                     anchor = row;
                     if (col >= 0) {
@@ -2998,6 +3050,11 @@ public class DataGrid extends ScrollSurface {
             }
             int col = selectionMode == SelectionMode.CELL_RANGE
                     ? columnAt(Math.max(0, Math.min(getWidth() - 1, x))) : leadColumn;
+            int[] m = row >= 0 && col >= 0 && selectionMode == SelectionMode.CELL_RANGE ? mergeAt(row, col) : null;
+            if (m != null) {
+                row = m[0];
+                col = m[1];
+            }
             if (row >= 0 && (row != lead || col >= 0 && col != leadColumn)) {
                 int old = lead;
                 selectedAll = false;
@@ -3039,10 +3096,7 @@ public class DataGrid extends ScrollSurface {
                 rowResizeListeners.fireActionEvent(new ActionEvent(this, ActionEvent.Type.Other));
             } else {
                 // a cancelled drag puts the height back as it was
-                float ppmm = Math.max(0.01f, Display.getInstance().convertToPixels(100f) / 100f);
-                rowHeightsMM.put(Integer.valueOf(dragRow), Float.valueOf(dragStartH / ppmm));
-                ovFor = -1;
-                dirty = true;
+                setRowHeightMM(dragRow, dragStartMM);
             }
         }
         gesture = GESTURE_NONE;
@@ -3136,9 +3190,8 @@ public class DataGrid extends ScrollSurface {
         if (pageKey(keyCode, row, col, far, extend, extendColumns)) {
             return;
         }
-        if (keyCode == KEY_TAB && editor == null && vis.length > 0) {
-            // the next cell in reading order, or the one before with Shift
-            moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (d.isShiftKeyDown() ? -1 : 1))), false);
+        if (keyCode == KEY_TAB && consumesTab(d.isShiftKeyDown())) {
+            moveLead(row, col + (d.isShiftKeyDown() ? -1 : 1), false);
             return;
         }
         int ga = d.getGameAction(keyCode);
@@ -3250,6 +3303,10 @@ public class DataGrid extends ScrollSurface {
                         if (lc >= 0) {
                             lastRow = Math.max(lastRow, r);
                             lastColumn = Math.max(lastColumn, lc);
+                        }
+                        if (lastColumn == vis.length - 1) {
+                            // no row above can reach further
+                            break;
                         }
                     }
                     moveLead(lastRow, lastColumn, extendColumns);
@@ -3500,17 +3557,43 @@ public class DataGrid extends ScrollSurface {
             r2 = Math.max(anchor, lead);
         }
         int[] cols = getSelectedColumnRange();
+        // the records and columns are taken first: clearing a value the grid sorts or filters
+        // by moves the rows at once, and the next row number is then another record
+        Object[] keys = new Object[r2 - r1 + 1];
         for (int r = r1; r <= r2; r++) {
-            for (int col = cols[0]; col <= cols[1]; col++) {
-                if (isCellEditable(r, col)) {
-                    GridColumn c = vis[col];
-                    if (rows.value(r, c.getModelColumn()) != null) {
-                        rows.setValue(r, c.getModelColumn(), null);
-                    }
+            keys[r - r1] = rows.key(r);
+        }
+        GridColumn[] cleared = new GridColumn[cols[1] - cols[0] + 1];
+        System.arraycopy(vis, cols[0], cleared, 0, cleared.length);
+        for (Object key : keys) {
+            for (GridColumn c : cleared) {
+                int r = rows.find(key);
+                if (r >= 0 && !rows.isGroup(r) && c.isEditable() && rows.isEditable(r, c.getModelColumn())
+                        && rows.value(r, c.getModelColumn()) != null) {
+                    rows.setValue(r, c.getModelColumn(), null);
                 }
             }
         }
         repaint();
+    }
+
+    /// Tab goes to the next cell of the row where single cells are selected, and leaves the
+    /// grid at the row's end, so the keyboard is never held in it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `backwards`: true for Shift and Tab
+    @Override
+    protected boolean consumesTab(boolean backwards) {
+        if (editor != null) {
+            return typedAhead != null && lead >= 0;
+        }
+        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length
+                || selectionMode != SelectionMode.SINGLE_CELL && selectionMode != SelectionMode.CELL_RANGE) {
+            return false;
+        }
+        int[] m = mergeAt(lead, leadColumn);
+        return backwards ? leadColumn > 0 : (m == null ? leadColumn : m[3]) + 1 < vis.length;
     }
 
     // the selected cell takes letters as text, so the form must not read one as a soft key
@@ -3520,7 +3603,28 @@ public class DataGrid extends ScrollSurface {
                 && isCellEditable(lead, leadColumn);
     }
 
+    // Where the keyboard lands when it moves to a cell: on the top left cell of a merge,
+    // the one that shows, and past the far side of a merge it is leaving.
+    private int[] landing(int row, int col) {
+        int[] m = mergeAt(row, col);
+        if (m == null) {
+            return new int[] {row, col};
+        }
+        if (lead == m[0] && leadColumn == m[1]) {
+            if (col > leadColumn && m[3] + 1 < vis.length) {
+                return landing(row, m[3] + 1);
+            }
+            if (row > lead && m[2] + 1 < rows.size()) {
+                return landing(m[2] + 1, col);
+            }
+        }
+        return new int[] {m[0], m[1]};
+    }
+
     private void moveLead(int row, int col, boolean extend) {
+        int[] to = landing(row, Math.max(0, col));
+        row = to[0];
+        col = to[1];
         int old = lead;
         if (extend && anchor >= 0) {
             selectedAll = false;

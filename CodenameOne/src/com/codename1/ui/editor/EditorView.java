@@ -820,7 +820,12 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         if (host != null && caret != reportedCaret) {
             reportedCaret = caret;
             host.fireEditorEvent("caret", String.valueOf(caret));
+            caretMoved();
         }
+    }
+
+    // Told once per change of the caret's place, by a key, a tap or an edit.
+    void caretMoved() {
     }
 
     /// Draws the IME composition (marked text) underline for the portion of the active composing range

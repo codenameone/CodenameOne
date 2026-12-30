@@ -4498,6 +4498,21 @@ public class Component implements Animation, StyleListener, Editable {
         return false;
     }
 
+    /// Whether this component, holding the focus, takes a Tab for itself: a grid moves to its
+    /// next cell. The form moves the focus to the next component otherwise. Answer false once
+    /// there is nowhere further to go, or the keyboard can't leave the component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `backwards`: true for Shift and Tab
+    ///
+    /// #### Returns
+    ///
+    /// true to receive the key
+    protected boolean consumesTab(boolean backwards) {
+        return false;
+    }
+
     /// Returns true if the component has focus
     ///
     /// #### Returns

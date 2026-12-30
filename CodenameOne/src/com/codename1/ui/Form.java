@@ -4295,7 +4295,12 @@ public class Form extends Container implements TopLevelContainer {
             // ports that cannot be exercised from here. Left for a change that can be run on
             // both, rather than written blind against the one path with a history of
             // swallowing every keystroke.
-            return moveFocusByTab(Display.getInstance().isShiftKeyDown());
+            boolean backwards = Display.getInstance().isShiftKeyDown();
+            Component at = focused;
+            if (at != null && at.isEnabled() && at.consumesTab(backwards)) {
+                return false;
+            }
+            return moveFocusByTab(backwards);
         }
         if (keyCode == KEY_ESCAPE) {
             if (escapePressed()) {
