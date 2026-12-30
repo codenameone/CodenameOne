@@ -544,6 +544,11 @@ class _State:
         self.snapshot = {}
         # Whether the database chose its key.
         self.numbered = False
+        # Whether its row was deleted: a collection that still holds it does not
+        # store it again.
+        self.gone = False
+        # Slots of foreign keys that follow a parent whose own key changed.
+        self.followed = []
 
 
 def _state(obj):
@@ -912,7 +917,7 @@ class Session:
 
     def _cascade_one(self, x):
         st = x._sa_state
-        if st.persistent and st.session is self:
+        if st.persistent and st.session is self or st.gone:
             return
         self.add(x)
 
@@ -982,10 +987,13 @@ class Session:
                 for child in v._items:
                     if id(child) in had:
                         had.discard(id(child))
-                        if renamed:
-                            # Its row follows by the database's ON UPDATE.
-                            child._sa_v[ri] = pk
-                            child._sa_state.snapshot[ri] = pk
+                        if renamed and not self._is_deleted(child):
+                            # Its row follows by the database's ON UPDATE,
+                            # unless there is something else to write to it.
+                            cs = child._sa_state
+                            if ri in cs.snapshot and cs.snapshot[ri] == child._sa_v[ri]:
+                                cs.followed.append(ri)
+                            self._set_key(child, ri, pk)
                     else:
                         self._set_key(child, ri, pk)
                 if had:
@@ -1062,6 +1070,8 @@ class Session:
                 del self._identity[key]
             self._active.pop(key, None)
             obj._sa_state.persistent = False
+            obj._sa_state.gone = True
+            obj._sa_state.session = None
             self._tx_deleted.append(obj)
 
     def _sync_m2m(self, conn, obj, done):
@@ -1141,6 +1151,7 @@ class Session:
                 sv[i] = None
             st.snapshot[i] = sv[i]
         st.persistent = True
+        st.gone = False
         st.session = self
         key = (m.identity_class, m._identity(obj))
         self._identity[key] = obj
@@ -1155,7 +1166,13 @@ class Session:
         for k, c, i in m.attrs:
             if sv[i] is not _UNSET and (i not in st.snapshot or st.snapshot[i] != sv[i]):
                 changed.append((c, i))
+        followed = st.followed
+        st.followed = []
         if not changed:
+            return
+        if all([i in followed for c, i in changed]):
+            for c, i in changed:
+                st.snapshot[i] = sv[i]
             return
         for t in m.tables:
             ch = {}
@@ -1223,6 +1240,8 @@ class Session:
         for obj in deleted:
             st = obj._sa_state
             st.persistent = True
+            st.session = self
+            st.gone = False
             m = type(obj).__sa_mapper__
             key = (m.identity_class, m._identity(obj))
             self._identity[key] = obj

@@ -201,24 +201,102 @@ with Session(engine) as s:
     print("without a shelf", rows())
 
 # A parent under another key: the children that were read know, and their rows
-# are left to the database's ON UPDATE.
-for loaded in ("list", "object", "added"):
-    with Session(engine, expire_on_commit=False) as s:
-        s.execute(things.delete())
-        s.execute(Box.__table__.delete())
-        s.add_all([Box(id=1), Thing(id=1, box_id=1)])
-        s.commit()
-    with Session(engine, expire_on_commit=False) as s:
-        t = s.get(Thing, 1)
-        b = s.get(Box, 1)
-        if loaded == "object":
-            print("box", t.box.id)
-        else:
-            print("list", [x.id for x in b.things])
-        if loaded == "added":
-            b.things.append(Thing(id=2))
-        b.id = 3
-        s.flush()
-        print("renamed", loaded, t.box_id, stored(s))
-        s.commit()
-        print("  stored", t.box_id, stored(s))
+# are left to the database's ON UPDATE unless they are written anyway.
+def only_read(s, b, t):
+    pass
+
+
+def with_a_new_one(s, b, t):
+    b.things.append(Thing(id=9))
+
+
+def and_changed(s, b, t):
+    t.n = 5
+
+
+def and_moved(s, b, t):
+    t.box = s.get(Box, 2)
+
+
+def and_moved_by_key(s, b, t):
+    t.box_id = 2
+
+
+def and_taken_out(s, b, t):
+    b.things.remove(t)
+
+
+def and_deleted(s, b, t):
+    s.delete(t)
+
+
+def changed_later(s, b, t):
+    b.id = 3
+    s.flush()
+    print("  flushed", t.box_id, stored(s))
+    t.n = 6
+
+
+for loaded in ("list", "object", "both"):
+    for change in (only_read, with_a_new_one, and_changed, and_moved, and_moved_by_key, and_taken_out, and_deleted,
+                   changed_later):
+        with Session(engine, expire_on_commit=False) as s:
+            s.execute(things.delete())
+            s.execute(Box.__table__.delete())
+            s.add_all([Box(id=1), Box(id=2), Thing(id=1, box_id=1), Thing(id=2, box_id=1)])
+            s.commit()
+        with Session(engine, expire_on_commit=False) as s:
+            t = s.get(Thing, 1)
+            b = s.get(Box, 1)
+            if loaded != "object":
+                print("list", [x.id for x in b.things])
+            if loaded != "list":
+                print("box", t.box.id)
+            print(loaded, change.__name__)
+            change(s, b, t)
+            b.id = 3
+            s.flush()
+            print("  renamed", t.box_id, stored(s))
+            s.commit()
+            print("  stored", t.box_id, stored(s))
+
+
+# A row that was deleted stays so, whatever still holds the object.
+def deleted(s, b, t):
+    s.delete(t)
+
+
+def deleted_and_flushed(s, b, t):
+    s.delete(t)
+    s.flush()
+    b.things.append(Thing(id=9))
+
+
+def deleted_and_rolled_back(s, b, t):
+    s.delete(t)
+    s.flush()
+    s.rollback()
+    s.get(Thing, 1).n = 7
+
+
+def parent_deleted(s, b, t):
+    s.delete(b)
+
+
+for keep in (True, False):
+    for change in (deleted, deleted_and_flushed, deleted_and_rolled_back, parent_deleted):
+        with Session(engine) as s:
+            s.execute(things.delete())
+            s.execute(Box.__table__.delete())
+            s.add_all([Box(id=1), Thing(id=1, box_id=1), Thing(id=2, box_id=1)])
+            s.commit()
+        with Session(engine, expire_on_commit=not keep) as s:
+            b = s.get(Box, 1)
+            t = s.get(Thing, 1)
+            print("list", [x.id for x in b.things], change.__name__)
+            change(s, b, t)
+            print("  flushed", stored(s), len(s.new))
+            s.commit()
+            print("  stored", stored(s))
+            s.commit()
+            print("  again", stored(s), t in s)
