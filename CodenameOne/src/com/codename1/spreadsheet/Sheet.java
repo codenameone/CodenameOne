@@ -82,8 +82,6 @@ public final class Sheet extends AbstractTableModel {
     private List<SheetSparkline> sparklines = new ArrayList<SheetSparkline>();
     private List<SheetPicture> pictures = new ArrayList<SheetPicture>();
     private List<TableDefinition> tables = new ArrayList<TableDefinition>();
-    // the tables as the reader gave them, which a carrying save leaves to the source's parts
-    private List<TableDefinition> tablesRead;
     private boolean chartsTouched;
     private List<ConditionalFormat> conditionals = new ArrayList<ConditionalFormat>();
     private List<DataValidation> validations = new ArrayList<DataValidation>();
@@ -190,37 +188,6 @@ public final class Sheet extends AbstractTableModel {
     /// a new array
     public String[] getDefinedNames() {
         return localNames.toArray(new String[localNames.size()]);
-    }
-
-    // how the sheet was written when its file was read, when the reader took one
-    long readFingerprint;
-    boolean fingerprinted;
-    // the name the sheet had when its file was read: the fingerprint is of the cells and the
-    // layout, and a save that carries a sheet over finds it by name, so a renamed sheet (two
-    // sheets that swapped names above all) must not count as unedited
-    String readName;
-    /// The name the sheet had in the file it was read from, whatever the format; null for a
-    /// sheet made since.
-    String fileName;
-
-    /// Whether the sheet is known to be written exactly as it was when its file was read.
-    /// Only an Excel workbook with pivot tables or charts and an OpenDocument spreadsheet keep what this
-    /// compares against, since what a save carries over from such a file depends on which
-    /// sheets were edited; for any other sheet the answer is `false`. A sheet renamed since is
-    /// edited, even when renamed back and forth.
-    ///
-    /// #### Returns
-    ///
-    /// true when the sheet is unedited since it was read
-    public boolean isUneditedSinceRead() {
-        if (!fingerprinted || !name.equals(readName)) {
-            return false;
-        }
-        try {
-            return XlsxWriter.fingerprint(workbook, this) == readFingerprint;
-        } catch (java.io.IOException e) {
-            return false;
-        }
     }
 
     /// The name of the sheet, which formulas on other sheets refer to it by.
@@ -1624,25 +1591,6 @@ public final class Sheet extends AbstractTableModel {
         tables = next;
     }
 
-    // the reader's tables, which a carrying save takes from the source
-    void loadTables(List<TableDefinition> list) {
-        setTables(list);
-        tablesRead = new ArrayList<TableDefinition>(tables);
-    }
-
-    // whether the tables are still those the reader gave, the same objects in the same order
-    boolean tablesAsRead() {
-        if (tablesRead == null || tablesRead.size() != tables.size()) {
-            return false;
-        }
-        for (int i = 0; i < tables.size(); i++) {
-            if (tablesRead.get(i) != tables.get(i)) { //NOPMD CompareObjectsWithEquals - identity: a new table replaces the read one
-                return false;
-            }
-        }
-        return true;
-    }
-
     /// The table of the given name on this sheet, ignoring case as Excel does.
     ///
     /// #### Parameters
@@ -1996,31 +1944,9 @@ public final class Sheet extends AbstractTableModel {
     String xlsxDvSource;
     List<DataValidation> xlsxDvModel;
 
-    // rows or columns of the sheet moved since it was read: the source's extension list
-    // (x14 rules, sparklines) names ranges by address and is then stale
-    boolean xlsxMoved;
-    // each move in order, {1 for rows or 0 for columns, at, delta}, so the carry can move the
-    // source's anchors and addresses with the cells
-    final ArrayList<int[]> xlsxMoves = new ArrayList<int[]>();
-    // the validations read from an Excel file, moved with every move since; equal to the
-    // model while nothing but moves changed them
-    List<DataValidation> xlsxDvShifted;
-
     void shiftDataValidations(boolean byRows, int at, int delta) {
         if (delta != 0) {
             xlsxDvSource = null;
-            xlsxMoved = true;
-            xlsxMoves.add(new int[] {byRows ? 1 : 0, at, delta});
-            if (xlsxDvShifted != null) {
-                ArrayList<DataValidation> sh = new ArrayList<DataValidation>(xlsxDvShifted.size());
-                for (DataValidation d : xlsxDvShifted) {
-                    DataValidation m = d.shifted(byRows, at, delta);
-                    if (m != null) {
-                        sh.add(m);
-                    }
-                }
-                xlsxDvShifted = sh;
-            }
         }
         if (validations.isEmpty() || delta == 0) {
             return;

@@ -22,7 +22,6 @@
  */
 package com.codename1.spreadsheet;
 
-import com.codename1.impl.office.PackagePassthrough;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
@@ -105,40 +104,6 @@ class SheetSparklineTest {
         assertTrue(sheet.indexOf("</extLst>") > sheet.lastIndexOf("<pageMargins") || sheet.indexOf("<pageMargins") < 0);
         assertEquals(book.getSheet(0).getSparklines(), read(file).getSheet(0).getSparklines());
         assertEquals(book.getSheet(0).getSparklines(), read(write(read(file))).getSheet(0).getSparklines());
-    }
-
-    // a source with sparklines and another extension: a carrying save of the edited sheet
-    // writes the sparklines the model has, once, and keeps the other extension
-    @Test
-    void aCarryingSaveOwnsTheSparklines() throws IOException {
-        Map<String, String> parts = SheetChartXlsxTest.parts(write(book()));
-        String sheet = parts.get("xl/worksheets/sheet1.xml");
-        int list = sheet.indexOf("<extLst>") + 8;
-        parts.put("xl/worksheets/sheet1.xml", sheet.substring(0, list) + OTHER_EXT + sheet.substring(list));
-        byte[] src = SheetChartXlsxTest.zip(parts);
-
-        Workbook edited = read(src);
-        List<SheetSparkline> fewer = edited.getSheet(0).getSparklines();
-        fewer.remove(0);
-        edited.getSheet(0).setSparklines(fewer);
-        String out = carried(src, edited);
-        assertEquals(1, count(out, "<extLst>"), out);
-        assertEquals(1, count(out, "{3A4CF648-6AED-40f4-86FF-DC5316D8AED3}"), out);
-        assertEquals(1, count(out, "<x14:sparklineGroups"), out);
-        assertEquals(4, count(out, "<x14:sparkline>"), out);
-
-        Workbook none = read(src);
-        none.getSheet(0).setSparklines(new ArrayList<SheetSparkline>());
-        out = carried(src, none);
-        assertEquals(-1, out.indexOf("sparkline"), "deleted stays deleted: " + out);
-        assertEquals(1, count(out, "{3A4CF648-6AED-40f4-86FF-DC5316D8AED3}"), out);
-    }
-
-    private static String carried(byte[] src, Workbook book) throws IOException {
-        ByteArrayOutputStream w = new ByteArrayOutputStream();
-        book.writeForCarry(w);
-        byte[] out = PackagePassthrough.carry(src, w.toByteArray(), new HashSet<String>());
-        return SheetChartXlsxTest.parts(out).get("xl/worksheets/sheet1.xml");
     }
 
     private static int count(String s, String what) {

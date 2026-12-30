@@ -130,11 +130,6 @@ final class XlsxReader {
             String path = entry.getKey();
             InputStream zip = new java.io.ByteArrayInputStream(entry.getValue());
             any = true;
-            // a save carries these back verbatim for the sheets it did not change
-            if (path.startsWith("xl/pivotTables/") || path.startsWith("xl/charts/chart")
-                    || path.endsWith(".vml") || path.startsWith("xl/drawings/drawing")) {
-                book.fingerprintSheets = true;
-            }
             if (path.startsWith("xl/media/")) {
                 readMedia(path, zip);
             } else if (path.endsWith(".rels")) {
@@ -2003,7 +1998,6 @@ final class XlsxReader {
                 String raw = x.rawElement();
                 XmlScanner y = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")), budget);
                 readValidations(y, sheet);
-                sheet.xlsxDvShifted = sheet.getDataValidations();
                 // kept as written: prompts, titles, blank and drop-down flags, formula
                 // sources and kinds the model has no field for go back while unedited; a
                 // prefixed element (an x12ac:list in mc:AlternateContent, an xr:uid) carries
@@ -2669,7 +2663,7 @@ final class XlsxReader {
             }
         }
         if (!found.isEmpty()) {
-            sheet.loadTables(found);
+            sheet.setTables(found);
         }
     }
 
@@ -3278,7 +3272,7 @@ final class XlsxReader {
     }
 
     // the worksheet's extension list, read for its x14 sparkline groups; the rest of it is
-    // carried by PackagePassthrough. A sparkline whose formula is not one block is left out.
+    // left out. A sparkline whose formula is not one block is left out.
     private static void readSparklines(Sheet sheet, XmlScanner x) throws IOException {
         List<SheetSparkline> out = new ArrayList<SheetSparkline>();
         int depth = 1;

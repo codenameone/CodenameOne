@@ -336,15 +336,6 @@ class SpreadsheetHostileFileTest extends UITestBase {
         assertTrue(comments.contains(note), comments);
         assertTrue(comments.contains("<t xml:space=\"preserve\">new</t>"), comments);
         assertTrue(!comments.contains("<i/>"), comments);
-
-        byte[] carried = com.codename1.impl.office.PackagePassthrough.carry(src, out.toByteArray());
-        String wb = new String(unzip(carried, "xl/workbook.xml"), "UTF-8");
-        assertTrue(wb.contains("<externalReference r:id=\"rIdCn1X1\"/>"), wb);
-        String rels = new String(unzip(carried, "xl/_rels/workbook.xml.rels"), "UTF-8");
-        assertTrue(rels.contains("/externalLink\" Target=\"/xl/externalLinks/externalLink1.xml\""), rels);
-        assertTrue(rels.contains("/xmlMaps\" Target=\"/xl/xmlMaps.xml\""), rels);
-        assertTrue(new String(unzip(carried, "xl/externalLinks/externalLink1.xml"), "UTF-8").contains("externalBook"));
-        assertTrue(new String(unzip(carried, "xl/xmlMaps.xml"), "UTF-8").contains("MapInfo"));
     }
 
     /// Rich markup belongs to the cell that was read with it: another cell given the same

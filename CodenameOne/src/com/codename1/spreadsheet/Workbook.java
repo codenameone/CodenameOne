@@ -531,10 +531,6 @@ public final class Workbook {
 
     private static long cellLimit = 1000000L;
     private long allocatedCells;
-    /// Set by a reader whose file holds parts that are carried only while the sheets they
-    /// stand on stay unedited (pivot tables): each sheet then keeps a fingerprint of how it is
-    /// written, taken once the read is done.
-    boolean fingerprintSheets;
     private boolean loading;
     private boolean excelLimitsEnforced = true;
 
@@ -686,20 +682,6 @@ public final class Workbook {
             book.attachedNames = null;
         }
         book.rebuildReaders();
-        book.fileSheets = new ArrayList<String>();
-        for (int i = 0; i < book.getSheetCount(); i++) {
-            book.getSheet(i).fileName = book.getSheet(i).getName();
-            book.fileSheets.add(book.getSheet(i).getName());
-        }
-        if (book.fingerprintSheets) {
-            book.fingerprintSheets = false;
-            for (int i = 0; i < book.getSheetCount(); i++) {
-                Sheet sheet = book.getSheet(i);
-                sheet.readFingerprint = XlsxWriter.fingerprint(book, sheet);
-                sheet.fingerprinted = true;
-                sheet.readName = sheet.getName();
-            }
-        }
         return book;
     }
 
@@ -758,36 +740,14 @@ public final class Workbook {
     /// - `IOException`: when the stream fails, or when writing XLSX with the limits of
     ///   [#setExcelLimitsEnforced(boolean)] on and the workbook is past one of them
     public void write(OutputStream out, Format format) throws IOException {
-        write(out, format, false);
+        writePlain(out, format);
     }
 
-    /// Writes the workbook as Excel for a save over the package it was read from: each sheet
-    /// carries a mark telling `PackagePassthrough.carry` which rows and columns moved and
-    /// whether any sheet was renamed, removed, added or reordered, so it moves or drops the
-    /// source markup that names cells by address. The output is only a step of that save,
-    /// never a file: pass it straight to the carry, which removes every mark.
-    ///
-    /// #### Parameters
-    ///
-    /// - `out`: where to write; flushed and not closed
-    ///
-    /// #### Throws
-    ///
-    /// - `IOException`: when the stream fails or the workbook is past an Excel limit
-    public void writeForCarry(OutputStream out) throws IOException {
-        if (out == null) {
-            throw new IllegalArgumentException("A stream is required");
-        }
-        write(out, Format.XLSX, true);
-    }
-
-    private void write(OutputStream out, Format format, boolean forCarry) throws IOException {
+    private void writePlain(OutputStream out, Format format) throws IOException {
         recalculateStale();
         switch (format) {
             case XLSX:
-                XlsxWriter w = new XlsxWriter(this);
-                w.forCarry = forCarry;
-                w.write(out);
+                new XlsxWriter(this).write(out);
                 break;
             case ODS:
                 new OdsWriter(this).write(out);
@@ -1045,9 +1005,6 @@ public final class Workbook {
         }
         return history;
     }
-
-    // the sheet names in the order the file held them; null for a workbook made since
-    ArrayList<String> fileSheets;
 
     /// Adds an empty sheet after the others.
     ///

@@ -50,8 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// zip's checksum. A file from a stranger is untrusted input; whatever it holds, a read either
 /// succeeds or throws IOException, and does so in bounded time. Anything else -- a runtime
 /// exception, an OutOfMemoryError, a stack overflow, a read that never returns -- is a document
-/// that crashes or hangs the application that opens it. A zip package that reads is also saved
-/// back over itself, through `PackagePassthrough`, which reads the source's markup a second time.
+/// that crashes or hangs the application that opens it. A zip package that reads is also
+/// written again.
 ///
 /// The mutations are seeded, so a failure names the fixture and the mutation that reproduce it.
 class OfficeReaderFuzzTest extends UITestBase {
@@ -98,21 +98,12 @@ class OfficeReaderFuzzTest extends UITestBase {
         return data.length > 4 && data[0] == 'P' && data[1] == 'K';
     }
 
-    // What saving over the opened file does after the writer: the parts the model does not
-    // hold are carried from the source, which is the damaged file itself.
-    private static void saveOver(byte[] source, byte[] written) throws IOException {
-        PackagePassthrough.carry(source, written);
-        PackagePassthrough.losses(source, written);
-    }
-
     private static Reader book(final Workbook.Format f) {
         return new Reader() {
             public void read(byte[] data) throws IOException {
                 Workbook m = Workbook.read(new ByteArrayInputStream(data), f);
                 if (isZip(data)) {
-                    ByteArrayOutputStream b = new ByteArrayOutputStream();
-                    m.write(b, f);
-                    saveOver(data, b.toByteArray());
+                    m.write(new ByteArrayOutputStream(), f);
                 }
             }
         };

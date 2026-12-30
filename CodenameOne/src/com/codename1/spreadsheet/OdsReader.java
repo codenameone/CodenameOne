@@ -64,9 +64,6 @@ final class OdsReader {
 
     OdsReader(Workbook book) {
         this.book = book;
-        // a save puts an unedited sheet back verbatim (PackagePassthrough), which needs to
-        // know which sheets were edited
-        book.fingerprintSheets = true;
     }
 
     void read(InputStream in) throws IOException {

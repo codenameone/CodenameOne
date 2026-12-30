@@ -48,10 +48,6 @@ final class XlsxWriter {
     private static final int MAX_FORMULA = 8192;
     private static final int MAX_TEXT = 32767;
     private final Workbook book;
-    // writing for Sheet.isUneditedSinceRead's fingerprint rather than a file
-    private boolean fingerprinting;
-    // writing for PackagePassthrough.carry, which reads and removes the cn1-ext marks
-    boolean forCarry;
     private final ArrayList<String> strings = new ArrayList<String>();
     private final HashMap<String, Integer> stringIndex = new HashMap<String, Integer>();
     // per entry of strings: the rich `si` element it is written as, or null for plain text
@@ -160,7 +156,7 @@ final class XlsxWriter {
         int tableCount = 0;
         for (int i = 0; i < book.getSheetCount(); i++) {
             tableBase[i] = tableCount;
-            tableCount += tablesOf(book.getSheet(i)).size();
+            tableCount += book.getSheet(i).getTables().size();
         }
         boolean[] imageTypes = new boolean[IMAGE_EXTENSIONS.length];
         for (int i = 0; i < book.getSheetCount(); i++) {
@@ -572,75 +568,6 @@ final class XlsxWriter {
         return b.append(rels.substring(from)).toString();
     }
 
-    /// A digest of what this writer saves for `sheet`: its worksheet part, the styles it uses
-    /// and the workbook's shared strings. Two equal digests mean the sheet is written the same;
-    /// a change elsewhere in the workbook can change it too, which only ever reads as an edit.
-    // whether any other sheet moved cells, or the sheets are not the ones the file held, by
-    // name and in order (this sheet's own moves are followed, not dropped)
-    private boolean elsewhere(Sheet sheet) {
-        int n = book.getSheetCount();
-        if (book.fileSheets == null || book.fileSheets.size() != n) {
-            return true;
-        }
-        int self = book.indexOf(sheet);
-        for (int i = 0; i < n; i++) {
-            Sheet other = book.getSheet(i);
-            if (other.xlsxMoved && i != self || other.fileName == null || !other.fileName.equals(other.getName())
-                    || !other.fileName.equals(book.fileSheets.get(i))) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    static long fingerprint(Workbook book, Sheet sheet) throws IOException {
-        XlsxWriter w = new XlsxWriter(book);
-        w.fingerprinting = true;
-        w.xf(0, CellStyle.DEFAULT);
-        w.collectStrings();
-        java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream();
-        XmlOut x = new XmlOut(o);
-        w.writeSheet(x, sheet, !sheet.getCharts().isEmpty() || !sheet.getPictures().isEmpty());
-        w.writeStyles(x);
-        // the charts too: a sheet whose charts changed must not get the source's back
-        for (SheetChart sc : sheet.getCharts()) {
-            writeChart(x, sheet, sc);
-        }
-        // and the comments: a save puts the source's legacy drawing back for an unedited
-        // sheet, and its note shapes must stand on the same comments the model holds
-        for (Cell c : notes(sheet)) {
-            if (c.comment != null) {
-                x.raw("N").raw(c.row).raw(":").raw(c.col).raw(":").raw(c.comment.length())
-                        .raw(":").raw(c.comment).raw(c.commentAuthor == null ? "" : c.commentAuthor)
-                        .raw(c.commentRichText == null ? "" : c.commentRichText);
-                ThreadedComment[] t = c.liveThread();
-                for (int i = 0; t != null && i < t.length; i++) {
-                    x.raw("T").raw(t[i].id).raw("|").raw(t[i].parentId == null ? "" : t[i].parentId).raw("|")
-                            .raw(t[i].author).raw("|").raw(t[i].date).raw("|").raw(t[i].resolved ? "1" : "0")
-                            .raw("|").raw(t[i].text.length()).raw(":").raw(t[i].text);
-                }
-            }
-        }
-        for (int i = 0; i < w.strings.size(); i++) {
-            String text = w.strings.get(i);
-            String rich = w.stringRich.get(i);
-            x.raw(text.length()).raw(":").raw(text);
-            if (rich != null) {
-                x.raw(rich.length()).raw("R").raw(rich);
-            }
-        }
-        x.flush();
-        byte[] b = o.toByteArray();
-        // two independent 32-bit hashes: FNV-1a and a polynomial one
-        int fnv = 0x811c9dc5;
-        int poly = 0;
-        for (byte v : b) {
-            fnv = (fnv ^ (v & 0xff)) * 0x01000193;
-            poly = 31 * poly + (v & 0xff);
-        }
-        return ((long) fnv << 32) ^ (poly & 0xffffffffL) ^ ((long) b.length << 48);
-    }
-
     private static XmlOut part(ZipArchiveOutputStream zip, String name) throws IOException {
         zip.putNextEntry(new ZipEntry(name));
         return new XmlOut(zip);
@@ -927,9 +854,7 @@ final class XlsxWriter {
                     }
                 }
             }
-            // only beside differential formats of this writer's own: without them the
-            // source's dxfs and table styles are carried back whole (PackagePassthrough).
-            // With them, every source record goes first at its source index, so the
+            // only beside differential formats of this writer's own. Every source record goes first at its source index, so the
             // dxfId of a carried part (a table's headerRowDxfId, a pivot table's format, a
             // slicer style, an x14 rule) still names the record it named in the source
             if (book.xlsxSourceDxfs != null && !dxfs.isEmpty()) {
@@ -1540,18 +1465,6 @@ final class XlsxWriter {
         x.raw("</table>");
     }
 
-    // the tables this writer writes for a sheet: none in a carrying save for a sheet read
-    // from a file whose tables are those it was read with, which PackagePassthrough carries
-    // from the source. A plain save has no source to carry from, so it always writes them.
-    // whole, with the differential formats and the rest this model does not keep
-    private List<TableDefinition> tablesOf(Sheet sheet) {
-        List<TableDefinition> tables = sheet.getTables();
-        if (forCarry && sheet.fileName != null && sheet.tablesAsRead()) {
-            return new ArrayList<TableDefinition>();
-        }
-        return tables;
-    }
-
     private static boolean containsIgnoreCase(List<String> list, String s) {
         for (String item : list) {
             if (item.equalsIgnoreCase(s)) {
@@ -1574,7 +1487,7 @@ final class XlsxWriter {
 
     private void writeAnnotations(ZipArchiveOutputStream zip, Sheet sheet, int n, int drawing) throws IOException {
         List<Cell> notes = notes(sheet);
-        List<TableDefinition> tables = tablesOf(sheet);
+        List<TableDefinition> tables = sheet.getTables();
         if (drawing == 0 && notes.isEmpty() && tables.isEmpty()) {
             return;
         }
@@ -2007,7 +1920,7 @@ final class XlsxWriter {
         if (comments) {
             x.raw("<legacyDrawing r:id=\"rIdv\"/>");
         }
-        List<TableDefinition> tables = tablesOf(sheet);
+        List<TableDefinition> tables = sheet.getTables();
         if (!tables.isEmpty()) {
             x.raw("<tableParts").attr("count", String.valueOf(tables.size())).raw(">");
             for (int t = 1; t <= tables.size(); t++) {
@@ -2016,37 +1929,6 @@ final class XlsxWriter {
             x.raw("</tableParts>");
         }
         writeSparklines(x, sheet);
-        // tells PackagePassthrough how much of the source's extension list and drawing still
-        // holds: its x14 rules, sparklines and shape anchors name cells by address, so they
-        // follow each move of this sheet's rows or columns ("moved", then r|c at:delta per
-        // move, and "dv" when the validations changed by nothing but those moves), and those
-        // naming another sheet go once any sheet moved, or was renamed, removed, added or
-        // reordered ("elsewhere"). Only for a carrying save, which removes the marks; never
-        // in a fingerprint, or another sheet's move would make this one count as edited, and
-        // not for a sheet made since, which has no source to judge.
-        if (!forCarry || fingerprinting || sheet.fileName == null) {
-            x.raw("</worksheet>");
-            return;
-        }
-        if (sheet.xlsxMoved) {
-            StringBuilder m = new StringBuilder("<!--cn1-ext moved");
-            for (int[] mv : sheet.xlsxMoves) {
-                m.append(mv[0] == 1 ? " r" : " c").append(mv[1]).append(':').append(mv[2]);
-            }
-            // the sheet's own name, as hex of its UTF-8, which a comment can hold whatever it is
-            m.append(" n");
-            byte[] name = sheet.getName().getBytes("UTF-8");
-            for (byte nb : name) {
-                m.append(Character.forDigit((nb >> 4) & 15, 16)).append(Character.forDigit(nb & 15, 16));
-            }
-            if (sheet.xlsxDvShifted != null && sheet.xlsxDvShifted.equals(sheet.getDataValidations())) {
-                m.append(" dv");
-            }
-            x.raw(m.append("-->").toString());
-        }
-        if (elsewhere(sheet)) {
-            x.raw("<!--cn1-ext elsewhere-->");
-        }
         x.raw("</worksheet>");
     }
 

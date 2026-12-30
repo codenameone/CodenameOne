@@ -178,8 +178,8 @@ public final class RawXml {
                     && text.indexOf('>') > text.indexOf(" w:default=\"1\"");
             if ((in(local, known) && !dflt) || text.indexOf("r:id=") >= 0 || text.indexOf("r:embed=") >= 0
                     || text.indexOf("r:link=") >= 0 || text.indexOf("r:pict=") >= 0) {
-                // an OpenDocument picture href is fine: the passthrough carries the part it
-                // names (PackagePassthrough.odfPictures)
+                // an OpenDocument picture href is fine: it names a part, not a
+                // relationship
                 continue;
             }
             Integer key = Integer.valueOf(anchor);
