@@ -102,13 +102,10 @@ public final class ChartXml {
     /// `ChartElement` kind for, its grouping, and every series with the kind of the plot it
     /// sits in, a bar, line or area plot after the first making it a combo chart.
     static final class Plot {
-        final PptxNode chart;
         final PptxNode area;
         PptxNode type;
         String typeName = "";
         String kind;
-        boolean stacked;
-        boolean percent;
         boolean combo;
         // a later plot names value axes other than the first plot's: a secondary axis
         boolean secondary;
@@ -116,8 +113,7 @@ public final class ChartXml {
         final List<String> seriesKinds = new ArrayList<String>();
         final List<PptxNode> seriesTypes = new ArrayList<PptxNode>();
 
-        Plot(PptxNode chart, PptxNode area) {
-            this.chart = chart;
+        Plot(PptxNode area) {
             this.area = area;
         }
     }
@@ -129,7 +125,7 @@ public final class ChartXml {
         if (area == null) {
             return null;
         }
-        Plot p = new Plot(chart, area);
+        Plot p = new Plot(area);
         for (int i = 0; i < area.children.size() && p.type == null; i++) {
             PptxNode c = area.children.get(i);
             for (String item : KINDS) {
@@ -158,12 +154,6 @@ public final class ChartXml {
             p.kind = ChartElement.RADAR;
         } else {
             p.kind = ChartElement.PIE;
-        }
-        PptxNode grouping = p.type.child("grouping");
-        if (grouping != null) {
-            String g = grouping.attr("val");
-            p.stacked = "stacked".equals(g) || "percentStacked".equals(g);
-            p.percent = "percentStacked".equals(g);
         }
         for (PptxNode s : p.type.all("ser")) {
             p.series.add(s);
