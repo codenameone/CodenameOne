@@ -22,9 +22,12 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.pdf.PdfCanvas;
 import com.codename1.pdf.PdfFont;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /// Measures with the fonts a PDF is drawn in, so a document paginates identically on screen and
@@ -53,6 +56,163 @@ import java.util.Map;
 /// ```
 public final class PdfMeasurer implements Measurer {
     private final Map<String, PdfFont> fonts = new HashMap<String, PdfFont>();
+    private static List<PdfFont> fallbacks = new ArrayList<PdfFont>();
+
+    /// Sets the fonts [#drawText(PdfCanvas, PdfFont, float, String, float, float)], and with it a
+    /// spreadsheet's PDF export, falls back to for text its own font cannot encode:
+    /// TrueType fonts covering the scripts a standard font lacks, such as Hebrew, Arabic,
+    /// Cyrillic, Greek or CJK. A string is set in its style's font when that covers every
+    /// character, else in the first of these that does, so order them from the narrowest to
+    /// the widest. Only the glyphs a document uses are embedded.
+    ///
+    /// #### Parameters
+    ///
+    /// - `fonts`: the fallback fonts, in the order they are tried; null clears them
+    public static void setFallbackFonts(List<PdfFont> fonts) {
+        fallbacks = fonts == null ? new ArrayList<PdfFont>() : new ArrayList<PdfFont>(fonts);
+    }
+
+    /// The fonts set with [#setFallbackFonts(List)].
+    ///
+    /// #### Returns
+    ///
+    /// the fonts, a copy
+    public static List<PdfFont> getFallbackFonts() {
+        return new ArrayList<PdfFont>(fallbacks);
+    }
+
+    /// The font a string is set in when its own font is `face`: `face` when it encodes every
+    /// character, else the first fallback font that does, else whichever encodes the most,
+    /// `face` on a tie. One font for the whole string, so a right-to-left run is reordered as
+    /// one.
+    ///
+    /// #### Parameters
+    ///
+    /// - `face`: the font the string's style asks for
+    ///
+    /// - `text`: the string
+    ///
+    /// #### Returns
+    ///
+    /// the font, never null
+    public static PdfFont fontFor(PdfFont face, String text) {
+        if (text == null || fallbacks.isEmpty()) {
+            return face;
+        }
+        int best = covered(face, text);
+        if (best == text.length()) {
+            return face;
+        }
+        PdfFont pick = face;
+        for (PdfFont f : fallbacks) {
+            int c = covered(f, text);
+            if (c > best) {
+                best = c;
+                pick = f;
+                if (c == text.length()) {
+                    break;
+                }
+            }
+        }
+        return pick;
+    }
+
+    /// The width of a string drawn by [#drawText(PdfCanvas, PdfFont, float, String, float, float)].
+    ///
+    /// #### Parameters
+    ///
+    /// - `face`: the font the string's style asks for
+    ///
+    /// - `size`: the size in points
+    ///
+    /// - `text`: the string
+    ///
+    /// #### Returns
+    ///
+    /// the width in points
+    public static float stringWidth(PdfFont face, float size, String text) {
+        float w = 0;
+        List<Object> runs = runs(face, text);
+        for (int i = 0; i < runs.size(); i += 2) {
+            w += ((PdfFont) runs.get(i)).getStringWidth((String) runs.get(i + 1), size);
+        }
+        return w;
+    }
+
+    /// Draws a string that may mix scripts: each word in `face` when it encodes it, else in
+    /// the fallback font that does (see [#fontFor(PdfFont, String)]), words sharing a font
+    /// drawn as one run. Runs go left to right in the string's order, each reordered by the
+    /// canvas when it is right-to-left. Leaves the canvas set to the last run's font.
+    ///
+    /// #### Parameters
+    ///
+    /// - `c`: the canvas
+    ///
+    /// - `face`: the font the string's style asks for
+    ///
+    /// - `size`: the size in points
+    ///
+    /// - `text`: the string
+    ///
+    /// - `x`: the left of the string
+    ///
+    /// - `y`: its baseline
+    public static void drawText(PdfCanvas c, PdfFont face, float size, String text, float x, float y) {
+        List<Object> runs = runs(face, text);
+        for (int i = 0; i < runs.size(); i += 2) {
+            PdfFont f = (PdfFont) runs.get(i);
+            String t = (String) runs.get(i + 1);
+            c.setFont(f, size).drawText(t, x, y);
+            x += f.getStringWidth(t, size);
+        }
+    }
+
+    // font, text, font, text...: the string cut at spaces, each word set in its own font,
+    // neighbours in one font joined; a word keeps the spaces after it
+    static List<Object> runs(PdfFont face, String text) {
+        List<Object> out = new ArrayList<Object>();
+        if (text == null || text.length() == 0) {
+            return out;
+        }
+        if (fallbacks.isEmpty() || covered(face, text) == text.length()) {
+            out.add(face);
+            out.add(text);
+            return out;
+        }
+        int i = 0;
+        int n = text.length();
+        while (i < n) {
+            int end = i;
+            while (end < n && text.charAt(end) != ' ') {
+                end++;
+            }
+            while (end < n && text.charAt(end) == ' ') {
+                end++;
+            }
+            String word = text.substring(i, end);
+            PdfFont f = fontFor(face, word);
+            int last = out.size() - 2;
+            if (last >= 0 && f.equals(out.get(last))) {
+                out.set(last + 1, (String) out.get(last + 1) + word);
+            } else {
+                out.add(f);
+                out.add(word);
+            }
+            i = end;
+        }
+        return out;
+    }
+
+    private static int covered(PdfFont f, String text) {
+        int n = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char ch = text.charAt(i);
+            if (ch <= ' ' || f.canDisplay(ch)) {
+                n++;
+            }
+        }
+        return n;
+    }
 
     /// Registers a font for a family and face. A face without its own registration falls back
     /// to the family's regular font, and a family without any to a standard font.

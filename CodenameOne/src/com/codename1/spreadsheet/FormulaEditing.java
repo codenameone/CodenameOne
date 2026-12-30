@@ -58,6 +58,11 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
     private final DataGrid grid;
     private final CodeEditor editor;
     private final Runnable commit;
+    // Whether Up and Down enter the text, as they do in a cell, whose editor holds one line
+    // and has nowhere for them to go. A formula bar leaves them alone.
+    private boolean arrowsEnter;
+
+    private int committedBy;
     private final Runnable cancel;
     private final Popup popup = new Popup();
     private PopupLayer layer;
@@ -115,6 +120,11 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
         editor.addKeyListener(this);
     }
 
+    /// Makes Up and Down enter the text, as Enter does, for a cell's editor.
+    void enterWithArrows() {
+        arrowsEnter = true;
+    }
+
     /// Makes the editing wait for a key before it takes the grid's taps and outlines anything,
     /// as a formula bar that shows the selected cell does.
     void setOnlyWhileTyped(boolean only) {
@@ -157,7 +167,10 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
 
     /// Takes over the grid's taps and overlay and shows the popup, while the editor is shown.
     void attach() {
-        Style row = grid.getUnselectedStyle();
+        // light or dark from the field's own background when the theme gives it one, so the
+        // palette's text is always readable on the colour the field is painted; else the grid's
+        Style own = editor.getUnselectedStyle();
+        Style row = own.getBgTransparency() != 0 ? own : grid.getUnselectedStyle();
         int bg = row.getBgColor();
         dark = (((bg >> 16) & 0xff) * 3 + ((bg >> 8) & 0xff) * 6 + (bg & 0xff)) / 10 < 110 && row.getBgTransparency() != 0;
         editor.setTheme(dark ? "dark" : "light");
@@ -169,6 +182,12 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
                 for (int i = 0; i < editor.getComponentCount(); i++) {
                     Component inner = editor.getComponentAt(i);
                     inner.getAllStyles().setFont(cellFont);
+                    // the code editor paints its own palette over the whole field; a field
+                    // the theme gives a colour (a formula bar's) keeps that colour instead
+                    Style field = editor.getUnselectedStyle();
+                    if (inner instanceof com.codename1.ui.editor.EditorView && field.getBgTransparency() != 0) {
+                        ((com.codename1.ui.editor.EditorView) inner).setBackgroundColor(field.getBgColor());
+                    }
                     if (editor instanceof CellEditor && !focusWatched) {
                         focusWatched = true;
                         inner.addFocusListener(new LeaveListener());
@@ -182,6 +201,12 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
         }
         Form form = editor.getComponentForm();
         if (form != null && layer == null) {
+            if (popup.getParent() != null) {
+                // still in the layer an earlier detach() took off the form: re-initializing the
+                // form (a dialog closing over the sheet) attached again and threw, so every
+                // dialog dismissed after a cell edit -- Rename's among them -- did nothing
+                popup.remove();
+            }
             layer = new PopupLayer(popup, editor);
             Container pane = form.getFormLayeredPane(FormulaEditing.class, true);
             pane.add(layer);
@@ -261,6 +286,13 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
     /// The argument shown in bold, or -1.
     int hintArgument() {
         return hintName == null || listShown() || error != null ? -1 : popup.current();
+    }
+
+    /// The key that entered the text -- `CodeEditor.KEY_ENTER`, `KEY_TAB`, `KEY_BACK_TAB`, or
+    /// `KEY_UP` and `KEY_DOWN` in a cell --
+    /// or 0 while nothing has, or when leaving the field entered it.
+    int committedBy() {
+        return committedBy;
     }
 
     /// Why the formula was not entered, or null.
@@ -362,7 +394,8 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
             cancel.run();
         } else if (key == CodeEditor.KEY_F4) {
             cycleAbsolute();
-        } else if (key == CodeEditor.KEY_ENTER || key == CodeEditor.KEY_TAB || key == CodeEditor.KEY_BACK_TAB) {
+        } else if (key == CodeEditor.KEY_ENTER || key == CodeEditor.KEY_TAB || key == CodeEditor.KEY_BACK_TAB
+                || arrowsEnter && (key == CodeEditor.KEY_UP || key == CodeEditor.KEY_DOWN)) {
             read();
             String problem = problem(text);
             if (problem != null) {
@@ -371,6 +404,7 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
                 changed();
                 return;
             }
+            committedBy = key;
             commit.run();
         }
     }
@@ -921,6 +955,18 @@ final class FormulaEditing implements GridCellPicker, Painter, ActionListener {
 
         String currentText() {
             return editing == null ? "" : editing.text();
+        }
+
+        @Override
+        public void setText(String text) {
+            if (editing != null && !editing.applying) {
+                // text set from outside -- a grid typing ahead what was typed before this
+                // editor had the focus -- is the editing's text: until the editor is ready the
+                // editing kept the cell's old value, and a Tab then entered that instead
+                editing.setText(text);
+                return;
+            }
+            super.setText(text);
         }
 
         @Override

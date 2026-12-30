@@ -116,12 +116,11 @@ public final class XmlOut {
                 default:
                     if (c < 0x20 || c == 0xfffe || c == 0xffff) {
                         if (excel) {
+                            // upper case hex digits, as Excel writes them
                             raw("_x");
-                            String hex = Integer.toHexString(c);
-                            for (int k = hex.length(); k < 4; k++) {
-                                put('0');
+                            for (int shift = 12; shift >= 0; shift -= 4) {
+                                put("0123456789ABCDEF".charAt((c >> shift) & 0xf));
                             }
-                            raw(hex);
                             put('_');
                         }
                     } else if (excel && c == '_' && isEscape(s, i)) {

@@ -116,6 +116,10 @@ final class Evaluator {
     }
 
     private Object result(Object v) {
+        if (v instanceof Lambda) {
+            // a function is not a value a cell can show
+            return CellError.VALUE;
+        }
         if (v instanceof Ref) {
             Ref r = (Ref) v;
             if (r.isSingleCell()) {
@@ -171,6 +175,7 @@ final class Evaluator {
 
     /// The value of a cell, calculated first if an edit made it stale.
     Object value(Sheet s, int r, int c) {
+        charge();
         return workbook.valueOf(s.cell(r, c));
     }
 
@@ -187,10 +192,38 @@ final class Evaluator {
 
     private int evalDepth;
 
+    /// The most units of work one calculation may spend: a unit is a node evaluated, a cell
+    /// read or an element of an array call. A hostile or careless formula such as
+    /// `MATCH(B:B,B:B,0)` down a column is quadratic in the rows, and without a bound
+    /// recalculating it takes minutes on a desktop and longer on a phone. Twenty million
+    /// units is about a second on a desktop JVM; a cell still being calculated when the
+    /// budget runs out keeps the value its file cached, and #NUM! when it has none.
+    static final long BUDGET = 20000000L;
+
+    private long work;
+    /// Set once the budget of the calculation under way ran out.
+    boolean spent;
+
+    /// Starts a new calculation with the whole budget.
+    void resetBudget() {
+        work = 0;
+        spent = false;
+    }
+
+    /// Spends one unit of the budget.
+    void charge() {
+        work++;
+        if (work > BUDGET) {
+            spent = true;
+            throw EvalError.SPENT;
+        }
+    }
+
     Object eval(Node n) {
         if (evalDepth >= MAX_EVAL_DEPTH) {
             return CellError.NUM;
         }
+        charge();
         evalDepth++;
         try {
             return evalNode(n);
@@ -262,7 +295,7 @@ final class Evaluator {
                 return letValues.get(i);
             }
         }
-        Node definition = workbook.definedNameNode(name);
+        Node definition = workbook.definedNameNode(sheet, name);
         if (definition == null || nameDepth > 32) {
             return CellError.NAME;
         }
@@ -367,13 +400,47 @@ final class Evaluator {
         Object[][] y = arrayB ? (Object[][]) b : null;
         int rows = Math.max(x == null ? 1 : x.length, y == null ? 1 : y.length);
         int cols = Math.max(x == null ? 1 : width(x), y == null ? 1 : width(y));
-        Object[][] out = elements(rows, cols);
+        Object[][] out = rowsOf(rows, cols);
+        Object[] pair = {a, b};
         for (int r = 0; r < rows; r++) {
+            if (sameRows(pair, r)) {
+                // past a whole column's data: the shared empty row gives the row before
+                out[r] = out[r - 1];
+                if ((r & 1023) == 0) {
+                    // a shared row is nearly free, but a sheet of whole-column formulas is not
+                    charge();
+                }
+                continue;
+            }
+            out[r] = new Object[cols];
             for (int c = 0; c < cols; c++) {
+                charge();
                 out[r][c] = apply(op, x == null ? a : element(x, r, c), y == null ? b : element(y, r, c));
             }
         }
         return out;
+    }
+
+    /// Whether row `r` of every array argument is the very row before it (matrix shares one
+    /// empty row past a range's data), so an element by element call answers the same.
+    private static boolean sameRows(Object[] args, int r) {
+        if (r == 0) {
+            return false;
+        }
+        boolean any = false;
+        for (Object arg : args) {
+            if (arg instanceof Object[][]) {
+                Object[][] m = (Object[][]) arg;
+                if (m.length == 1) {
+                    continue;
+                }
+                if (r >= m.length || m[r] != m[r - 1]) { //NOPMD CompareObjectsWithEquals - the shared empty row, by identity
+                    return false;
+                }
+                any = true;
+            }
+        }
+        return any;
     }
 
     static int width(Object[][] m) {
@@ -542,11 +609,45 @@ final class Evaluator {
 
     // ------------------------------------------------------------------ functions
 
+    /// A function the application added (`Workbook.setCustomFunctions`): ranges arrive
+    /// as arrays, single cells as values.
+    private Object custom(String name, Node[] a) {
+        CustomFunctions f = workbook.getCustomFunctions();
+        if (f == null || !f.has(name)) {
+            return CellError.NAME;
+        }
+        Object[] args = new Object[a.length];
+        for (int i = 0; i < a.length; i++) {
+            Object v = eval(a[i]);
+            args[i] = v instanceof Ref ? (((Ref) v).isSingleCell() ? scalar(v) : matrix(v)) : v;
+        }
+        Object r = f.call(name, args);
+        if (r == null) {
+            return Double.valueOf(0);
+        }
+        if (r instanceof Double || r instanceof String || r instanceof Boolean || r instanceof CellError
+                || r instanceof Object[][]) {
+            return r;
+        }
+        if (r instanceof Number) {
+            return Double.valueOf(((Number) r).doubleValue());
+        }
+        return CellError.VALUE;
+    }
+
     private Object call(Node n) {
         String name = n.name();
         int info = Functions.info(name);
         if (info < 0) {
-            return CellError.NAME;
+            Lambda f = lambdaNamed(name);
+            if (f == null) {
+                return custom(name, n.args);
+            }
+            Object[] args = new Object[n.args.length];
+            for (int i = 0; i < args.length; i++) {
+                args[i] = eval(n.args[i]);
+            }
+            return invoke(f, args);
         }
         Node[] a = n.args;
         argDepth++;
@@ -593,20 +694,39 @@ final class Evaluator {
         if (rows == 0) {
             return callScalar(info, name, args);
         }
-        Object[][] out = elements(rows, cols);
+        Object[][] out = rowsOf(rows, cols);
         Object[] scalars = new Object[args.length];
         // Each element of REPT over a million-cell array may be the longest text there is;
         // what the whole array holds is capped as a cell's text is.
         long chars = 0;
+        long rowChars = 0;
         for (int r = 0; r < rows; r++) {
+            if (sameRows(args, r)) {
+                // the rows past a range's data are one shared empty row: the call gives
+                // what it gave for the row before, so a whole column costs its data
+                chars += rowChars;
+                if (chars > MAX_ARRAY_TEXT) {
+                    return CellError.VALUE;
+                }
+                out[r] = out[r - 1];
+                if ((r & 1023) == 0) {
+                    // a shared row is nearly free, but a sheet of whole-column formulas is not
+                    charge();
+                }
+                continue;
+            }
+            rowChars = 0;
+            out[r] = new Object[cols];
             for (int c = 0; c < cols; c++) {
                 for (int i = 0; i < args.length; i++) {
                     Object v = args[i];
                     scalars[i] = v instanceof Object[][] ? element((Object[][]) v, r, c) : v;
                 }
+                charge();
                 Object v = callScalar(info, name, scalars);
                 if (v instanceof String) {
                     chars += ((String) v).length();
+                    rowChars += ((String) v).length();
                     if (chars > MAX_ARRAY_TEXT) {
                         return CellError.VALUE;
                     }
@@ -790,9 +910,197 @@ final class Evaluator {
                 }
                 return formula ? "=" + cell.formulaText : (Object) CellError.NA;
             }
+            case 11: // LAMBDA
+                return lambda(a);
+            case 12: // MAP
+            case 13: // REDUCE
+            case 14: // SCAN
+            case 15: // BYROW
+            case 16: // BYCOL
+            case 17: // MAKEARRAY
+                return lambdaHelper(name, a);
+            case 18: // ISOMITTED
+                if (a.length != 1) {
+                    return CellError.VALUE;
+                }
+                return Boolean.valueOf(eval(a[0]) == MISSING);
             default:
                 return CellError.NAME;
         }
+    }
+
+    /// A function made by `LAMBDA`: its parameter names and its body, called by binding the
+    /// names as `LET` does. Never a cell's value: a cell holding one shows `#VALUE!`.
+    static final class Lambda {
+        final String[] params;
+        final Node body;
+
+        Lambda(String[] params, Node body) {
+            this.params = params;
+            this.body = body;
+        }
+    }
+
+    private static Object lambda(Node[] a) {
+        if (a.length < 1) {
+            return CellError.VALUE;
+        }
+        String[] params = new String[a.length - 1];
+        for (int i = 0; i < params.length; i++) {
+            if (a[i].kind != Node.NAME) {
+                return CellError.VALUE;
+            }
+            params[i] = a[i].name();
+        }
+        return new Lambda(params, a[a.length - 1]);
+    }
+
+    /// Calls `f` with `args` bound to its parameters; a parameter left out is omitted,
+    /// which `ISOMITTED` tells.
+    Object invoke(Lambda f, Object[] args) {
+        if (args.length > f.params.length || nameDepth > 64) {
+            return CellError.VALUE;
+        }
+        int mark = letNames.size();
+        nameDepth++;
+        try {
+            for (int i = 0; i < f.params.length; i++) {
+                letNames.add(f.params[i]);
+                letValues.add(i < args.length ? args[i] : MISSING);
+            }
+            charge();
+            return eval(f.body);
+        } finally {
+            nameDepth--;
+            while (letNames.size() > mark) {
+                letNames.remove(letNames.size() - 1);
+                letValues.remove(letValues.size() - 1);
+            }
+        }
+    }
+
+    /// The function a name holds, when it is a `LET` name or a defined name bound to a
+    /// `LAMBDA`; null otherwise.
+    private Lambda lambdaNamed(String n) {
+        for (int i = letNames.size() - 1; i >= 0; i--) {
+            if (letNames.get(i).equalsIgnoreCase(n)) {
+                Object v = letValues.get(i);
+                return v instanceof Lambda ? (Lambda) v : null;
+            }
+        }
+        if (workbook.definedNameNode(sheet, n) == null) {
+            return null;
+        }
+        Object v = name(n);
+        return v instanceof Lambda ? (Lambda) v : null;
+    }
+
+    // the value a lambda's call gave, as one element of an array
+    private Object element(Object v) {
+        if (v instanceof Ref || v instanceof Object[][]) {
+            Object[][] m = matrix(v);
+            return m.length == 0 || m[0].length == 0 ? null : m[0][0];
+        }
+        if (v == MISSING || v instanceof Lambda) {
+            return v instanceof Lambda ? CellError.VALUE : null;
+        }
+        return v;
+    }
+
+    private Object lambdaHelper(String name, Node[] a) {
+        if (a.length < 2) {
+            return CellError.VALUE;
+        }
+        Object fn = eval(a[a.length - 1]);
+        if (!(fn instanceof Lambda)) {
+            return fn instanceof CellError ? fn : CellError.VALUE;
+        }
+        Lambda f = (Lambda) fn;
+        if ("MAKEARRAY".equals(name)) {
+            if (a.length != 3) {
+                return CellError.VALUE;
+            }
+            int rows = (int) Values.num(scalar(eval(a[0])));
+            int cols = (int) Values.num(scalar(eval(a[1])));
+            if (rows < 1 || cols < 1) {
+                return CellError.VALUE;
+            }
+            Object[][] out = elements(rows, cols);
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    out[r][c] = element(invoke(f, new Object[] {Double.valueOf(r + 1), Double.valueOf(c + 1)}));
+                }
+            }
+            return out;
+        }
+        if ("MAP".equals(name)) {
+            Object[][][] in = new Object[a.length - 1][][];
+            for (int i = 0; i < in.length; i++) {
+                in[i] = elementsOf(eval(a[i]));
+            }
+            int rows = in[0].length;
+            int cols = rows == 0 ? 0 : in[0][0].length;
+            Object[][] out = elements(rows, cols);
+            for (int r = 0; r < rows; r++) {
+                for (int c = 0; c < cols; c++) {
+                    Object[] args = new Object[in.length];
+                    for (int i = 0; i < in.length; i++) {
+                        args[i] = element(in[i], r, c);
+                    }
+                    out[r][c] = element(invoke(f, args));
+                }
+            }
+            return out;
+        }
+        if ("BYROW".equals(name) || "BYCOL".equals(name)) {
+            if (a.length != 2) {
+                return CellError.VALUE;
+            }
+            Object[][] m = elementsOf(eval(a[0]));
+            boolean byRow = "BYROW".equals(name);
+            int rows = m.length;
+            int cols = rows == 0 ? 0 : m[0].length;
+            int n = byRow ? rows : cols;
+            Object[][] out = byRow ? elements(n, 1) : elements(1, n);
+            for (int i = 0; i < n; i++) {
+                Object[][] line;
+                if (byRow) {
+                    line = new Object[][] {m[i]};
+                } else {
+                    line = new Object[rows][1];
+                    for (int r = 0; r < rows; r++) {
+                        line[r][0] = m[r][i];
+                    }
+                }
+                Object v = element(invoke(f, new Object[] {line}));
+                if (byRow) {
+                    out[i][0] = v;
+                } else {
+                    out[0][i] = v;
+                }
+            }
+            return out;
+        }
+        // REDUCE and SCAN: an initial value, an array, and a function of the total so far
+        // and each element, row by row
+        if (a.length != 3) {
+            return CellError.VALUE;
+        }
+        Object acc = a[0].kind == Node.MISSING ? Double.valueOf(0) : element(eval(a[0]));
+        Object[][] m = elementsOf(eval(a[1]));
+        boolean scan = "SCAN".equals(name);
+        int rows = m.length;
+        int cols = rows == 0 ? 0 : m[0].length;
+        Object[][] out = scan ? elements(rows, cols) : null;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                acc = element(invoke(f, new Object[] {acc, m[r][c]}));
+                if (scan) {
+                    out[r][c] = acc;
+                }
+            }
+        }
+        return scan ? out : acc;
     }
 
     private Object ifFunction(Node[] a) {
@@ -953,10 +1261,21 @@ final class Evaluator {
         Object[][] m = elementsOf(args[at]);
         Object[][] out = elements(m.length, width(m));
         for (int r = 0; r < m.length; r++) {
+            if (r > 0 && m[r] == m[r - 1]) { //NOPMD CompareObjectsWithEquals - the shared empty row, by identity
+                // past the data of a whole column: MATCH(B:B,B:B,0) is one call per row of
+                // data, not a million
+                out[r] = out[r - 1];
+                if ((r & 1023) == 0) {
+                    // a shared row is nearly free, but a sheet of whole-column formulas is not
+                    charge();
+                }
+                continue;
+            }
             for (int c = 0; c < out[r].length; c++) {
                 Object[] one = new Object[args.length];
                 System.arraycopy(args, 0, one, 0, args.length);
                 one[at] = m[r][c];
+                charge();
                 Object v;
                 try {
                     v = callLifted(info, name, one);
@@ -1033,6 +1352,14 @@ final class Evaluator {
     /// The values of an argument as rows and columns, a range at its full size.
     /// A new array of the given size, refused with `#NUM!` past the most elements an array
     /// holds: arithmetic over every cell of a sheet would otherwise allocate a value per cell.
+    /// Like elements, but only the outer array: each row is filled in, or shared, by the caller.
+    static Object[][] rowsOf(int rows, int cols) {
+        if ((long) rows * cols > ArrayFunctions.MAX_CELLS) {
+            throw EvalError.NUM;
+        }
+        return new Object[rows][];
+    }
+
     static Object[][] elements(int rows, int cols) {
         if ((long) rows * cols > ArrayFunctions.MAX_CELLS) {
             throw EvalError.NUM;
@@ -1230,5 +1557,5 @@ final class Evaluator {
 
     private static final java.util.HashMap<String, Integer> SWITCH_1 = Functions.switchTable(
             "IF", "IFERROR", "IFNA", "IFS", "SWITCH", "CHOOSE", "LET", "ROW", "COLUMN", "ISFORMULA",
-            "FORMULATEXT");
+            "FORMULATEXT", "LAMBDA", "MAP", "REDUCE", "SCAN", "BYROW", "BYCOL", "MAKEARRAY", "ISOMITTED");
 }

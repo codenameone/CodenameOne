@@ -32,6 +32,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -226,5 +227,20 @@ class SpreadsheetFileTest {
         assertEquals(Workbook.Format.ODS, Workbook.Format.detect(null, out.toByteArray()));
         assertEquals(Workbook.Format.TSV, Workbook.Format.detect("a.tsv", "a\tb\n".getBytes("UTF-8")));
         assertEquals(Workbook.Format.CSV, Workbook.Format.detect("a.csv", "a,b\n".getBytes("UTF-8")));
+    }
+
+    @Test
+    void viewSettingsSurviveXlsx() throws Exception {
+        Workbook book = new Workbook();
+        Sheet plain = book.addSheet("Plain");
+        Sheet shown = book.addSheet("Shown");
+        plain.setGridLinesShown(false);
+        shown.setFormulasShown(true);
+        shown.setCellFormula("A1", "=1+2");
+        Workbook back = copy(book, Workbook.Format.XLSX);
+        assertFalse(back.getSheet(0).isGridLinesShown());
+        assertFalse(back.getSheet(0).isFormulasShown());
+        assertTrue(back.getSheet(1).isGridLinesShown());
+        assertTrue(back.getSheet(1).isFormulasShown());
     }
 }

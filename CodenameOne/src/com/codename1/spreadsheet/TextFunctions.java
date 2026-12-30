@@ -27,7 +27,7 @@ final class TextFunctions {
     static final String SCALAR_NAMES = "CHAR CLEAN CODE DOLLAR EXACT FIND FIXED LEFT LEN LOWER MID NUMBERVALUE PROPER"
             + " REPLACE REPT RIGHT SEARCH SUBSTITUTE TEXT TEXTAFTER TEXTBEFORE TRIM UNICHAR UNICODE UPPER VALUE";
 
-    static final String RANGE_NAMES = "CONCAT CONCATENATE TEXTJOIN";
+    static final String RANGE_NAMES = "CONCAT CONCATENATE TEXTJOIN TEXTSPLIT";
 
     /// The longest text a cell holds.
     /// The longest text a formula makes, as in Excel. Every function that joins text stops
@@ -293,9 +293,101 @@ final class TextFunctions {
                 }
                 return sb.toString();
             }
+            case 29: // TEXTSPLIT
+                return textSplit(ev, a);
             default:
                 return CellError.NAME;
         }
+    }
+
+    // TEXTSPLIT(text, column delimiters, [row delimiters], [ignore empty], [match mode], [pad])
+    private static Object textSplit(Evaluator ev, Object[] a) {
+        if (a.length < 2) {
+            throw EvalError.VALUE;
+        }
+        Object tv = ev.scalar(a[0]);
+        if (tv instanceof CellError) {
+            return tv;
+        }
+        String text = Values.text(tv);
+        String[] cols = delimiters(ev, a, 1);
+        String[] rows = delimiters(ev, a, 2);
+        boolean ignoreEmpty = Evaluator.has(a, 3) && Values.bool(ev.scalar(a[3]));
+        boolean anyCase = Evaluator.has(a, 4) && Values.num(ev.scalar(a[4])) == 1;
+        Object pad = Evaluator.has(a, 5) ? ev.scalar(a[5]) : CellError.NA;
+        if (cols.length == 0 && rows.length == 0) {
+            throw EvalError.VALUE;
+        }
+        java.util.ArrayList<String> lines = splitOn(text, rows, anyCase, ignoreEmpty);
+        java.util.ArrayList<java.util.ArrayList<String>> cells = new java.util.ArrayList<java.util.ArrayList<String>>();
+        int width = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            java.util.ArrayList<String> line = splitOn(lines.get(i), cols, anyCase, ignoreEmpty);
+            cells.add(line);
+            width = Math.max(width, line.size());
+        }
+        if (cells.isEmpty() || width == 0) {
+            return CellError.VALUE;
+        }
+        Object[][] out = Evaluator.elements(cells.size(), width);
+        for (int r = 0; r < out.length; r++) {
+            java.util.ArrayList<String> line = cells.get(r);
+            for (int c = 0; c < width; c++) {
+                out[r][c] = c < line.size() ? line.get(c) : pad;
+            }
+        }
+        return out;
+    }
+
+    private static String[] delimiters(Evaluator ev, Object[] a, int i) {
+        if (!Evaluator.has(a, i)) {
+            return new String[0];
+        }
+        Object[][] m = ev.matrix(a[i]);
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        for (Object[] line : m) {
+            for (Object v : line) {
+                if (v instanceof CellError) {
+                    throw EvalError.VALUE;
+                }
+                String d = v == null ? "" : Values.text(v);
+                if (d.length() > 0) {
+                    out.add(d);
+                }
+            }
+        }
+        return out.toArray(new String[out.size()]);
+    }
+
+    // `text` cut at every delimiter, the longest one where several match at a place
+    private static java.util.ArrayList<String> splitOn(String text, String[] delimiters, boolean anyCase,
+            boolean ignoreEmpty) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        int from = 0;
+        int i = 0;
+        while (i < text.length()) {
+            int match = 0;
+            for (String d : delimiters) {
+                if (d.length() > match && text.regionMatches(anyCase, i, d, 0, d.length())) {
+                    match = d.length();
+                }
+            }
+            if (match > 0) {
+                String part = text.substring(from, i);
+                if (!ignoreEmpty || part.length() > 0) {
+                    out.add(part);
+                }
+                i += match;
+                from = i;
+            } else {
+                i++;
+            }
+        }
+        String last = text.substring(from);
+        if (!ignoreEmpty || last.length() > 0) {
+            out.add(last);
+        }
+        return out;
     }
 
     private static void append(StringBuilder sb, Object v) {
@@ -580,5 +672,5 @@ final class TextFunctions {
             "CHAR", "UNICHAR", "CODE", "UNICODE", "CLEAN", "DOLLAR", "FIXED", "EXACT", "FIND",
             "SEARCH", "LEFT", "RIGHT", "MID", "LEN", "LOWER", "UPPER", "PROPER", "REPLACE", "REPT",
             "SUBSTITUTE", "TEXT", "TEXTAFTER", "TEXTBEFORE", "TRIM", "VALUE", "NUMBERVALUE",
-            "CONCATENATE", "CONCAT", "TEXTJOIN");
+            "CONCATENATE", "CONCAT", "TEXTJOIN", "TEXTSPLIT");
 }

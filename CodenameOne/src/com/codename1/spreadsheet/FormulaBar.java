@@ -25,6 +25,7 @@ package com.codename1.spreadsheet;
 import com.codename1.ui.CodeEditor;
 import com.codename1.ui.Container;
 import com.codename1.ui.Label;
+import com.codename1.ui.accessibility.AccessibilityGrouping;
 import com.codename1.ui.events.DataChangedListener;
 import com.codename1.ui.events.SelectionListener;
 import com.codename1.ui.layouts.BorderLayout;
@@ -53,7 +54,8 @@ import com.codename1.ui.table.GridColumn;
 /// The bar follows the grid's selection and the sheet's changes. Escape puts back what the
 /// cell holds; a formula that cannot be read is not written, and the bar says why. The name
 /// box is a `Label` with the UIID `FormulaBarName`, the `fx` before the editor one with
-/// `FormulaBarFx`, and the bar itself has the UIID `FormulaBar`.
+/// `FormulaBarFx`, the editor has `FormulaBarInput`, and the bar itself has the UIID
+/// `FormulaBar`.
 public class FormulaBar extends Container {
     private final Sheet sheet;
     private final DataGrid grid;
@@ -79,11 +81,16 @@ public class FormulaBar extends Container {
         editing = new FormulaEditing(sheet, grid, editor, "", new Enter(this, true), new Enter(this, false));
         editing.setOnlyWhileTyped(true);
         editor.bar = this;
+        editor.setUIID("FormulaBarInput");
         Container west = new Container(new BorderLayout());
         west.add(BorderLayout.CENTER, name);
         west.add(BorderLayout.EAST, new Label("fx", "FormulaBarFx"));
         add(BorderLayout.WEST, west);
         add(BorderLayout.CENTER, editor);
+        // The field is named by the cell it shows (load()), so the address read again before
+        // it, and "fx" spelled out, would only be noise.
+        west.getSemantics().setGrouping(AccessibilityGrouping.EXCLUDE_SUBTREE);
+        editor.setAccessibilityText(getUIManager().localize("FormulaBar.formula", "Formula"));
     }
 
     /// The address of the cell the bar shows, as `B4`, or an empty string when no cell is
@@ -136,7 +143,8 @@ public class FormulaBar extends Container {
 
     void write() {
         String text = editing.text();
-        if (row >= 0 && column >= 0 && !text.equals(shown)) {
+        // a protected sheet keeps its cells: what was typed is dropped, as a grid refuses it
+        if (row >= 0 && column >= 0 && !text.equals(shown) && sheet.isCellEditable(row - sheet.headerRows(), column)) {
             int modelRow = row - sheet.headerRows();
             sheet.setValueAt(modelRow, column, text);
         }
@@ -154,11 +162,13 @@ public class FormulaBar extends Container {
             row = -1;
             column = -1;
             name.setText("");
+            editor.setAccessibilityText(getUIManager().localize("FormulaBar.formula", "Formula"));
             shown = "";
         } else {
             StringBuilder sb = new StringBuilder();
             FormulaParser.appendColumn(sb, column);
             name.setText(sb.append(row + 1).toString());
+            editor.setAccessibilityText(name.getText());
             shown = sheet.editText(row, column);
         }
         editing.deactivate();

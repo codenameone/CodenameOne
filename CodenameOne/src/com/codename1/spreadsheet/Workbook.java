@@ -22,6 +22,7 @@
  */
 package com.codename1.spreadsheet;
 
+import com.codename1.impl.office.PackageCrypto;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.GridColumn;
 import com.codename1.ui.table.TableModel;
@@ -92,7 +93,11 @@ public final class Workbook {
         /// sheet, values only.
         CSV,
         /// Text with a tab between values.
-        TSV;
+        TSV,
+        /// Excel 97-2003's binary workbook (BIFF8 in a compound file). Read only: values,
+        /// formulas, sheets, number formats, basic styles, merges, column widths and row
+        /// heights come through, and writing it throws.
+        XLS;
 
         /// Tells the format of a file from its name and its first bytes. The content wins:
         /// a zip archive is a spreadsheet whatever the file is called.
@@ -109,6 +114,11 @@ public final class Workbook {
         public static Format detect(String fileName, byte[] head) {
             String name = fileName == null ? "" : fileName;
             boolean ods = endsWith(name, ".ods");
+            if (com.codename1.impl.office.CompoundFile.hasSignature(head)) {
+                // an Excel 97-2003 workbook or an encrypted XLSX; reading looks inside the
+                // file and tells them apart whichever of the two is named here
+                return endsWith(name, ".xls") ? XLS : XLSX;
+            }
             if (head != null && head.length >= 4 && head[0] == 'P' && head[1] == 'K') {
                 // an OpenDocument archive starts with an uncompressed entry that names its type
                 String start = latin1(head);
@@ -154,11 +164,75 @@ public final class Workbook {
     /// as a rectangle and tested when a cell changes.
     private static final int POINT_LIMIT = 64;
 
+    /// The XLSX source's default font as written there, kept for a save.
+    String xlsxDefaultFont;
+
+    /// The source's theme part as written, null for none; an Excel save writes it back so
+    /// theme colour references in the styles keep their colours.
+    String xlsxTheme;
+
+    /// The XLSX source's data connections part (the external data sources its queries and
+    /// tables refresh from) as written; null for a book without one.
+    String xlsxConnections;
+
+    /// The XLSX source's fonts as written, null for one naming a namespace the writer would
+    /// not declare, so a save keeps the ones no cell uses; null for a book not read from one.
+    java.util.List<String> xlsxFonts;
+
+    /// The XLSX source's named cell styles as `{font, fill, border, format code, xf open tag,
+    /// xf body, low fill id}` per `cellStyleXfs` entry, and its `cellStyles` element as
+    /// written; both null for a book that did not come from one.
+    java.util.List<String[]> xlsxNamedStyles;
+    String xlsxCellStyles;
+
+    /// The XLSX source's custom table styles as `{tableStyles element, looks}`, the looks
+    /// in the order of its dxfId attributes (a dxf String as written, or a CellStyle), so a
+    /// save renumbers them into its own differential formats; null when it had none.
+    Object[] xlsxTableStyles;
+
+    /// The XLSX source's chart sheets, which the model does not hold, as `{name, state,
+    /// the worksheet it stood before (null at the end), parts by source path, content types
+    /// by source path, the sheet names its chart's formulas name}` in source order. A save
+    /// writes each back while its worksheet and those sheets remain; null when it had none.
+    java.util.List<Object[]> xlsxChartSheets;
+
+    /// The XLSX source's differential formats as written, by the look each reads as, so a
+    /// conditional format whose look is unchanged writes back the source's record (theme
+    /// colours, patterns, borders) rather than what this model holds of it; null for a book
+    /// not read from one.
+    java.util.Map<CellStyle, String> xlsxDxfs;
+
+    /// The XLSX source's differential formats in source order, each the dxf element as
+    /// written or the look it reads as, so a save that numbers its own keeps every source
+    /// record at its source index: carried parts (tables, pivot tables, slicer styles)
+    /// name them by that number. Null for a book not read from one, or one without dxfs.
+    Object[] xlsxSourceDxfs;
+
+    /// The XLSX source's built-in names (print areas, print titles, filter ranges) as
+    /// `{name, text, localSheetId, hidden}`, the last two null when absent, and the names of the sheets in the order its
+    /// `localSheetId` counts them. Written back only while the sheets are those, in that
+    /// order; null for a book not read from one.
+    java.util.List<String[]> xlsxBuiltinNames;
+    String[] xlsxBuiltinSheets;
+
+    /// The XLSX source's custom number formats declared with a built-in code, as
+    /// `{numFmtId, formatCode}`; empty when the source declared none of those but had a
+    /// `numFmts` element, null when it had no element at all.
+    java.util.List<String[]> xlsxBuiltinCodedFormats;
+
+    /// The XLSX source's first border, which every unbordered cell uses, as written: Strict
+    /// and newer files spell its sides `start` and `end`. Null when the source had none or
+    /// its first border draws a line, which the writer's table cannot start with.
+    String xlsxNoBorder;
+
     private final ArrayList<Sheet> sheets = new ArrayList<Sheet>();
+    WorkbookHistory history;
     private final ArrayList<String> names = new ArrayList<String>();
     private final HashMap<String, Node> nameNodes = new HashMap<String, Node>();
     private final HashMap<String, String> nameFormulas = new HashMap<String, String>();
     private final ArrayList<CellFormat> formats = new ArrayList<CellFormat>();
+    private final ArrayList<CellStyle> styles = new ArrayList<CellStyle>();
+    private final HashMap<CellStyle, Integer> styleIndex = new HashMap<CellStyle, Integer>();
     private final HashMap<String, Integer> formatIndex = new HashMap<String, Integer>();
     private final Evaluator evaluator = new Evaluator(this);
     private ArrayList<Object[]> arraySpans;
@@ -244,6 +318,144 @@ public final class Workbook {
         return true;
     }
 
+    /// Spills the array result `m` of a formula that is not an array formula into the cells
+    /// below and to the right of it, as Excel's dynamic arrays do; the cells of an earlier,
+    /// different spill are emptied. Answers the anchor's own value, `#SPILL!` when a cell
+    /// the result needs holds something.
+    private Object spill(Cell anchor, Object[][] m, Object v) {
+        int rows = m == null ? 1 : m.length;
+        int cols = m == null || rows == 0 ? 1 : m[0].length;
+        if (rows * (long) cols <= 1) {
+            unspill(anchor);
+            return v;
+        }
+        Sheet sheet = anchor.sheet;
+        if (anchor.dynamic && anchor.arrayRows == rows && anchor.arrayCols == cols) {
+            fillSpill(anchor, m, false);
+            return v;
+        }
+        unspill(anchor);
+        if (anchor.row + rows - 1 > Node.MAX_ROW || anchor.col + cols - 1 > Node.MAX_COL
+                || (long) rows * cols > ArrayFunctions.MAX_CELLS) {
+            return CellError.SPILL;
+        }
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                Cell other = r == 0 && c == 0 ? null : sheet.cell(anchor.row + r, anchor.col + c);
+                if (other != null && (other.formula != null || other.arrayAnchor != null && other.isArrayMember()
+                        || other.value != null && !(other.value instanceof String
+                        && ((String) other.value).length() == 0))) {
+                    // tried again when a cell of the place it needs changes
+                    if (spillBlocked == null) {
+                        spillBlocked = new ArrayList<Object[]>();
+                    }
+                    for (int i = spillBlocked.size() - 1; i >= 0; i--) {
+                        if (spillBlocked.get(i)[0] == anchor) { //NOPMD CompareObjectsWithEquals - a cell is an identity
+                            spillBlocked.remove(i);
+                        }
+                    }
+                    spillBlocked.add(new Object[] {anchor, new int[] {rows, cols}});
+                    return CellError.SPILL;
+                }
+            }
+        }
+        anchor.dynamic = true;
+        anchor.arrayRows = rows;
+        anchor.arrayCols = cols;
+        fillSpill(anchor, m, true);
+        return v;
+    }
+
+    private void fillSpill(Cell anchor, Object[][] m, boolean claim) {
+        for (int r = 0; r < anchor.arrayRows; r++) {
+            for (int c = 0; c < anchor.arrayCols; c++) {
+                if (r == 0 && c == 0) {
+                    continue;
+                }
+                Cell member = claim ? anchor.sheet.ensure(anchor.row + r, anchor.col + c)
+                        : anchor.sheet.cell(anchor.row + r, anchor.col + c);
+                if (member == null) {
+                    continue;
+                }
+                if (claim) {
+                    member.arrayAnchor = anchor;
+                }
+                Object was = member.value;
+                Object now = r < m.length && c < m[r].length ? m[r][c] : CellError.NA;
+                member.value = now == null ? Double.valueOf(0) : now;
+                member.state = Cell.CLEAN;
+                if (claim || was == null || !was.equals(member.value)) {
+                    spillChanged(anchor.sheet, member.row, member.col);
+                }
+            }
+        }
+    }
+
+    // formulas whose result could not spill, with the size it needed
+    private ArrayList<Object[]> spillBlocked;
+
+    // a blocked spill that the change at row, col may have freed is calculated again
+    private void retrySpills(Sheet sheet, int row, int col, ArrayList<Cell> queue) {
+        if (spillBlocked == null) {
+            return;
+        }
+        for (int i = spillBlocked.size() - 1; i >= 0; i--) {
+            Object[] b = spillBlocked.get(i);
+            Cell a = (Cell) b[0];
+            int[] size = (int[]) b[1];
+            if (a.sheet != sheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                continue;
+            }
+            if (row >= a.row && col >= a.col && row < a.row + size[0] && col < a.col + size[1]) {
+                spillBlocked.remove(i);
+                if (a.formula != null && a.state == Cell.CLEAN) {
+                    a.state = Cell.DIRTY;
+                    queue.add(a);
+                }
+            }
+        }
+    }
+
+    /// Empties the cells a formula's earlier result spilled into.
+    void unspill(Cell anchor) {
+        if (!anchor.dynamic) {
+            return;
+        }
+        int rows = anchor.arrayRows;
+        int cols = anchor.arrayCols;
+        anchor.dynamic = false;
+        anchor.arrayRows = 1;
+        anchor.arrayCols = 1;
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                Cell member = r == 0 && c == 0 ? null : anchor.sheet.cell(anchor.row + r, anchor.col + c);
+                if (member != null && member.arrayAnchor == anchor) { //NOPMD CompareObjectsWithEquals - a cell is an identity
+                    member.arrayAnchor = null;
+                    member.value = null;
+                    spillChanged(anchor.sheet, member.row, member.col);
+                }
+            }
+        }
+    }
+
+    // a spilled cell's value changed by calculation: the formulas that read it are stale and
+    // the sheet repaints it, but nobody edited anything
+    private void spillChanged(Sheet sheet, int row, int col) {
+        if (silent) {
+            return;
+        }
+        if (pointReaders == null) {
+            rebuildReaders();
+        }
+        ArrayList<Cell> queue = new ArrayList<Cell>();
+        markReaders(sheet, row, col, queue);
+        for (int i = 0; i < queue.size(); i++) { //NOPMD ForLoopCanBeForeach - the list grows while it is walked
+            Cell c = queue.get(i);
+            markReaders(c.sheet, c.row, c.col, queue);
+        }
+        sheet.fire(row, col);
+    }
+
     /// Hands the elements of an array formula's result to the other cells it fills.
     private void distribute(Cell anchor, Object[][] m, Object scalar) {
         for (int r = 0; r < anchor.arrayRows; r++) {
@@ -279,7 +491,16 @@ public final class Workbook {
             return false;
         }
         if (!c.spreadsKnown) {
+            if (calcNesting == 0) {
+                evaluator.resetBudget();
+            }
             evaluator.evaluate(c.formula, c.sheet, c.row, c.col, c.arrayFormula, c.implicit);
+            if (evaluator.spent) {
+                // too costly to find out; the file's own array mark stands, and is not
+                // asked again (a writer asks for every cell)
+                c.spreadsKnown = true;
+                return c.spreads;
+            }
             c.spreads = evaluator.lastSpread;
             c.spreadsKnown = true;
         }
@@ -288,6 +509,9 @@ public final class Workbook {
     private boolean date1904;
     /// Set while a file is read: cells change and nobody is told.
     boolean silent;
+    private java.util.List<WorkbookListener> listeners;
+    private java.util.List<SheetChartListener> chartListeners;
+    private java.util.List<SheetLayoutListener> layoutListeners;
 
     // Which formulas read which cells. Entries are only ever added: one left behind by a
     // formula that changed marks a cell stale that need not be, which costs a calculation
@@ -307,16 +531,80 @@ public final class Workbook {
 
     private static long cellLimit = 1000000L;
     private long allocatedCells;
+    /// Set by a reader whose file holds parts that are carried only while the sheets they
+    /// stand on stay unedited (pivot tables): each sheet then keeps a fingerprint of how it is
+    /// written, taken once the read is done.
+    boolean fingerprintSheets;
     private boolean loading;
     private boolean excelLimitsEnforced = true;
+
+    private CustomFunctions customFunctions;
 
     /// Creates a workbook with no sheets.
     public Workbook() {
         formats.add(new CellFormat(CellFormat.GENERAL));
         formatIndex.put(CellFormat.GENERAL, Integer.valueOf(0));
+        styles.add(CellStyle.DEFAULT);
+        styleIndex.put(CellStyle.DEFAULT, Integer.valueOf(0));
     }
 
     // ------------------------------------------------------------------ reading and writing
+
+    /// Reads a workbook that may be password protected: an encrypted XLSX (Agile or Standard
+    /// Encryption) or ODS. A file that is not encrypted is read as
+    /// [#read(InputStream, Format)] reads it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `in`: the file; read to its end and not closed
+    /// - `format`: the format of the file
+    /// - `password`: the password, or null when none is known
+    ///
+    /// #### Returns
+    ///
+    /// the workbook
+    ///
+    /// #### Throws
+    ///
+    /// - `com.codename1.io.EncryptedFileException`: when the file is encrypted and the
+    ///   password is missing or wrong
+    /// - `IOException`: when the stream fails or the file is not of that format
+    public static Workbook read(InputStream in, Format format, String password) throws IOException {
+        if (format != Format.XLSX && format != Format.ODS && format != Format.XLS) {
+            return read(in, format);
+        }
+        byte[] data = PackageCrypto.readAll(in);
+        if (XlsReader.isXls(data)) {
+            return readXls(data, password);
+        }
+        Format f = PackageCrypto.isEncryptedOoxml(data) ? Format.XLSX : format;
+        return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, password)), f);
+    }
+
+    /// Writes the workbook protected by a password: XLSX with ECMA-376 Agile Encryption
+    /// (AES-256, SHA-512), ODS with ODF wholesome encryption (AES-256-GCM, Argon2id), as LibreOffice writes it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: the stream
+    /// - `format`: `XLSX` or `ODS`; any format when `password` is null
+    /// - `password`: the password, or null to write the file unprotected
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or the format cannot carry a password
+    public void write(OutputStream out, Format format, String password) throws IOException {
+        if (password == null) {
+            write(out, format);
+            return;
+        }
+        if (format != Format.XLSX && format != Format.ODS) {
+            throw PackageCrypto.unsupported(format.name());
+        }
+        java.io.ByteArrayOutputStream plain = new java.io.ByteArrayOutputStream();
+        write(plain, format);
+        PackageCrypto.lockTo(out, plain.toByteArray(), format == Format.ODS, password);
+    }
 
     /// Reads a workbook.
     ///
@@ -334,6 +622,43 @@ public final class Workbook {
     ///
     /// - `IOException`: when the stream fails or the file is not of that format
     public static Workbook read(InputStream in, Format format) throws IOException {
+        if (format == Format.XLSX || format == Format.ODS || format == Format.XLS) {
+            byte[] data = PackageCrypto.readAll(in);
+            if (format != Format.ODS && XlsReader.isXls(data)) {
+                return readXls(data);
+            }
+            if (format == Format.XLS && !PackageCrypto.isEncryptedOoxml(data)) {
+                throw new IOException("Not an Excel 97-2003 workbook");
+            }
+            return readPlain(new java.io.ByteArrayInputStream(PackageCrypto.unlock(data, null)),
+                    format == Format.XLS ? Format.XLSX : format);
+        }
+        return readPlain(in, format);
+    }
+
+    private static Workbook readXls(byte[] data) throws IOException {
+        return readXls(data, null);
+    }
+
+    private static Workbook readXls(byte[] data, String password) throws IOException {
+        Workbook book = new Workbook();
+        book.loading = true;
+        try {
+            new XlsReader(book).read(data, password);
+            book.applyArraySpans();
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Cannot read the spreadsheet: " + e.getMessage()); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause
+        } catch (IndexOutOfBoundsException e) {
+            throw new IOException("Cannot read the spreadsheet: the file is damaged"); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause
+        } finally {
+            book.loading = false;
+            book.attachedNames = null;
+        }
+        book.rebuildReaders();
+        return book;
+    }
+
+    private static Workbook readPlain(InputStream in, Format format) throws IOException {
         Workbook book = new Workbook();
         book.loading = true;
         try {
@@ -361,6 +686,20 @@ public final class Workbook {
             book.attachedNames = null;
         }
         book.rebuildReaders();
+        book.fileSheets = new ArrayList<String>();
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            book.getSheet(i).fileName = book.getSheet(i).getName();
+            book.fileSheets.add(book.getSheet(i).getName());
+        }
+        if (book.fingerprintSheets) {
+            book.fingerprintSheets = false;
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                Sheet sheet = book.getSheet(i);
+                sheet.readFingerprint = XlsxWriter.fingerprint(book, sheet);
+                sheet.fingerprinted = true;
+                sheet.readName = sheet.getName();
+            }
+        }
         return book;
     }
 
@@ -419,14 +758,42 @@ public final class Workbook {
     /// - `IOException`: when the stream fails, or when writing XLSX with the limits of
     ///   [#setExcelLimitsEnforced(boolean)] on and the workbook is past one of them
     public void write(OutputStream out, Format format) throws IOException {
+        write(out, format, false);
+    }
+
+    /// Writes the workbook as Excel for a save over the package it was read from: each sheet
+    /// carries a mark telling `PackagePassthrough.carry` which rows and columns moved and
+    /// whether any sheet was renamed, removed, added or reordered, so it moves or drops the
+    /// source markup that names cells by address. The output is only a step of that save,
+    /// never a file: pass it straight to the carry, which removes every mark.
+    ///
+    /// #### Parameters
+    ///
+    /// - `out`: where to write; flushed and not closed
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the stream fails or the workbook is past an Excel limit
+    public void writeForCarry(OutputStream out) throws IOException {
+        if (out == null) {
+            throw new IllegalArgumentException("A stream is required");
+        }
+        write(out, Format.XLSX, true);
+    }
+
+    private void write(OutputStream out, Format format, boolean forCarry) throws IOException {
         recalculateStale();
         switch (format) {
             case XLSX:
-                new XlsxWriter(this).write(out);
+                XlsxWriter w = new XlsxWriter(this);
+                w.forCarry = forCarry;
+                w.write(out);
                 break;
             case ODS:
                 new OdsWriter(this).write(out);
                 break;
+            case XLS:
+                throw new IOException("Excel 97-2003 workbooks are read only; save as XLSX");
             case TSV:
                 CsvFiles.write(this, out, '\t');
                 break;
@@ -525,6 +892,163 @@ public final class Workbook {
 
     // ------------------------------------------------------------------ sheets
 
+    /// Adds functions to this workbook's formulas, for names no built-in function has,
+    /// and recalculates. A formula naming a function nobody defines still answers
+    /// `#NAME?`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `functions`: the functions, or null to remove them
+    public void setCustomFunctions(CustomFunctions functions) {
+        customFunctions = functions;
+        recalculate();
+    }
+
+    /// The functions set with `setCustomFunctions`.
+    ///
+    /// #### Returns
+    ///
+    /// the functions, or null
+    public CustomFunctions getCustomFunctions() {
+        return customFunctions;
+    }
+
+    /// Starts telling `l` when the charts of a sheet change.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addChartListener(SheetChartListener l) {
+        if (chartListeners == null) {
+            chartListeners = new ArrayList<SheetChartListener>();
+        }
+        chartListeners.add(l);
+    }
+
+    /// Stops telling `l` about chart changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeChartListener(SheetChartListener l) {
+        if (chartListeners != null) {
+            chartListeners.remove(l);
+        }
+    }
+
+    /// Starts telling `l` when a column of a sheet is given a width.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addLayoutListener(SheetLayoutListener l) {
+        if (layoutListeners == null) {
+            layoutListeners = new ArrayList<SheetLayoutListener>();
+        }
+        layoutListeners.add(l);
+    }
+
+    /// Stops telling `l` about layout changes.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeLayoutListener(SheetLayoutListener l) {
+        if (layoutListeners != null) {
+            layoutListeners.remove(l);
+        }
+    }
+
+    void columnWidthChanged(Sheet sheet, int column) {
+        if (!silent) {
+            noteChange();
+        }
+        if (layoutListeners != null && !silent) {
+            for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
+                l.columnWidthChanged(sheet, column);
+            }
+        }
+    }
+
+    void visibilityChanged(Sheet sheet) {
+        if (!silent) {
+            noteChange();
+        }
+        if (layoutListeners != null && !silent) {
+            for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
+                l.visibilityChanged(sheet);
+            }
+        }
+    }
+
+    void mergesChanged(Sheet sheet) {
+        if (!silent) {
+            noteChange();
+        }
+        if (layoutListeners != null && !silent) {
+            for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
+                l.mergesChanged(sheet);
+            }
+        }
+    }
+
+    // a change listeners hear of moves the history's edit state, also one no undo step records
+    private void noteChange() {
+        if (history != null) {
+            history.changed();
+        }
+    }
+
+    void chartsChanged(Sheet sheet) {
+        if (!silent) {
+            noteChange();
+        }
+        if (chartListeners != null && !silent) {
+            for (SheetChartListener l : new ArrayList<SheetChartListener>(chartListeners)) {
+                l.chartsChanged(sheet);
+            }
+        }
+    }
+
+    /// Tells a listener about every edit from now on. See `WorkbookListener`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addWorkbookListener(WorkbookListener l) {
+        if (listeners == null) {
+            listeners = new ArrayList<WorkbookListener>();
+        }
+        listeners.add(l);
+    }
+
+    /// Stops telling a listener about edits.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeWorkbookListener(WorkbookListener l) {
+        if (listeners != null) {
+            listeners.remove(l);
+        }
+    }
+
+    /// The workbook's undo history, switched on by the first call. Until then no
+    /// change is recorded and editing costs nothing extra.
+    ///
+    /// #### Returns
+    ///
+    /// the history
+    public WorkbookHistory getHistory() {
+        if (history == null) {
+            history = new WorkbookHistory();
+        }
+        return history;
+    }
+
+    // the sheet names in the order the file held them; null for a workbook made since
+    ArrayList<String> fileSheets;
+
     /// Adds an empty sheet after the others.
     ///
     /// #### Parameters
@@ -541,26 +1065,14 @@ public final class Workbook {
     ///
     /// - `IllegalArgumentException`: when the workbook has a sheet of that name
     public Sheet addSheet(String name) {
-        if (name == null || name.trim().length() == 0) {
-            throw new IllegalArgumentException("A sheet needs a name");
-        }
         // What no spreadsheet accepts in the name of a sheet, because a formula could not
         // refer to it. The 31 characters Excel stops at are not enforced: OpenDocument has no
         // such limit, and a name is not shortened behind the caller's back.
-        for (int i = 0; i < name.length(); i++) {
-            if ("[]*?:/\\".indexOf(name.charAt(i)) >= 0) {
-                throw new IllegalArgumentException("A sheet name cannot contain " + name.charAt(i));
-            }
-        }
-        if (name.charAt(0) == '\'' || name.charAt(name.length() - 1) == '\'') {
-            throw new IllegalArgumentException("A sheet name cannot start or end with an apostrophe");
-        }
-        if (getSheet(name) != null) {
-            throw new IllegalArgumentException("The workbook has a sheet named " + name);
-        }
+        checkSheetName(name, null);
         Sheet s = new Sheet(this, name);
         sheets.add(s);
         structureChanged();
+        sheetsChanged();
         return s;
     }
 
@@ -591,10 +1103,18 @@ public final class Workbook {
         for (Node n : nameNodes.values()) {
             shrinkSpans(n, gone, before, after, 0);
         }
+        for (Sheet each : sheets) {
+            for (java.util.Map.Entry<String, Node> e : each.localNodes.entrySet()) {
+                if (shrinkSpans(e.getValue(), gone, before, after, 0)) {
+                    each.localFormulas.put(e.getKey(), FormulaParser.print(e.getValue(), false));
+                }
+            }
+        }
         sheets.remove(index);
         structureChanged();
         // what was read from the sheet is an error now, and nothing else would say so
         recalculate();
+        sheetsChanged();
     }
 
     private boolean shrinkSpans(Node n, String gone, String before, String after, int depth) {
@@ -625,6 +1145,144 @@ public final class Workbook {
             }
         }
         return changed;
+    }
+
+    /// Renames a sheet. Every formula and defined name that names the sheet is rewritten to the
+    /// new name, as a spreadsheet does, so nothing reads a different sheet afterwards.
+    ///
+    /// #### Parameters
+    ///
+    /// - `index`: the sheet's place in the workbook
+    /// - `name`: the new name, under the rules of `addSheet`
+    public void renameSheet(int index, String name) {
+        Sheet sheet = sheets.get(index);
+        String old = sheet.getName();
+        if (old.equals(name)) {
+            return;
+        }
+        checkSheetName(name, old);
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.sheetName(sheet);
+            }
+            rewriteSheetName(sheet, old, name);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    private void rewriteSheetName(Sheet sheet, String old, String name) {
+        for (Sheet each : sheets) {
+            for (int r = 0; r < each.usedRows(); r++) {
+                Cell[] cells = each.rowCells(r);
+                if (cells == null) {
+                    continue;
+                }
+                for (Cell c : cells) {
+                    if (c != null && c.formula != null && renameRefs(c.formula, old, name, 0)) {
+                        c.formulaText = FormulaParser.display(c.formula);
+                    }
+                }
+            }
+        }
+        for (java.util.Map.Entry<String, Node> e : nameNodes.entrySet()) {
+            if (renameRefs(e.getValue(), old, name, 0) && nameFormulas.containsKey(e.getKey())) {
+                nameFormulas.put(e.getKey(), FormulaParser.print(e.getValue(), false));
+            }
+        }
+        for (Sheet each : sheets) {
+            for (java.util.Map.Entry<String, Node> e : each.localNodes.entrySet()) {
+                if (renameRefs(e.getValue(), old, name, 0)) {
+                    each.localFormulas.put(e.getKey(), FormulaParser.print(e.getValue(), false));
+                }
+            }
+        }
+        sheet.rename(name);
+        structureChanged();
+        sheetsChanged();
+    }
+
+    /// Moves a sheet to another place in the workbook, as dragging its tab does.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the sheet's place now
+    /// - `to`: its place after the move
+    public void moveSheet(int from, int to) {
+        if (from == to) {
+            return;
+        }
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.sheetMove(sheets.get(from), from, to);
+            }
+            Sheet s = sheets.remove(from);
+            sheets.add(to, s);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+        // a span such as Jan:Mar now covers the sheets between them in the new order
+        structureChanged();
+        recalculate();
+        sheetsChanged();
+    }
+
+    // the sheet list changed: a sheet added, removed, renamed or moved
+    void sheetsChanged() {
+        if (!silent) {
+            noteChange();
+        }
+        if (layoutListeners != null && !silent) {
+            for (SheetLayoutListener l : new ArrayList<SheetLayoutListener>(layoutListeners)) {
+                l.sheetsChanged(this);
+            }
+        }
+    }
+
+    private boolean renameRefs(Node n, String old, String name, int depth) {
+        if (n == null || depth > FormulaParser.MAX_DEPTH * 2) {
+            return false;
+        }
+        boolean changed = false;
+        if (n.sheet != null && n.sheet.equalsIgnoreCase(old)) {
+            n.sheet = name;
+            changed = true;
+        }
+        if (n.sheet2 != null && n.sheet2.equalsIgnoreCase(old)) {
+            n.sheet2 = name;
+            changed = true;
+        }
+        if (n.args != null) {
+            for (Node a : n.args) {
+                changed |= renameRefs(a, old, name, depth + 1);
+            }
+        }
+        return changed;
+    }
+
+    // the rules every spreadsheet holds a sheet name to; `self` is a name the sheet may keep
+    private void checkSheetName(String name, String self) {
+        if (name == null || name.trim().length() == 0) {
+            throw new IllegalArgumentException("A sheet needs a name");
+        }
+        for (int i = 0; i < name.length(); i++) {
+            if ("[]*?:/\\".indexOf(name.charAt(i)) >= 0) {
+                throw new IllegalArgumentException("A sheet name cannot contain " + name.charAt(i));
+            }
+        }
+        if (name.charAt(0) == '\'' || name.charAt(name.length() - 1) == '\'') {
+            throw new IllegalArgumentException("A sheet name cannot start or end with an apostrophe");
+        }
+        Sheet other = getSheet(name);
+        if (other != null && (self == null || !other.getName().equalsIgnoreCase(self))) {
+            throw new IllegalArgumentException("The workbook has a sheet named " + name);
+        }
     }
 
     private int indexOfName(String name) {
@@ -805,6 +1463,9 @@ public final class Workbook {
             throw new IllegalArgumentException("A defined name needs a name");
         }
         String key = FormulaParser.asciiUpper(name);
+        // what a file said of the name is stale once the application defines it
+        odsNamedExpressions.remove(key);
+        odsNameBase.remove(key);
         if (formula == null) {
             if (nameNodes.remove(key) != null || nameFormulas.remove(key) != null) {
                 for (int i = 0; i < names.size(); i++) {
@@ -846,6 +1507,14 @@ public final class Workbook {
     /// syntax is not that, so an XLSX file leaves them out, as OpenDocument leaves out an
     /// Excel formula it cannot read.
     final java.util.HashSet<String> odsNameText = new java.util.HashSet<String>();
+
+    /// The names, upper case, an OpenDocument file declared as `table:named-expression` though
+    /// they name plain cells, so a save writes them back as the element they were.
+    final java.util.HashSet<String> odsNamedExpressions = new java.util.HashSet<String>();
+
+    /// The base cell address an OpenDocument name kept as unread text ([#odsNameText]) was
+    /// declared with, by key, so a save writes that text back where it was.
+    final HashMap<String, String> odsNameBase = new HashMap<String, String>();
 
     void defineName(String name, String text, Node node) {
         String key = FormulaParser.asciiUpper(name);
@@ -889,6 +1558,90 @@ public final class Workbook {
         return nameNodes.get(FormulaParser.asciiUpper(name));
     }
 
+    /// The definition a formula on `home` means by `name`: the sheet's own before the
+    /// workbook's.
+    Node definedNameNode(Sheet home, String name) {
+        String key = FormulaParser.asciiUpper(name);
+        if (home != null && home.localFormulas.containsKey(key)) {
+            return home.localNodes.get(key);
+        }
+        return nameNodes.get(key);
+    }
+
+    void defineLocalName(Sheet sheet, String name, String text, Node node) {
+        String key = FormulaParser.asciiUpper(name);
+        sheet.odsNameText.remove(key);
+        if (!sheet.localFormulas.containsKey(key)) {
+            sheet.localNames.add(name);
+        }
+        sheet.localFormulas.put(key, text);
+        if (node == null) {
+            sheet.localNodes.remove(key);
+        } else {
+            sheet.localNodes.put(key, node);
+        }
+    }
+
+    void setLocalName(Sheet sheet, String name, String formula) {
+        if (name == null) {
+            throw new IllegalArgumentException("A defined name needs a name");
+        }
+        String key = FormulaParser.asciiUpper(name);
+        // what a file said of the name is stale once the application defines it
+        sheet.odsNamedExpressions.remove(key);
+        sheet.odsNameBase.remove(key);
+        sheet.odsNameText.remove(key);
+        if (formula == null) {
+            if (sheet.localFormulas.remove(key) != null) {
+                sheet.localNodes.remove(key);
+                for (int i = 0; i < sheet.localNames.size(); i++) {
+                    if (sheet.localNames.get(i).equalsIgnoreCase(name)) {
+                        sheet.localNames.remove(i);
+                        break;
+                    }
+                }
+            }
+        } else {
+            if (!FormulaParser.isName(name)) {
+                throw new IllegalArgumentException("Not a name a formula can use: " + name);
+            }
+            String text = formula.startsWith("=") ? formula.substring(1) : formula;
+            Node node;
+            try {
+                node = FormulaParser.parse(text, false);
+            } catch (FormulaSyntaxException e) {
+                throw new IllegalArgumentException("Cannot read the formula of " + name + ": " + e.getMessage()); //NOPMD PreserveStackTrace - the device library has no constructor that takes a cause
+            }
+            if (FormulaParser.hasSheetlessRef(node)) {
+                // the sheet's own cells, and then they follow that sheet's edits
+                FormulaParser.qualify(node, sheet.getName());
+                text = FormulaParser.print(node, false);
+            }
+            defineLocalName(sheet, name, text, node);
+        }
+        structureChanged();
+        markAllStale();
+        if (!loading) {
+            for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - a listener may add a sheet while they are told
+                sheets.get(s).fireAll();
+            }
+        }
+    }
+
+    // whether any definition of the name, the workbook's or a sheet's, is volatile
+    private boolean anyNameVolatile(String name, int depth) {
+        if (isVolatile(definedNameNode(name), depth)) {
+            return true;
+        }
+        String key = FormulaParser.asciiUpper(name);
+        for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - indexed like the other sheet walks
+            if (isVolatile(sheets.get(s).localNodes.get(key), depth)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ------------------------------------------------------------------ formats
 
     /// The index of a format code in this workbook's table, added when it is new.
@@ -913,6 +1666,39 @@ public final class Workbook {
         return formats.size();
     }
 
+    /// The index of a style in this workbook's table, added when it is new; 0 for null.
+    int styleId(CellStyle style) {
+        if (style == null) {
+            return 0;
+        }
+        Integer id = styleIndex.get(style);
+        if (id == null) {
+            id = Integer.valueOf(styles.size());
+            styles.add(style);
+            styleIndex.put(style, id);
+        }
+        return id.intValue();
+    }
+
+    CellStyle style(int id) {
+        return styles.get(id < 0 || id >= styles.size() ? 0 : id);
+    }
+
+    int styleCount() {
+        return styles.size();
+    }
+
+    /// Only the look of a cell changed: tells the listeners, and leaves every formula as it is.
+    void styleChanged(Sheet sheet, int row, int col) {
+        if (silent || listeners == null) {
+            return;
+        }
+        noteChange();
+        for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
+            l.cellEdited(sheet, row, col);
+        }
+    }
+
     // ------------------------------------------------------------------ calculation
 
     /// Calculates every formula again, whether or not anything it reads has changed. A
@@ -928,6 +1714,21 @@ public final class Workbook {
     /// Rows or columns of a sheet were inserted or removed: every formula and name that
     /// refers to the cells that moved is rewritten to follow them.
     void restructured(Sheet edited, boolean rows, int at, int delta) {
+        restructureFormulas(edited, rows, at, delta);
+        edited.shiftCharts(rows, at, delta);
+        edited.shiftConditionalFormats(rows, at, delta);
+        edited.shiftDataValidations(rows, at, delta);
+        if (!silent) {
+            noteChange();
+        }
+        if (listeners != null && !silent) {
+            for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
+                l.structureChanged(edited, rows, at, delta);
+            }
+        }
+    }
+
+    private void restructureFormulas(Sheet edited, boolean rows, int at, int delta) {
         for (Sheet sheet : sheets) {
             int count = sheet.usedRows();
             for (int r = 0; r < count; r++) {
@@ -959,10 +1760,29 @@ public final class Workbook {
                 }
             }
         }
+        for (Sheet each : sheets) {
+            for (String nameItem : each.localNames) {
+                String key = FormulaParser.asciiUpper(nameItem);
+                Node node = each.localNodes.get(key);
+                if (node != null) {
+                    Node moved = FormulaParser.restructureName(node, edited.getName(), rows, at, delta);
+                    if (moved != node) { //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
+                        each.localNodes.put(key, moved);
+                        each.localFormulas.put(key, FormulaParser.display(moved));
+                    }
+                }
+            }
+        }
         structureChanged();
         markAllStale();
         for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - a listener may add a sheet while they are told
-            sheets.get(s).fireAll();
+            Sheet each = sheets.get(s);
+            if (each == edited && rows && delta > 0) { //NOPMD CompareObjectsWithEquals - the sheet itself
+                // an insert a grid can follow: everything else on it is read again too
+                each.fireRowsInserted(at);
+            } else {
+                each.fireAll();
+            }
         }
     }
 
@@ -1013,6 +1833,22 @@ public final class Workbook {
     }
 
     private void recalculateStale() {
+        if (calcNesting == 0) {
+            evaluator.resetBudget();
+        }
+        calcNesting++;
+        try {
+            recalculateSheets();
+        } finally {
+            calcNesting--;
+        }
+    }
+
+    /// How many calculations are under way, one inside another; the outermost one starts
+    /// the evaluation budget afresh.
+    private int calcNesting;
+
+    private void recalculateSheets() {
         for (Sheet sheet : sheets) {
             int rows = sheet.usedRows();
             for (int r = 0; r < rows; r++) {
@@ -1071,10 +1907,15 @@ public final class Workbook {
     private void calculate(Cell root) {
         int entered = visiting.size();
         boolean finished = false;
+        if (calcNesting == 0) {
+            evaluator.resetBudget();
+        }
+        calcNesting++;
         try {
             calculateFrom(root);
             finished = true;
         } finally {
+            calcNesting--;
             if (!finished) {
                 // Something escaped a formula (out of memory, a stack). The cells half way
                 // through are left to be calculated again rather than reading as a circle
@@ -1119,10 +1960,19 @@ public final class Workbook {
                 v = c.value;
             } else {
                 v = evaluator.evaluate(c.formula, c.sheet, c.row, c.col, c.arrayFormula, c.implicit);
-                c.spreads = evaluator.lastSpread;
-                c.spreadsKnown = true;
-                if (c.arrayRows * c.arrayCols > 1 && c.arrayFormula) {
+                if (evaluator.spent) {
+                    // out of budget: the value cached in the file stands until the next full
+                    // recalculation tries again
+                    v = c.value == null ? CellError.NUM : c.value;
+                    c.spreadsKnown = true;
+                } else {
+                    c.spreads = evaluator.lastSpread;
+                    c.spreadsKnown = true;
+                }
+                if (!evaluator.spent && c.arrayRows * c.arrayCols > 1 && c.arrayFormula) {
                     distribute(c, evaluator.lastMatrix, v);
+                } else if (!evaluator.spent && !c.arrayFormula) {
+                    v = spill(c, evaluator.lastSpread ? evaluator.lastMatrix : null, v);
                 }
             }
             int last = visiting.size() - 1;
@@ -1203,7 +2053,7 @@ public final class Workbook {
             return;
         }
         if (n.kind == Node.NAME) {
-            Node definition = definedNameNode(n.name());
+            Node definition = definedNameNode(home, n.name());
             collect(definition == null ? null : FormulaParser.fromCell(definition, row, col), home, row, col, out, depth + 1);
             return;
         }
@@ -1244,7 +2094,7 @@ public final class Workbook {
                 return true;
             }
         }
-        if (n.kind == Node.NAME && isVolatile(definedNameNode(n.name()), depth + 1)) {
+        if (n.kind == Node.NAME && anyNameVolatile(n.name(), depth + 1)) {
             return true;
         }
         if (n.args != null) {
@@ -1347,11 +2197,18 @@ public final class Workbook {
         if (silent) {
             return;
         }
+        noteChange();
+        if (listeners != null) {
+            for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
+                l.cellEdited(sheet, row, col);
+            }
+        }
         if (pointReaders == null) {
             rebuildReaders();
         }
         ArrayList<Cell> queue = new ArrayList<Cell>();
         markReaders(sheet, row, col, queue);
+        retrySpills(sheet, row, col, queue);
         for (Cell v : volatileCells) {
             if (v.state == Cell.CLEAN && v.formula != null && v.alwaysDirty) {
                 v.state = Cell.DIRTY;
