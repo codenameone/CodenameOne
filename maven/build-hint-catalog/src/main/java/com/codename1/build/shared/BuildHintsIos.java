@@ -665,7 +665,7 @@ final class BuildHintsIos {
                         + "call. java.util.ArrayList#add#size lists only those methods of a class, "
                         + "and -com.example.Secret leaves a class out. Only the listed classes and "
                         + "their supertypes get invoke thunks and symbol rows; a call through one "
-                        + "still reaches an override in a class that is not listed. And dead code elimination still runs, so an app that "
+                        + "still reaches an override in a class that isn't listed. And dead code elimination still runs, so an app that "
                         + "embeds an interpreter for a small API surface (macros) pays nothing for "
                         + "the whole API. Calls outside the list fail with NoSuchMethodError. "
                         + "Ignored when ios.interpHost=true, which binds everything."));
