@@ -542,9 +542,23 @@ final class PyParser extends Parser {
                 }
             }
             expect(":");
-            Node body = expression();
-            return new Node.FuncLit(line, null, params.toArray(new String[params.size()]),
+            // `:=` in the body names a variable of the lambda, not of the function around it
+            Set<String> wasBound = bound;
+            Set<String> wasOuter = outer;
+            bound = new HashSet<String>();
+            outer = null;
+            Set<String> locals = bound;
+            Node body;
+            try {
+                body = expression();
+            } finally {
+                bound = wasBound;
+                outer = wasOuter;
+            }
+            Node.FuncLit f = new Node.FuncLit(line, null, params.toArray(new String[params.size()]),
                     nodes(defaults), null, body, true, false);
+            f.locals = locals;
+            return f;
         }
         Node e = or();
         if (is("if")) {

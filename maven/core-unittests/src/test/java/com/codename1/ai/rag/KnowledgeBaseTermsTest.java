@@ -39,4 +39,10 @@ class KnowledgeBaseTermsTest {
     void anAccentDoesNotKeepAPluralApart() {
         assertEquals(KnowledgeBase.terms("caf\u00e9"), KnowledgeBase.terms("caf\u00e9s"));
     }
+
+    @Test
+    void aSpaceOfAnyKindSeparatesWords() {
+        assertEquals(KnowledgeBase.terms("river house"), KnowledgeBase.terms("river\u00a0house"));
+        assertEquals(KnowledgeBase.terms("river house"), KnowledgeBase.terms("river\u3000house"));
+    }
 }

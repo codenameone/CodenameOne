@@ -2476,13 +2476,16 @@ final class Builtins {
     private static double hypot(Ctx c, Object[] a, int line) {
         double sum = 0;
         double max = 0;
+        boolean infinite = false;
         for (Object o : a) {
             double d = Math.abs(Ops.toDouble(o, c, line));
-            if (Double.isInfinite(d)) {
-                return d;
-            }
+            infinite |= Double.isInfinite(d);
             max = Math.max(max, d);
             sum += d * d;
+        }
+        if (infinite) {
+            // whatever the others are, once they are known to be numbers
+            return Double.POSITIVE_INFINITY;
         }
         if (max > 0 && (Double.isInfinite(sum) || sum < 1e-290)) {
             // the squares do not fit a double, though the length does

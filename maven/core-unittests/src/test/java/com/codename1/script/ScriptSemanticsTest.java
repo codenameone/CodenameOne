@@ -696,4 +696,16 @@ class ScriptSemanticsTest {
             e.eval("var f = 'x'.repeat(1000000); for (var i = 0; i < 1000000; i++) { ''.padStart(1, f) }");
         });
     }
+
+    @Test
+    void anUnboundVariableIsNamedForWhoseItIs() {
+        py("name", "def f():\n    def g():\n        return x\n    try:\n        return g()\n"
+                + "    except UnboundLocalError:\n        return 'local'\n    except NameError:\n        return 'name'\n    x = 1\nf()");
+        py("local", "def f():\n    x = 1\n    del x\n    try:\n        del x\n"
+                + "    except UnboundLocalError:\n        return 'local'\nf()");
+        py("10 1", "x = 10\ndef f():\n    g = lambda: [1 for i in [1] if (x := 1)]\n    return x\n"
+                + "def h():\n    return [1 for i in [1] if (y := 1)][0]\n'%s %s' % (f(), h())");
+        raises("TypeError", "import math\n    math.hypot(float('inf'), 'a')");
+        py("inf", "import math\nstr(math.hypot(1, float('-inf')))");
+    }
 }

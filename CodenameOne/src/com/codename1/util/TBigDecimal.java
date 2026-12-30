@@ -2130,7 +2130,7 @@ class TBigDecimal {
             if (bitLength >= 64) {
                 // the logarithm of a value just under a power of ten rounds up to it
                 TBigInteger unscaled = getUnscaledValue().abs();
-                decimalDigits += MathUtil.log10(unscaled.doubleValue());
+                decimalDigits += (int) MathUtil.log10(unscaled.doubleValue());
                 if (unscaled.compareTo(TMultiplication.powerOf10(decimalDigits)) >= 0) {
                     decimalDigits++;
                 } else if (unscaled.compareTo(TMultiplication.powerOf10(decimalDigits - 1)) < 0) {

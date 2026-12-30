@@ -316,6 +316,10 @@ public final class ScriptDebugger {
                 }
                 out.put(k, show(v));
             }
+            if (s.locals != null) {
+                // a local with no value yet hides an outer variable already
+                hidden.addAll(s.locals);
+            }
         }
         return out;
     }
@@ -342,10 +346,12 @@ public final class ScriptDebugger {
         // a watch gets a budget of its own: it is still bounded, and looking at a program
         // does not use up the steps the program has left
         long steps = ctx.steps;
+        long made = ctx.made;
         int lastLine = ctx.lastLine;
         boolean was = paused;
         paused = true;
         ctx.steps = 0;
+        ctx.made = 0;
         try {
             Node n = ctx.py ? new PyParser(expression).expression() : new JsParser(expression).expression();
             return show(n.eval(ctx, s));
@@ -356,6 +362,7 @@ public final class ScriptDebugger {
             ctx.ret = ret;
             ctx.depth = depth;
             ctx.steps = steps;
+            ctx.made = made;
             ctx.lastLine = lastLine;
             paused = was;
         }
@@ -376,7 +383,9 @@ public final class ScriptDebugger {
         }
         long steps = ctx.steps;
         long max = ctx.maxSteps;
+        long made = ctx.made;
         ctx.steps = 0;
+        ctx.made = 0;
         ctx.maxSteps = SHOW_STEPS;
         try {
             return Ops.toStr(v, ctx.py, ctx);
@@ -385,6 +394,7 @@ public final class ScriptDebugger {
         } finally {
             ctx.steps = steps;
             ctx.maxSteps = max;
+            ctx.made = made;
         }
     }
 

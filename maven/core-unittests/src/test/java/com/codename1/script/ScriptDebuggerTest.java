@@ -262,4 +262,32 @@ class ScriptDebuggerTest {
         assertFalse(seen.get(0).containsKey("x"));
         assertEquals("<too large to show>", seen.get(0).get("a"));
     }
+
+    @Test
+    void lookingAtAScriptLeavesItAsItWas() {
+        final List<Object> payload = new ArrayList<Object>();
+        StringBuilder million = new StringBuilder();
+        for (int i = 0; i < 1000000; i++) {
+            million.append('x');
+        }
+        payload.add(million.toString());
+        final ScriptEngine e = ScriptEngine.python();
+        e.setMaxSteps(3000);
+        e.set("payload", payload);
+        final List<String> seen = new ArrayList<String>();
+        ScriptDebugger d = new ScriptDebugger();
+        d.setBreakpoint(3);
+        d.setListener((x, l) -> {
+            for (int i = 0; i < 40; i++) {
+                x.getVariables(0, true);
+                x.evaluate("payload", 0);
+            }
+            seen.add(String.valueOf(x.getVariables(0, true).get("x")));
+            return ScriptDebugger.CONTINUE;
+        });
+        e.setDebugger(d);
+        e.eval("x = 7\ndef f():\n    y = 1\n    x = 2\n    return len(str(payload))\nf()");
+        // x is f's own from the start, and has no value there yet
+        assertEquals("[null]", seen.toString());
+    }
 }

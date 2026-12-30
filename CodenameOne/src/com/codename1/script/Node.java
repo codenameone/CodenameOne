@@ -75,10 +75,17 @@ abstract class Node {
             }
             Object v = f.vars.get(name);
             if (v == null && f.locals != null && !f.vars.containsKey(name)) {
-                throw c.error("UnboundLocalError", "local variable '" + name
-                        + "' is read before it has a value", line);
+                throw unbound(c, f, s, name, line);
             }
             return v;
+        }
+
+        /// The error for a variable of a function that has no value yet, or no more. Only the
+        /// function's own is an `UnboundLocalError`; one of a function around it is a name error.
+        static ScriptException unbound(Ctx c, Scope owner, Scope s, String name, int line) {
+            return owner == s.functionScope() //NOPMD CompareObjectsWithEquals - the same scope
+                    ? c.error("UnboundLocalError", "local variable '" + name + "' has no value here", line)
+                    : c.error("NameError", "variable '" + name + "' of an enclosing function has no value yet", line);
         }
     }
 
@@ -1510,7 +1517,10 @@ abstract class Node {
                     // JavaScript deletes properties; a variable stays
                     return Boolean.valueOf(f == null);
                 }
-                if (f == null || !f.vars.containsKey(n)) {
+                if (f != null && !f.vars.containsKey(n)) {
+                    throw Name.unbound(c, f, s, n, line);
+                }
+                if (f == null) {
                     throw c.error("NameError", "name '" + n + "' is not defined", line);
                 }
                 f.vars.remove(n);

@@ -271,22 +271,10 @@ public final class KnowledgeBase {
 
     static List<String> terms(String text) {
         List<String> out = new ArrayList<String>();
-        StringBuilder b = new StringBuilder();
-        for (int i = 0; i <= text.length(); i++) {
-            char c = i < text.length() ? text.charAt(i) : ' ';
-            if (c >= 'A' && c <= 'Z') {
-                c = (char) (c + ('a' - 'A'));
-            }
-            if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c > 0x7f) {
-                b.append(c);
-            } else if (b.length() > 0) {
-                // the stemmer full-text search uses, so both read a word the same way
-                String whole = b.toString();
-                String w = TextAnalyzer.stem(TextAnalyzer.fold(whole));
-                if (w.length() > 1 && !STOPWORDS.contains(whole) && !STOPWORDS.contains(w)) {
-                    out.add(w);
-                }
-                b.setLength(0);
+        // the words and stems of full-text search, so both read a text the same way
+        for (TextAnalyzer.Token t : TextAnalyzer.tokenize(text)) {
+            if (t.term.length() > 1 && !STOPWORDS.contains(t.surface) && !STOPWORDS.contains(t.term)) {
+                out.add(t.term);
             }
         }
         return out;

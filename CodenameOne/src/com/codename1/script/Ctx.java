@@ -76,7 +76,7 @@ final class Ctx {
     }
 
     private static final long FREE_BYTES = 32 << 20;
-    private long made;
+    long made;
 
     /// Counts memory a script asked for. Copying is charged a small fraction of a step, which
     /// is right for its time and lets a script that keeps the copies fill the heap; past the
