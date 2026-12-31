@@ -1,4 +1,21 @@
 kind	group	function	fingerprint	reason
+apart	478b1b3155be	maven/cn1-app-kit/backend/src/main/java/com/codename1/appkit/server/security/AccountSecurity.java::withWebRedirect/3		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	478b1b3155be	scripts/bastion/backend/src/main/java/com/codenameone/examples/bastion/SecurityConfig.java::withWebRedirect/2		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	478b1b3155be	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::withWebRedirect/2		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	478b1b3155be	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::withWebRedirect/2		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	478b1b3155be	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::withWebRedirect/2		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	478b1b3155be	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::withWebRedirect/2		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	76d792866295	maven/cn1-app-kit/backend/src/main/java/com/codename1/appkit/server/security/AccountSecurity.java::sameOrigin/1		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	76d792866295	scripts/bastion/backend/src/main/java/com/codenameone/examples/bastion/SecurityConfig.java::sameOrigin/1		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	76d792866295	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::sameOrigin/1		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	76d792866295	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::sameOrigin/1		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	76d792866295	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::sameOrigin/1		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	76d792866295	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::sameOrigin/1		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	9319733e409f	maven/cn1-app-kit/backend/src/main/java/com/codename1/appkit/server/security/AccountSecurity.java::signIn/4		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	9319733e409f	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::signIn/3		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	9319733e409f	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::signIn/3		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	9319733e409f	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::signIn/3		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
+apart	9319733e409f	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::signIn/3		The app kit takes more redirect paths and an issuer that changes while the server runs; a sample has one of each, fixed
 exact	000caeabd33c	CodenameOne/src/com/codename1/presentation/OdpWriter.java::element/2		
 exact	000caeabd33c	CodenameOne/src/com/codename1/presentation/PptxWriter.java::element/2		
 exact	00c848f618bd	scripts/bazaar/common/src/main/java/com/codenameone/examples/bazaar/ui/Photos.java::picked/2		
@@ -1042,6 +1059,8 @@ exact	53d88f6b2a45	Ports/CLDC11/src/java/util/stream/StreamState.java::close/0
 exact	53d88f6b2a45	vm/JavaAPI/src/java/util/stream/StreamState.java::close/0		
 exact	540452421519	CodenameOne/src/com/codename1/io/gzip/Deflate.java::fillWindow/0		
 exact	540452421519	vm/JavaAPI/src/com/codename1/impl/zip/Deflate.java::fillWindow/0		
+exact	540e1ba60880	vm/backend/impl/javase/com/codename1/backend/Db.java::createParentDirectory/1		
+exact	540e1ba60880	vm/backend/impl/parparvm/com/codename1/backend/Db.java::createParentDirectory/1		
 exact	54334c538816	vm/ByteCodeTranslator/src/cn1_crypto_kernels_amalgamation.h::secp256k1_modinv64_normalize_62/3		
 exact	54334c538816	vm/ByteCodeTranslator/src/cn1_crypto_kernels_amalgamation.h::secp256k1_modinv64_normalize_62/3#2		
 exact	54453955e914	scripts/dash/backend/src/main/java/com/codenameone/examples/dash/social/Referrals.java::invite/1		
@@ -1418,12 +1437,6 @@ exact	75bf7e762f46	scripts/skirmish/backend/src/main/java/com/codenameone/exampl
 exact	7627a927e5eb	scripts/dash/common/src/main/java/com/codenameone/examples/dash/admin/Conditions.java::line/1		
 exact	7627a927e5eb	scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/admin/Conditions.java::line/1		
 exact	7627a927e5eb	scripts/splat/common/src/main/java/com/codenameone/examples/splat/admin/Conditions.java::line/1		
-exact	76d792866295	maven/cn1-app-kit/backend/src/main/java/com/codename1/appkit/server/security/AccountSecurity.java::sameOrigin/1		
-exact	76d792866295	scripts/bastion/backend/src/main/java/com/codenameone/examples/bastion/SecurityConfig.java::sameOrigin/1		
-exact	76d792866295	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::sameOrigin/1		
-exact	76d792866295	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::sameOrigin/1		
-exact	76d792866295	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::sameOrigin/1		
-exact	76d792866295	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::sameOrigin/1		
 exact	77adadb7ca46	Ports/CLDC11/src/java/util/stream/StreamState.java::abandon/1		
 exact	77adadb7ca46	vm/JavaAPI/src/java/util/stream/StreamState.java::abandon/1		
 exact	77b182b6ebd0	Ports/CLDC11/src/java/time/format/DateTimeFormatter.java::parseLocalizedOffset/2		
@@ -3518,12 +3531,6 @@ literals	468793962318	Ports/Android/src/com/codename1/impl/android/AndroidGraphi
 literals	468793962318	Ports/JavaSE/src/com/codename1/impl/javase/JavaSEGLDevice.java::beginRenderTarget/2		
 literals	46903befa864	Ports/LinuxPort/src/com/codename1/impl/linux/LinuxSecureStorage.java::setIfAbsent/2		
 literals	46903befa864	Ports/WindowsPort/src/com/codename1/impl/windows/WindowsSecureStorage.java::setIfAbsent/2		
-literals	478b1b3155be	maven/cn1-app-kit/backend/src/main/java/com/codename1/appkit/server/security/AccountSecurity.java::withWebRedirect/3		
-literals	478b1b3155be	scripts/bastion/backend/src/main/java/com/codenameone/examples/bastion/SecurityConfig.java::withWebRedirect/2		
-literals	478b1b3155be	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::withWebRedirect/2		
-literals	478b1b3155be	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::withWebRedirect/2		
-literals	478b1b3155be	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::withWebRedirect/2		
-literals	478b1b3155be	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::withWebRedirect/2		
 literals	47d2dd09f2ef	maven/design-import/src/main/java/com/codename1/designimport/Text.java::lower/1		
 literals	47d2dd09f2ef	scripts/bazaar/backend/src/main/java/com/codenameone/examples/bazaar/web/security/Ascii.java::lower/1		
 literals	495fbe29c89e	Ports/LinuxPort/src/com/codename1/impl/linux/LinuxImplementation.java::readResourceFully/1		
@@ -3732,11 +3739,6 @@ literals	9214726f882d	Ports/iOSPort/nativeSources/cn1_debugger.m::cn1_debugger_r
 literals	9214726f882d	Ports/iOSPort/nativeSources/cn1_debugger.m::cn1_debugger_register_static_accessor/2		
 literals	9274ce3a4a8a	CodenameOneDesigner/src/com/codename1/designer/AddThemeEntry.java::deriveMarginActionPerformed/1		
 literals	9274ce3a4a8a	CodenameOneDesigner/src/com/codename1/designer/AddThemeEntry.java::derivePaddingActionPerformed/1		
-literals	9319733e409f	maven/cn1-app-kit/backend/src/main/java/com/codename1/appkit/server/security/AccountSecurity.java::signIn/4		
-literals	9319733e409f	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::signIn/3		
-literals	9319733e409f	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::signIn/3		
-literals	9319733e409f	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::signIn/3		
-literals	9319733e409f	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::signIn/3		
 literals	933897bbf4ce	scripts/pulse/backend/src/main/java/com/codenameone/examples/pulse/account/Preferences.java::save/2		
 literals	933897bbf4ce	scripts/slate/backend/src/main/java/com/codenameone/examples/slate/account/Preferences.java::save/2		
 literals	94dbb854b2a9	scripts/bazaar/common/src/main/java/com/codenameone/examples/bazaar/pos/PosState.java::outbox/0		
@@ -4863,5 +4865,5 @@ sync	form-model-plain	Ports/JavaSE/src/com/codename1/impl/javase/FormModelWriter
 sync	form-model-plain	scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java::plain/1	9d2c9e156991	
 sync	form-model-text	Ports/JavaSE/src/com/codename1/impl/javase/FormModelWriter.java::text/1	7012e049b69b	
 sync	form-model-text	scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java::text/1	d683d83dd939	
-sync	form-model-value	Ports/JavaSE/src/com/codename1/impl/javase/FormModelWriter.java::value/1	f62d387fadaf	
-sync	form-model-value	scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java::value/1	2f8bb3692fcb	
+sync	form-model-value	Ports/JavaSE/src/com/codename1/impl/javase/FormModelWriter.java::value/1	c7bce75afdfa	
+sync	form-model-value	scripts/initializr/common/src/main/resources/skill/tools/DumpForm.java::value/1	c110063ca455	

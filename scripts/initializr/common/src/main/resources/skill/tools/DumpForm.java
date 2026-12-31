@@ -353,7 +353,7 @@ public class DumpForm {
         working("_tour", 0);
         final Object[] made = new Object[1];
         final Throwable[] err = new Throwable[1];
-        onEdt(() -> {
+        onEdt(() -> { // NOPMD IgnoredOutcome - made[0] is still null then, which is reported below
             try {
                 made[0] = Class.forName(cls).getDeclaredConstructor().newInstance();
             } catch (Throwable t) {
