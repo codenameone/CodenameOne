@@ -8734,7 +8734,7 @@ public class Component implements Animation, StyleListener, Editable {
                             } else {
                                 draggedMotionY = null;
                             }
-                            tensileDragEnabled = tVal;
+                            tensileDragEnabled = tVal; // NOPMD RestoreOutsideFinally - nothing in between runs foreign code
                         } else {
                             draggedMotionY = null;
                         }
@@ -8777,7 +8777,7 @@ public class Component implements Animation, StyleListener, Editable {
                             } else {
                                 draggedMotionX = null;
                             }
-                            tensileDragEnabled = tVal;
+                            tensileDragEnabled = tVal; // NOPMD RestoreOutsideFinally - nothing in between runs foreign code
                         } else {
                             draggedMotionX = null;
                         }

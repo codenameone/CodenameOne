@@ -304,6 +304,13 @@ class DocxFormatTest extends UITestBase {
                 new String[] {"x"})));
         assertThrows(IOException.class, () -> read(zip(new String[] {"word/document.xml"},
                 new String[] {"<w:document><w:body><w:p><w:r><w:t>unterminated"})));
+        // Elements in each other without end: a small file that would use up the stack.
+        StringBuilder deep = new StringBuilder("<w:document><w:body><w:p>");
+        for (int i = 0; i < 100000; i++) {
+            deep.append("<w:ins>");
+        }
+        assertThrows(IOException.class, () -> read(zip(new String[] {"word/document.xml"},
+                new String[] {deep.toString()})));
         // a merge chain that overlaps itself and runaway spans are clamped, not thrown
         String body = "<w:document xmlns:w=\"x\"><w:body><w:tbl><w:tr><w:tc><w:tcPr>"
                 + "<w:gridSpan w:val=\"99999\"/><w:vMerge w:val=\"restart\"/></w:tcPr><w:p/>"

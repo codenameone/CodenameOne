@@ -183,7 +183,7 @@ public class AndroidLocationPlayServiceManager extends com.codename1.location.Lo
                             }
                             PendingIntent pendingIntent = AndroidImplementation.getPendingIntent(context, 0,
                                     intent);
-                            inMemoryBackgroundLocationListener = AndroidLocationPlayServiceManager.this;
+                            inMemoryBackgroundLocationListener = AndroidLocationPlayServiceManager.this; // NOPMD LateCallback - made when missing, or set in the order of bind and clear
 
 
                             //LocationServices.FusedLocationApi.requestLocationUpdates(getmGoogleApiClient(), r, pendingIntent);
@@ -282,7 +282,7 @@ public class AndroidLocationPlayServiceManager extends com.codename1.location.Lo
 
                             //LocationServices.FusedLocationApi.removeLocationUpdates(getmGoogleApiClient(), pendingIntent);
                             removeLocationUpdates(context, pendingIntent);
-                            inMemoryBackgroundLocationListener = null;
+                            inMemoryBackgroundLocationListener = null; // NOPMD LateCallback - made when missing, or set in the order of bind and clear
                         } else {
                             //LocationServices.FusedLocationApi.removeLocationUpdates(getmGoogleApiClient(), AndroidLocationPlayServiceManager.this);
                             removeLocationUpdates(AndroidNativeUtil.getContext(), AndroidLocationPlayServiceManager.this);
@@ -545,7 +545,7 @@ public class AndroidLocationPlayServiceManager extends com.codename1.location.Lo
                             System.out.println("No permission");
                             return;
                         }
-                        geofencingClient = geofencingClient == null ? LocationServices.getGeofencingClient(AndroidNativeUtil.getContext().getApplicationContext()) :
+                        geofencingClient = geofencingClient == null ? LocationServices.getGeofencingClient(AndroidNativeUtil.getContext().getApplicationContext()) : // NOPMD LateCallback - made when missing, or set in the order of bind and clear
                                 geofencingClient;
                         geofencingClient.addGeofences(builder.build(), pendingIntent)
                                 .addOnSuccessListener(AndroidNativeUtil.getActivity(), new OnSuccessListener<Void>() {
@@ -599,7 +599,7 @@ public class AndroidLocationPlayServiceManager extends com.codename1.location.Lo
 
                         ArrayList<String> ids = new ArrayList<String>();
                         ids.add(id);
-                        geofencingClient = geofencingClient == null ? LocationServices.getGeofencingClient(AndroidNativeUtil.getContext().getApplicationContext()) :
+                        geofencingClient = geofencingClient == null ? LocationServices.getGeofencingClient(AndroidNativeUtil.getContext().getApplicationContext()) : // NOPMD LateCallback - made when missing, or set in the order of bind and clear
                                 geofencingClient;
                         geofencingClient.removeGeofences(ids);
                     }
@@ -677,7 +677,7 @@ public class AndroidLocationPlayServiceManager extends com.codename1.location.Lo
      */
     private GoogleApiClient getmGoogleApiClient() {
         if (mGoogleApiClient == null) {
-            mGoogleApiClient = new GoogleApiClient.Builder(AndroidNativeUtil.getContext())
+            mGoogleApiClient = new GoogleApiClient.Builder(AndroidNativeUtil.getContext()) // NOPMD LateCallback - made when missing, or set in the order of bind and clear
                     .addApi(LocationServices.API)
                     .addConnectionCallbacks(this)
                     .addOnConnectionFailedListener(this)

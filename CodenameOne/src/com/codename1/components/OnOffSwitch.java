@@ -498,23 +498,27 @@ public class OnOffSwitch extends Container implements ActionSource {
     public void setValue(boolean value) {
         boolean orig = animationLock;
         animationLock = true;
-        boolean fireEvent = this.value != value;
-        if (fireEvent) {
-            this.value = value;
-            if (button != null) {
-                button.setSelected(value);
-            }
-            fireOnOffActionEvent();
-            if (iosMode) {
-                repaint();
-            } else {
-                updateButton();
-                if (isInitialized()) {
-                    animateLayoutAndWait(150);
+        try {
+            boolean fireEvent = this.value != value;
+            if (fireEvent) {
+                this.value = value;
+                if (button != null) {
+                    button.setSelected(value);
+                }
+                fireOnOffActionEvent();
+                if (iosMode) {
+                    repaint();
+                } else {
+                    updateButton();
+                    if (isInitialized()) {
+                        animateLayoutAndWait(150);
+                    }
                 }
             }
+        } finally {
+            // A listener that throws must not leave the switch locked.
+            animationLock = orig;
         }
-        animationLock = orig;
     }
 
     /// {@inheritDoc}

@@ -704,10 +704,15 @@ public abstract class RenderElement extends Element {
         boolean wasRemarked = remarkedDuringLayout;
         inLayout = true;
         remarkedDuringLayout = false;
+        boolean laidOut = false;
         try {
             size = timedPerformLayout(constraints);
+            laidOut = true;
         } finally {
             inLayout = wasInLayout;
+            if (!laidOut) {
+                remarkedDuringLayout = wasRemarked;
+            }
         }
         // A box invalidated while it was being computed is not clean when it finishes.
         needsLayout = remarkedDuringLayout;

@@ -381,7 +381,7 @@ public final class SecureKeyboard extends Component {
             @Override
             public void run() {
                 if (field.getComponentForm() != f) { //NOPMD CompareObjectsWithEquals - same Form instance is the question
-                    showDeferred = false;
+                    showDeferred = false; // NOPMD LateCallback - one deferred show at a time
                     return;
                 }
                 if (f.getContentPane().getHeight() <= 0 && f.getWidth() > 0) {

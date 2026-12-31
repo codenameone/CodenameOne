@@ -1911,11 +1911,11 @@ public class Window extends Container implements TopLevelContainer {
             });
             return;
         }
-        pendingX = x;
-        pendingY = y;
+        pendingX = x; // NOPMD LateCallback - moves and sizes reach the EDT in the order asked
+        pendingY = y; // NOPMD LateCallback - moves and sizes reach the EDT in the order asked
         pendingPositionSet = true;
-        pendingWidth = w;
-        pendingHeight = h;
+        pendingWidth = w; // NOPMD LateCallback - moves and sizes reach the EDT in the order asked
+        pendingHeight = h; // NOPMD LateCallback - moves and sizes reach the EDT in the order asked
         // A move can land the window on a different display, so the cached monitor no
         // longer answers for it. Without this the cache stood until the port's
         // monitor-change callback arrived, and that callback is queued back to the
@@ -1958,8 +1958,8 @@ public class Window extends Container implements TopLevelContainer {
             // would hand the port the placeholder (0,0) as though the application had
             // chosen it, and every port then skips the window manager's own
             // placement -- which is the opposite of what this method promises.
-            pendingWidth = width;
-            pendingHeight = height;
+            pendingWidth = width; // NOPMD LateCallback - moves and sizes reach the EDT in the order asked
+            pendingHeight = height; // NOPMD LateCallback - moves and sizes reach the EDT in the order asked
             return;
         }
         Rectangle current = getWindowBounds();
@@ -4750,7 +4750,7 @@ public class Window extends Container implements TopLevelContainer {
         // check who owns the keyboard as they run, and by now the top dialog may have
         // closed itself -- so the one it uncovered would answer a release whose press
         // it never saw.
-        keyDispatchScope = scopeAtRelease;
+        keyDispatchScope = scopeAtRelease; // NOPMD StaleAfterCallback - the scope that took the press, see above
         keyDispatchActive = true;
         try {
             fireKeyEvent(keyCode);

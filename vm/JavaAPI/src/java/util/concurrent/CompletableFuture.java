@@ -100,7 +100,7 @@ public class CompletableFuture<T> implements Future<T>, CompletionStage<T> {
         Waiting ordered = null;
         while (head != null && head != RELEASED) {
             Waiting next = head.next;
-            head.next = ordered;
+            head.next = ordered; // NOPMD LateCallback - a chain that only its caller holds yet
             ordered = head;
             head = next;
         }

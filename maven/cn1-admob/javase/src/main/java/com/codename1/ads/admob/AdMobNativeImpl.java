@@ -78,7 +78,7 @@ public class AdMobNativeImpl implements AdMobNative {
         CN.callSerially(new Runnable() {
             @Override
             public void run() {
-                fs.loaded = true;
+                fs.loaded = true; // NOPMD LateCallback - simulated ad, loaded before it can show
                 AdMobCallback.fire(handle, AdMobCallback.LOADED, 0, null, null, 0);
             }
         });

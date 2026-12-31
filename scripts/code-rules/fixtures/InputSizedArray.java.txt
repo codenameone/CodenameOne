@@ -1,0 +1,35 @@
+class Frames {
+    private static final int MAX = 1 << 20;
+
+    byte[] direct(java.io.DataInputStream in) throws java.io.IOException {
+        return new byte[in.readInt()]; // BAD
+    }
+
+    byte[] signOnly(java.io.DataInputStream in) throws java.io.IOException {
+        int n = in.readInt();
+        if (n < 0) {
+            throw new java.io.IOException("negative");
+        }
+        return new byte[n]; // BAD
+    }
+
+    byte[] otherOfThatName(java.io.DataInputStream in, int[] all) throws java.io.IOException {
+        for (int k = 0; k < all.length; k++) {
+            all[k] = 0;
+        }
+        int k = in.readInt();
+        return new byte[k]; // BAD
+    }
+
+    byte[] right(java.io.DataInputStream in) throws java.io.IOException {
+        int n = in.readInt();
+        if (n < 0 || n > MAX) {
+            throw new java.io.IOException("too large");
+        }
+        return new byte[n];
+    }
+
+    byte[] mine(java.util.List<?> all) {
+        return new byte[all.size()];
+    }
+}

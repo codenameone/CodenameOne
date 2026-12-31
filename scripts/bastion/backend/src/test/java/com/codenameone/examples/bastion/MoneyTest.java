@@ -730,7 +730,7 @@ class MoneyTest {
         c.token = aged(fresh, 30);
         String withPassword = "{\"password\":\"" + PASSWORD + "\"}";
         assertEquals(403, c.send(json("/api/account/mfa/totp", withPassword)).getStatus());
-        c.token = fresh;
+        c.token = fresh; // NOPMD RestoreOutsideFinally - the customer is of this test alone
         // Fresh but password-only: the password has to come with it.
         assertEquals(403, c.send(json("/api/account/mfa/totp", "{}")).getStatus());
         MockResponse started = c.send(json("/api/account/mfa/totp", withPassword));

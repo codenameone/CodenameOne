@@ -1,0 +1,40 @@
+class Tabs {
+    private Object selected;
+    private Object shown;
+
+    void setSelected(Object s) {
+        selected = s;
+    }
+
+    void close() {
+        Object tab = selected;
+        fireClosing(tab);
+        remove(tab); // BAD
+    }
+
+    void right() {
+        Object tab = selected;
+        fireClosing(tab);
+        tab = selected;
+        remove(tab);
+    }
+
+    void otherBranch(boolean first) {
+        Object tab = selected;
+        if (first) {
+            fireClosing(tab);
+        } else {
+            remove(tab);
+        }
+    }
+
+    void neverChanged() {
+        Object tab = shown;
+        fireClosing(tab);
+        remove(tab);
+    }
+
+    void fireClosing(Object t) { }
+
+    void remove(Object t) { }
+}

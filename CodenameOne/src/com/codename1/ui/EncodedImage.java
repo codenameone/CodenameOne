@@ -525,10 +525,10 @@ public class EncodedImage extends Image {
                             @Override
                             public void run() {
                                 if (locked > 0) {
-                                    hardCache = i;
+                                    hardCache = i; // NOPMD LateCallback - the same bytes decode to the same image
                                 }
-                                cache = Display.getInstance().createSoftWeakRef(i);
-                                placeholder = null;
+                                cache = Display.getInstance().createSoftWeakRef(i); // NOPMD LateCallback - the same bytes decode to the same image
+                                placeholder = null; // NOPMD LateCallback - the same bytes decode to the same image
                                 // Every top level, not just the current form: an image
                                 // decoded asynchronously has no idea where it is being
                                 // displayed, and this is the only notification that its
@@ -536,8 +536,8 @@ public class EncodedImage extends Image {
                                 // it blank in every window -- and threw when no form was
                                 // showing at all.
                                 Display.getInstance().repaintTopLevels();
-                                width = i.getWidth();
-                                height = i.getHeight();
+                                width = i.getWidth(); // NOPMD LateCallback - the same bytes decode to the same image
+                                height = i.getHeight(); // NOPMD LateCallback - the same bytes decode to the same image
                             }
                         });
                     } catch (Exception err) {

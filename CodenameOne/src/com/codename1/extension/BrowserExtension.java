@@ -130,7 +130,7 @@ public final class BrowserExtension {
             if (v == null || b != bridgeInternal()) { //NOPMD CompareObjectsWithEquals - identity of the bridge is the question
                 return null;
             }
-            version = v;
+            version = v; // NOPMD LateCallback - both are the version that is installed
         }
         return v;
     }

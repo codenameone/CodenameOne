@@ -1768,7 +1768,7 @@ public class Dialog extends Form implements AbstractDialog {
     private void cancelTimeoutClock() {
         if (timeoutClock != null) {
             timeoutClock.cancel();
-            timeoutClock = null;
+            timeoutClock = null; // NOPMD LateCallback - ends the showing that is up, and once only
         }
     }
 
@@ -2360,8 +2360,8 @@ public class Dialog extends Form implements AbstractDialog {
             // had no painter would otherwise keep the no-op one for good, and every
             // later showing of it would paint no background at all.
             getStyle().setBgPainter(savedBgPainter);
-            savedBgPainter = null;
-            savedBgPainterValid = false;
+            savedBgPainter = null; // NOPMD LateCallback - ends the showing that is up, and once only
+            savedBgPainterValid = false; // NOPMD LateCallback - ends the showing that is up, and once only
         }
     }
 
@@ -2558,7 +2558,7 @@ public class Dialog extends Form implements AbstractDialog {
                 host.removeKeyListener(wrapper.keyCode, wrapper);
             }
         }
-        hostedKeyListeners = null;
+        hostedKeyListeners = null; // NOPMD LateCallback - ends the showing that is up, and once only
     }
 
     /// The wrappers this dialog put on its host, so they can be taken off again.
@@ -2676,7 +2676,7 @@ public class Dialog extends Form implements AbstractDialog {
         if (!nativeTitleHidden) {
             return;
         }
-        nativeTitleHidden = false;
+        nativeTitleHidden = false; // NOPMD LateCallback - ends the showing that is up, and once only
         getTitleArea().setVisible(titleAreaWasVisible);
         getTitleComponent().setVisible(titleComponentWasVisible);
     }
@@ -2804,7 +2804,7 @@ public class Dialog extends Form implements AbstractDialog {
         Window closing = nativeWindow;
         unpublishKeyListeners(closing);
         closing.removeKeyInputScope(this);
-        nativeWindow = null;
+        nativeWindow = null; // NOPMD LateCallback - ends the showing that is up, and once only
         // The window can die without the dialog having asked -- an owner disposing its
         // children, the desktop shutting down, someone calling dispose() on what
         // getNativeWindow() handed them. The dialog is over either way, and leaving the

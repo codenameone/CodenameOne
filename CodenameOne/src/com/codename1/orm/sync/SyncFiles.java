@@ -633,8 +633,8 @@ public final class SyncFiles {
                     }
                     over = true;
                     if (code == 0) {
-                        code = status;
-                        reason = message;
+                        code = status; // NOPMD LateCallback - only while no status is known
+                        reason = message; // NOPMD LateCallback - only while no status is known
                     }
                     moved(Transfer.this);
                 }

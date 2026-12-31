@@ -874,7 +874,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                 }
             }
             int afterFrom = position;
-            position = start;
+            position = start; // NOPMD RestoreOutsideFinally - a query that does not parse is thrown away
             boolean distinct = false;
             List<Expr> selections = new ArrayList<Expr>();
             if (take("SELECT")) {
@@ -916,7 +916,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                     onConditions[i] = condition(on);
                 }
             }
-            position = afterFrom;
+            position = afterFrom; // NOPMD RestoreOutsideFinally - a query that does not parse is thrown away
             Expr predicate = take("WHERE") ? rowCondition() : null;
             if (predicate != null && hasAggregate(predicate)) {
                 throw error("Aggregate functions are not allowed in WHERE");
@@ -1141,7 +1141,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             rootName = identifier(peek()) && !clause(peek()) ? next() : entity.substring(entity.lastIndexOf('.') + 1);
             aliases.put(rootName, new Alias(root, ""));
         }
-        private Expr expression() {
+        private Expr expression() { // NOPMD UnboundedRecursion - the query is written by the application
             return or();
         }
         private Expr or() {
@@ -1678,7 +1678,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
                         args.add(expression());
                     } while (take(","));
                 }
-                rows = before;
+                rows = before; // NOPMD RestoreOutsideFinally - a query that does not parse is thrown away
                 expect(")");
                 validateFunction(function, args, distinct);
                 StringBuilder sql = new StringBuilder(session.functionName(function)).append('(').append(distinct ? "DISTINCT " : "");
@@ -2352,7 +2352,7 @@ public final class JpqlQueryImpl<T> implements com.codename1.orm.session.JpqlQue
             boolean before = rows;
             rows = true;
             Expr result = expression();
-            rows = before;
+            rows = before; // NOPMD RestoreOutsideFinally - a query that does not parse is thrown away
             return result;
         }
         private String condition(Expr value) {

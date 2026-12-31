@@ -261,6 +261,10 @@ public final class Workouts {
                             .addCollectedType(HealthDataType.HEART_RATE);
                     Health.getInstance().getWorkouts().startSession(config)
                             .onResult((workout, failed) -> {
+                                if (recordingClass != session) { // NOPMD CompareObjectsWithEquals - this start or a later one
+                                    // The class was stopped before the session was there. It has not started.
+                                    return;
+                                }
                                 if (failed != null || workout == null) {
                                     pairStrap(null);
                                     return;
@@ -288,6 +292,7 @@ public final class Workouts {
                             return;
                         }
                         stopScan();
+                        final SessionDto forClass = recordingClass;
                         SensorSessionOptions options = new SensorSessionOptions()
                                 .setAutoReconnect(true);
                         if (workout != null) {
@@ -298,7 +303,8 @@ public final class Workouts {
                                     if (failed != null || connected == null) {
                                         return;
                                     }
-                                    if (recordingClass == null) {
+                                    if (recordingClass != forClass) {
+                                        // That class is over, and the strap was opened for its workout.
                                         connected.stop();
                                         return;
                                     }
@@ -380,8 +386,8 @@ public final class Workouts {
 
     private static void finish(WorkoutDto workout) {
         final Progress told = progress;
-        recordingClass = null;
-        progress = null;
+        recordingClass = null; // NOPMD LateCallback - startClass() refuses until this ran
+        progress = null; // NOPMD LateCallback - startClass() refuses until this ran
         Api.engagement().addWorkout(workout, Net.to(posted -> {
             if (told != null) {
                 told.ended(posted, null);

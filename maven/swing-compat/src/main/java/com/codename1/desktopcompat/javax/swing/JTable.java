@@ -1928,7 +1928,7 @@ public class JTable extends JComponent implements Accessible, TableModelListener
             ((JTextComponent) c).setText(typed);
         }
         c.requestFocus();
-        com.codename1.ui.Component peer = c.cn1PeerOrNull();
+        com.codename1.ui.Component peer = c.cn1PeerOrNull(); // NOPMD StaleAfterCallback - the editor the key was typed into
         if (peer instanceof com.codename1.ui.TextArea && peer.getComponentForm() != null && CellTheme.touch()) {
             ((com.codename1.ui.TextArea) peer).startEditingAsync();
         }

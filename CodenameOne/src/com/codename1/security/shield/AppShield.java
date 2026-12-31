@@ -496,7 +496,7 @@ public final class AppShield {
                     return;
                 }
                 rememberAttachedHeader(request, header, token.getValue());
-                request.addRequestHeader(header, token.getValue());
+                request.addRequestHeader(header, token.getValue()); // NOPMD SecretFollowsRedirect - the shield takes it off again before a redirect
                 return;
             }
             failOrContinue(policy, new ShieldException(

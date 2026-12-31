@@ -449,7 +449,7 @@ class SimulatorWidgets implements JavaSEWidgetBridge.Listener {
         if (activityTimer != null && activityTimer.isRunning()) {
             return;
         }
-        activityTimer = new Timer((int) Math.max(50, nextTickMillis - now),
+        activityTimer = new Timer((int) Math.max(50, nextTickMillis - now), // NOPMD LateCallback - returns above while a timer runs
                 new java.awt.event.ActionListener() {
                     @Override
                     public void actionPerformed(java.awt.event.ActionEvent e) {

@@ -682,16 +682,16 @@ public final class SyncServer {
                 }
                 return apply(session, user, uid, transaction, ops, room);
             } catch (Refusal refusal) {
-                room.left = left;
+                room.left = left; // NOPMD RestoreOutsideFinally - each way out of the attempt restores it
                 return refused(session, user, uid, refusal.getMessage(), refusal.recorded);
             } catch (IOException error) {
                 if (!ops.isWorthAnother(error, attempt, session.models())) {
-                    room.left = left;
+                    room.left = left; // NOPMD RestoreOutsideFinally - each way out of the attempt restores it
                     return failed(session, user, uid, error, ops.begun);
                 }
             } catch (RuntimeException error) {
                 if (!ops.isWorthAnother(error, attempt, session.models())) {
-                    room.left = left;
+                    room.left = left; // NOPMD RestoreOutsideFinally - each way out of the attempt restores it
                     return failed(session, user, uid, error, ops.begun);
                 }
             } finally {

@@ -401,7 +401,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_BYTE_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        byte[] b = new byte[size];
+                        byte[] b = new byte[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readByte();
                         }
@@ -413,7 +413,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_CHAR_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        char[] b = new char[size];
+                        char[] b = new char[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readChar();
                         }
@@ -425,7 +425,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_SHORT_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        short[] b = new short[size];
+                        short[] b = new short[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readShort();
                         }
@@ -437,7 +437,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_INT_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        int[] b = new int[size];
+                        int[] b = new int[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readInt();
                         }
@@ -449,7 +449,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_LONG_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        long[] b = new long[size];
+                        long[] b = new long[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readLong();
                         }
@@ -461,7 +461,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_DOUBLE_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        double[] b = new double[size];
+                        double[] b = new double[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readDouble();
                         }
@@ -473,7 +473,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_FLOAT_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        float[] b = new float[size];
+                        float[] b = new float[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readFloat();
                         }
@@ -485,7 +485,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_BOOLEAN_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        boolean[] b = new boolean[size];
+                        boolean[] b = new boolean[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readBoolean();
                         }
@@ -497,7 +497,7 @@ public abstract class WebServiceProxyCall {
                 case TYPE_STRING_ARRAY: {
                     int size = dis.readInt();
                     if (size > -1) {
-                        String[] b = new String[size];
+                        String[] b = new String[size]; // NOPMD InputSizedArray - the answer of the application's own server
                         for (int iter = 0; iter < size; iter++) {
                             b[iter] = dis.readUTF();
                         }

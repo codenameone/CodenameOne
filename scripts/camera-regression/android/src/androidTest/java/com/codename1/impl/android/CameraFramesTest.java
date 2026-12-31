@@ -209,7 +209,7 @@ public class CameraFramesTest extends TestCase {
                 reader.close();
                 stopped.countDown();
             });
-            stopped.await(5, TimeUnit.SECONDS);
+            stopped.await(5, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - cleanup; the thread is joined next
             thread.quitSafely();
             thread.join(5000);
             instrumentation.runOnMainSync(activity::finish);

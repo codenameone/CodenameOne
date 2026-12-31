@@ -3400,10 +3400,10 @@ public class CertificateWizard extends Lifecycle {
     }
 
     private void showPageMessage(String message, boolean warn, String actionText, Runnable action) {
-        pageMessage = message == null || message.trim().isEmpty() ? "The request failed. Try again later." : message;
+        pageMessage = message == null || message.trim().isEmpty() ? "The request failed. Try again later." : message; // NOPMD LateCallback - the answer to the request just made
         pageMessageWarn = warn;
-        pageMessageActionText = actionText;
-        pageMessageAction = action;
+        pageMessageActionText = actionText; // NOPMD LateCallback - the answer to the request just made
+        pageMessageAction = action; // NOPMD LateCallback - the answer to the request just made
         renderPageMessage();
     }
 

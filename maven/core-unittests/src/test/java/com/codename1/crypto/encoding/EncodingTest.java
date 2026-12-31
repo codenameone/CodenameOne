@@ -362,4 +362,33 @@ class EncodingTest {
         assertThrows(IllegalArgumentException.class, () -> Rlp.encode("string"));
         assertThrows(IllegalArgumentException.class, () -> Rlp.encodeLong(-1));
     }
+
+    /** Each level costs the sender one to four bytes, so the depth is the sender's to choose. */
+    @Test
+    void rlpNestedWithoutEndIsRefused() {
+        byte[] deep = {(byte) 0xc0};
+        for (int i = 0; i < 20000; i++) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            int n = deep.length;
+            if (n < 56) {
+                out.write(0xc0 + n);
+            } else if (n < 256) {
+                out.write(0xf8);
+                out.write(n);
+            } else if (n < 65536) {
+                out.write(0xf9);
+                out.write(n >> 8);
+                out.write(n);
+            } else {
+                out.write(0xfa);
+                out.write(n >> 16);
+                out.write(n >> 8);
+                out.write(n);
+            }
+            out.write(deep, 0, n);
+            deep = out.toByteArray();
+        }
+        final byte[] sent = deep;
+        assertThrows(IllegalArgumentException.class, () -> com.codename1.crypto.encoding.Rlp.decode(sent));
+    }
 }

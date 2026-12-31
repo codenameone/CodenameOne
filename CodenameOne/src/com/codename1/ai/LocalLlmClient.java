@@ -364,7 +364,7 @@ public final class LocalLlmClient extends LlmClient {
         }
         if (handle == 0) {
             String path = modelPath.startsWith("file://") ? modelPath.substring(7) : modelPath;
-            handle = impl.open(path, contextSize, gpuLayers, threads);
+            handle = impl.open(path, contextSize, gpuLayers, threads); // NOPMD LateCallback - one worker thread, in the order asked
             if (handle == 0) {
                 String err = impl.getLastError(0);
                 throw failure("Could not load " + modelPath

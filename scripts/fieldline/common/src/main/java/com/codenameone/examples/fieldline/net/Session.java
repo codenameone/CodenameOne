@@ -580,7 +580,7 @@ public final class Session {
             setAuthorizer(RequestAuthorizer.NONE);
             // A silent request tells of a lost connection here and nowhere else.
             addExceptionListener(failed -> {
-                status = 0;
+                status = 0; // NOPMD LateCallback - this request failed; its own status
                 report();
             });
         }

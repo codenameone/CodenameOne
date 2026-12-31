@@ -110,7 +110,7 @@ public final class LiveRegion implements AutoCloseable {
 
     /// Prints `text` above the region and redraws the region under it.
     public void println(String text) {
-        acquire(true);
+        acquire(true); // NOPMD IgnoredOutcome - with true it returns once it has it
         try {
             if (!live) {
                 term.write(text + "\n");
@@ -133,7 +133,7 @@ public final class LiveRegion implements AutoCloseable {
 
     /// Erases the region from the screen, leaving the cursor where it began.
     public void clear() {
-        acquire(true);
+        acquire(true); // NOPMD IgnoredOutcome - with true it returns once it has it
         try {
             if (live && drawn > 0) {
                 StringBuilder sb = new StringBuilder();
@@ -158,7 +158,7 @@ public final class LiveRegion implements AutoCloseable {
     /// cursor. Off a terminal, prints the last lines.
     @Override
     public void close() {
-        acquire(true);
+        acquire(true); // NOPMD IgnoredOutcome - with true it returns once it has it
         try {
             if (closed) {
                 return;

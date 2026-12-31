@@ -982,8 +982,9 @@ public final class BoardForm implements Nav.Home {
             if (alone) {
                 proposed = null;
             }
-            moveSheet(j, techId, start, check);
-            if (alone) {
+            try {
+                moveSheet(j, techId, start, check);
+            } finally {
                 proposed = there;
             }
         }, (status, message) -> {

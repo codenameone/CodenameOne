@@ -383,7 +383,7 @@ public final class OtlpMetricExporter implements MetricReader {
                 exports++;
                 if (status < 200 || status >= 300) {
                     failures++;
-                    lastError = "the collector answered " + status;
+                    lastError = "the collector answered " + status; // NOPMD LateCallback - the latest failure is the one to show
                     return false;
                 }
             }

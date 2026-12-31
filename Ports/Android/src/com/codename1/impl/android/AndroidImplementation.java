@@ -5123,8 +5123,8 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
                 public void onServiceDisconnected(ComponentName name) {
 
-                    background = null;
-                    backgroundMediaServiceConnection = null;
+                    background = null; // NOPMD LateCallback - Android tells of one connection in order
+                    backgroundMediaServiceConnection = null; // NOPMD LateCallback - Android tells of one connection in order
                 }
 
                 public void onServiceConnected(ComponentName name, IBinder service) {
@@ -16802,6 +16802,16 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     class CodeScannerImpl extends CodeScanner implements IntentResultListener {
         private ScanResult callback;
 
+        /** Lets go of the callback before it is told: it may start the next scan. */
+        private void failed(ScanResult asked) {
+            if (callback == asked) {
+                callback = null;
+            }
+            if (asked != null) {
+                asked.scanError(-1, "no scan app");
+            }
+        }
+
         @Override
         public void scanQRCode(ScanResult callback) {
             if (getActivity() == null) {
@@ -16813,14 +16823,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             this.callback = callback;
             IntentIntegrator in = new IntentIntegrator(getActivity());
             if(!in.initiateScan(IntentIntegrator.QR_CODE_TYPES, "QR_CODE_MODE")){
+                final ScanResult asked = callback;
                 // restore old activity handling
                 Display.getInstance().callSerially(new Runnable() {
                     @Override
                     public void run() {
-                        if(CodeScannerImpl.this != null && CodeScannerImpl.this.callback != null) {
-                            CodeScannerImpl.this.callback.scanError(-1, "no scan app");
-                            CodeScannerImpl.this.callback = null;
-                        }
+                        failed(asked);
                     }
                 });
 
@@ -16850,12 +16858,12 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
             }
 
             if(!in.initiateScan(types, "ONE_D_MODE")){
+                final ScanResult asked = callback;
                 // restore old activity handling
                 Display.getInstance().callSerially(new Runnable() {
                     @Override
                     public void run() {
-                        CodeScannerImpl.this.callback.scanError(-1, "no scan app");
-                        CodeScannerImpl.this.callback = null;
+                        failed(asked);
                     }
                 });
 

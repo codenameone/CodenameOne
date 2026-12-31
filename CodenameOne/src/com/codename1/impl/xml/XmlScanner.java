@@ -44,6 +44,9 @@ public final class XmlScanner {
     public static final long MAX_DOCUMENT = 256L * 1024 * 1024;
     /// The longest text or attribute value, far past the 32,767 characters a cell holds.
     public static final int MAX_TEXT = 4 * 1024 * 1024;
+    /// The elements that may be open at a time. The readers follow the nesting by calling themselves,
+    /// and a file of a few kilobytes can nest deep enough to run out of stack.
+    public static final int MAX_DEPTH = 500;
     private final long[] budget;
     private int depth;
     private final Reader in;
@@ -156,6 +159,9 @@ public final class XmlScanner {
             name = readName(c);
             readAttributes();
             depth++;
+            if (depth > MAX_DEPTH) {
+                throw new IOException("The file nests deeper than " + MAX_DEPTH + " elements");
+            }
             return START; //NOPMD AvoidBranchingStatementAsLastInLoop - the loop only repeats past comments and declarations
         }
     }

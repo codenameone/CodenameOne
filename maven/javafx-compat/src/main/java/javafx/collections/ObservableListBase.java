@@ -127,7 +127,7 @@ public abstract class ObservableListBase<E> extends AbstractList<E> implements O
     protected final void fireChange(ListChangeListener.Change<? extends E> change) {
         ListenerSet<ListChangeListener<? super E>> current = listeners;
         ListenerSet.fireInvalidation(current, this);
-        List<ListChangeListener<? super E>> targets = ListenerSet.changeListeners(current);
+        List<ListChangeListener<? super E>> targets = ListenerSet.changeListeners(current); // NOPMD StaleAfterCallback - an event goes to who listened when it was fired
         for (int i = 0; i < targets.size(); i++) {
             change.reset();
             ((ListChangeListener) targets.get(i)).onChanged(change);

@@ -1340,7 +1340,7 @@ private void screens() throws Exception {
         Thread.sleep(800);
         ws.sendText("{\"op\":\"send\",\"ref\":\"2\",\"body\":\"Also, can I pick it up at the Portland store?\"}",
                 true).get();
-        acked.await(10, java.util.concurrent.TimeUnit.SECONDS);
+        acked.await(10, java.util.concurrent.TimeUnit.SECONDS); // NOPMD IgnoredOutcome - sets the scene; the tour asserts what it shows
         ws.sendClose(java.net.http.WebSocket.NORMAL_CLOSURE, "").get();
     }
 

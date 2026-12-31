@@ -200,7 +200,7 @@ public abstract class Purchase {
                     // iOS a storage entry of the wrong type would be used as a List
                     Object stored = Storage.getInstance().readObject(RECEIPTS_KEY);
                     if (stored instanceof List) {
-                        receipts = (List<Receipt>) stored;
+                        receipts = (List<Receipt>) stored; // NOPMD LateCallback - loaded when missing
                     } else {
                         if (stored != null) {
                             Log.p("Ignoring " + RECEIPTS_KEY + " of unexpected type "

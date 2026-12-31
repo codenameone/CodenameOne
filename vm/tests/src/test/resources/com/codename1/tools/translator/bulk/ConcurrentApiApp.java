@@ -275,7 +275,7 @@ public class ConcurrentApiApp {
             f.get();
         }
         pool.shutdown();
-        pool.awaitTermination(30, TimeUnit.SECONDS);
+        pool.awaitTermination(30, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - the printed results show a missing task
         out("chm", new TreeMap<String, Integer>(map));
         out("putIfAbsent", map.putIfAbsent("k0", -1) + "/" + map.putIfAbsent("new", 5));
         out("replace", map.replace("new", 5, 6) + "/" + map.get("new"));

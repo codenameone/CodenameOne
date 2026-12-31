@@ -139,7 +139,8 @@ public final class Json {
     }
 
     public static Object decode(String s) {
-        int[] pos = {0};
+        // The position, and how deep the value there is nested.
+        int[] pos = {0, 0};
         Object v = value(s, pos);
         skip(s, pos);
         if (pos[0] != s.length()) {
@@ -154,7 +155,18 @@ public final class Json {
         }
     }
 
+    private static final int MAX_DEPTH = 200;
+
     private static Object value(String s, int[] p) {
+        if (++p[1] > MAX_DEPTH) {
+            throw LuaError.rt("Can't parse JSON: nested too deeply");
+        }
+        Object v = nested(s, p);
+        p[1]--;
+        return v;
+    }
+
+    private static Object nested(String s, int[] p) {
         skip(s, p);
         if (p[0] >= s.length()) {
             throw LuaError.rt("Can't parse JSON");

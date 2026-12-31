@@ -84,7 +84,7 @@ public class TestExecuter {
                         main.getClass().getMethod("init", Object.class).invoke(main, (Object)null);
                         main.getClass().getMethod("start").invoke(main);
                     } catch(Exception err) {
-                        failed = true;
+                        failed = true; // NOPMD LateCallback - the caller waits for it
                         TestReporting.getInstance().logException(err);
                     }
                 }
@@ -99,7 +99,7 @@ public class TestExecuter {
                                 TestReporting.getInstance().startingTestCase(test.getClass().getName());
                                 test.prepare();
                                 TestReporting.getInstance().logMessage("Test prepared for execution on EDT");
-                                failed = !test.runTest();
+                                failed = !test.runTest(); // NOPMD LateCallback - the caller waits for it
                                 test.cleanup();
                             } catch(Exception err) {
                                 failed = true;

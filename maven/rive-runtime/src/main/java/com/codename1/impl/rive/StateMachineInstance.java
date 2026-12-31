@@ -1394,7 +1394,7 @@ public class StateMachineInstance {
             } else {
                 transitionCompleted = false;
             }
-            from = outState;
+            from = outState; // NOPMD StaleAfterCallback - the state this transition leaves
             if (!transitionCompleted) {
                 buildAnimationResetForTransition();
             }

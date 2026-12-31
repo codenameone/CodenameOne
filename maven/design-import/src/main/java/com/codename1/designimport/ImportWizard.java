@@ -554,7 +554,7 @@ public final class ImportWizard {
 
     /// Puts one screen in the session and runs the import on it.
     boolean scope(Screen s) {
-        active = s;
+        active = s; // NOPMD LateCallback - the wizard shows one screen at a time
         return ok(service.call("options", scopeOptions(s, packageName.getText().trim()))) && ok(service.call("run", null));
     }
 

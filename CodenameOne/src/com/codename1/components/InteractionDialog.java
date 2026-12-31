@@ -569,7 +569,7 @@ public class InteractionDialog extends Container implements AbstractDialog {
         if (!nativeTitleHidden) {
             return;
         }
-        nativeTitleHidden = false;
+        nativeTitleHidden = false; // NOPMD LateCallback - ends the showing that is up, and once only
         titleArea.setVisible(titleAreaWasVisible);
         title.setVisible(titleWasVisible);
     }
@@ -598,8 +598,8 @@ public class InteractionDialog extends Container implements AbstractDialog {
         if (nativeWindow == null) {
             return;
         }
-        nativeWindow = null;
-        disposed = true;
+        nativeWindow = null; // NOPMD LateCallback - ends the showing that is up, and once only
+        disposed = true; // NOPMD LateCallback - ends the showing that is up, and once only
         // This showing is over too, and it did not come through dispose(): the window
         // was disposed from outside -- an owner cascade, getNativeWindow().dispose(), or
         // a modal window being hidden. The clock outlives the window it was armed
@@ -2115,7 +2115,7 @@ public class InteractionDialog extends Container implements AbstractDialog {
             // cancel() discards the scheduled task and lets the timer thread exit; there
             // is nothing else on this timer, so there is nothing left to purge.
             timeoutClock.cancel();
-            timeoutClock = null;
+            timeoutClock = null; // NOPMD LateCallback - ends the showing that is up, and once only
         }
     }
 

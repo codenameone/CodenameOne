@@ -93,9 +93,9 @@ public abstract class AsyncFrame<T> implements Runnable {
             public void run() {
                 Throwable err = f.completedError();
                 if (err != null) {
-                    $e = err;
+                    $e = err; // NOPMD LateCallback - the frame waits for one future at a time
                 } else {
-                    $v = f.completedValue();
+                    $v = f.completedValue(); // NOPMD LateCallback - the frame waits for one future at a time
                 }
                 if (queued || f.resumeInline) {
                     AsyncFrame.this.run();

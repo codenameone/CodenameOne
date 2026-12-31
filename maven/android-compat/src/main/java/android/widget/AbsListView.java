@@ -812,7 +812,7 @@ public abstract class AbsListView extends AdapterView<ListAdapter> {
     private void unpress() {
         if (mPressedChild != null) {
             mPressedChild.setPressed(false);
-            mPressedChild = null;
+            mPressedChild = null; // NOPMD LateCallback - only ends the pressed look, up to a moment early
             invalidate();
         }
     }

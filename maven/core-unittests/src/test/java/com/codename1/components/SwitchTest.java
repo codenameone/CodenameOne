@@ -177,4 +177,21 @@ class SwitchTest extends UITestBase {
                         + "form never reports itself idle, so the event dispatch thread "
                         + "cannot sleep and the finished branch runs on every frame");
     }
+
+    /** The lock is what keeps a finger from moving the thumb; left on, the switch is dead. */
+    @FormTest
+    void aListenerThatThrowsLeavesTheSwitchUsable() throws Exception {
+        Switch sw = new Switch();
+        sw.addChangeListener(evt -> {
+            throw new IllegalStateException("listener");
+        });
+        try {
+            sw.setValue(true);
+        } catch (IllegalStateException expected) {
+            // Whether the dispatcher passes it on is not the point here.
+        }
+        java.lang.reflect.Field lock = Switch.class.getDeclaredField("animationLock");
+        lock.setAccessible(true);
+        assertFalse(lock.getBoolean(sw));
+    }
 }

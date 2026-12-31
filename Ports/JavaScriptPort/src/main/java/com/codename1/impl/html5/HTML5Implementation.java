@@ -4875,7 +4875,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 JavaScriptRenderQueueCoordinator.beginFrame(new JavaScriptRenderQueueCoordinator.GraphicsLock() {
                     @Override
                     public void setGraphicsLocked(boolean locked) {
-                        graphicsLocked = locked;
+                        graphicsLocked = locked; // NOPMD LateCallback - held and let go inside one drain on the EDT
                     }
                 }, pendingDisplay);
 
@@ -13656,7 +13656,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
         // form it was not unwinding towards.
         int outstanding = pendingTraversalEntries;
         current.dispatchCommand(back, new ActionEvent(back));
-        awaitBackOutcome(current, outstanding,
+        awaitBackOutcome(current, outstanding, // NOPMD StaleAfterCallback - the count from before, see above
                 System.currentTimeMillis() + BACK_OUTCOME_TIMEOUT_MILLIS);
         // Nothing is pushed to replace the entry that was just popped. Every form show pushes
         // one, so the history depth already tracks the navigation depth: popping one entry and

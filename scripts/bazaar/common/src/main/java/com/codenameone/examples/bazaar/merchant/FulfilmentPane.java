@@ -78,6 +78,8 @@ final class FulfilmentPane extends MerchantPane {
     private String movingFrom;
     private boolean busy;
     private UITimer pending;
+    /// Counts what is asked for the board, so that an older answer is known as one.
+    private int asked;
 
     FulfilmentPane() {
         super("Fulfilment", "fulfilment-pane");
@@ -95,6 +97,7 @@ final class FulfilmentPane extends MerchantPane {
     @Override
     void load() {
         busy = true;
+        final int mine = ++asked;
         Api.stores().locations(MerchantState.storeId(), Net.to(list -> {
             locations.clear();
             locationNames.clear();
@@ -103,6 +106,10 @@ final class FulfilmentPane extends MerchantPane {
                 locationNames.put(list.get(iter).id(), list.get(iter).name());
             }
             Api.fulfilment().board(MerchantState.storeId(), Net.to(cols -> {
+                if (mine != asked) {
+                    // A card was moved since: this is the board from before.
+                    return;
+                }
                 columns = cols;
                 reloadQueue();
             }, this::failed));
@@ -294,8 +301,12 @@ final class FulfilmentPane extends MerchantPane {
             return;
         }
         busy = true;
+        final int mine = ++asked;
         Api.fulfilment().move(MerchantState.storeId(), new BoardMoveDto(o.orderId(), to),
                 Net.to(cols -> {
+                    if (mine != asked) {
+                        return;
+                    }
                     columns = cols;
                     reloadQueue();
                 }, (status, message) -> {

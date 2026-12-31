@@ -5126,7 +5126,8 @@ public class CodenameOneGUIBuilder extends Lifecycle {
         com.codename1.ui.util.UITimer.timer(120, false, workspace, () -> {
             if (revision != cssEditRevision || activeCodeEditor != editor) return;
             editor.getText(value -> {
-                if (value == null) return;
+                // The text arrives later: by then another pane or form can be open.
+                if (value == null || revision != cssEditRevision || activeCodeEditor != editor) return;
                 editorBuffer = value;
                 if (value.equals(lastObservedCss)) return;
                 lastObservedCss = value;

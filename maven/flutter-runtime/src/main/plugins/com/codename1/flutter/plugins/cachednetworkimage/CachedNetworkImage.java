@@ -396,8 +396,8 @@ public class CachedNetworkImage extends StatefulWidget {
                     setState(new Funcs.VoidFunc0() {
                         @Override
                         public void call() {
-                            bytes = data;
-                            error = err;
+                            bytes = data; // NOPMD LateCallback - the request was compared above
+                            error = err; // NOPMD LateCallback - the request was compared above
                         }
                     });
                 }

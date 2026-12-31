@@ -473,7 +473,7 @@ public final class SimulatorRecorder {
     /// Lets the writers finish what is queued, then waits for them.
     private void stopWriters() {
         Thread[] w = writers;
-        writers = null;
+        writers = null; // NOPMD LateCallback - stop() of the recording that runs; one at a time
         if (w == null) {
             return;
         }
@@ -696,10 +696,10 @@ public final class SimulatorRecorder {
                 if (!running && thread == null) {
                     throw new IllegalStateException("Not recording");
                 }
-                running = false;
+                running = false; // NOPMD LateCallback - stop() of the recording that runs; one at a time
                 stopping = true;
                 t = thread;
-                thread = null;
+                thread = null; // NOPMD LateCallback - stop() of the recording that runs; one at a time
             }
             Result r = null;
             IOException err = null;
@@ -736,8 +736,8 @@ public final class SimulatorRecorder {
             } finally {
                 synchronized (this) {
                     stopping = false;
-                    lastResult = r;
-                    lastError = err;
+                    lastResult = r; // NOPMD LateCallback - stop() of the recording that runs; one at a time
+                    lastError = err; // NOPMD LateCallback - stop() of the recording that runs; one at a time
                 }
             }
         }
@@ -747,7 +747,7 @@ public final class SimulatorRecorder {
         AppAudioTap app = appAudio;
         if (app != null) {
             AppAudioTap.setActive(null);
-            appAudio = null;
+            appAudio = null; // NOPMD LateCallback - stop() of the recording that runs; one at a time
         }
         long duration = (long) frameCount * 1000L / options.getFps();
         byte[] micBytes = null;
@@ -764,7 +764,7 @@ public final class SimulatorRecorder {
             synchronized (micData) {
                 micBytes = micData.toByteArray();
             }
-            mic = null;
+            mic = null; // NOPMD LateCallback - stop() of the recording that runs; one at a time
         }
         IOException err;
         synchronized (this) {
@@ -785,7 +785,7 @@ public final class SimulatorRecorder {
                 }
             } finally {
                 writer.close();
-                writer = null;
+                writer = null; // NOPMD LateCallback - stop() of the recording that runs; one at a time
             }
         }
         if (err != null) {

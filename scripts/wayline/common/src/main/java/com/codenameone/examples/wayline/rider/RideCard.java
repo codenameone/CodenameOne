@@ -124,8 +124,8 @@ final class RideCard {
                 if (!started.isActive()) {
                     return;
                 }
-                activity = started;
-                rideId = ride.id();
+                activity = started; // NOPMD LateCallback - one at a time, see busy
+                rideId = ride.id(); // NOPMD LateCallback - one at a time, see busy
                 Api.rider().activity(ride.id(), new RideActivityDto(started.getId()),
                         Net.to(saved -> { }, QUIET));
             });

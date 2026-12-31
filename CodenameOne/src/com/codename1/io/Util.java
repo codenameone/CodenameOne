@@ -1184,7 +1184,7 @@ public final class Util {
             }
 
             if ("ObjectArray".equals(type)) {
-                Object[] v = new Object[input.readInt()];
+                Object[] v = new Object[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 int vlen = v.length;
                 for (int iter = 0; iter < vlen; iter++) {
                     v[iter] = readObject(input);
@@ -1192,12 +1192,12 @@ public final class Util {
                 return v;
             }
             if ("ByteArray".equals(type)) {
-                byte[] v = new byte[input.readInt()];
+                byte[] v = new byte[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 input.readFully(v);
                 return v;
             }
             if ("LongArray".equals(type)) {
-                long[] v = new long[input.readInt()];
+                long[] v = new long[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 int vlen = v.length;
                 for (int iter = 0; iter < vlen; iter++) {
                     v[iter] = input.readLong();
@@ -1205,7 +1205,7 @@ public final class Util {
                 return v;
             }
             if ("ShortArray".equals(type)) {
-                short[] v = new short[input.readInt()];
+                short[] v = new short[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 int vlen = v.length;
                 for (int iter = 0; iter < vlen; iter++) {
                     v[iter] = input.readShort();
@@ -1213,7 +1213,7 @@ public final class Util {
                 return v;
             }
             if ("DoubleArray".equals(type)) {
-                double[] v = new double[input.readInt()];
+                double[] v = new double[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 int vlen = v.length;
                 for (int iter = 0; iter < vlen; iter++) {
                     v[iter] = input.readDouble();
@@ -1221,7 +1221,7 @@ public final class Util {
                 return v;
             }
             if ("FloatArray".equals(type)) {
-                float[] v = new float[input.readInt()];
+                float[] v = new float[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 int vlen = v.length;
                 for (int iter = 0; iter < vlen; iter++) {
                     v[iter] = input.readFloat();
@@ -1229,7 +1229,7 @@ public final class Util {
                 return v;
             }
             if ("IntArray".equals(type)) {
-                int[] v = new int[input.readInt()];
+                int[] v = new int[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 int vlen = v.length;
                 for (int iter = 0; iter < vlen; iter++) {
                     v[iter] = input.readInt();
@@ -1280,7 +1280,7 @@ public final class Util {
                 int width = input.readInt();
                 int height = input.readInt();
                 boolean op = input.readBoolean();
-                byte[] data = new byte[input.readInt()];
+                byte[] data = new byte[input.readInt()]; // NOPMD InputSizedArray - written by writeObject() of the same application
                 input.readFully(data);
                 return EncodedImage.create(data, width, height, op);
             }

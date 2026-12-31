@@ -408,7 +408,7 @@ public class DesignImport {
                 ? "https://api.figma.com/v1/files/" + fileKey
                 : "https://api.figma.com/v1/files/" + fileKey + "/nodes?ids=" + enc(nodeId);
         HttpClient client = HttpClient.newHttpClient();
-        HttpRequest req = HttpRequest.newBuilder(URI.create(url))
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url)) // NOPMD SecretFollowsRedirect - java.net.http follows none unless told to
                 .header("X-Figma-Token", token)
                 .GET()
                 .build();

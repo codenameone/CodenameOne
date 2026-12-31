@@ -221,7 +221,7 @@ final class FixView extends Container {
             final Map<String, Object> f = Data.parse(AppAdvisor.getService().edit(to, line, number));
             CN.callSerially(() -> {
                 busy = false;
-                path = to;
+                path = to; // NOPMD LateCallback - one at a time, see busy
                 show(f, line, apply);
                 if (then != null) {
                     then.run();
@@ -499,7 +499,7 @@ final class FixView extends Container {
                     return;
                 }
                 if (to != null) {
-                    base = to;
+                    base = to; // NOPMD LateCallback - getFixView() above tells whether it is still up
                 }
                 done(answer, change != null);
                 if (again) {

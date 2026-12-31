@@ -534,12 +534,12 @@ public final class FFMPEGMedia {
         }
 
         private synchronized void audioFinished() {
-            audioThread = null;
+            audioThread = null; // NOPMD LateCallback - under the monitor, at the end of what was playing
             maybeFinish();
         }
 
         private synchronized void videoFinished() {
-            videoThread = null;
+            videoThread = null; // NOPMD LateCallback - under the monitor, at the end of what was playing
             maybeFinish();
         }
 
@@ -551,9 +551,9 @@ public final class FFMPEGMedia {
         }
 
         private synchronized void completePlayback() {
-            completing = true;
-            positionMillis = getDuration();
-            playing = false;
+            completing = true; // NOPMD LateCallback - under the monitor, at the end of what was playing
+            positionMillis = getDuration(); // NOPMD LateCallback - under the monitor, at the end of what was playing
+            playing = false; // NOPMD LateCallback - under the monitor, at the end of what was playing
             destroyProcesses();
             fireMediaStateChange(AsyncMedia.State.Paused);
             if (onCompletion != null) {
@@ -564,8 +564,8 @@ public final class FFMPEGMedia {
         private void destroyProcesses() {
             destroyProcess(videoProcess);
             destroyProcess(audioProcess);
-            videoProcess = null;
-            audioProcess = null;
+            videoProcess = null; // NOPMD LateCallback - under the monitor, at the end of what was playing
+            audioProcess = null; // NOPMD LateCallback - under the monitor, at the end of what was playing
         }
 
         private void destroyProcess(Process process) {

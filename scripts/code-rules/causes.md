@@ -1,22 +1,28 @@
 # Root causes of the review findings
 
 Every Java, C, C++ and Objective-C finding of CodeRabbit from December 18 to 31, 2026, by what was behind it.
-A cause needs a gate that is fast and deterministic. "Planned" and "open" have none yet.
+A cause needs a gate that is fast and deterministic. "Open" has none yet.
 When you fix a finding, add it to `causes.tsv` under its cause, and add or widen the gate.
 
 658 findings. `causes.tsv` has the pull request, comment and file of each.
 
-## contract-copies (61)
+## sibling-case (77)
 
-Two implementations of one contract differ: a preview and its export, a simulator and a builder, a check and the code it predicts.
+A fix or a rule covers one case, and the case beside it (another platform, type, overload or branch) is left out.
 
-Gate: planned: duplicate check and cn1-sync pairs
+Gate: open
 
-## late-result (57)
+## late-result (64)
 
 A reply, timeout or queued callback acts after the state it belongs to was replaced.
 
-Gate: planned: async path analyzer
+Gate: LateCallback; open: paths across classes, database transactions, account erasure
+
+## contract-copies (60)
+
+Two implementations of one contract differ: a preview and its export, a simulator and a builder, a check and the code it predicts.
+
+Gate: scripts/check-duplicates.py: cn1-sync pairs; open: copies nobody marked
 
 ## script-semantics (54)
 
@@ -28,7 +34,7 @@ Gate: open: a table of expressions with the answers of the real engines
 
 Input decides how deep, how long or how large, and nothing limits it.
 
-Gate: StringGrowthInLoop; planned: Error Prone UnboundedRecursion
+Gate: StringGrowthInLoop, UnboundedRecursion, InputSizedArray; open: budgets of the script engine. Tried and dropped: a method that walks shared interfaces without remembering them (2 findings, 20 false hits)
 
 ## text-scan (37)
 
@@ -36,7 +42,19 @@ Source text is searched by hand, and a match in a string or comment counts.
 
 Gate: open
 
-## missed-invalidation (33)
+## cleanup-on-failure (36)
+
+A throw or early return skips restoring state, releasing or closing.
+
+Gate: RestoreOutsideFinally, CloseSkipped; open: undoing half an operation
+
+## generated-output (36)
+
+A generator, template or build step writes something wrong or stale.
+
+Gate: open: compile and run what it writes
+
+## missed-invalidation (34)
 
 A cached or derived value stays when something it was made from changes.
 
@@ -48,27 +66,33 @@ A sum, product or cast leaves its type and the wrong value passes a check.
 
 Gate: RangeCheckOverflow; open: products, casts from double, C allocation sizes
 
-## cleanup-on-failure (31)
-
-A throw or early return skips restoring state, releasing or closing.
-
-Gate: planned: Error Prone RestoreOutsideFinally
-
 ## weak-test (28)
 
 A test passes without the behaviour it names, or depends on timing or the machine.
 
-Gate: planned: Error Prone IgnoredOutcome; open: the rest
+Gate: IgnoredOutcome; open: the rest
+
+## unknown-as-pass (22)
+
+What could not be read, run or found is reported as fine.
+
+Gate: IgnoredOutcome; open: the rest
 
 ## reentrant-callback (21)
 
 A listener called in the middle of an operation changes what the rest of it relies on.
 
-Gate: planned: Error Prone StaleAfterCallback
+Gate: StaleAfterCallback
 
 ## file-system (19)
 
 Links, partial writes and paths behave otherwise than the code assumes.
+
+Gate: open
+
+## environment (17)
+
+Depends on a machine, a version or a setting that is not everywhere.
 
 Gate: open
 
@@ -94,7 +118,7 @@ Gate: open
 
 A token or personal value reaches a place that should not see it.
 
-Gate: planned: Error Prone SecretFollowsRedirect
+Gate: SecretFollowsRedirect; open: the rest
 
 ## oracle-null-rules (9)
 
@@ -113,9 +137,3 @@ Gate: open
 Compiles against the JDK, and not against vm/JavaAPI or CLDC11.
 
 Gate: GenericWeakReference
-
-## unsorted (164)
-
-Not sorted yet.
-
-Gate: open

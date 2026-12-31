@@ -726,7 +726,7 @@ public final class JobForm {
                     loadPhotos((status, message) -> { });
                 } else {
                     // Looked at when this screen is back.
-                    stale = true;
+                    stale = true; // NOPMD LateCallback - only one at a time is on its way
                 }
             });
         }
@@ -1127,7 +1127,7 @@ public final class JobForm {
             // On the phone's own copy that is at once, and the second of two quick
             // taps would be on the button for the step after this.
             CN.setTimeout(REST, () -> {
-                advancing = false;
+                advancing = false; // NOPMD LateCallback - only one at a time is on its way
                 updateBar();
             });
             boolean overtaken = before != writes || mine < answered;

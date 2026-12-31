@@ -576,7 +576,7 @@ public class AnimationController extends Animation<Double> {
             // own future completes, as Flutter's ticker stops (canceled: false) before
             // notifying; a canceling stop() inside the listener already took it.
             if (finishing != null && finishing != runCompleter) {
-                finishing.complete(null);
+                finishing.complete(null); // NOPMD StaleAfterCallback - the run that ended, compared above
             }
             return;
         }

@@ -267,7 +267,7 @@ public class AudioRecorderComponent extends Container implements ActionSource {
             @Override
             public void run() {
                 try {
-                    media = MediaManager.createMediaRecorder(builder);
+                    media = MediaManager.createMediaRecorder(builder); // NOPMD LateCallback - queued by the constructor, before any button
                     setState(RecorderState.Initialized);
                     setState(RecorderState.Paused);
                 } catch (IOException ex) {

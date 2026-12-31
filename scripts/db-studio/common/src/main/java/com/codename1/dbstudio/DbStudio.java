@@ -171,17 +171,28 @@ public class DbStudio extends Lifecycle {
         }, "dbstudio-model").start();
     }
 
+    /// Numbers the requests for the model, in the order in which they were made.
+    private final java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
+    /// The number of the one that is shown.
+    private int shown;
+
     /// Asks for the model on the calling thread, which must not be the EDT.
     void reload(boolean reanalyse) {
         if (reanalyse) {
             service.ask("reload");
         }
+        final int mine = asked.incrementAndGet();
         final Map<String, Object> answer = Data.parse(service.ask("model"));
         final String failure = Data.error(answer);
         final Map<String, Object> sources = Data.parse(service.ask("datasources"));
         CN.callSeriallyAndWait(new Runnable() {
             @Override
             public void run() {
+                if (mine < shown) {
+                    // The window and an assistant can ask at once, and the later answer is already here.
+                    return;
+                }
+                shown = mine;
                 if (failure != null) {
                     loadFailure = failure;
                 } else {

@@ -640,8 +640,8 @@ public class ImageViewer extends Component {
         if (!moved) {
             // Put the logical position back too, or the pan drifts into the range that
             // paints nothing and the next wheel the other way has to travel through it.
-            panPositionX = wasPanX;
-            panPositionY = wasPanY;
+            panPositionX = wasPanX; // NOPMD RestoreOutsideFinally - undoes a pan that moved nothing
+            panPositionY = wasPanY; // NOPMD RestoreOutsideFinally - undoes a pan that moved nothing
             updatePositions();
             return false;
         }

@@ -1388,7 +1388,7 @@ public final class Pattern {
         }
 
         /// `X|Y|Z`, up to a closing parenthesis or the end.
-        private Piece alternatives() {
+        private Piece alternatives() { // NOPMD UnboundedRecursion - the pattern is written by the application
             List<Piece> all = new ArrayList<Piece>();
             all.add(sequence());
             while (at < p.length() && p.charAt(at) == '|') {
@@ -1514,7 +1514,7 @@ public final class Pattern {
             }
         }
 
-        private Piece quantified(Piece piece) {
+        private Piece quantified(Piece piece) { // NOPMD UnboundedRecursion - the pattern is written by the application
             skipComments();
             if (at >= p.length()) {
                 return piece;
@@ -2398,7 +2398,7 @@ public final class Pattern {
 
         /// A class, with `at` after its opening bracket; consumes the
         /// closing one.
-        private CharSet characterClass() {
+        private CharSet characterClass() { // NOPMD UnboundedRecursion - the pattern is written by the application
             boolean negate = false;
             if (at < p.length() && p.charAt(at) == '^') {
                 negate = true;

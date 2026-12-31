@@ -193,7 +193,7 @@ public final class Shift {
             return;
         }
         sentAt = now;
-        sentFrom = where;
+        sentFrom = where; // NOPMD LateCallback - the position just taken
         Api.courier().status(new CourierStatusDto(true, where.getLatitude(), where.getLongitude(),
                 Locator.heading()), Net.to(me -> {
                     if (!me.online()) {

@@ -489,7 +489,7 @@ public final class ExecutorsChecks {
             final CountDownLatch cancelled = new CountDownLatch(1);
             final FutureTask<String> task = new FutureTask<String>(() -> {
                 started.countDown();
-                cancelled.await(20, TimeUnit.SECONDS);
+                cancelled.await(20, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - the check after it fails without the count
                 Thread.currentThread().interrupt();
                 return "ran";
             });
@@ -515,7 +515,7 @@ public final class ExecutorsChecks {
                 final CountDownLatch next = new CountDownLatch(1);
                 ScheduledFuture<String> f = pool.schedule(() -> {
                     started.countDown();
-                    cancelled.await(20, TimeUnit.SECONDS);
+                    cancelled.await(20, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - the check after it fails without the count
                     Thread.currentThread().interrupt();
                     return "ran";
                 }, 0, TimeUnit.MILLISECONDS);
@@ -930,7 +930,7 @@ public final class ExecutorsChecks {
                 pool.execute(() -> {
                     busy.countDown();
                     try {
-                        release.await(20, TimeUnit.SECONDS);
+                        release.await(20, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - the check after it fails without the count
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }

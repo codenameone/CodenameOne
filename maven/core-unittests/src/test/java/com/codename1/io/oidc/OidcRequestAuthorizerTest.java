@@ -972,4 +972,22 @@ public class OidcRequestAuthorizerTest extends UITestBase {
         assertEquals("AT-2", authorizer.getTokens().getAccessToken(),
                 "tokens the client obtains reach its authorizer by themselves");
     }
+
+    /** Another user signs in while the calendar still renews the tokens of the first. */
+    @Test
+    void aLateCalendarRefreshDoesNotReplaceNewerTokens() {
+        final com.codename1.calendar.OidcCalendarTokenProvider provider =
+                new com.codename1.calendar.OidcCalendarTokenProvider(client, tokens("AT-1", "RT-1"));
+        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(
+                new TestCodenameOneImplementation.NetworkMockHandler() {
+                    public void handle(TestCodenameOneImplementation.TestConnection c) {
+                        c.clearRequest();
+                        provider.setTokens(tokens("NEW-USER", "NEW-RT"));
+                        c.respond(200, "OK", utf8(tokenBody));
+                    }
+                });
+        await(provider.getToken(new String[0], true));
+
+        assertEquals("NEW-USER", await(provider.getToken(new String[0], false)).value.getAccessToken());
+    }
 }

@@ -105,7 +105,7 @@ public final class ValueListeners<T> {
         }
         ListenerSet<ChangeListener<? super T>> set = helper.set;
         ListenerSet.fireInvalidation(set, helper.observable);
-        List<ChangeListener<? super T>> listeners = ListenerSet.changeListeners(set);
+        List<ChangeListener<? super T>> listeners = ListenerSet.changeListeners(set); // NOPMD StaleAfterCallback - an event goes to who listened when it was fired
         if (!listeners.isEmpty()) {
             T oldValue = helper.currentValue;
             T newValue = helper.observable.getValue();
@@ -128,7 +128,7 @@ public final class ValueListeners<T> {
         }
         ListenerSet<ChangeListener<? super T>> set = helper.set;
         ListenerSet.fireInvalidation(set, helper.observable);
-        List<ChangeListener<? super T>> listeners = ListenerSet.changeListeners(set);
+        List<ChangeListener<? super T>> listeners = ListenerSet.changeListeners(set); // NOPMD StaleAfterCallback - an event goes to who listened when it was fired
         if (!listeners.isEmpty()) {
             T value = helper.observable.getValue();
             T oldValue = helper.currentValue;

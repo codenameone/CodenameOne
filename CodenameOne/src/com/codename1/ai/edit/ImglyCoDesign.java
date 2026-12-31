@@ -185,7 +185,7 @@ public final class ImglyCoDesign {
                             private String record(Map<String, Object> result) {
                                 Image img = firstImage(result);
                                 if (img != null) {
-                                    lastImage = img;
+                                    lastImage = img; // NOPMD LateCallback - the tool loop runs one call at a time
                                 }
                                 if (Boolean.TRUE.equals(result.get("isError"))) {
                                     errors.add(line + " -> " + MCPHttpClient.textOf(result));

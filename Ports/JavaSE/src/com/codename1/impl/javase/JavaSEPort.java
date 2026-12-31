@@ -6442,7 +6442,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 if (pendingSizeChangeQueued) {
                     return;
                 }
-                pendingSizeChangeQueued = true;
+                pendingSizeChangeQueued = true; // NOPMD LateCallback - recomputed from the window as it is now
             }
             Display.getInstance().callSerially(new Runnable() {
                 public void run() {
@@ -6459,10 +6459,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                         doForceRevalidate = pendingForceRevalidateAfterSizeChange;
                         doResetGraphics = pendingResetGraphicsAfterSizeChange;
                         doDelayedWindowRepaint = pendingDelayedWindowRepaint;
-                        pendingRevalidateAfterSizeChange = false;
-                        pendingForceRevalidateAfterSizeChange = false;
-                        pendingResetGraphicsAfterSizeChange = false;
-                        pendingDelayedWindowRepaint = false;
+                        pendingRevalidateAfterSizeChange = false; // NOPMD LateCallback - recomputed from the window as it is now
+                        pendingForceRevalidateAfterSizeChange = false; // NOPMD LateCallback - recomputed from the window as it is now
+                        pendingResetGraphicsAfterSizeChange = false; // NOPMD LateCallback - recomputed from the window as it is now
+                        pendingDelayedWindowRepaint = false; // NOPMD LateCallback - recomputed from the window as it is now
                         pendingSizeChangeQueued = false;
                     }
 
@@ -6470,7 +6470,7 @@ public class JavaSEPort extends CodenameOneImplementation {
 
                     if (doResetGraphics) {
                         unregisterScreenGraphics(g2dInstance);
-                        g2dInstance = null;
+                        g2dInstance = null; // NOPMD LateCallback - recomputed from the window as it is now
                     }
 
                     Form f = Display.getInstance().getCurrent();
@@ -6495,7 +6495,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                 }
                             }
                         }).start();
-                        reSize = null;
+                        reSize = null; // NOPMD LateCallback - recomputed from the window as it is now
                     }
                 }
             });
@@ -7478,7 +7478,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 public void run() {
                     if (nativeThemeFinalData != null) {
                         try {
-                            nativeThemeRes = Resources.open(new ByteArrayInputStream(nativeThemeFinalData));
+                            nativeThemeRes = Resources.open(new ByteArrayInputStream(nativeThemeFinalData)); // NOPMD LateCallback - recomputed from the window as it is now
                         } catch (IOException ex) {
                             ex.printStackTrace();
                         }
@@ -8124,7 +8124,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                 ex.printStackTrace();
                                 System.exit(1);
                             } finally {
-                                zoomLevel = zoom;
+                                zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
                                 try {
                                     out.close();
                                 } catch (Throwable ex) {
@@ -8196,7 +8196,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                 ex.printStackTrace();
                                 System.exit(1);
                             } finally {
-                                zoomLevel = zoom;
+                                zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
                                 try {
                                     out.close();
                                 } catch (Throwable ex) {
@@ -8814,7 +8814,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                     ex.printStackTrace();
                                     System.exit(1);
                                 } finally {
-                                    zoomLevel = zoom;
+                                    zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
                                     try {
                                         out.close();
                                     } catch (Throwable ex) {
@@ -8890,7 +8890,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                     ex.printStackTrace();
                                     System.exit(1);
                                 } finally {
-                                    zoomLevel = zoom;
+                                    zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
                                     try {
                                         out.close();
                                     } catch (Throwable ex) {
@@ -12170,7 +12170,7 @@ public class JavaSEPort extends CodenameOneImplementation {
 
             public void run() {
 
-                zoomLevel = zoomLevel();
+                zoomLevel = zoomLevel(); // NOPMD LateCallback - recomputed from the window as it is now
                 Display.getInstance().setCommandBehavior(Display.COMMAND_BEHAVIOR_DEFAULT);
                 deepRevaliate(Display.getInstance().getCurrent());
 
@@ -14241,7 +14241,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             touchOverlay.setStyle(o.getTouches());
             rec.start(o);
         } catch (Exception ex) {
-            foldAnimationMs = savedAnimation;
+            foldAnimationMs = savedAnimation; // NOPMD RestoreOutsideFinally - simulator only, and nothing of the app runs in between
             Log.e(ex);
             JOptionPane.showMessageDialog(window, ex.getMessage(), "Device Tour", JOptionPane.ERROR_MESSAGE);
             return;
@@ -14280,7 +14280,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                         final int ftype = type;
                         EventQueue.invokeLater(new Runnable() {
                             public void run() {
-                                foldAnimationMs = savedAnimation;
+                                foldAnimationMs = savedAnimation; // NOPMD RestoreOutsideFinally - simulator only, and nothing of the app runs in between
                                 JOptionPane.showMessageDialog(window, fmsg, "Device Tour", ftype);
                             }
                         });
@@ -14974,7 +14974,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                     }
                 }
 
-                showEDTWarnings = oldShowEdtWarnings;
+                showEDTWarnings = oldShowEdtWarnings; // NOPMD RestoreOutsideFinally - simulator only, and nothing of the app runs in between
                 Display.getInstance().callSerially(new Runnable() {
                     public void run() {
                         cmp.repaint();
@@ -15864,7 +15864,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             yPos += yRatio;
             xPos = xRatio / 2;
         }
-        showEDTWarnings = edtLog;
+        showEDTWarnings = edtLog; // NOPMD RestoreOutsideFinally - simulator only, and nothing of the app runs in between
     }
 
     private static int round(double d) {

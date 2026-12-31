@@ -431,7 +431,7 @@ public class JavaFXSEPort extends JavaSEPort {
                             // State tracking on the fx thread to avoid race conditions.
                             public void run() {
                                 if (!playing && player.getStatus() == MediaPlayer.Status.PLAYING) {
-                                    playing = true;
+                                    playing = true; // NOPMD LateCallback - the player was asked just now
                                     fireMediaStateChange(AsyncMedia.State.Playing);
                                 }
                             }
@@ -444,7 +444,7 @@ public class JavaFXSEPort extends JavaSEPort {
                             public void run() {
                                 if (playing && player.getStatus() != MediaPlayer.Status.PLAYING) {
                                     
-                                    playing = false;
+                                    playing = false; // NOPMD LateCallback - the player was asked just now
                                     fireMediaStateChange(AsyncMedia.State.Paused);
                                 }
                             }
@@ -476,7 +476,7 @@ public class JavaFXSEPort extends JavaSEPort {
         private void stopEndMediaPoller() {
             if (endMediaPoller != null) {
                 endMediaPoller.cancel();
-                endMediaPoller = null;
+                endMediaPoller = null; // NOPMD LateCallback - the player was asked just now
             }
         }
         

@@ -80,9 +80,11 @@ class SheetTest extends UITestBase {
         CountDownLatch latch = new CountDownLatch(1);
         form.getAnimationManager().flushAnimation(latch::countDown);
         form.getAnimationManager().flush();
+        // flush() drops the animations; what was queued to follow them runs in the next pass.
+        form.getAnimationManager().updateAnimations();
         flushSerialCalls();
         try {
-            latch.await(1, TimeUnit.SECONDS);
+            assertTrue(latch.await(1, TimeUnit.SECONDS), "the animations did not end");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             fail("Interrupted while waiting for animations to finish");

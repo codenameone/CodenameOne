@@ -1209,10 +1209,10 @@ final class SupportInboxScreen {
     private void stopTyping() {
         if (typingStop != null) {
             typingStop.cancel();
-            typingStop = null;
+            typingStop = null; // NOPMD LateCallback - typing again cancels this timer first
         }
         if (typingAt != 0 && open != null) {
-            typingAt = 0;
+            typingAt = 0; // NOPMD LateCallback - typing again cancels this timer first
             inbox.sendTyping(open, false);
         }
     }

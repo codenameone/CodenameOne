@@ -1,0 +1,28 @@
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Lock;
+
+class Capture {
+    private CountDownLatch started;
+    private Lock lock;
+
+    void start() throws Exception {
+        onEdt(null); // BAD
+        started.await(20, TimeUnit.SECONDS); // BAD
+        lock.tryLock(); // BAD
+        started.await();
+        if (!onEdt(null) || !started.await(20, TimeUnit.SECONDS)) {
+            throw new IllegalStateException("not started");
+        }
+        awaitQuiet();
+        await("the dialog", null);
+    }
+
+    boolean onEdt(Runnable r) {
+        return r != null;
+    }
+
+    void awaitQuiet() { }
+
+    void await(String what, Object until) { }
+}

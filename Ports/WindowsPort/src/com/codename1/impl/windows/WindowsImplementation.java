@@ -2406,11 +2406,11 @@ public class WindowsImplementation extends CodenameOneImplementation {
         if (txt != null && c instanceof com.codename1.ui.TextArea) {
             ((com.codename1.ui.TextArea) c).setText(txt);
         }
-        editPeer = 0;
-        editCmp = null;
+        editPeer = 0; // NOPMD LateCallback - ends the edit its poller belongs to
+        editCmp = null; // NOPMD LateCallback - ends the edit its poller belongs to
         if (editPoller != null) {
             editPoller.cancel();
-            editPoller = null;
+            editPoller = null; // NOPMD LateCallback - ends the edit its poller belongs to
         }
         WindowsNative.editClose(p);
         if (c != null) {

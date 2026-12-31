@@ -945,7 +945,10 @@ public class HTML5BrowserComponent extends HTML5Peer {
             return url;
         }
         */
+        private int loads;
+
         void load(final String url, ActionListener onComplete) {
+            final int mine = ++loads;
             final ConnectionRequest req = new ConnectionRequest();
             //System.out.println("Sending connection request to "+url);
             req.setUrl(url);
@@ -953,6 +956,10 @@ public class HTML5BrowserComponent extends HTML5Peer {
 
                 @Override
                 public void actionPerformed(NetworkEvent t) {
+                    if (mine != loads) {
+                        // Another page was asked for since.
+                        return;
+                    }
                     byte data[] = req.getResponseData();
                     try {
                         proxyUrl = url;

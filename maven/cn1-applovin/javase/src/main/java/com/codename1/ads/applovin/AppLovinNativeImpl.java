@@ -78,7 +78,7 @@ public class AppLovinNativeImpl implements AppLovinNative {
         CN.callSerially(new Runnable() {
             @Override
             public void run() {
-                fs.loaded = true;
+                fs.loaded = true; // NOPMD LateCallback - simulated ad, loaded before it can show
                 AppLovinCallback.fire(handle, AppLovinCallback.LOADED, 0, null, null, 0);
             }
         });

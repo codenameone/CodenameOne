@@ -1868,12 +1868,19 @@ public class ConnectionRequest implements IOProgressListener {
                 if (followRedirects && (responseCode == 301 || responseCode == 302
                         || responseCode == 303 || responseCode == 307)) {
                     String uri = impl.getHeaderField("location", connection);
+                    String from = originOf(url);
 
                     if (!(uri.startsWith("http://") || uri.startsWith("https://"))) {
                         // relative URI's in the location header are illegal but some sites mistakenly use them
                         url = Util.relativeToAbsolute(url, uri);
                     } else {
                         url = uri;
+                    }
+                    if (from == null || !from.equals(originOf(url))) {
+                        // The credentials of one service are not for another. Before
+                        // onRedirect(), which is where an application adds those of the target.
+                        removeRequestHeader("Authorization");
+                        removeRequestHeader("Cookie");
                     }
                     if (requestArguments != null && url.indexOf('?') > -1) {
                         requestArguments.clear();
@@ -3252,7 +3259,7 @@ public class ConnectionRequest implements IOProgressListener {
     /// - `a`: listener
     public void addResponseListener(ActionListener<NetworkEvent> a) {
         if (actionListeners == null) {
-            actionListeners = new EventDispatcher();
+            actionListeners = new EventDispatcher(); // NOPMD LateCallback - made when missing
             actionListeners.setBlocking(false);
         }
         actionListeners.addListener(a);

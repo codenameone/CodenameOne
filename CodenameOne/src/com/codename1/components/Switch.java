@@ -1282,15 +1282,19 @@ public class Switch extends Component implements ActionSource, ReleasableCompone
         boolean oldValue = this.value;
 
         this.value = value;
-        if (oldValue != value) {
-            fireChangeEvent();
-            accessibilityChanged(AccessibilityManager.CHANGE_STATE);
+        try {
+            if (oldValue != value) {
+                fireChangeEvent();
+                accessibilityChanged(AccessibilityManager.CHANGE_STATE);
+            }
+            if (fireEvent && oldValue != value) {
+                fireActionEvent();
+            }
+            repaint();
+        } finally {
+            // A listener that throws must not leave the switch locked.
+            animationLock = orig;
         }
-        if (fireEvent && oldValue != value) {
-            fireActionEvent();
-        }
-        repaint();
-        animationLock = orig;
     }
 
     /// Checks if switch is in the "on" position.

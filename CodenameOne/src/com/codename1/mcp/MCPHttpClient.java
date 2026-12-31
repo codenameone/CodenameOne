@@ -153,7 +153,7 @@ public final class MCPHttpClient {
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable t) {
-                initialized = null;
+                initialized = null; // NOPMD LateCallback - no second one starts while this is set
                 out.error(t);
             }
         });

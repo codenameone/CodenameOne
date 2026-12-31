@@ -310,7 +310,7 @@ public final class SupportLauncher {
                 CN.callSerially(new Runnable() {
                     @Override
                     public void run() {
-                        proactiveRules = rules;
+                        proactiveRules = rules; // NOPMD LateCallback - the rules of the one server there is
                         if (form == f) { // NOPMD CompareObjectsWithEquals - the same form instance
                             scheduleProactive(f);
                         }
@@ -620,14 +620,14 @@ public final class SupportLauncher {
     private void hidePreview() {
         if (previewTimer != null) {
             previewTimer.cancel();
-            previewTimer = null;
+            previewTimer = null; // NOPMD LateCallback - the next preview hides this one first
         }
         if (preview != null && preview.getParent() != null) {
             Container p = preview.getParent();
             p.removeComponent(preview);
             p.revalidateLater();
         }
-        preview = null;
+        preview = null; // NOPMD LateCallback - the next preview hides this one first
     }
 
     private void styleBubble() {

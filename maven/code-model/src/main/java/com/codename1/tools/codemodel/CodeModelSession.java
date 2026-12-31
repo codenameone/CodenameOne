@@ -178,7 +178,7 @@ public final class CodeModelSession {
                     index();
                 } catch (IOException | RuntimeException e) {
                     // A ref that does not resolve leaves the session on the base it had.
-                    base = previous;
+                    base = previous; // NOPMD RestoreOutsideFinally - inside the catch, which throws on
                     throw e;
                 }
                 return queries.answer("summary");

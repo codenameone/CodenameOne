@@ -32,6 +32,9 @@ final class Parser {
     private final ArrayList<Lexer.Token> toks;
     private final String chunk;
     private int p;
+    /// How deep statements, expressions and types are nested here. Luau has the same limit.
+    private int depth;
+    private static final int MAX_DEPTH = 200;
 
     Parser(String src, String chunk) {
         this.toks = new Lexer(src, chunk).tokenize();
@@ -137,9 +140,17 @@ final class Parser {
         return t.type == Lexer.NAME && t.text.equals(word);
     }
 
+    private void enter() {
+        if (++depth > MAX_DEPTH) {
+            throw err("nested too deeply");
+        }
+    }
+
     private Ast.Stat statement() {
         int line = cur().line;
+        enter();
         Ast.Stat s = statementInner();
+        depth--;
         if (s != null) {
             s.line = line;
         }
@@ -458,6 +469,13 @@ final class Parser {
     private static final int UNARY_PRI = 8;
 
     private Ast.Expr subExpr(int limit) {
+        enter();
+        Ast.Expr e = operators(limit);
+        depth--;
+        return e;
+    }
+
+    private Ast.Expr operators(int limit) {
         Ast.Expr e;
         int line = cur().line;
         if (is("not") || is("-") || is("#")) {
@@ -725,6 +743,12 @@ final class Parser {
     }
 
     private void type() {
+        enter();
+        union();
+        depth--;
+    }
+
+    private void union() {
         if (accept("?")) {
             return;
         }

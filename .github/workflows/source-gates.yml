@@ -207,7 +207,9 @@ jobs:
       - name: Self-test the code rules
         if: ${{ !cancelled() }}
         shell: bash
-        run: scripts/check-code-rules.py --self-test
+        run: |
+          scripts/check-code-rules.py --self-test
+          scripts/check-code-rules.py --mutate
 
       - name: Java sources follow the code rules
         if: ${{ !cancelled() }}

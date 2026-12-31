@@ -98,7 +98,7 @@ public class BuildRequest implements java.io.Externalizable {
         if(i == 0) {
             return null;
         } else {
-            byte[] b = new byte[i];
+            byte[] b = new byte[i]; // NOPMD InputSizedArray - written by our own build client
             oi.readFully(b);
             return b;
         }

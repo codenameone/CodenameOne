@@ -1,0 +1,143 @@
+class SearchForm {
+    private Object results;
+    private Object title;
+    private int generation;
+    private boolean pending;
+    private boolean over;
+    private int width;
+    private Object loaded;
+    private Object asked;
+    private Object shown;
+    private Object found;
+
+    void search(String text) {
+        fetchAsync(text, r -> {
+            results = r; // BAD
+        });
+    }
+
+    void indirect(final String text) {
+        callSerially(new Runnable() {
+            public void run() {
+                show(text);
+            }
+        });
+    }
+
+    void show(Object r) {
+        results = r; // BAD
+    }
+
+    void clear() {
+        results = null;
+        asked = null;
+        shown = null;
+    }
+
+    void right(String text) {
+        int mine = ++generation;
+        fetchAsync(text, r -> {
+            if (mine == generation) {
+                results = r;
+            }
+        });
+    }
+
+    void wrongQuestion(String text) {
+        fetchAsync(text, r -> {
+            if (generation > 0 || results == null) {
+                results = r; // BAD
+            }
+        });
+    }
+
+    void oneAtATime() {
+        pending = true;
+        callSerially(() -> pending = false);
+    }
+
+    void forget() {
+        pending = false;
+    }
+
+    void sameText(String text) {
+        fetchAsync(text, r -> {
+            if (text.equals(title)) {
+                results = r;
+            }
+        });
+    }
+
+    void newObject(String text) {
+        fetchAsync(text, r -> {
+            SearchForm form = new SearchForm();
+            form.results = r;
+        });
+    }
+
+    void workThenShow() {
+        startThread(() -> {
+            Object found = search();
+            callSerially(() -> shown = found); // BAD
+        });
+    }
+
+    void guardsOne(Object mine) {
+        fetchAsync(answer -> {
+            if (asked == mine) {
+                asked = null;
+            }
+            shown = answer; // BAD
+        });
+    }
+
+    void setWidth(int w) {
+        if (over) {
+            callSerially(() -> setWidth(w));
+            return;
+        }
+        width = w;
+    }
+
+    void nextTurn() {
+        callSerially(() -> relayout());
+    }
+
+    void relayout() {
+        width = title.hashCode();
+    }
+
+    void hide() {
+        width = 0;
+    }
+
+    void ended() {
+        fetchAsync("end", r -> over = true);
+    }
+
+    void endNow() {
+        over = true;
+    }
+
+    void inOrder(Object size) {
+        callSerially(() -> title = size);
+    }
+
+    void inOrderToo(Object size) {
+        callSerially(() -> title = null);
+    }
+
+    void overtakesItself(String text) {
+        fetchAsync(text, r -> {
+            found = r; // BAD
+        });
+    }
+
+    void onlyWriter() {
+        fetchAsync("title", r -> loaded = r);
+    }
+
+    void fetchAsync(String text, java.util.function.Consumer<Object> c) { }
+
+    void callSerially(Runnable r) { }
+}

@@ -899,7 +899,7 @@ final class DocxReader {
         return base;
     }
 
-    private void paraProps(XmlScanner x, Para p, String[] styleId) throws IOException {
+    private void paraProps(XmlScanner x, Para p, String[] styleId) throws IOException { // NOPMD UnboundedRecursion - XmlScanner limits how deep elements nest
         for (int e = x.next(); e != XmlScanner.END; e = x.next()) {
             if (e == XmlScanner.EOF) {
                 throw new IOException("The Word document is truncated");

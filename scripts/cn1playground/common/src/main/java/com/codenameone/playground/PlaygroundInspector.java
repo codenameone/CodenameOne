@@ -258,9 +258,9 @@ final class PlaygroundInspector {
     private void clearHighlight() {
         if (glassPaneForm != null) {
             glassPaneForm.setGlassPane(originalGlassPane);
-            glassPaneForm = null;
+            glassPaneForm = null; // NOPMD LateCallback - its timer is stopped before another starts
         }
-        originalGlassPane = null;
+        originalGlassPane = null; // NOPMD LateCallback - its timer is stopped before another starts
     }
 
     // ============================================================

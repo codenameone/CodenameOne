@@ -56,7 +56,7 @@ public class Semaphore implements java.io.Serializable {
         if (Thread.interrupted()) {
             throw new InterruptedException();
         }
-        waitFor(n, BlockingWait.FOREVER);
+        waitFor(n, BlockingWait.FOREVER); // NOPMD IgnoredOutcome - FOREVER does not time out
     }
 
     public void acquireUninterruptibly() {
@@ -68,7 +68,7 @@ public class Semaphore implements java.io.Serializable {
         boolean interrupted = false;
         while (true) {
             try {
-                waitFor(n, BlockingWait.FOREVER);
+                waitFor(n, BlockingWait.FOREVER); // NOPMD IgnoredOutcome - FOREVER does not time out
                 break;
             } catch (InterruptedException e) {
                 interrupted = true;

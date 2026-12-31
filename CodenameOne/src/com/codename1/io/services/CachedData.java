@@ -61,7 +61,7 @@ public class CachedData implements Externalizable {
         url = Util.readUTF(in);
         etag = Util.readUTF(in);
         modified = Util.readUTF(in);
-        data = new byte[in.readInt()];
+        data = new byte[in.readInt()]; // NOPMD InputSizedArray - read from the storage of the app
         in.readFully(data);
     }
 

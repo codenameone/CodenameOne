@@ -73,7 +73,7 @@ public final class PythonToolchain implements PlaygroundPythonToolchain {
             int n = in.readInt();
             for (int i = 0; i < n; i++) {
                 String path = in.readUTF();
-                byte[] b = new byte[in.readInt()];
+                byte[] b = new byte[in.readInt()]; // NOPMD InputSizedArray - packed into the app by its build
                 in.readFully(b);
                 resources.put(path, b);
             }

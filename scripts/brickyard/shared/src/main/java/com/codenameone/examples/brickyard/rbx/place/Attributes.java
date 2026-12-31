@@ -125,6 +125,8 @@ final class Attributes {
             }
             case NUMBERSEQUENCE: {
                 int k = b.i32();
+                // A keypoint is 3 floats of 4 bytes; checked before sizing.
+                b.need(k, 12);
                 double[] v = new double[k * 3];
                 for (int i = 0; i < k; i++) {
                     double env = b.f32();
@@ -136,6 +138,7 @@ final class Attributes {
             }
             case COLORSEQUENCE: {
                 int k = b.i32();
+                b.need(k, 20);
                 double[] v = new double[k * 5];
                 for (int i = 0; i < k; i++) {
                     double env = b.f32();

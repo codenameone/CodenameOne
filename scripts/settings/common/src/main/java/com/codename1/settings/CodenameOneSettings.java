@@ -1276,7 +1276,7 @@ public class CodenameOneSettings extends Lifecycle {
             }
             final List<ExtensionDescriptor> catalog = mergeCatalogs(loaded);
             CN.callSerially(() -> {
-                extensionCatalog = catalog;
+                extensionCatalog = catalog; // NOPMD LateCallback - the catalog fetched last is the newest
                 renderExtensionList(results);
             });
 
@@ -1285,7 +1285,7 @@ public class CodenameOneSettings extends Lifecycle {
                         fetchCn1LibCatalog(), loaded);
                 final List<ExtensionDescriptor> refreshedCatalog = mergeCatalogs(refreshed);
                 CN.callSerially(() -> {
-                    extensionCatalog = refreshedCatalog;
+                    extensionCatalog = refreshedCatalog; // NOPMD LateCallback - the catalog fetched last is the newest
                     renderExtensionList(results);
                 });
             } catch (Exception ex) {

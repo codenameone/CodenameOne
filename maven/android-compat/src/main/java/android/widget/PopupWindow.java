@@ -422,7 +422,7 @@ public class PopupWindow {
         mAnchor = null;
         if (decor != null) {
             decor.dispatchAttachedToWindow(false);
-            decor.removeAllViews();
+            decor.removeAllViews(); // NOPMD StaleAfterCallback - taken out of the field above, to be torn down
         }
         if (mOnDismissListener != null) {
             mOnDismissListener.onDismiss();

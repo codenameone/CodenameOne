@@ -1,0 +1,92 @@
+class ValueParser {
+    private int at;
+
+    Object parseValue(String s) { // BAD
+        // The depth is not limited here.
+        return s.charAt(at) == '[' ? parseList(s) : null;
+    }
+
+    Object parseList(String s) {
+        at++;
+        return parseValue(s);
+    }
+}
+
+class LimitedParser {
+    private int depth;
+
+    Object parse(String s) {
+        if (++depth > 100) {
+            throw new IllegalStateException("nested too deeply");
+        }
+        Object out = parse(s);
+        depth--;
+        return out;
+    }
+}
+
+class EnteringParser {
+    private int depth;
+
+    Object parse(String s) {
+        enter();
+        Object out = parse(s);
+        depth--;
+        return out;
+    }
+
+    void enter() {
+        if (++depth > 100) {
+            throw new IllegalStateException("nested too deeply");
+        }
+    }
+}
+
+class SkippingParser {
+    private int at;
+
+    Object parse(String s) { // BAD
+        int depth = 1;
+        while (depth > 0) {
+            depth--;
+        }
+        at++;
+        return parse(s);
+    }
+}
+
+class CountingParser {
+    private int depth;
+
+    Object parse(String s) { // BAD
+        depth++;
+        Object out = parse(s);
+        depth--;
+        return out;
+    }
+}
+
+class LevelReader {
+    void read(java.io.InputStream in) { // BAD
+        readName(in);
+        read(in);
+    }
+
+    void read(String name) {
+        read(name.getBytes());
+    }
+
+    void read(byte[] name) { }
+
+    void readName(java.io.InputStream in) { }
+
+    int count(java.util.List<?> tree) {
+        return count((java.util.List<?>) tree.get(0));
+    }
+}
+
+class TreeView {
+    void walk(TreeView child) {
+        walk(child);
+    }
+}

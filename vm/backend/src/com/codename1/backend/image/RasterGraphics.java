@@ -537,8 +537,11 @@ public final class RasterGraphics {
         }
         int rule = windingRule;
         windingRule = WIND_NON_ZERO;
-        fill(font.getOutline(text, x, y));
-        windingRule = rule;
+        try {
+            fill(font.getOutline(text, x, y));
+        } finally {
+            windingRule = rule;
+        }
     }
 
     /// Draws an image at its own size.
@@ -569,8 +572,11 @@ public final class RasterGraphics {
         }
         RasterPaint saved = paint;
         paint = new ImagePaint(img, x, y, w / img.getWidth(), h / img.getHeight());
-        fill(RasterPath.rect(x, y, w, h));
-        paint = saved;
+        try {
+            fill(RasterPath.rect(x, y, w, h));
+        } finally {
+            paint = saved;
+        }
     }
 
     /// Samples an image placed at `(x, y)` with a scale, bilinearly.

@@ -852,7 +852,7 @@ public class BrowserComponent extends Container {
                 w.timer = CN.setTimeout(timeout, new Runnable() {
                     @Override
                     public void run() {
-                        w.timer = null;
+                        w.timer = null; // NOPMD LateCallback - the timer that just ran out
                         if (w.l != null) {
                             removeWebEventListener(onStart, w.l);
                             removeWebEventListener(onLoad, w.l);

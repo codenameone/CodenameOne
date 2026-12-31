@@ -228,9 +228,11 @@ public class AutoCompleteTextField extends TextField {
             requestFocus();
             int m = minimumLength;
             minimumLength = 0;
-            setTextImpl(getText(), true);
-            minimumLength = m;
-
+            try {
+                setTextImpl(getText(), true);
+            } finally {
+                minimumLength = m;
+            }
         }
     }
 

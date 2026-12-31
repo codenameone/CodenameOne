@@ -2035,7 +2035,7 @@ public class DeviceRuntimeService {
                     result = loadAndRun(bundle, true);
                 } catch (Throwable ex) {
                     error = describe(runtime, ex);
-                    status = "error: " + error;
+                    status = "error: " + error; // NOPMD LateCallback - the latest failure is the one to show
                 }
                 final String r = result;
                 final String e = error;

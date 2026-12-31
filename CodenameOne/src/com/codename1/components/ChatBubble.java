@@ -313,7 +313,7 @@ public class ChatBubble extends Container {
     private void applyText(String text) {
         // A full replace makes everything shown conversational again: whatever
         // annotation was on the bubble is gone from the body too.
-        conversation = text == null ? "" : text;
+        conversation = text == null ? "" : text; // NOPMD LateCallback - texts of one bubble arrive in the order sent
         applyText(text, true);
     }
 

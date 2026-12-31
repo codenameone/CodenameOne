@@ -65,7 +65,7 @@ final class KeyReader {
         return term.readByte(timeoutMs);
     }
 
-    private Key decode(int b, boolean alt) {
+    private Key decode(int b, boolean alt) { // NOPMD UnboundedRecursion - an escape in an escape is one level
         if (b < 0) {
             return Key.of(Key.Type.EOF);
         }

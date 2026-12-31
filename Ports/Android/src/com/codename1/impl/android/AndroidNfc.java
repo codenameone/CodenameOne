@@ -131,7 +131,7 @@ class AndroidNfc extends com.codename1.nfc.Nfc {
         armReader();
         long timeout = pendingOptions.getTimeoutMs();
         if (timeout > 0) {
-            scheduleTimeout(timeout);
+            scheduleTimeout(r, timeout);
         }
         return r;
     }
@@ -226,7 +226,7 @@ class AndroidNfc extends com.codename1.nfc.Nfc {
         });
     }
 
-    private void scheduleTimeout(final long ms) {
+    private void scheduleTimeout(final AsyncResource<com.codename1.nfc.Tag> timed, final long ms) {
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -235,7 +235,9 @@ class AndroidNfc extends com.codename1.nfc.Nfc {
                 }
                 AsyncResource<com.codename1.nfc.Tag> r;
                 synchronized (AndroidNfc.this) {
-                    if (pendingRead == null) {
+                    if (pendingRead != timed) {
+                        // Answered in time. What is pending, if anything, is a later read
+                        // with a timeout of its own.
                         return;
                     }
                     r = pendingRead;

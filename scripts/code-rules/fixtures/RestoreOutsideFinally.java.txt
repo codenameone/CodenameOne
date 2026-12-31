@@ -1,0 +1,44 @@
+class Painter {
+    private int alpha;
+    private boolean busy;
+    private int depth;
+
+    void paint(Runnable content) {
+        int old = alpha;
+        alpha = 128;
+        content.run();
+        alpha = old; // BAD
+    }
+
+    void qualified(Runnable content) {
+        boolean was = this.busy;
+        this.busy = true;
+        content.run();
+        this.busy = was; // BAD
+    }
+
+    void right(Runnable content) {
+        int old = alpha;
+        alpha = 128;
+        try {
+            content.run();
+        } finally {
+            alpha = old;
+        }
+    }
+
+    void locals(Runnable content) {
+        int here = depth;
+        int copy = here;
+        here = 3;
+        content.run();
+        here = copy;
+    }
+
+    void nothingCanThrow() {
+        int old = alpha;
+        alpha = 1;
+        depth = alpha;
+        alpha = old;
+    }
+}

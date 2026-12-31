@@ -85,4 +85,88 @@
             </property>
         </properties>
     </rule>
+
+    <rule name="RestoreOutsideFinally" language="java"
+        class="cn1rules.RestoreOutsideFinally"
+        message="{0} is put back here, but a throw from {1}() on line {2} skips this line and leaves the temporary value in place. Restore it in a finally block.">
+        <description>
+            A field saved in a local, changed, and restored by a plain statement. One failing callback then leaves the object in the temporary state for good.
+        </description>
+        <priority>2</priority>
+    </rule>
+
+    <rule name="StaleAfterCallback" language="java"
+        class="cn1rules.StaleAfterCallback"
+        message="{0} was read from {1} before {2}() on line {3} ran listeners, which can have changed it. Read the field again.">
+        <description>
+            A listener may replace or clear what the caller holds in a local. Judged inside one method, for fields that another method of the file writes.
+        </description>
+        <priority>3</priority>
+    </rule>
+
+    <rule name="IgnoredOutcome" language="java"
+        class="cn1rules.IgnoredOutcome"
+        message="{0}() answers whether it worked, and this drops the answer. Handle false, or say why it does not matter.">
+        <description>
+            PR 6552: DumpForm.onEdt returned false after a timeout, and the capture went on as if the application had started.
+        </description>
+        <priority>2</priority>
+    </rule>
+
+    <rule name="UnboundedRecursion" language="java"
+        class="cn1rules.UnboundedRecursion"
+        message="{0}() calls itself for each level of its input and counts no depth: a deeply nested input overflows the stack. Limit the depth.">
+        <description>
+            A parser or decoder that recurses as deep as its input says. The device stack is far smaller than that of a desktop JVM.
+        </description>
+        <priority>2</priority>
+    </rule>
+
+    <rule name="SecretFollowsRedirect" language="java"
+        class="cn1rules.SecretFollowsRedirect"
+        message="{0} carries a secret, and a followed redirect sends it to whatever host the answer names. Only Authorization and Cookie are dropped there. Turn redirects off, or say why the host is trusted.">
+        <description>
+            A key or a token in a header of its own name, in a method that never decides about redirects. Measured on JDK 8 and 17: HttpURLConnection drops Authorization on the way to another host and forwards X-Api-Key.
+        </description>
+        <priority>2</priority>
+    </rule>
+
+    <rule name="LateCallback" language="java"
+        class="cn1rules.LateCallback"
+        message="{0} is written here in a callback of {1}() on line {2}, and by {3}() on line {4}. Nothing asks whether the callback is still wanted, so an old one can overwrite a newer value. Compare a generation or the owner first.">
+        <description>
+            The async path rule. Starts at each callback handed to an asynchronous entry point, follows the calls inside the class, and compares the fields that path writes with those written elsewhere.
+        </description>
+        <priority>3</priority>
+    </rule>
+
+    <rule name="CloseSkipped" language="java"
+        class="net.sourceforge.pmd.lang.rule.xpath.XPathRule"
+        message="When the call before it throws, this is never closed. Close it in a finally block.">
+        <description>
+            PR 6568: ObjectOutputStream.close() flushed and then closed. A flush that failed left the
+            file open. The same goes for two streams closed one after the other.
+        </description>
+        <priority>2</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//MethodDeclaration[@Name = ('close', 'release', 'dispose', 'shutdown', 'destroy')][ThrowsList]
+    /Block//ExpressionStatement[not(ancestor::Block[parent::TryStatement[FinallyClause]])]
+        [MethodCall[@MethodName = ('close', 'release', 'dispose')][ArgumentList[@Size = 0]]/(VariableAccess | FieldAccess)]
+        [preceding-sibling::ExpressionStatement/MethodCall[@MethodName = ('close', 'flush', 'finish', 'write', 'drain', 'release')]]
+                ]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <rule name="InputSizedArray" language="java"
+        class="cn1rules.InputSizedArray"
+        message="The input says how large this array is, and nothing compares that with what is there. A few bytes can ask for gigabytes. Check {0} first.">
+        <description>
+            PR 6478: ExtensionUsage allocated the size that an attribute declares. ProtoReader did the
+            same with a length from the wire.
+        </description>
+        <priority>2</priority>
+    </rule>
 </ruleset>

@@ -65,7 +65,7 @@ public abstract class DeviceRunner {
                 return;
             }
 
-            String[] tests = new String[di.readInt()];
+            String[] tests = new String[di.readInt()]; // NOPMD InputSizedArray - the list of tests in the app itself
             for (int iter = 0; iter < tests.length; iter++) {
                 tests[iter] = di.readUTF();
             }

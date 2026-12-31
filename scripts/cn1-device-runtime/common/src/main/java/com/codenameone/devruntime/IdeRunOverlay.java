@@ -96,7 +96,7 @@ public final class IdeRunOverlay {
     // getCurrent and a client property lookup.
     private static void poll() {
         if (listener == null || !DeviceRuntimeService.getInstance().isProgramRunning()) {
-            listener = null;
+            listener = null; // NOPMD LateCallback - the program has ended
             return;
         }
         listener.actionPerformed(null);

@@ -828,9 +828,9 @@ public final class VideoRenderer {
         }
         Display.getInstance().callSeriallyAndWait(() -> {
             for (Layer layer : layers.values()) {
-                if (layer.content instanceof CodeEditor) layer.cachedEditor = null;
+                if (layer.content instanceof CodeEditor) layer.cachedEditor = null; // NOPMD LateCallback - the caller waits for it
             }
-            layoutDirty = true;
+            layoutDirty = true; // NOPMD LateCallback - the caller waits for it
         });
         return true;
     }

@@ -486,7 +486,7 @@ public class PhoneVerification extends Container {
     private void stopResendTimer() {
         if (resendTimer != null) {
             resendTimer.cancel();
-            resendTimer = null;
+            resendTimer = null; // NOPMD LateCallback - stopped before another starts
         }
     }
 

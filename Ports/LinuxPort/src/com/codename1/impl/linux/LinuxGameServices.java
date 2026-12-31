@@ -92,7 +92,7 @@ final class LinuxGameServices extends GameServicesBackend {
                         Display.getInstance().callSerially(new Runnable() {
                             public void run() {
                                 Component c = keyboardTarget;
-                                keyboardTarget = null;
+                                keyboardTarget = null; // NOPMD LateCallback - the keyboard is gone, whichever field had it
                                 // stopEditing is a no-op unless c is still editing.
                                 if (c != null) {
                                     Display.getInstance().stopEditing(c);

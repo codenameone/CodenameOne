@@ -1736,7 +1736,7 @@ public class IOSImplementation extends CodenameOneImplementation {
                         } finally {
                             doNotHideTextEditorSemaphore--;
                         }
-                        textEditorHidden = false;
+                        textEditorHidden = false; // NOPMD LateCallback - the edit that is starting now
                     }
                     boolean showToolbar = cmp.getClientProperty("iosHideToolbar") == null;
                     if(showToolbar && Display.getInstance().getProperty("iosHideToolbar", "false").equalsIgnoreCase("true")) {
@@ -2137,7 +2137,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         }
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
-                tiNativeSeq = seq;
+                tiNativeSeq = seq; // NOPMD LateCallback - the edit counter the native side sent with it
                 c.commitText(text);
             }
         });
@@ -2151,7 +2151,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         }
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
-                tiNativeSeq = seq;
+                tiNativeSeq = seq; // NOPMD LateCallback - the edit counter the native side sent with it
                 c.setComposingText(text, rel);
             }
         });
@@ -2165,7 +2165,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         }
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
-                tiNativeSeq = seq;
+                tiNativeSeq = seq; // NOPMD LateCallback - the edit counter the native side sent with it
                 c.finishComposing();
             }
         });
@@ -2179,7 +2179,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         }
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
-                tiNativeSeq = seq;
+                tiNativeSeq = seq; // NOPMD LateCallback - the edit counter the native side sent with it
                 c.deleteSurroundingText(1, 0);
             }
         });
@@ -2292,7 +2292,7 @@ public class IOSImplementation extends CodenameOneImplementation {
         }
         Display.getInstance().callSerially(new Runnable() {
             public void run() {
-                tiNativeSeq = seq;
+                tiNativeSeq = seq; // NOPMD LateCallback - the edit counter the native side sent with it
                 c.replaceRange(start, end, text);
             }
         });
@@ -4532,10 +4532,13 @@ public class IOSImplementation extends CodenameOneImplementation {
         ng.applyClip();
         Paint oldPaint = ng.paint;
         ng.paint = new RadialGradient(startColor, endColor, x, y, width, height);
-        ng.applyPaint();
-        ng.nativeFillArc(ng.color, ng.alpha, x, y, width, height, startAngle, arcAngle);
-        ng.unapplyPaint();
-        ng.paint = oldPaint;
+        try {
+            ng.applyPaint();
+            ng.nativeFillArc(ng.color, ng.alpha, x, y, width, height, startAngle, arcAngle);
+            ng.unapplyPaint();
+        } finally {
+            ng.paint = oldPaint;
+        }
     }
 
     @Override
@@ -13040,12 +13043,18 @@ public class IOSImplementation extends CodenameOneImplementation {
 
         @Override
         public void close() throws IOException {
-            if (buf != null) {
-                buf.close();
-            }
-            if (fos != null) {
-                fos.flush();
-                fos.close();
+            try {
+                if (buf != null) {
+                    buf.close();
+                }
+            } finally {
+                if (fos != null) {
+                    try {
+                        fos.flush();
+                    } finally {
+                        fos.close();
+                    }
+                }
             }
         }
 
@@ -16095,8 +16104,10 @@ public class IOSImplementation extends CodenameOneImplementation {
         Display.getInstance().callSerially(new Runnable() {
             @Override
             public void run() {
-                instance.scannerInstance.callback.scanCompleted(contents, formatName, null);
-                instance.scannerInstance.callback = null;
+                // Let go first: the callback may start the next scan.
+                ScanResult told = instance.scannerInstance.callback;
+                instance.scannerInstance.callback = null; // NOPMD LateCallback - the edit counter the native side sent with it
+                told.scanCompleted(contents, formatName, null);
                 Display.getInstance().getCurrent().revalidate();
                 Display.getInstance().getCurrent().repaint();
             }
@@ -16107,8 +16118,10 @@ public class IOSImplementation extends CodenameOneImplementation {
         Display.getInstance().callSerially(new Runnable() {
             @Override
             public void run() {
-                instance.scannerInstance.callback.scanError(errorCode, message);
-                instance.scannerInstance.callback = null;
+                // Let go first: the callback may start the next scan.
+                ScanResult told = instance.scannerInstance.callback;
+                instance.scannerInstance.callback = null; // NOPMD LateCallback - the edit counter the native side sent with it
+                told.scanError(errorCode, message);
                 Display.getInstance().getCurrent().revalidate();
                 Display.getInstance().getCurrent().repaint();
             }
@@ -16119,8 +16132,10 @@ public class IOSImplementation extends CodenameOneImplementation {
         Display.getInstance().callSerially(new Runnable() {
             @Override
             public void run() {
-                instance.scannerInstance.callback.scanCanceled();
-                instance.scannerInstance.callback = null;
+                // Let go first: the callback may start the next scan.
+                ScanResult told = instance.scannerInstance.callback;
+                instance.scannerInstance.callback = null; // NOPMD LateCallback - the edit counter the native side sent with it
+                told.scanCanceled();
                 Display.getInstance().getCurrent().revalidate();
                 Display.getInstance().getCurrent().repaint();
             }

@@ -162,7 +162,7 @@ public final class DeviceRuntimePairing {
                 prompt.show();
                 if (!pairPressed[0]) {
                     // Only Deny says Deny; the prompt timing out is nobody's choice.
-                    lastFailure = denyPressed[0] ? "you chose Deny on the device"
+                    lastFailure = denyPressed[0] ? "you chose Deny on the device" // NOPMD LateCallback - one pairing prompt at a time
                             : "nobody answered the pairing prompt on the device in time";
                     return;
                 }

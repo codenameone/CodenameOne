@@ -650,7 +650,7 @@ public final class ActivityThread {
         }
         r.decor.dispatchAttachedToWindow(true);
         r.resumed = true;
-        a.mWindow.setActive(true);
+        a.mWindow.setActive(true); // NOPMD StaleAfterCallback - the lifecycle of this very activity, alive or not
         a.onResume();
         if (!isLive(r) || top() != r) {
             return;
@@ -689,7 +689,7 @@ public final class ActivityThread {
             return;
         }
         r.decor.dispatchWindowFocusChanged(false);
-        if (a.mDestroyed) {
+        if (a.mDestroyed) { // NOPMD StaleAfterCallback - the lifecycle of this very activity, alive or not
             return;
         }
         a.hostsDispatchPause();
@@ -761,7 +761,7 @@ public final class ActivityThread {
         }
         stop(r);
         r.decor.dispatchAttachedToWindow(false);
-        a.hostsDispatchDestroy();
+        a.hostsDispatchDestroy(); // NOPMD StaleAfterCallback - the lifecycle of this very activity, alive or not
         a.onDestroy();
         a.mDestroyed = true;
         for (Application.ActivityLifecycleCallbacks cb : a.mApplication.callbacks()) {
@@ -1045,7 +1045,7 @@ public final class ActivityThread {
                         public void run() {
                             if (appForeground && STACK.contains(r) && r.relaunchPending != 0 && r == top()) {
                                 int changes = r.relaunchPending;
-                                r.relaunchPending = 0;
+                                r.relaunchPending = 0; // NOPMD LateCallback - asked above whether it is still on the stack
                                 relaunch(r, changes, true);
                             }
                         }

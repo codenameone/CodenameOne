@@ -1031,7 +1031,7 @@ public abstract class MdnsEngine {
                 p += 1 + len;
             }
             if (!jumped) {
-                pos = p;
+                pos = p; // NOPMD RestoreOutsideFinally - a packet that does not parse is thrown away
             }
             return sb.toString();
         }

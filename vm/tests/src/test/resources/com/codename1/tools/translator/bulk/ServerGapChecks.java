@@ -237,7 +237,7 @@ public final class ServerGapChecks {
             pool.execute(() -> ran.add("never"));
             release.countDown();
             pool.shutdown();
-            pool.awaitTermination(20, TimeUnit.SECONDS);
+            pool.awaitTermination(20, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - the printed results show a missing task
             Bulk.p("ran", ran);
             pool.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
             pool.execute(() -> ran.add("after shutdown"));
@@ -289,7 +289,7 @@ public final class ServerGapChecks {
             });
             Bulk.pThrown("failed", java.util.concurrent.ExecutionException.class, () -> bad.get());
             pool.shutdown();
-            pool.awaitTermination(20, TimeUnit.SECONDS);
+            pool.awaitTermination(20, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - the printed results show a missing task
             Bulk.p("calls", calls);
         });
         Bulk.check("ServerGap.poolHooksThatMisbehave", () -> {

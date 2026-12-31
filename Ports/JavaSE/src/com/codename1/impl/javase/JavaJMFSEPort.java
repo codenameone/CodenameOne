@@ -383,7 +383,7 @@ public class JavaJMFSEPort extends JavaSEPort {
                             // State tracking on the fx thread to avoid race conditions.
                             public void run() {
                                 if (!playing && player.getState() == Controller.Started) {
-                                    playing = true;
+                                    playing = true; // NOPMD LateCallback - the player was asked just now
                                     fireMediaStateChange(AsyncMedia.State.Playing);
                                 }
                             }
@@ -428,7 +428,7 @@ public class JavaJMFSEPort extends JavaSEPort {
         private void stopEndMediaPoller() {
             if (endMediaPoller != null) {
                 endMediaPoller.cancel();
-                endMediaPoller = null;
+                endMediaPoller = null; // NOPMD LateCallback - the player was asked just now
             }
         }
         

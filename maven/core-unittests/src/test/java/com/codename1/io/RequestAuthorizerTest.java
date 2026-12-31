@@ -825,4 +825,35 @@ public class RequestAuthorizerTest extends UITestBase {
         assertEquals(Arrays.asList("Bearer T2", "null"), seenByApi);
         assertEquals(Collections.emptyList(), offTheEdt);
     }
+
+    /** The headers an application adds itself: its credentials are for the first host alone. */
+    @Test
+    void aRedirectToAnotherOriginTakesOffTheOwnCredentials() {
+        final List<String> hops = Collections.synchronizedList(new ArrayList<String>());
+        TestCodenameOneImplementation.getInstance().setNetworkMockHandler(
+                new TestCodenameOneImplementation.NetworkMockHandler() {
+                    public void handle(TestCodenameOneImplementation.TestConnection c) {
+                        String sent = c.getHeaders().get("Authorization") + " " + c.getHeaders().get("X-Trace");
+                        c.clearRequest();
+                        hops.add(c.getUrl() + " " + sent);
+                        if (c.getUrl().equals(API + "/away")) {
+                            c.setHeader("location", ELSEWHERE + "/landing");
+                            c.respond(302, "Found", utf8(""));
+                        } else if (c.getUrl().equals(API + "/same")) {
+                            c.setHeader("location", API + "/pets");
+                            c.respond(302, "Found", utf8(""));
+                        } else {
+                            c.respond(200, "OK", utf8("arrived"));
+                        }
+                    }
+                });
+        for (String path : new String[] {"/away", "/same"}) {
+            Probe p = new Probe(API + path);
+            p.addRequestHeader("Authorization", "Bearer mine");
+            p.addRequestHeader("X-Trace", "7");
+            send(p);
+        }
+        assertEquals(Arrays.asList(API + "/away Bearer mine 7", ELSEWHERE + "/landing null 7",
+                API + "/same Bearer mine 7", API + "/pets Bearer mine 7"), hops);
+    }
 }

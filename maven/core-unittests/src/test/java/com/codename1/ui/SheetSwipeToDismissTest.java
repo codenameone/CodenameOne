@@ -520,7 +520,7 @@ class SheetSwipeToDismissTest extends UITestBase {
         CountDownLatch latch = new CountDownLatch(1);
         am.flushAnimation(latch::countDown);
         try {
-            latch.await(500, TimeUnit.MILLISECONDS);
+            assertTrue(latch.await(500, TimeUnit.MILLISECONDS), "the animations did not end");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             fail("Interrupted while waiting for animations");

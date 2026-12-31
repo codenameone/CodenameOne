@@ -258,7 +258,7 @@ public class TableView extends GameView {
     public void newHand(final int dealer, final int[] stacks) {
         post(() -> {
             for (CardBody c : cards) {
-                c.mucked = true;
+                c.mucked = true; // NOPMD LateCallback - the table plays its queue in order
             }
             for (int i = 0; i < SEATS; i++) {
                 SeatView s = seats[i];
@@ -277,7 +277,7 @@ public class TableView extends GameView {
             if (potPile != null) {
                 potPile.set(0);
             }
-            pot = 0;
+            pot = 0; // NOPMD LateCallback - the table plays its queue in order
             headline = null;
             buttonSeat = dealer;
             dealClock = 0.25f;
@@ -289,11 +289,11 @@ public class TableView extends GameView {
     public void dealHole(final int seat, final int index, final Card card) {
         post(() -> {
             CardBody b = newCard(card, seat, index);
-            b.delay = dealClock;
+            b.delay = dealClock; // NOPMD LateCallback - the table plays its queue in order
             dealClock += 0.09f;
             if (seat == 0 && card != null) {
                 // Yours turn over as they land.
-                b.flipTarget = 180;
+                b.flipTarget = 180; // NOPMD LateCallback - the table plays its queue in order
             }
             Sfx.later(Sfx.DEAL, b.delay);
         });
@@ -312,9 +312,9 @@ public class TableView extends GameView {
             float delay = 0.35f;
             for (int i = 0; i < dealt.length; i++) {
                 CardBody b = newCard(dealt[i], -1, have + i);
-                b.delay = delay;
-                b.flipTarget = 180;
-                b.flight = 0.4f;
+                b.delay = delay; // NOPMD LateCallback - the table plays its queue in order
+                b.flipTarget = 180; // NOPMD LateCallback - the table plays its queue in order
+                b.flight = 0.4f; // NOPMD LateCallback - the table plays its queue in order
                 delay += 0.16f;
                 Sfx.later(Sfx.SNAP, b.delay);
             }
@@ -392,14 +392,14 @@ public class TableView extends GameView {
         post(() -> {
             sweepNow();
             if (line != null) {
-                headline = line;
-                headlineLeft = 2.6f;
+                headline = line; // NOPMD LateCallback - the table plays its queue in order
+                headlineLeft = 2.6f; // NOPMD LateCallback - the table plays its queue in order
             }
             final SeatView s = seats[seat];
             final int left = Math.max(0, pot - amount);
             fly(0, potZ(), seatX(seat, 0.98f), seatZ(seat, 0.98f), 0.25f, () -> {
                 s.chips += amount;
-                pot = left;
+                pot = left; // NOPMD LateCallback - the table plays its queue in order
                 potPile.set(left);
                 if (seat == 0) {
                     celebrate(amount);
@@ -412,16 +412,16 @@ public class TableView extends GameView {
     /// A speech bubble over a seat.
     public void speak(final int seat, final String line) {
         post(() -> {
-            seats[seat].bubble = line;
-            seats[seat].bubbleLeft = 3.2f + line.length() * 0.04f;
+            seats[seat].bubble = line; // NOPMD LateCallback - the table plays its queue in order
+            seats[seat].bubbleLeft = 3.2f + line.length() * 0.04f; // NOPMD LateCallback - the table plays its queue in order
         });
     }
 
     /// A line across the middle of the table for a while.
     public void announce(final String line) {
         post(() -> {
-            headline = line;
-            headlineLeft = 2.4f;
+            headline = line; // NOPMD LateCallback - the table plays its queue in order
+            headlineLeft = 2.4f; // NOPMD LateCallback - the table plays its queue in order
         });
     }
 
@@ -783,7 +783,7 @@ public class TableView extends GameView {
         b.model = new Model(quad, backMaterial);
         b.model.setVisible(false);
         addModel(b.model);
-        b.front = new Model(quad, card != null ? face(card) : backMaterial);
+        b.front = new Model(quad, card != null ? face(card) : backMaterial); // NOPMD LateCallback - the table plays its queue in order
         b.front.setVisible(false);
         addModel(b.front);
         b.card = card;

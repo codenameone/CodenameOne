@@ -1130,7 +1130,7 @@ public class TextFieldRenderElement extends RenderElement {
             return;
         }
         tf.requestFocus();
-        tf.startEditingAsync();
+        tf.startEditingAsync(); // NOPMD StaleAfterCallback - the field that was just focused
     }
 
     /** True once the user has actually pressed on this field. */

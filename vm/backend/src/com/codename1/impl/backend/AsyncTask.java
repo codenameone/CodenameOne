@@ -241,7 +241,7 @@ public abstract class AsyncTask implements Runnable, Future {
     @Override
     public Object get() throws InterruptedException, ExecutionException {
         if (VirtualThread.isVirtual()) {
-            awaitCooperatively(Long.MAX_VALUE);
+            awaitCooperatively(Long.MAX_VALUE); // NOPMD IgnoredOutcome - no time limit, so it returns when done
             return completed();
         }
         synchronized (this) {

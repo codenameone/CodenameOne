@@ -704,7 +704,7 @@ public final class DevicePush {
                 });
             }
             pool.shutdown();
-            pool.awaitTermination(6, java.util.concurrent.TimeUnit.SECONDS);
+            pool.awaitTermination(6, java.util.concurrent.TimeUnit.SECONDS); // NOPMD IgnoredOutcome - a time limit: whoever answered by then is found
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         } finally {

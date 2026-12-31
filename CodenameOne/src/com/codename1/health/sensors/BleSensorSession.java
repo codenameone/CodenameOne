@@ -280,7 +280,7 @@ final class BleSensorSession extends SensorSession {
                                             + " service"));
                             return;
                         }
-                        measurement = service.getCharacteristic(
+                        measurement = service.getCharacteristic( // NOPMD LateCallback - one start for each session
                                 getProfile().getMeasurementUuid());
                         if (measurement == null) {
                             failStart(out, new HealthException(
@@ -448,7 +448,7 @@ final class BleSensorSession extends SensorSession {
                         // cleanly has spent whatever budget it used
                         // getting there.
                         synchronized (lifecycleLock) {
-                            reconnectFailures = 0;
+                            reconnectFailures = 0; // NOPMD LateCallback - setState() above has just refused the late one
                         }
                         if (out != null) {
                             out.complete(BleSensorSession.this);
@@ -557,8 +557,8 @@ final class BleSensorSession extends SensorSession {
         synchronized (lifecycleLock) {
             previous = measurementListener;
             on = measurementListenerOn;
-            measurementListener = null;
-            measurementListenerOn = null;
+            measurementListener = null; // NOPMD LateCallback - under lifecycleLock, with the listener it removes
+            measurementListenerOn = null; // NOPMD LateCallback - under lifecycleLock, with the listener it removes
         }
         if (previous == null || on == null) {
             return;
@@ -628,7 +628,7 @@ final class BleSensorSession extends SensorSession {
     /// section.
     private void endSessionLocked() {
         Reconnector listener = reconnectListener;
-        reconnectListener = null;
+        reconnectListener = null; // NOPMD LateCallback - under lifecycleLock, with the listener it removes
         if (listener != null) {
             peripheral.removeConnectionListener(listener);
         }

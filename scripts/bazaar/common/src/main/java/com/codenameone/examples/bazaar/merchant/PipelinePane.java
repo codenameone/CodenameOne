@@ -70,6 +70,8 @@ final class PipelinePane extends MerchantPane {
     private String movingFrom;
     private boolean busy;
     private UITimer pending;
+    /// Counts what is asked for the board, so that an older answer is known as one.
+    private int asked;
 
     PipelinePane() {
         super("Sales pipeline", "pipeline-pane");
@@ -79,7 +81,12 @@ final class PipelinePane extends MerchantPane {
     @Override
     void load() {
         busy = true;
+        final int mine = ++asked;
         Api.pipeline().board(MerchantState.storeId(), null, null, Net.to(cols -> {
+            if (mine != asked) {
+                // A card was moved since: this is the board from before.
+                return;
+            }
             busy = false;
             columns = cols;
             paint();
@@ -398,8 +405,12 @@ final class PipelinePane extends MerchantPane {
             return;
         }
         busy = true;
+        final int mine = ++asked;
         Api.pipeline().move(MerchantState.storeId(), new PipelineMoveDto(p.id(), to),
                 Net.to(cols -> {
+                    if (mine != asked) {
+                        return;
+                    }
                     busy = false;
                     columns = cols;
                     paint();

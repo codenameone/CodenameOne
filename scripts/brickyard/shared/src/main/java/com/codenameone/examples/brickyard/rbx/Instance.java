@@ -355,7 +355,7 @@ public class Instance extends RbxType {
         Instance old = parent;
         if (old != null) {
             fireDescendantRemoving(old, this);
-            old.children.remove(this);
+            old.children.remove(this); // NOPMD StaleAfterCallback - leaves the parent it had
             old.fireEvent("ChildRemoved", this);
         }
         parent = np;

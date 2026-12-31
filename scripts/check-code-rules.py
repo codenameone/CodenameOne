@@ -25,9 +25,12 @@
     scripts/check-code-rules.py                every tracked .java file
     scripts/check-code-rules.py PATH ...       just these files or directories
     scripts/check-code-rules.py --self-test    every rule finds its fixture, and only that
+    scripts/check-code-rules.py --mutate       plants bugs in copies of real sources; each must be found
+    scripts/check-code-rules.py --replay <pr>  how many of CodeRabbit's findings there the rules hit (asks GitHub)
     scripts/check-code-rules.py --count        findings per rule and top directory
 
-The rules are in scripts/code-rules/java.xml, with the defect each one comes from.
+The rules are in scripts/code-rules/java.xml, with the defect each one comes from. Those
+that need types or paths are classes in scripts/code-rules/src.
 
 An exception is a comment on the line of the finding, and says why:
 
@@ -73,6 +76,24 @@ NOT_IN = {
     "StringGrowthInLoop": re.compile(r"/tests?/|^(Samples|CodenameOneDesigner|vm/JavaCompiler/tests|vm/tests)/"
                                      r"|^maven/(build-engine|codenameone-maven-plugin|javadoc-hugo-doclet)/"
                                      r"|^vm/backend/demo/|^scripts/purchase-test-app/|/androidx/constraintlayout/core/"),
+    # What compiles one program: a throw ends the whole translation.
+    "RestoreOutsideFinally": re.compile(r"^maven/(dart|python)-transpiler/|^maven/cil-translator/|^vm/JavaCompiler/"
+                                        r"|^vm/(ByteCodeTranslator|benchmarks)/|/luau/"),
+    # Reads files of the project it is run in, on a desktop: the author of the file is its user.
+    "UnboundedRecursion": re.compile(r"^scripts/(common|initializr|reel/tools|bastion/e2e)/|^maven/(build-engine"
+                                     r"|cil-translator|(lottie|svg)-transcoder|python-transpiler)/"
+                                     r"|^vm/(ByteCodeTranslator|JavaCompiler)/"),
+    # A test waits for its own callbacks before it looks.
+    "LateCallback": re.compile(r"/tests?/|^(Samples|vm/tests|vm/benchmarks)/|^scripts/hellocodenameone/"),
+    # Reads what the build of the same application wrote, or runs on a developer's machine on
+    # that developer's files.
+    "InputSizedArray": re.compile(r"/tests?/|^(Samples|vm/ByteCodeTranslator|vm/tests)/|^maven/(cn1-debug-proxy|cil-translator"
+                                  r"|python-transpiler|css-compiler)/|/skill/tools/|/androidcompat/runtime/ResTable\.java$"
+                                  r"|/ui/util/(Resources|UIBuilder|MutableResource)\.java$"),
+    # The end of a test, which ends the process as well.
+    "CloseSkipped": re.compile(r"/tests?/"),
+    # A test talks to a server it started itself.
+    "SecretFollowsRedirect": re.compile(r"/(tests?|e2e)/"),
 }
 
 # PMD resolves types from the sources of one file, and stops at a nested generic type it
@@ -122,6 +143,28 @@ def classpath():
         return f.read().strip()
 
 
+def rule_classes():
+    """The rules that are Java classes, compiled once for each version of their sources."""
+    source = os.path.join(HOME, "src", "cn1rules")
+    files = sorted(os.path.join(source, f) for f in os.listdir(source) if f.endswith(".java"))
+    digest = hashlib.sha256(classpath().encode("utf-8"))
+    for path in files + [RULES]:
+        with open(path, "rb") as f:
+            digest.update(f.read())
+    out = os.path.join(TARGET, "rules-" + digest.hexdigest()[:16])
+    if not os.path.isdir(out):
+        with tempfile.TemporaryDirectory(dir=TARGET) as tmp:
+            made = os.path.join(tmp, "classes")
+            subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-cp", classpath(), "-d", made] + files,
+                           check=True)
+            try:
+                os.rename(made, out)
+            except OSError:  # another run was faster
+                if not os.path.isdir(out):
+                    raise
+    return out
+
+
 def pmd(files, cache=None):
     """[(path, first line, last line, rule, message)] of the files."""
     os.makedirs(TARGET, exist_ok=True)
@@ -130,7 +173,8 @@ def pmd(files, cache=None):
         report = os.path.join(tmp, "report.xml")
         with open(listing, "w", encoding="utf-8") as f:
             f.write("\n".join(files))
-        command = ["java", "-Xmx3g", "-Xss16m", "-cp", classpath(), "net.sourceforge.pmd.cli.PmdCli", "check",
+        command = ["java", "-Xmx3g", "-Xss16m", "-cp", os.pathsep.join((rule_classes(), classpath())),
+                   "net.sourceforge.pmd.cli.PmdCli", "check",
                    "--file-list", listing, "-R", RULES, "-f", "xml", "-r", report,
                    "--suppress-marker", MARKER, "--no-progress", "--no-fail-on-violation",
                    "-t", os.environ.get("CN1_CODE_RULES_THREADS", "4")]
@@ -235,16 +279,122 @@ def self_test():
                if os.path.basename(p) == rule + ".java"}
         failed += ["%s missed line %d of its fixture" % x for x in sorted(expected - got)]
         failed += ["%s found line %d of its fixture, which is right" % x for x in sorted(got - expected)]
-        judged = [(line, message.split(":")[0]) for _, line, _, message in judge([cases], found)]
+        told = [(line, message.split(":")[0]) for _, line, _, message in judge([cases], found)]
         want = [5, 6, 7, 8]
-        if [line for line, _ in judged] != want:
-            failed.append("exceptions: lines %s fail, expected %s" % ([line for line, _ in judged], want))
+        if [line for line, _ in told] != want:
+            failed.append("exceptions: lines %s fail, expected %s" % ([line for line, _ in told], want))
         orphans = {f[:-9] for f in os.listdir(fixtures) if f.endswith(".java.txt")} - set(names)
         failed += ["fixture %s has no rule" % f for f in sorted(orphans)]
+        failed += causes()
     for f in failed:
         print("FAILED " + f)
     print("%d rules, %s" % (len(names), "%d failures" % len(failed) if failed else "all find their fixtures"))
     return 1 if failed else 0
+
+
+def judged(path, rule):
+    """Whether this rule is asked about this file, named from the root of the tree."""
+    return path.startswith(ONLY_IN.get(rule, ("",))) and not (rule in NOT_IN and NOT_IN[rule].search(path))
+
+
+def mutate():
+    """Plants each bug of mutations.py in a copy of its file and looks for it."""
+    sys.path.insert(0, HOME)
+    from mutations import MUTATIONS
+    failed = ["%s has no mutation" % r for r in sorted(set(rule_names()) - {m[0] for m in MUTATIONS})]
+    with tempfile.TemporaryDirectory() as tmp:
+        planted = []
+        for number, (rule, name, old, new) in enumerate(MUTATIONS):
+            with open(os.path.join(ROOT, name), encoding="utf-8", newline="") as f:
+                text = f.read()
+            if old is None:
+                end = text.rstrip().rfind("}")
+                changed = text[:end] + new + "\n" + text[end:]
+            else:
+                changed = text.replace(old, new)
+            if changed == text or not judged(name, rule):
+                failed.append("%s: nothing to change in %s, or the rule leaves it out" % (rule, name))
+                continue
+            for kind, body in (("before", text), ("after", changed)):
+                target = os.path.join(tmp, str(number), kind, name)
+                os.makedirs(os.path.dirname(target))
+                with open(target, "w", encoding="utf-8", newline="") as f:
+                    f.write(body)
+            planted.append((number, rule, name))
+        files = [os.path.join(tmp, str(n), kind, name) for n, _, name in planted for kind in ("before", "after")]
+        found, broken = pmd(files)
+        failed += ["%s: %s" % b for b in broken]
+        for number, rule, name in planted:
+            count = [len([1 for p, _, r, _ in judge([os.path.join(tmp, str(number), kind, name)], found) if r == rule])
+                     for kind in ("before", "after")]
+            ok = count[0] == 0 and count[1] > 0
+            print("%-8s %-22s %s" % ("caught" if ok else "MISSED", rule, name))
+            if not ok:
+                failed.append("%s in %s: %d findings before the bug, %d with it" % (rule, name, count[0], count[1]))
+    for f in failed:
+        print("FAILED " + f)
+    print("%d bugs planted, %d failures" % (len(planted), len(failed)))
+    return 1 if failed else 0
+
+
+def replay(prs):
+    """Runs the rules over the files as CodeRabbit saw them. A rule hits a finding within five lines of it."""
+    def git(*args):
+        return subprocess.run(["git", "-C", ROOT] + list(args), capture_output=True)
+
+    findings = []
+    for pr in prs:
+        out = subprocess.run(["gh", "api", "--paginate", "repos/{owner}/{repo}/pulls/%s/comments?per_page=100" % pr,
+                              "--jq", '.[] | select(.user.login | startswith("coderabbit")) | select(.in_reply_to_id == null)'
+                              ' | [.original_commit_id, .path, .original_start_line // .original_line, .original_line, .id]'
+                              ' | @tsv'], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        findings += [[pr] + line.split("\t") for line in out.splitlines()]
+    findings = [f for f in findings if f[2].endswith(".java") and f[4]]
+    missing = sorted({f[1] for f in findings if git("cat-file", "-e", f[1]).returncode})
+    if missing:
+        git("fetch", "--quiet", "--no-tags", "origin", *missing)
+    with tempfile.TemporaryDirectory() as tmp:
+        files, gone = {}, 0
+        for _, commit, name, _, _, _ in findings:
+            if (commit, name) in files:
+                continue
+            text = git("show", commit + ":" + name)
+            if text.returncode:
+                gone += 1
+                continue
+            target = os.path.join(tmp, commit, name)
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as f:
+                f.write(text.stdout)
+            files[commit, name] = target
+        found, _ = pmd(sorted(files.values())) if files else ([], [])
+        found = [f for f in found if judged(os.path.relpath(f[0], tmp).split(os.sep, 1)[1], f[3])]
+        hits, used = collections.Counter(), set()
+        for pr, commit, name, first, last, comment in findings:
+            near = {f for f in found if f[0] == files.get((commit, name))
+                    and int(first or last) - 5 <= f[1] <= int(last) + 5}
+            for rule in sorted({f[3] for f in near}):
+                hits[rule] += 1
+                print("%s  %s:%s  %s  comment %s" % (pr, name, last, rule, comment))
+            hits["any"] += bool(near)
+            used |= near
+        print("%d of %d Java findings hit (%d files could not be read)" % (hits.pop("any", 0), len(findings), gone))
+        # The same line in several revisions of a file is one other hit.
+        others = {(os.path.relpath(f[0], tmp).split(os.sep, 1)[1], f[3], f[4]) for f in found if f not in used}
+        for rule in rule_names():
+            print("  %-22s %3d findings, %3d other hits" % (rule, hits[rule], len([o for o in others if o[1] == rule])))
+    return 0
+
+
+def causes():
+    """causes.md and causes.tsv name the same causes, and rules that exist."""
+    with open(os.path.join(HOME, "causes.md"), encoding="utf-8") as f:
+        text = f.read()
+    with open(os.path.join(HOME, "causes.tsv"), encoding="utf-8") as f:
+        used = {line.split("\t")[0] for line in list(f)[1:]}
+    told = set(re.findall(r"^## ([a-z-]+)", text, re.M))
+    wrong = ["causes.md and causes.tsv differ about " + c for c in sorted(told ^ used)]
+    return wrong + ["causes.md does not name " + r for r in rule_names() if r not in text]
 
 
 def main():
@@ -252,16 +402,20 @@ def main():
     parser.add_argument("paths", nargs="*")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--count", action="store_true")
+    parser.add_argument("--mutate", action="store_true")
+    parser.add_argument("--replay", nargs="+", metavar="PR")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
+    if args.mutate:
+        return mutate()
+    if args.replay:
+        return replay(args.replay)
     files = tracked(args.paths)
     if not files:
         sys.exit("No tracked .java file is named by: %s" % " ".join(args.paths))
-    found, broken = pmd(files, None if args.paths else os.path.join(TARGET, "pmd.cache"))
-    found = [f for f in found
-             if os.path.relpath(f[0], ROOT).startswith(ONLY_IN.get(f[3], ("",)))
-             and not (f[3] in NOT_IN and NOT_IN[f[3]].search(os.path.relpath(f[0], ROOT)))]
+    found, broken = pmd(files, None if args.paths else rule_classes() + ".cache")
+    found = [f for f in found if judged(os.path.relpath(f[0], ROOT), f[3])]
     failures = judge(files, found)
     if args.count:
         table = collections.Counter((r, "/".join(os.path.relpath(p, ROOT).split("/")[:2]))

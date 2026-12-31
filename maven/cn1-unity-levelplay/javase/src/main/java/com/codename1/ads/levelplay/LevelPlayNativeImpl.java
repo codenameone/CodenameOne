@@ -78,7 +78,7 @@ public class LevelPlayNativeImpl implements LevelPlayNative {
         CN.callSerially(new Runnable() {
             @Override
             public void run() {
-                fs.loaded = true;
+                fs.loaded = true; // NOPMD LateCallback - simulated ad, loaded before it can show
                 LevelPlayCallback.fire(handle, LevelPlayCallback.LOADED, 0, null, null, 0);
             }
         });

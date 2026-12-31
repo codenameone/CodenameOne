@@ -1042,16 +1042,20 @@ public final class ToastBar {
                     timer.cancel();
                     timer = null;
                 }
-                timer = new Timer();
-                timer.schedule(new TimerTask() {
+                final Timer mine = new Timer();
+                timer = mine;
+                mine.schedule(new TimerTask() {
 
                     @Override
                     public void run() {
                         Display.getInstance().callSerially(new Runnable() {
                             @Override
                             public void run() {
-                                timer = null;
-                                Status.this.clear();
+                                // Cancelling does not take back what is already queued here.
+                                if (timer == mine) { //NOPMD CompareObjectsWithEquals
+                                    timer = null;
+                                    Status.this.clear();
+                                }
                             }
                         });
                     }
@@ -1097,14 +1101,18 @@ public final class ToastBar {
         ///
         /// - `millis`: Number of milliseconds to wait before showing the status.
         public void showDelayed(int millis) {
-            showTimer = new Timer();
-            showTimer.schedule(new TimerTask() {
+            if (showTimer != null) {
+                showTimer.cancel();
+            }
+            final Timer mine = new Timer();
+            showTimer = mine;
+            mine.schedule(new TimerTask() {
                 @Override
                 public void run() {
                     Display.getInstance().callSerially(new Runnable() {
                         @Override
                         public void run() {
-                            if (showTimer != null) {
+                            if (showTimer == mine) { //NOPMD CompareObjectsWithEquals
                                 showTimer = null;
                                 show();
                             }

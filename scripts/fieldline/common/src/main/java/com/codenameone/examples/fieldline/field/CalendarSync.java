@@ -94,10 +94,10 @@ public final class CalendarSync {
         asking = true;
         source.requestAuthorization(CalendarAccess.EVENTS_FULL).onResult((status, err) -> {
             asking = false;
-            allowed = err == null && status == CalendarAuthorizationStatus.FULL;
+            allowed = err == null && status == CalendarAuthorizationStatus.FULL; // NOPMD LateCallback - one question at a time, see asking
             // The day may have changed while the question was up.
             List<JobDto> newer = next;
-            next = null;
+            next = null; // NOPMD LateCallback - one question at a time, see asking
             (allowed ? yes : no).run();
             if (newer != null) {
                 sync(newer);

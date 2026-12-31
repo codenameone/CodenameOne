@@ -143,14 +143,21 @@ public final class Rlp {
     /// - `IllegalArgumentException`: if the input is truncated, has trailing bytes or is not canonical
     public static Object decode(byte[] data) {
         int[] end = new int[1];
-        Object o = decodeAt(data, 0, data.length, end);
+        Object o = decodeAt(data, 0, data.length, end, 0);
         if (end[0] != data.length) {
             throw new IllegalArgumentException("Trailing bytes after RLP item");
         }
         return o;
     }
 
-    private static Object decodeAt(byte[] d, int pos, int limit, int[] end) {
+    /// A level of nesting costs the sender one byte and us a stack frame, so there is a limit.
+    /// Ethereum's own structures nest four deep.
+    private static final int MAX_DEPTH = 100;
+
+    private static Object decodeAt(byte[] d, int pos, int limit, int[] end, int depth) {
+        if (depth > MAX_DEPTH) {
+            throw new IllegalArgumentException("RLP nested deeper than " + MAX_DEPTH);
+        }
         if (pos >= limit) {
             throw new IllegalArgumentException("Truncated RLP");
         }
@@ -198,7 +205,7 @@ public final class Rlp {
         List<Object> items = new ArrayList<Object>();
         int p = start;
         while (p < stop) {
-            items.add(decodeAt(d, p, stop, end));
+            items.add(decodeAt(d, p, stop, end, depth + 1));
             p = end[0];
         }
         end[0] = stop;

@@ -12604,7 +12604,7 @@ public final class HttpServer {
             }
             if (conn.available() > 0 && headDeadline == 0) {
                 headDeadline = System.currentTimeMillis() + SOCKET_TIMEOUT_MILLIS;
-                conn.headDeadline = headDeadline;
+                conn.headDeadline = headDeadline; // NOPMD RestoreOutsideFinally - on the way to a throw: state of the connection
             }
             if (headDeadline != 0 && System.currentTimeMillis() > headDeadline) {
                 conn.headDeadline = 0;
@@ -12613,7 +12613,7 @@ public final class HttpServer {
             if (conn.parkable && !conn.hasReplayBytes() && Tls.pending(conn.session) == 0
                     && !ServerSocket.awaitReadable(conn.fd, PARK_PROBE_MILLIS)) {
                 // Nothing more has arrived: wait in the reactor, not on a worker.
-                conn.headDeadline = headDeadline;
+                conn.headDeadline = headDeadline; // NOPMD RestoreOutsideFinally - on the way to a throw: state of the connection
                 throw ParkConnection.INSTANCE;
             }
             if (!conn.fill()) {

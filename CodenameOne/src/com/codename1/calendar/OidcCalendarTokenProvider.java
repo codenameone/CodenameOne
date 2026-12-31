@@ -60,6 +60,8 @@ public final class OidcCalendarTokenProvider implements CalendarTokenProvider {
 
     public synchronized void setTokens(OidcTokens value) {
         tokens = value;
+        // A refresh on its way is for the tokens before these.
+        refreshInFlight = null;
     }
 
     @Override
@@ -108,9 +110,15 @@ public final class OidcCalendarTokenProvider implements CalendarTokenProvider {
                 public void onSucess(OidcTokens fresh) {
                     TokenListener currentListener;
                     synchronized (OidcCalendarTokenProvider.this) {
-                        tokens = fresh;
-                        refreshInFlight = null;
-                        currentListener = listener;
+                        // Tokens set meanwhile are of a newer sign-in, perhaps of another user.
+                        boolean wanted = tokens == current; //NOPMD CompareObjectsWithEquals
+                        if (wanted) {
+                            tokens = fresh;
+                        }
+                        if (refreshInFlight == operation) { //NOPMD CompareObjectsWithEquals
+                            refreshInFlight = null;
+                        }
+                        currentListener = wanted ? listener : null;
                     }
                     if (currentListener != null) {
                         currentListener.tokensUpdated(fresh);
@@ -122,7 +130,9 @@ public final class OidcCalendarTokenProvider implements CalendarTokenProvider {
                 @Override
                 public void onSucess(Throwable error) {
                     synchronized (OidcCalendarTokenProvider.this) {
-                        refreshInFlight = null;
+                        if (refreshInFlight == operation) { //NOPMD CompareObjectsWithEquals
+                            refreshInFlight = null;
+                        }
                     }
                     operation.error(error);
                 }

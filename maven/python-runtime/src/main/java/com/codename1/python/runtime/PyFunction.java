@@ -227,7 +227,7 @@ public class PyFunction extends PyObject {
             meta = m;
         } else if (metaShared) {
             m = m.copy();
-            meta = m;
+            meta = m; // NOPMD RestoreOutsideFinally - copy on write, not a restore
             metaShared = false;
         }
         return m;

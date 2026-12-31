@@ -416,7 +416,7 @@ public class CalendarScheduleModel extends AbstractScheduleModel {
         source.saveEvent(e, mutationScope).ready(new SuccessCallback<CalendarEvent>() {
             @Override
             public void onSucess(CalendarEvent saved) {
-                lastError = null;
+                lastError = null; // NOPMD LateCallback - the latest answer is the one to show
                 // Changing a series moves occurrences that are not this item.
                 if (item.isRecurring() && mutationScope != CalendarMutationScope.THIS_INSTANCE) {
                     reload();
@@ -427,7 +427,7 @@ public class CalendarScheduleModel extends AbstractScheduleModel {
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
-                lastError = err;
+                lastError = err; // NOPMD LateCallback - the latest answer is the one to show
                 Log.e(err);
                 // The item goes back at once, but only if this was the last
                 // edit of it and it is still what the model shows: a later
@@ -571,7 +571,7 @@ public class CalendarScheduleModel extends AbstractScheduleModel {
         source.saveEvent(e, CalendarMutationScope.ALL).ready(new SuccessCallback<CalendarEvent>() {
             @Override
             public void onSucess(CalendarEvent saved) {
-                lastError = null;
+                lastError = null; // NOPMD LateCallback - the latest answer is the one to show
                 if (saved != null) {
                     item.setUserObject(saved);
                 }
@@ -580,7 +580,7 @@ public class CalendarScheduleModel extends AbstractScheduleModel {
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
-                lastError = err;
+                lastError = err; // NOPMD LateCallback - the latest failure is the one to show
                 Log.e(err);
                 List<ScheduleItem> list = items.get(cal);
                 if (list != null) {
@@ -623,13 +623,13 @@ public class CalendarScheduleModel extends AbstractScheduleModel {
         source.deleteEvent(cal, e.getId(), mutationScope, e.getVersion()).ready(new SuccessCallback<Boolean>() {
             @Override
             public void onSucess(Boolean done) {
-                lastError = null;
+                lastError = null; // NOPMD LateCallback - the latest answer is the one to show
                 loadIfOvertaken(seen);
             }
         }).except(new SuccessCallback<Throwable>() {
             @Override
             public void onSucess(Throwable err) {
-                lastError = err;
+                lastError = err; // NOPMD LateCallback - the latest answer is the one to show
                 Log.e(err);
                 // Back at once if nothing was loaded in between, and then
                 // whatever the source really holds.

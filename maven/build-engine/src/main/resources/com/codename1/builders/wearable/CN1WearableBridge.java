@@ -842,12 +842,21 @@ public class CN1WearableBridge implements WearableBridge {
         transferTimer.schedule(new Runnable() {
             public void run() {
                 try {
+                    long asked;
+                    synchronized (nodesLock) {
+                        asked = nodesGeneration;
+                    }
                     List<Node> fresh = Tasks.await(nodeClient.getConnectedNodes(),
                             TIMEOUT_SECONDS, TimeUnit.SECONDS);
                     if (fresh == null) {
                         return;
                     }
                     synchronized (nodesLock) {
+                        if (asked != nodesGeneration) {
+                            // A peer left while this was asked, and the answer may still have it.
+                            refreshConnectedAfterPeerHint();
+                            return;
+                        }
                         cachedNodes = fresh;
                         cachedNodesStamp = System.currentTimeMillis();
                         nodesGeneration++;
@@ -1387,7 +1396,7 @@ public class CN1WearableBridge implements WearableBridge {
      */
     private static synchronized long nextSequence() {
         long now = System.currentTimeMillis();
-        lastSequence = now > lastSequence ? now : lastSequence + 1;
+        lastSequence = now > lastSequence ? now : lastSequence + 1; // NOPMD LateCallback - under the lock of this state, and re-read there
         persistClock(lastSequence);
         return lastSequence;
     }
@@ -1435,7 +1444,7 @@ public class CN1WearableBridge implements WearableBridge {
             // moves, which is rare: the blocking write is bounded and not on any UI path.
             if (c.getSharedPreferences(CLOCK_PREFS, Context.MODE_PRIVATE)
                     .edit().putLong(CLOCK_KEY, value).commit()) {
-                persistedClock = value;
+                persistedClock = value; // NOPMD LateCallback - under the lock of this state, and re-read there
                 return;
             }
         } catch (Throwable unavailable) {
@@ -5087,7 +5096,7 @@ public class CN1WearableBridge implements WearableBridge {
             if (claimPruneScheduled) {
                 return;
             }
-            claimPruneScheduled = true;
+            claimPruneScheduled = true; // NOPMD LateCallback - under the lock of this state, and re-read there
         }
         transferTimer.schedule(new Runnable() {
             public void run() {

@@ -165,6 +165,8 @@ public final class FigmaClient {
             if (bearer) {
                 r.addRequestHeader("Authorization", "Bearer " + token);
             } else {
+                // Only Authorization is taken off when a redirect leaves the host.
+                r.setFollowRedirects(false);
                 r.addRequestHeader("X-Figma-Token", token);
             }
         }

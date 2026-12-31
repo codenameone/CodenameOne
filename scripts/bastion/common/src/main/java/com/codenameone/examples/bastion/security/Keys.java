@@ -348,7 +348,7 @@ public final class Keys {
                 failed.onSucess(Boolean.FALSE);
                 return;
             }
-            key = opened;
+            key = opened; // NOPMD LateCallback - the user has just proved who they are, or is being locked out
             done.run();
         }).except(err -> {
             boolean gone = err instanceof BiometricException
@@ -472,7 +472,7 @@ public final class Keys {
                         return;
                     }
                     clearPinFailures();
-                    key = opened;
+                    key = opened; // NOPMD LateCallback - the user has just proved who they are, or is being locked out
                     result.unlocked();
                 }).except(err -> {
                     vault.lock();

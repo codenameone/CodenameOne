@@ -436,7 +436,7 @@ public final class AudioParam {
             @Override
             public void run() {
                 rEvents = snapshot;
-                rCursor = -1;
+                rCursor = -1; // NOPMD LateCallback - the render thread runs what is posted between blocks
             }
         });
     }

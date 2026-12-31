@@ -292,7 +292,7 @@ public class GenerateGrpcMojo extends AbstractMojo {
             return pf;
         }
 
-        private ProtoMessage parseMessage() {
+        private ProtoMessage parseMessage() { // NOPMD UnboundedRecursion - the .proto file of the project itself
             consume("message");
             ProtoMessage m = new ProtoMessage();
             m.name = readIdent();

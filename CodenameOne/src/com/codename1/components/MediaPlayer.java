@@ -272,7 +272,7 @@ public class MediaPlayer extends Container {
             // inside a Window, and UITimer dereferences what it is bound to -- so
             // starting playback threw on the event dispatch thread after the media had
             // already begun.
-            progressUpdater = UITimer.timer(50, true, getTopLevelContainer(),
+            progressUpdater = UITimer.timer(50, true, getTopLevelContainer(), // NOPMD LateCallback - made when missing
                     new Runnable() {
                         @Override
                         public void run() {
@@ -337,7 +337,16 @@ public class MediaPlayer extends Container {
     /// - `IOException`: if creation of media from the given URI has failed
     public void setDataSource(String uri, Runnable onCompletion) throws IOException {
         dataSource = uri;
-        video = MediaManager.createMedia(uri, true, onCompletion);
+        Media created = MediaManager.createMedia(uri, true, onCompletion);
+        if (uri != null && !uri.equals(dataSource)) {
+            // setDataSource(String) loads on a thread of its own, and another source was set
+            // while this one opened.
+            if (created != null) {
+                created.cleanup();
+            }
+            return;
+        }
+        video = created;
         updateLoopOnCompletionHandler();
         if (isInitialized()) {
             initUI();

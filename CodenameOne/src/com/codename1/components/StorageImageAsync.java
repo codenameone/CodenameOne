@@ -106,8 +106,8 @@ public final class StorageImageAsync extends EncodedImage {
                             public void run() {
                                 imageData = imageDataLocal;
                                 resetCache();
-                                changePending = true;
-                                imageCreated = false;
+                                changePending = true; // NOPMD LateCallback - tells the EDT that the bytes above are new
+                                imageCreated = false; // NOPMD LateCallback - tells the EDT that the bytes above are new
                                 queued = false;
                             }
                         });

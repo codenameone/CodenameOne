@@ -2830,8 +2830,11 @@ public class UIManager {
         if (!refreshingTheme && con != null && "true".equalsIgnoreCase(con) && Display.getInstance().hasNativeTheme()) {
             boolean a = accessible;
             accessible = true;
-            Display.getInstance().installNativeTheme();
-            accessible = a;
+            try {
+                Display.getInstance().installNativeTheme();
+            } finally {
+                accessible = a;
+            }
         }
         recordNativeThemeOwnership(themeProps);
         // A literal supplied by the app supersedes a native palette binding, including
@@ -2861,8 +2864,11 @@ public class UIManager {
                     Resources res = Resources.openLayered("/" + th);
                     boolean a = accessible;
                     accessible = true;
-                    addThemeMap(res.getThemeMap(res.getThemeResourceNames()[0]));
-                    accessible = a;
+                    try {
+                        addThemeMap(res.getThemeMap(res.getThemeResourceNames()[0]));
+                    } finally {
+                        accessible = a;
+                    }
                 } catch (Exception ex) {
                     System.err.println("Failed to load overlay theme file specified by @overlayThemes theme constant: " + th);
                     Log.e(ex);

@@ -289,10 +289,13 @@ public final class SupportConversation {
         dirty = ~0;
         unreadDelta = 0;
         wholeCopy = true;
-        applyChangesTo(n);
-        wholeCopy = false;
-        dirty = d;
-        unreadDelta = u;
+        try {
+            applyChangesTo(n);
+        } finally {
+            wholeCopy = false;
+            dirty = d;
+            unreadDelta = u;
+        }
         n.clearDirty();
         return n;
     }

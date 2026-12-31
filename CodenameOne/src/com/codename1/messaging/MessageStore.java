@@ -583,7 +583,7 @@ public final class MessageStore {
             String cid = readString(in);
             Attachment a;
             if (in.readBoolean()) {
-                byte[] data = new byte[in.readInt()];
+                byte[] data = new byte[in.readInt()]; // NOPMD InputSizedArray - read from the storage of the app
                 in.readFully(data);
                 a = new Attachment(name, type, data);
             } else {
@@ -612,7 +612,7 @@ public final class MessageStore {
         if (n < 0) {
             return null;
         }
-        byte[] b = new byte[n];
+        byte[] b = new byte[n]; // NOPMD InputSizedArray - read from the storage of the app
         in.readFully(b);
         return new String(b, "UTF-8");
     }

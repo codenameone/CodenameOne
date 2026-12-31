@@ -313,7 +313,7 @@ public class PlayView extends Container {
         }
         long now = System.currentTimeMillis();
         double dt = last == 0 ? TICK_MS / 1000.0 : Math.min(0.1, (now - last) / 1000.0);
-        last = now;
+        last = now; // NOPMD LateCallback - the time of this frame
         float s = scale();
         Object cam = engine.getWorkspace().prop("CurrentCamera");
         if (cam instanceof Instance) {

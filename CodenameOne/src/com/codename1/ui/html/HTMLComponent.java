@@ -1377,7 +1377,7 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
                 }
             }
             pageError = ((status == HTMLCallback.STATUS_ERROR) || (status == HTMLCallback.STATUS_CANCELLED));
-            cancelledCaught = (status == HTMLCallback.STATUS_CANCELLED);
+            cancelledCaught = (status == HTMLCallback.STATUS_CANCELLED); // NOPMD LateCallback - the status of the page that is loading
         }
     }
 
@@ -3283,7 +3283,7 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
                 case HTMLElement.TAG_H4:
                 case HTMLElement.TAG_H5:
                 case HTMLElement.TAG_H6:
-                    font = oldFont;
+                    font = oldFont; // NOPMD RestoreOutsideFinally - a page that fails is built from the start again
                     curAlign = processTagP(align);
                     break;
                 case HTMLElement.TAG_P:
@@ -3373,12 +3373,12 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
                 case HTMLElement.TAG_PRE:
                     preTagCount--;
                     popContainer();
-                    textColor = oldFontColor;
-                    font = oldFont;
+                    textColor = oldFontColor; // NOPMD RestoreOutsideFinally - a page that fails is built from the start again
+                    font = oldFont; // NOPMD RestoreOutsideFinally - a page that fails is built from the start again
                     break;
                 case HTMLElement.TAG_FONT:
-                    textColor = oldFontColor;
-                    font = oldFont;
+                    textColor = oldFontColor; // NOPMD RestoreOutsideFinally - a page that fails is built from the start again
+                    font = oldFont; // NOPMD RestoreOutsideFinally - a page that fails is built from the start again
                     break;
                 case HTMLElement.TAG_EM:
                 case HTMLElement.TAG_STRONG:
@@ -3393,7 +3393,7 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
                 case HTMLElement.TAG_BIG:
                 case HTMLElement.TAG_SMALL:
                 case HTMLElement.TAG_TT:
-                    font = oldFont;
+                    font = oldFont; // NOPMD RestoreOutsideFinally - a page that fails is built from the start again
                     break;
                 case HTMLElement.TAG_FORM:
                     if ((curForm != null) && (!curForm.hasSubmitButton) && (curForm.getNumFields() > 0)) { // This is a fix for forms with no submit buttons which can be resulted due to the fact XHTML-MP doesn't support the BUTTON tag and also input type button with javascript

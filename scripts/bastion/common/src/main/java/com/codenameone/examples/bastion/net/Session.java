@@ -600,12 +600,12 @@ public final class Session {
 
     /// Ends a session kept for [#addPasskey] that was not used.
     public static void endPasskeySession() {
-        keepForPasskey = false;
+        keepForPasskey = false; // NOPMD LateCallback - one ceremony at a time, and this ends it
         if (ceremonyCookie != null) {
             endServerSession(ceremonyServer, ceremonyCookie);
         }
-        ceremonyCookie = null;
-        ceremonyServer = null;
+        ceremonyCookie = null; // NOPMD LateCallback - one ceremony at a time, and this ends it
+        ceremonyServer = null; // NOPMD LateCallback - one ceremony at a time, and this ends it
     }
 
     private static void endServerSession(String server, String cookie) {

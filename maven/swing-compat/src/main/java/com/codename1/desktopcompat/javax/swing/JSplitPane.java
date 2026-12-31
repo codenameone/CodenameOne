@@ -422,7 +422,7 @@ public class JSplitPane extends JComponent implements Accessible {
         revalidate();
         repaint();
         firePropertyChange(DIVIDER_LOCATION_PROPERTY, old, location);
-        setLastDividerLocation(old);
+        setLastDividerLocation(old); // NOPMD StaleAfterCallback - the last location is the one before
     }
 
     public int getDividerLocation() {

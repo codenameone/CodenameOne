@@ -362,7 +362,7 @@ public class CodenameOneSettingsStub implements Runnable, WindowListener {
             if (!claimed.compareAndSet(false, true)) {
                 // The EDT claimed the report just as we timed out and is still
                 // writing it; let it finish rather than racing it to the file.
-                done.await(10, TimeUnit.SECONDS);
+                done.await(10, TimeUnit.SECONDS); // NOPMD IgnoredOutcome - the EDT has the report and finishes it by itself
                 return;
             }
             SettingsDiagnostics.writeUnresponsiveEdt(target, frm);

@@ -1,0 +1,38 @@
+class Out {
+    private java.io.OutputStream out;
+    private java.io.OutputStream log;
+
+    void close() throws java.io.IOException {
+        out.flush();
+        out.close(); // BAD
+    }
+
+    void dispose() throws java.io.IOException {
+        out.close();
+        log.close(); // BAD
+    }
+
+    void release() throws java.io.IOException {
+        try {
+            out.flush();
+        } finally {
+            out.close();
+        }
+    }
+
+    void destroy() throws java.io.IOException {
+        try {
+            out.close();
+        } finally {
+            log.flush();
+            log.close(); // BAD
+        }
+    }
+
+    void shutdown() {
+        closeQuietly(out);
+        closeQuietly(log);
+    }
+
+    void closeQuietly(java.io.OutputStream o) { }
+}

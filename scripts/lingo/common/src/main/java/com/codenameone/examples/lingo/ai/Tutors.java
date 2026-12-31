@@ -162,7 +162,7 @@ public final class Tutors {
         downloading = ModelCache.fetch(MODEL_URL, MODEL_KEY, MODEL_SHA256).ready(source -> {
             downloading = null;
             Preferences.set(MODEL_PATH, source.getPath());
-            engine = null;
+            engine = null; // NOPMD LateCallback - chosen anew at the next use, with the model there
             com.codenameone.examples.lingo.Telemetry.modelDownloaded(true);
             done.onSucess(Boolean.TRUE);
         }).except(error -> {

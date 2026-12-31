@@ -782,7 +782,7 @@ public class Scene implements EventTarget {
             clearPressed();
             fire(pressedOn, mouse(MouseEvent.MOUSE_RELEASED, pressedOn, x, y, b, clickCount, false, popup));
             boolean filtered = EventHandlerManager.wasConsumedByFilter();
-            EventTarget clicked = commonAncestor(pressedOn, target);
+            EventTarget clicked = commonAncestor(pressedOn, target); // NOPMD StaleAfterCallback - where the press was, whatever came since
             if (clicked != null) {
                 fire(clicked, mouse(MouseEvent.MOUSE_CLICKED, clicked, x, y, b, clickCount, false, false));
             }

@@ -480,7 +480,7 @@ public final class CodenameOneGUIBuilderStub implements Runnable, WindowListener
             value[0] = CodenameOneGUIBuilder.activeDesignerStateForTest();
             latch.countDown();
         });
-        latch.await(1, java.util.concurrent.TimeUnit.SECONDS);
+        if (!latch.await(1, java.util.concurrent.TimeUnit.SECONDS)) throw new AssertionError("EDT did not return designer state");
         return value[0];
     }
 

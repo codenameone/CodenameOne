@@ -107,7 +107,7 @@ public final class PyPackageData {
                 int count = data.readInt();
                 for (int i = 0; i < count; i++) {
                     String path = data.readUTF();
-                    byte[] bytes = new byte[data.readInt()];
+                    byte[] bytes = new byte[data.readInt()]; // NOPMD InputSizedArray - packed into the app by its build
                     data.readFully(bytes);
                     f.put(path, bytes);
                 }

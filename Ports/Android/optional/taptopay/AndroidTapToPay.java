@@ -129,7 +129,7 @@ public class AndroidTapToPay implements TapToPayBridge {
                             "A Tap to Pay payment is already in progress");
                     return;
                 }
-                activeRequest = requestId;
+                activeRequest = requestId; // NOPMD LateCallback - one payment at a time, asked above
                 cancelRequested = false;
                 try {
                     ensureInitialized();

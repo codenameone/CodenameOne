@@ -154,7 +154,7 @@ public class RemoteConfig {
         Map<String, String> next = readMap(key("pending"));
         Preferences.delete(key("pending"));
         boolean changed = !next.equals(active);
-        active = next;
+        active = next; // NOPMD LateCallback - the server answered after the reset, so it is newer
         Preferences.set(key("active"), pending);
         return changed;
     }

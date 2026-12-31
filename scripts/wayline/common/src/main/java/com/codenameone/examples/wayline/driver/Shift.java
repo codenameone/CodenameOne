@@ -164,7 +164,7 @@ public final class Shift {
             return;
         }
         sentAt = now;
-        sentFrom = where;
+        sentFrom = where; // NOPMD LateCallback - the position just taken
         Api.driver().status(new DriverStatusDto(true, where.getLatitude(), where.getLongitude(),
                 Locator.heading()), Net.to(me -> {
                     if (!me.online()) {

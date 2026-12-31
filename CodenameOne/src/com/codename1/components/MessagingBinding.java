@@ -189,7 +189,7 @@ public final class MessagingBinding {
                     return;
                 }
                 firstPageLoaded = true;
-                olderCursor = page.getOlderCursor();
+                olderCursor = page.getOlderCursor(); // NOPMD LateCallback - one page at a time, see loading
                 completeShown(page.getMessages());
                 view.mergeHistory(page.getMessages());
                 view.setHasMoreHistory(olderCursor != null);

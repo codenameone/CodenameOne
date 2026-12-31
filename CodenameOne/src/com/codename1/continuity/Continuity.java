@@ -1327,7 +1327,7 @@ public final class Continuity {
             // The shelf too: a state handed back here can be one the application kept from an
             // earlier dispatch, whose copy was displaced into the shelf while it decided. Refusing
             // the one in its hand and leaving the twin on offer would hand it straight back.
-            settleShelved(state);
+            settleShelved(state); // NOPMD IgnoredOutcome - no twin on the shelf is just as well
             startPublisher();
             return false;
         }

@@ -812,7 +812,7 @@ public class HealthStore {
     private static synchronized EasyThread acquireWorker() {
         workerTasks++;
         if (worker == null) {
-            worker = EasyThread.start("CN1 Health");
+            worker = EasyThread.start("CN1 Health"); // NOPMD LateCallback - made when missing
         }
         return worker;
     }
