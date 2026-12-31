@@ -51,7 +51,7 @@ final class Node {
     String drawing = "";
     String image = "";
     /// What it is set to, where that is neither words nor a picture: a switch, a slider's
-    /// progress, or that it is invisible.
+    /// progress, or that it is not shown (invisible or hidden).
     String value = "";
     /// The class that draws it, empty when that is a painter of the application's, and null in a
     /// capture made on an older tool.

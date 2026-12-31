@@ -47,9 +47,14 @@ MIN_RPS_VS_RUST = 0.95
 MAX_P99_VS_RUST = 1.5
 P99_ALLOWANCE_MS = 0.1
 # Start, against Rust's plus an allowance: both take milliseconds, so the
-# allowance, not the ratio, is what covers a runner's noise.
+# allowance, not the ratio, is what covers a runner's noise. Over 14 jobs the
+# start read 12.9 to 24.7 ms, all the starts of one job close together: what
+# varies is the machine. On the slow ones 16 ms go by before main, in loading the
+# shared libraries, against 9 on the others. Rust's binary loads next to nothing
+# and reads 2 to 3 ms on both, so its start does not raise the ceiling for them;
+# at 20 the allowance sat on what they measure for an unchanged server.
 MAX_START_VS_RUST = 1.5
-START_ALLOWANCE_MS = 20.0
+START_ALLOWANCE_MS = 25.0
 # CPU at a steady 200 requests per second, against Rust's.
 MAX_STEADY_CPU_VS_RUST = 1.5
 STEADY_CPU_ALLOWANCE = 1.0

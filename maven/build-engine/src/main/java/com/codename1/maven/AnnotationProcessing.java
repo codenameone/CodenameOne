@@ -237,6 +237,11 @@ public final class AnnotationProcessing {
         // the mapper processor does -- can be told apart from it afterwards.
         Map<String, Long> before = new java.util.HashMap<String, Long>();
         listClassFiles(outputDirectory, "", before);
+        // and the classes the last run added, so one it no longer generates goes
+        File lastList = addedList(outputDirectory);
+        java.util.Set<String> lastAdded = readGeneratedList(lastList);
+        long lastListed = lastList.lastModified();
+        long started = System.currentTimeMillis();
 
         ProcessorContext ctx = new ProcessorContext(outputDirectory, stubSourceDirectory,
                 index, log, cn1ProjectDir, rawSettings, mainClass,
@@ -360,7 +365,13 @@ public final class AnnotationProcessing {
             log.info("cn1: emitted " + emitted.size() + " generated class(es) under "
                     + outputDirectory);
         }
-        writeGeneratedList(outputDirectory, generated);
+        // Only a run that got here records what it generated. One that failed part way leaves
+        // classes no list names, and so they are never deleted: a class nobody can show to be
+        // the processors' may be the project's own, and a stale one goes with the next clean.
+        java.util.Set<String> added = added(before, generated, lastAdded, lastListed);
+        added.addAll(removeOrphans(outputDirectory, lastAdded, generated, lastListed, started, sourceRoots));
+        writeGeneratedList(generatedList(outputDirectory), generated);
+        writeGeneratedList(addedList(outputDirectory), added);
 
         // Flush generated resources. These ride the project jar to the native
         // builders -- including a cloud build server, which receives the whole
@@ -533,12 +544,139 @@ public final class AnnotationProcessing {
         return new File(classes.getParentFile(), classes.getName() + ".cn1-generated.txt");
     }
 
+    /// The file beside `classes` that names the classes the processors added to it. Not
+    /// [#generatedList(File)]: that one also names the project's own classes the processors
+    /// rewrote in place (a woven service, a constructor added to a Kotlin class), which a
+    /// later run leaves alone because they are done, and which are never to be deleted.
+    static File addedList(File classes) {
+        return new File(classes.getParentFile(), classes.getName() + ".cn1-added.txt");
+    }
+
+    /// Of the classes this run wrote, the ones that are the processors' own: those that were
+    /// not there before it, and those they had added earlier that nothing else has written
+    /// since.
+    ///
+    /// #### Parameters
+    ///
+    /// - `before`: every class and its time, as the processors found them
+    ///
+    /// - `written`: the classes this run wrote
+    ///
+    /// - `last`: the classes earlier runs added
+    ///
+    /// - `listed`: when `last` was recorded
+    static java.util.Set<String> added(Map<String, Long> before, java.util.Set<String> written,
+            java.util.Set<String> last, long listed) {
+        java.util.Set<String> out = new java.util.TreeSet<String>();
+        for (String name : written) {
+            Long found = before.get(name);
+            if (found == null || last.contains(name) && found.longValue() <= listed) {
+                out.add(name);
+            }
+        }
+        return out;
+    }
+
+    // the names in a list writeGeneratedList wrote, or none
+    private static java.util.Set<String> readGeneratedList(File list) {
+        java.util.Set<String> out = new java.util.HashSet<String>();
+        if (!list.isFile()) {
+            return out;
+        }
+        try {
+            for (String line : java.nio.file.Files.readAllLines(list.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                String name = line.trim();
+                if (name.length() > 0) {
+                    out.add(name);
+                }
+            }
+        } catch (IOException unreadable) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /// Deletes what the last run of the processors added and this one did
+    /// not: a mapper or client for a shared type that was since deleted. Left
+    /// behind, it drops off the generated list, and the next build's
+    /// [BytecodeCompliance] fails on references to a type nobody has. A class
+    /// written since that list (javac now compiles a source by that name) is
+    /// the project's and stays.
+    ///
+    /// #### Returns
+    ///
+    /// the classes left for the next run to judge: a file system or a JDK that keeps times
+    /// in whole seconds cannot tell one written again within the second from an old one
+    static java.util.Set<String> removeOrphans(File classes, java.util.Set<String> last,
+            java.util.Set<String> now, long listed, long started, List<String> sourceRoots) throws BuildExecutionException {
+        java.util.Set<String> undecided = new java.util.HashSet<String>();
+        long second = started / 1000 * 1000;
+        File sources = com.codename1.maven.annotations.JavaSourceCompiler.generatedSourcesDir(classes);
+        for (String name : last) {
+            File f = new File(classes, name + ".class");
+            if (now.contains(name) || !f.isFile() || f.lastModified() > listed) {
+                continue;
+            }
+            if (f.lastModified() >= second) {
+                undecided.add(name);
+                continue;
+            }
+            if (hasSource(sourceRoots, sources, name, f)) {
+                // the project's own by now, compiled in the second the list was written
+                continue;
+            }
+            File copy = new File(sources, name + ".java");
+            // the class last: while it is there, the next build comes back to both
+            if (copy.isFile() && !copy.delete() || !f.delete()) {
+                throw new BuildExecutionException("Could not delete " + f + ", which the annotation "
+                        + "processors generated and no longer do; delete it, or build clean");
+            }
+        }
+        return undecided;
+    }
+
+    // Whether a source root other than the processors' own has the class's source. The class
+    // file says what it was compiled from; a '$' in its name does not say it is nested: the
+    // mapper of a nested type is a class of its own, Outer$InnerCn1Mapper.
+    private static boolean hasSource(List<String> roots, File generated, String name, File compiled) {
+        final String[] source = new String[1];
+        try {
+            new org.objectweb.asm.ClassReader(java.nio.file.Files.readAllBytes(compiled.toPath())).accept(
+                    new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public void visitSource(String file, String debug) {
+                            source[0] = file;
+                        }
+                    }, org.objectweb.asm.ClassReader.SKIP_CODE);
+        } catch (IOException unreadable) {
+            source[0] = null;
+        } catch (RuntimeException notAClass) {
+            source[0] = null;
+        }
+        if (source[0] != null && source[0].endsWith(".kt")) {
+            // the processors write Java alone, and a Kotlin file need not lie in its package's directory
+            return true;
+        }
+        int nested = name.indexOf('$', name.lastIndexOf('/') + 2);
+        String file = source[0] != null ? name.substring(0, name.lastIndexOf('/') + 1) + source[0]
+                : (nested < 0 ? name : name.substring(0, nested)) + ".java";
+        if (roots != null) {
+            for (String root : roots) {
+                File dir = new File(root);
+                if (!dir.getAbsoluteFile().equals(generated.getAbsoluteFile()) && new File(dir, file).isFile()) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /// Records what was generated, for [BytecodeCompliance], which runs before
     /// this step on the next build and would otherwise check last build's
     /// generated classes -- stale ones, when a shared class they were made
     /// from has changed since.
-    private static void writeGeneratedList(File classes, java.util.Set<String> names) {
-        if (classes == null || classes.getParentFile() == null) {
+    private static void writeGeneratedList(File list, java.util.Set<String> names) {
+        if (list.getParentFile() == null) {
             return;
         }
         StringBuilder out = new StringBuilder();
@@ -546,7 +684,7 @@ public final class AnnotationProcessing {
             out.append(name).append('\n');
         }
         try {
-            FileOutputStream fos = new FileOutputStream(generatedList(classes));
+            FileOutputStream fos = new FileOutputStream(list);
             try {
                 fos.write(out.toString().getBytes("UTF-8"));
             } finally {
@@ -554,7 +692,7 @@ public final class AnnotationProcessing {
             }
         } catch (IOException unwritable) {
             // The next compliance check then reads last build's generated
-            // classes as it always did; nothing else depends on the list.
+            // classes as it always did, and an orphan waits for a clean build.
         }
     }
 }

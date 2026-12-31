@@ -462,7 +462,7 @@ public final class FirstBuildTelemetry {
                 "Error reading the provisioning profile")) {
             return "no_certificate";
         }
-        if (has(m, "can't be empty", "The icon must be a 512x512", "Error reading the icon")) {
+        if (has(m, "can't be empty", "The icon must be a ", "Error reading the icon")) {
             return "project_config";
         }
         if (has(m, "Error connecting to s3", "Failed to upload to server", "General network error occured")) {

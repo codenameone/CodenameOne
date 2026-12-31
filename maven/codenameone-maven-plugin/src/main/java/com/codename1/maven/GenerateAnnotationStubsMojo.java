@@ -84,6 +84,15 @@ public class GenerateAnnotationStubsMojo extends AbstractCN1Mojo {
             getLog().info("cn1: generate-annotation-stubs skipped by configuration");
             return;
         }
+        // The backend libraries the last build merged into target/classes would
+        // shadow their own jars in the compile that follows (see
+        // BackendLibraries#unmerge); process-annotations copies them back.
+        try {
+            BackendLibraries.unmerge(new File(project.getBuild().getOutputDirectory()));
+        } catch (java.io.IOException e) {
+            throw new MojoExecutionException("Could not remove the backend libraries merged by the "
+                    + "previous build from " + project.getBuild().getOutputDirectory(), e);
+        }
 
         List<AnnotationProcessor> processors = loadProcessors();
         if (processors.isEmpty()) {

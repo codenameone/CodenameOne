@@ -18,12 +18,25 @@ image::img/codename-one-settings-build-hints.png[The build hints UI in Codename 
 
 You can also set the build hints directly in the `codenameone_settings.properties` file. When you do that, each setting must start with the `codename1.arg.` prefix. For example, `android.debug=true` becomes `codename1.arg.android.debug=true`.
 
-Application code can read a custom build argument through `Display.getProperty()`:
+A build hint is for the build, and the application doesn't see it. When the application needs
+a value that differs from one build to the next, such as an OAuth client id or the address of
+a service, list the names of those hints in `appProperties`:
+
+[source,properties]
+----
+include::../demos/common/src/main/snippets/developer-guide/advanced-topics-under-the-hood.properties[tag=app-properties,indent=0]
+----
+
+The build copies the listed hints into the application, and the simulator answers for them as
+well, so the code reads them by name everywhere:
 
 [source,java]
 ----
-include::../demos/common/src/main/java/com/codenameone/developerguide/advancedtopics/AppArgSnippet.java[tag=appArg,indent=0]
+include::../demos/common/src/main/java/com/codenameone/developerguide/advancedtopics/AppPropertiesSnippet.java[tag=appProperties,indent=0]
 ----
+
+WARNING: Anyone who has the application can read these values. Never list a password or a
+secret key. Hints that you don't list, such as signing passwords, are never copied.
 
 The table below consolidates build hints across platforms from the annotations
 and build-hint catalog. It includes names, types, defaults, annotation forms,
