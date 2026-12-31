@@ -23,6 +23,7 @@
 package com.codename1.ui.chart.series;
 
 import com.codename1.ui.Graphics;
+import com.codename1.ui.chart.Chart;
 import com.codename1.ui.chart.ChartContext;
 import com.codename1.ui.chart.ChartPoint;
 import com.codename1.ui.chart.Series;
@@ -259,6 +260,7 @@ public class BarSeries extends XYSeries {
         float bandPx = bandPixels(ctx);
         int radius = ctx.mm(cornerMm);
         boolean top = getStackGroup() == null || isTopOfStack();
+        ChartPoint selected = selectedColumn();
         for (int i = r[0]; i <= r[1]; i++) {
             double v = animatedY(ctx, i);
             if (isGap(v) || isGap(xs[i])) {
@@ -272,7 +274,7 @@ public class BarSeries extends XYSeries {
             if (h <= 0 && !ctx.isRotated() || w <= 0) {
                 continue;
             }
-            g.setColor(colorAt(ctx, i));
+            g.setColor(barColor(ctx, i, selected));
             int rr = top ? Math.min(radius, Math.min(w, Math.max(h, 1)) / 2) : 0;
             if (rr > 1) {
                 // round only the outer end: paint a rounded rect and square off the base half
@@ -292,6 +294,16 @@ public class BarSeries extends XYSeries {
             paintLabels(ctx, r, slot, bandPx);
         }
         g.setAlpha(alpha);
+    }
+
+    private ChartPoint selectedColumn() {
+        return getChart().getSelectionMode() == Chart.SELECT_COLUMN ? getChart().getSelection() : null;
+    }
+
+    // paler beside a selected column
+    private int barColor(ChartContext ctx, int i, ChartPoint selected) {
+        int c = colorAt(ctx, i);
+        return selected == null || selected.getX() == xs[i] ? c : ctx.getTheme().tint(c, 0.35f);
     }
 
     private boolean isTopOfStack() {
@@ -315,6 +327,7 @@ public class BarSeries extends XYSeries {
         int fh = ctx.getFont().getHeight();
         LabelLayout ll = ctx.getLabels();
         int pad = ctx.mm(0.8f);
+        ChartPoint selected = selectedColumn();
         for (int i = r[0]; i <= r[1]; i++) {
             double v = getY(i);
             if (isGap(v) || isGap(xs[i])) {
@@ -339,7 +352,7 @@ public class BarSeries extends XYSeries {
                 continue;
             }
             if (ll.placeAt(x, y, w, fh)) {
-                g.setColor(inside ? contrast(colorAt(ctx, i)) : ctx.getTheme().getTextColor());
+                g.setColor(inside ? contrast(barColor(ctx, i, selected)) : ctx.getTheme().getTextColor());
                 g.drawString(s, x, y);
             }
         }

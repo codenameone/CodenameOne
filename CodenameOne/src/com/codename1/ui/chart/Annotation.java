@@ -25,6 +25,7 @@ package com.codename1.ui.chart;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Stroke;
+import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.layout.LabelLayout;
 import com.codename1.ui.geom.GeneralPath;
 
@@ -44,6 +45,7 @@ public final class Annotation {
     private static final int VALUE_BAND = 1;
     private static final int X_LINE = 2;
     private static final int X_BAND = 3;
+    private static final int POINT = 4;
 
     private final int kind;
     private final double from;
@@ -59,8 +61,9 @@ public final class Annotation {
 
     private Annotation(int kind, double from, double to, String label) {
         this.kind = kind;
-        this.from = Math.min(from, to);
-        this.to = Math.max(from, to);
+        // a point is not a range: from is its x position and to its value
+        this.from = kind == POINT ? from : Math.min(from, to);
+        this.to = kind == POINT ? to : Math.max(from, to);
         this.label = label;
         this.behind = kind == VALUE_BAND || kind == X_BAND;
     }
@@ -85,7 +88,21 @@ public final class Annotation {
         return new Annotation(X_BAND, from, to, label);
     }
 
-    /// Sets the colour; the theme's axis colour by default.
+    /// A dot with a label beside it, to mark one value such as a peak. The label is over the lines, on the
+    /// background colour of the chart.
+    ///
+    /// #### Parameters
+    ///
+    /// - `x`: the x position (a date, a category index)
+    ///
+    /// - `value`: the value
+    ///
+    /// - `label`: the text, or null for only a dot
+    public static Annotation point(double x, double value, String label) {
+        return new Annotation(POINT, x, value, label);
+    }
+
+    /// Sets the colour; the theme's axis colour by default, its text colour for a point.
     public Annotation setColor(int rgb) {
         color = Integer.valueOf(rgb);
         return this;
@@ -127,11 +144,11 @@ public final class Annotation {
     }
 
     boolean isOnValueAxis() {
-        return includeInRange && (kind == VALUE_LINE || kind == VALUE_BAND) && finite(from) && finite(to);
+        return includeInRange && (kind == VALUE_LINE || kind == VALUE_BAND || kind == POINT) && finite(from) && finite(to);
     }
 
     double getValueExtent() {
-        return from;
+        return kind == POINT ? to : from;
     }
 
     double getValueExtentMax() {
@@ -150,9 +167,9 @@ public final class Annotation {
     private int[] extent(ChartContext ctx) {
         boolean valueKind = kind == VALUE_LINE || kind == VALUE_BAND;
         boolean horizontalLine = valueKind != ctx.isRotated();
-        com.codename1.ui.chart.axis.Axis axis = ctx.getXAxis();
+        Axis axis = ctx.getXAxis();
         if (valueKind) {
-            com.codename1.ui.chart.axis.Axis second = ctx.getChart().effectiveSecondaryAxis();
+            Axis second = ctx.getChart().effectiveSecondaryAxis();
             axis = secondaryAxis && second != null ? second : ctx.getChart().getYAxis();
         }
         if (!finite(from) || !finite(to)) {
@@ -193,6 +210,10 @@ public final class Annotation {
     /// place is left out rather than drawn over another.
     void layoutLabel(ChartContext ctx) {
         labelText = null;
+        if (kind == POINT) {
+            layoutPointLabel(ctx);
+            return;
+        }
         int[] e = label == null || label.length() == 0 ? null : extent(ctx);
         if (e == null) {
             return;
@@ -227,7 +248,82 @@ public final class Annotation {
         }
     }
 
+    /// The pixel of the point, or null when it is not on the plot.
+    private int[] pixel(ChartContext ctx) {
+        Axis xAxis = ctx.getXAxis();
+        Axis second = secondaryAxis ? ctx.getChart().effectiveSecondaryAxis() : null;
+        Axis yAxis = second == null ? ctx.getChart().getYAxis() : second;
+        double nx = finite(from) ? xAxis.toNormalized(from) : Double.NaN;
+        double ny = finite(to) ? yAxis.toNormalized(to) : Double.NaN;
+        if (!(nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1)) { //NOPMD LogicInversion - also rejects NaN
+            return null;
+        }
+        double across = ctx.isRotated() ? ny : nx;
+        double up = ctx.isRotated() ? nx : ny;
+        if (ctx.getChart().isTopDown(ctx.isRotated() ? xAxis : yAxis)) {
+            up = 1 - up;
+        }
+        return new int[]{ctx.getPlotX() + (int) Math.round(across * ctx.getPlotWidth()),
+            ctx.getPlotY() + ctx.getPlotHeight() - (int) Math.round(up * ctx.getPlotHeight())};
+    }
+
+    private void layoutPointLabel(ChartContext ctx) {
+        int[] at = label == null || label.length() == 0 ? null : pixel(ctx);
+        if (at == null) {
+            return;
+        }
+        Font f = ctx.getFont();
+        int gap = ctx.mm(2);
+        String t = LabelLayout.ellipsize(f, label, ctx.getPlotWidth() / 2);
+        int tw = f.stringWidth(t);
+        int fh = f.getHeight();
+        int left = ctx.getPlotX();
+        int right = left + ctx.getPlotWidth() - tw;
+        int centered = Math.max(left, Math.min(right, at[0] - tw / 2));
+        int[][] candidates = {
+            {centered, at[1] - gap - fh}, {at[0] + gap, at[1] - fh / 2}, {at[0] - gap - tw, at[1] - fh / 2},
+            {centered, at[1] + gap}
+        };
+        for (int[] c : candidates) {
+            boolean inPlot = c[0] >= left && c[0] <= right && c[1] >= ctx.getPlotY()
+                    && c[1] + fh <= ctx.getPlotY() + ctx.getPlotHeight();
+            if (inPlot && ctx.getLabels().placeAt(c[0], c[1], tw, fh)) {
+                labelText = t;
+                labelX = c[0];
+                labelY = c[1];
+                return;
+            }
+        }
+    }
+
+    private void paintPoint(ChartContext ctx) {
+        int[] at = pixel(ctx);
+        if (at == null) {
+            return;
+        }
+        Graphics g = ctx.getGraphics();
+        int background = ctx.getBackgroundColor();
+        int c = color != null ? color.intValue() : ctx.getTheme().getTextColor();
+        int d = Math.max(5, ctx.mm(2));
+        g.setColor(background);
+        g.fillArc(at[0] - d / 2 - 1, at[1] - d / 2 - 1, d + 2, d + 2, 0, 360);
+        g.setColor(c);
+        g.fillArc(at[0] - d / 2, at[1] - d / 2, d, d, 0, 360);
+        if (labelText != null) {
+            int pad = Math.max(1, ctx.mm(0.4f));
+            Font f = ctx.getFont();
+            g.setColor(background);
+            g.fillRect(labelX - pad, labelY, f.stringWidth(labelText) + 2 * pad, f.getHeight());
+            g.setColor(c);
+            g.drawString(labelText, labelX, labelY);
+        }
+    }
+
     void paint(ChartContext ctx) {
+        if (kind == POINT) {
+            paintPoint(ctx);
+            return;
+        }
         Graphics g = ctx.getGraphics();
         int c = color != null ? color.intValue() : ctx.getTheme().getAxisColor();
         int[] e = extent(ctx);
@@ -276,8 +372,14 @@ public final class Annotation {
             g.drawShape(p, dashStroke);
         }
         if (labelText != null) {
-            g.setColor(c);
+            // The color of the axes is too faint for text.
+            g.setColor(color != null ? c : ctx.getTheme().getSecondaryTextColor());
             g.drawString(labelText, labelX, labelY);
         }
+    }
+
+    /// The text beside the mark, null when it has none.
+    public String getLabel() {
+        return label;
     }
 }

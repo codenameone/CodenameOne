@@ -29,11 +29,13 @@ import com.codename1.ui.Font;
 import com.codename1.ui.Form;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Image;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.animations.AnimationTime;
 import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
 import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.layout.LabelLayout;
+import com.codename1.ui.chart.series.BarSeries;
 import com.codename1.ui.chart.series.RangeBarSeries;
 import com.codename1.ui.chart.series.ScatterSeries;
 import com.codename1.ui.chart.series.XYSeries;
@@ -67,6 +69,36 @@ import java.util.List;
 /// axis), double tap to zoom in and double tap again to reset, tap or hover a point for its
 /// tooltip, and tap a legend entry to hide or show its series. Data changes animate.
 ///
+/// Most charts need little more than these:
+///
+/// ```java
+/// Chart chart = new Chart().setXAxis(new CategoryAxis(Axis.BOTTOM, "Mon", "Tue", "Wed"));
+/// BarSeries used = new BarSeries("Used");
+/// used.setValues(3110, 3590, 4070);
+/// chart.addSeries(used).setEmptyText("No readings this week");
+/// chart.getYAxis().setRange(0d, 5000d).setFormatter((value, step) -> Math.round(value / 1000) + " kWh");
+/// chart.addAnnotation(Annotation.point(2, 4070, "Peak"));
+/// chart.setSelectionMode(Chart.SELECT_COLUMN);       // a tap in the column of a bar selects it
+/// chart.addSelectionListener((c, point) -> Log.p("Day " + point.getIndex()));
+/// chart.setSelection(used, 1);
+/// ```
+///
+/// For lines over the hours of a day, `setTooltipMode(TOOLTIP_SHARED)` shows the values of every line at
+/// the selected hour, and `new NumberAxis(Axis.BOTTOM).setTickStep(3)` labels every third one.
+/// `Series.setUIID` takes a colour from a style in `theme.css`, with another one in dark mode.
+///
+/// Screen readers read the values with their labels without any code, and each point when it is
+/// selected. [#describe()] returns that text, and `setAccessibilityText` replaces it.
+/// The arrow keys and a screen reader's step up and down select the next point with a value, or
+/// the one before, and call the selection listeners as a tap does. There is nothing to write for it.
+///
+/// With `SELECT_COLUMN` the bars that are not selected are paler. A line shows the selected point
+/// as a larger dot, and `TOOLTIP_SHARED` adds a vertical line there. A single value between two gaps
+/// (`Double.NaN`) is drawn as a dot.
+///
+/// A chart asks for 60 by 45 millimetres and takes the size its layout gives it: the center of a
+/// `BorderLayout` for one that fills the screen, `setPreferredH` for a height of its own.
+///
 /// Style the component with the `Chart` UIID; its padding surrounds the plot, its font is
 /// the label font and its background shows through. Colours come from `ChartTheme`.
 ///
@@ -87,6 +119,15 @@ public class Chart extends Component {
     public static final int TOOLTIP_POINT = 1;
     /// Tooltip listing every series at the x nearest the finger or pointer, with a crosshair.
     public static final int TOOLTIP_SHARED = 2;
+
+    /// A tap selects the point under it, and a second tap or one beside the points clears the selection.
+    public static final int SELECT_POINT = 0;
+    /// A tap anywhere in the plot, or on the labels of its x axis, selects the point nearest along that
+    /// axis. See `#setSelectionMode(int)`.
+    public static final int SELECT_COLUMN = 1;
+
+    /// The hours of a day: a series with more values than this is described by its range.
+    private static final int DESCRIBED_VALUES = 24;
 
     private final List<Series> series = new ArrayList<Series>();
     private final List<Annotation> annotations = new ArrayList<Annotation>();
@@ -111,6 +152,7 @@ public class Chart extends Component {
     private String title;
     private int legendPosition = LEGEND_BOTTOM;
     private int tooltipMode = TOOLTIP_POINT;
+    private int selectionMode = SELECT_POINT;
     private boolean rotated;
     private boolean zoomEnabled = true;
     private int animationDuration = 450;
@@ -175,6 +217,30 @@ public class Chart extends Component {
         setUIID("Chart");
         setFocusable(true);
         syncGroup.add(this);
+        // A screen reader cannot tap a point: swiping up and down with VoiceOver, or the volume
+        // keys with TalkBack, moves the selection as the arrow keys do.
+        getSemantics().addAction(new AccessibilityAction(AccessibilityAction.INCREMENT, null, new Step(1)))
+                .addAction(new AccessibilityAction(AccessibilityAction.DECREMENT, null, new Step(-1)));
+    }
+
+    private static final class Step implements AccessibilityAction.Handler {
+        private final int direction;
+
+        Step(int direction) {
+            this.direction = direction;
+        }
+
+        @Override
+        public boolean perform(Component source, Object argument) {
+            Chart chart = (Chart) source;
+            if (!chart.usesPoints() || chart.lastContext == null) {
+                return false;
+            }
+            if (chart.rotated) {
+                return chart.stepSelection(direction > 0 ? Display.GAME_DOWN : Display.GAME_UP);
+            }
+            return chart.stepSelection(direction > 0 ? Display.GAME_RIGHT : Display.GAME_LEFT);
+        }
     }
 
     /// Converts millimetres to pixels.
@@ -198,6 +264,7 @@ public class Chart extends Component {
         series.add(s);
         legendHits.clear();
         s.visibility = s.isVisible() ? 1 : 0;
+        s.styleChanged();
         s.attached();
         if (isInitialized()) {
             s.captureEntryStart();
@@ -346,6 +413,9 @@ public class Chart extends Component {
     @Override
     protected void refreshTheme(String id, boolean merge) {
         super.refreshTheme(id, merge);
+        for (Series s : series) {
+            s.styleChanged();
+        }
         // a theme switch (light to dark, or a new theme) re-derives the palette from the style
         if (!themeSet) {
             theme = null;
@@ -421,6 +491,11 @@ public class Chart extends Component {
         return this;
     }
 
+    /// Whether the user can zoom and pan, which is the default.
+    public boolean isZoomEnabled() {
+        return zoomEnabled;
+    }
+
     /// Zoom gestures scale the value axis too unless the x axis is a category or time axis.
     public static final int ZOOM_AUTO = 0;
 
@@ -453,7 +528,7 @@ public class Chart extends Component {
 
     // a chart takes focus only when the keyboard can do something with it
     private void updateFocusable() {
-        setFocusable(zoomEnabled || tooltipMode != TOOLTIP_NONE);
+        setFocusable(zoomEnabled || usesPoints());
     }
 
     /// Transition length in milliseconds; 0 applies data changes without animating.
@@ -543,6 +618,25 @@ public class Chart extends Component {
         selectionListeners.remove(l);
     }
 
+    /// How taps select, one of the `SELECT_` constants; `SELECT_POINT` at first.
+    ///
+    /// `SELECT_COLUMN` is for a chart that always has one selected day or hour. A tap takes the whole
+    /// column, so a low bar and a steep line are as easy to hit as any other point, a drag along the
+    /// axis moves the selection, and nothing clears it but `setSelection(null, 0)`. Selection listeners
+    /// hear of every change, by tap, drag or arrow key, also with `TOOLTIP_SHARED`. Bars that are not
+    /// selected are paler, which shows the selection without a tooltip (`TOOLTIP_NONE`).
+    public Chart setSelectionMode(int mode) {
+        selectionMode = mode;
+        updateFocusable();
+        repaint();
+        return this;
+    }
+
+    /// How taps select, one of the `SELECT_` constants.
+    public int getSelectionMode() {
+        return selectionMode;
+    }
+
     /// Selects point `index` of `s` and shows its tooltip, as a tap on it would; null
     /// clears the selection. Arrow-key stepping continues from the point, and the screen
     /// reader announces it. Selection listeners are not called: they report the user's
@@ -552,6 +646,9 @@ public class Chart extends Component {
         if (s == null) {
             pendingSelection = null;
             selected = null;
+            if (selectionMode == SELECT_COLUMN) {
+                sharedX = Double.NaN;
+            }
             repaint();
             return this;
         }
@@ -592,6 +689,9 @@ public class Chart extends Component {
             return false;
         }
         selected = p;
+        if (selectionMode == SELECT_COLUMN && tooltipMode == TOOLTIP_SHARED) {
+            sharedX = p.getX();
+        }
         announceForAccessibility(describe(s, p));
         return true;
     }
@@ -1134,6 +1234,7 @@ public class Chart extends Component {
         AxisLabels xl = null;
         AxisLabels yl = null;
         AxisLabels y2l = null;
+        int above = fh / 2;
         boolean cartesian = hasCartesian();
         if (cartesian) {
             prepareAxes();
@@ -1172,6 +1273,12 @@ public class Chart extends Component {
             } else if (yl.tickCount() > Math.max(2, plotH / (fh * 2))) {
                 yl = layoutVertical(vertical, font, plotH, w);
             }
+            if (yl != null) {
+                int more = missingHeadroom(plotH, fh);
+                above += more;
+                plotY += more;
+                plotH -= more;
+            }
             if (titleRow > 0 && xl != null) {
                 g.setColor(getTheme().getSecondaryTextColor());
                 if (vertical.getTitle() != null) {
@@ -1193,7 +1300,7 @@ public class Chart extends Component {
         ctx.plotW = Math.max(0, plotW);
         ctx.plotH = Math.max(0, plotH);
         // one layout reused by every paint: setBounds forgets the last frame's labels
-        labelLayout.setBounds(plotX, plotY - fh / 2, ctx.plotW, ctx.plotH + fh / 2);
+        labelLayout.setBounds(plotX, plotY - above, ctx.plotW, ctx.plotH + above);
         ctx.labels = labelLayout;
         lastContext = ctx;
         if (ctx.plotW <= 0 || ctx.plotH <= 0) {
@@ -1220,7 +1327,7 @@ public class Chart extends Component {
         }
         int[] clip = g.getClip();
         if (cartesian) {
-            g.clipRect(plotX, plotY - fh / 2, plotW, plotH + fh / 2);
+            g.clipRect(plotX, plotY - above, plotW, plotH + above);
         }
         for (Series s : series) {
             if (s.visibility > 0) {
@@ -1256,6 +1363,27 @@ public class Chart extends Component {
             paintLoading(g, font, x, y, w, h);
         }
         g.setAntiAliased(aa);
+    }
+
+    // what the number over the highest bar needs above the plot, beyond the half line that is always there
+    private int missingHeadroom(int plotH, int fh) {
+        if (rotated || plotH < fh * 4) {
+            return 0;
+        }
+        int number = fh + mm(0.8f) + 1;
+        int missing = 0;
+        for (Series s : series) {
+            if (!s.isVisible() || !s.isShowValues() || !(s instanceof BarSeries) || ((BarSeries) s).getStackGroup() != null) {
+                continue;
+            }
+            double[] bounds = s.getYBounds();
+            Axis axis = s.isSecondaryAxis() && secondaryYAxis != null ? secondaryYAxis : yAxis;
+            double n = bounds == null ? Double.NaN : axis.toNormalized(bounds[1]);
+            if (n > 0 && n <= 1) {
+                missing = Math.max(missing, number - fh / 2 - (int) ((1 - n) * plotH));
+            }
+        }
+        return missing;
     }
 
     // derived once per base font rather than on every frame
@@ -1503,8 +1631,11 @@ public class Chart extends Component {
         AxisLabels al = new AxisLabels();
         al.axis = a;
         int fh = f.getHeight();
-        int gap = mm(2);
-        int max = Math.max(2, length / Math.max(1, fh * 3));
+        // Round numbers are easier to read when there are few. Every category has a name
+        // to show, such as the days of a week, so there only the room for it counts: names
+        // stay whole words with the width of a letter between them.
+        int gap = a instanceof CategoryAxis ? Math.min(mm(2), Math.max(2, fh / 2)) : mm(2);
+        int max = Math.max(2, length / Math.max(1, a instanceof CategoryAxis ? gap + fh / 2 : fh * 3));
         // shrink the tick count until the measured labels fit side by side
         for (int attempt = 0; attempt < 12; attempt++) {
             double[] t = a.ticks(max);
@@ -1674,7 +1805,7 @@ public class Chart extends Component {
             }
             for (ChartPoint cp : rows) {
                 int d = mm(1.8f);
-                g.setColor(getStyle().getBgColor());
+                g.setColor(ctx.getBackgroundColor());
                 g.fillArc(cp.getScreenX() + getX() - d / 2 - 1, cp.getScreenY() + getY() - d / 2 - 1, d + 2, d + 2, 0, 360);
                 g.setColor(cp.getSeries().getColor());
                 g.fillArc(cp.getScreenX() + getX() - d / 2, cp.getScreenY() + getY() - d / 2, d, d, 0, 360);
@@ -1816,8 +1947,10 @@ public class Chart extends Component {
         return new com.codename1.ui.table.Table(toTableModel());
     }
 
-    /// A one paragraph summary of the chart for screen readers: its title and, for each series,
-    /// how many values it has and their range.
+    /// What a screen reader reads: the title, for each series its name and its values with their
+    /// labels on the x axis, as in "Used: Mon 3,110, Tue 3,590.", and the labels of the annotations.
+    /// Of a series with more than 24 values it is how many there are and their range. The values
+    /// have the format of `Series.setValueFormatter`.
     ///
     /// #### Returns
     ///
@@ -1846,15 +1979,15 @@ public class Chart extends Component {
             double[] yb = valueRange(s);
             if (yb == null && s instanceof XYSeries) {
                 sb.append("no values");
-            } else if (yb != null) {
-                // an x/y series is summarized from its numbers; formatting every point of a long
+            } else if (yb != null && valueCount((XYSeries) s) > DESCRIBED_VALUES) {
+                // a long x/y series is summarized from its numbers; formatting every point of a long
                 // series on each accessibility query would be wasted work
                 sb.append(valueCount((XYSeries) s)).append(" values from ").append(s.formatValue(null, yb[0]))
                         .append(" to ").append(s.formatValue(null, yb[1]));
             } else {
                 ArrayList<String[]> rows = new ArrayList<String[]>();
                 s.collectTableRows(rows);
-                int shown = Math.min(rows.size(), 6);
+                int shown = Math.min(rows.size(), yb == null ? 6 : DESCRIBED_VALUES);
                 for (int k = 0; k < shown; k++) {
                     if (k > 0) {
                         sb.append(", ");
@@ -1870,6 +2003,12 @@ public class Chart extends Component {
         if (!anyShown) {
             // every series hidden: the picture is the empty chart, and so is its description
             sb.append(emptyText == null ? "No data." : emptyText);
+        } else {
+            for (Annotation a : annotations) {
+                if (a.getLabel() != null && a.getLabel().length() > 0) {
+                    sb.append(a.getLabel()).append(". ");
+                }
+            }
         }
         return sb.toString().trim();
     }
@@ -2160,7 +2299,7 @@ public class Chart extends Component {
                 brushMoved = false;
             } else if (zoomEnabled && zoomed && hasCartesian()) {
                 dragMode = DRAG_PAN;
-            } else if (horizontalIntent && hasCartesian() && tooltipMode != TOOLTIP_NONE && insidePlot(pressX, pressY)) {
+            } else if (horizontalIntent && hasCartesian() && usesPoints() && insidePlot(pressX, pressY)) {
                 dragMode = DRAG_SCRUB;
             } else {
                 dragMode = DRAG_PASS;
@@ -2190,7 +2329,94 @@ public class Chart extends Component {
         lastY = py;
     }
 
+    private boolean usesPoints() {
+        return tooltipMode != TOOLTIP_NONE || selectionMode == SELECT_COLUMN;
+    }
+
+    // the plot and the labels of the x axis beside it
+    private boolean insideColumns(int x, int y) {
+        ChartContext c = lastContext;
+        if (c == null || !hasCartesian()) {
+            return false;
+        }
+        int x0 = c.plotX;
+        int x1 = c.plotX + c.plotW;
+        int y0 = c.plotY;
+        int y1 = c.plotY + c.plotH;
+        switch (xAxis.getPosition()) {
+            case Axis.TOP:
+                y0 = getY();
+                break;
+            case Axis.RIGHT:
+                x1 = getX() + getWidth();
+                break;
+            default:
+                if (rotated) {
+                    x0 = getX();
+                } else {
+                    y1 = getY() + getHeight();
+                }
+                break;
+        }
+        return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    }
+
+    // the point under the finger, else the one nearest along the x axis: of the series that has the
+    // selection, or of the first one with a value there
+    private ChartPoint columnPoint(int rx, int ry) {
+        double x = nearestSharedX(rx, ry);
+        if (x != x) {
+            return null;
+        }
+        ChartPoint exact = hitTest(rx, ry);
+        if (exact != null && exact.getSeries() instanceof XYSeries && sameX(exact.getX(), x)) {
+            return exact;
+        }
+        ChartPoint first = null;
+        for (Series s : series) {
+            if (!s.isVisible() || !(s instanceof XYSeries)) {
+                continue;
+            }
+            int i = indexAtX((XYSeries) s, x);
+            ChartPoint p = i < 0 ? null : s.getPoint(lastContext, i);
+            if (p == null) {
+                continue;
+            }
+            if (selected != null && s == selected.getSeries()) { //NOPMD CompareObjectsWithEquals - identity of the same series is intended
+                return p;
+            }
+            if (first == null) {
+                first = p;
+            }
+        }
+        return first;
+    }
+
+    private void selectColumn(ChartPoint p) {
+        if (p == null) {
+            return;
+        }
+        if (tooltipMode == TOOLTIP_SHARED) {
+            showTooltipAtX(p.getX());
+        }
+        if (!same(p, selected)) {
+            selected = p;
+            fireSelection(p);
+        }
+        repaint();
+    }
+
+    private void fireSelection(ChartPoint p) {
+        for (SelectionListener l : new ArrayList<SelectionListener>(selectionListeners)) {
+            l.selectionChanged(this, p);
+        }
+    }
+
     private void scrubTo(int px, int py) {
+        if (selectionMode == SELECT_COLUMN) {
+            selectColumn(columnPoint(px - getX(), py - getY()));
+            return;
+        }
         if (tooltipMode == TOOLTIP_SHARED) {
             updatePointer(px, py, false);
             return;
@@ -2401,6 +2627,10 @@ public class Chart extends Component {
             }
             return;
         }
+        if (selectionMode == SELECT_COLUMN && insideColumns(x, y)) {
+            selectColumn(columnPoint(rx, ry));
+            return;
+        }
         if (tooltipMode == TOOLTIP_SHARED && insidePlot(x, y)) {
             updatePointer(x, y, false);
         }
@@ -2414,9 +2644,7 @@ public class Chart extends Component {
         ChartPoint next = same(p, selected) ? null : p;
         if (next != null || selected != null) {
             selected = next;
-            for (SelectionListener l : new ArrayList<SelectionListener>(selectionListeners)) {
-                l.selectionChanged(this, next);
-            }
+            fireSelection(next);
         }
         repaint();
     }
@@ -2655,7 +2883,7 @@ public class Chart extends Component {
         super.pointerHoverReleased(x, y);
         if (hover != null || sharedX == sharedX) {
             hover = null;
-            sharedX = Double.NaN;
+            sharedX = selectionMode == SELECT_COLUMN && selected != null ? selected.getX() : Double.NaN;
             repaint();
         }
     }
@@ -2672,7 +2900,7 @@ public class Chart extends Component {
         // they pan the zoomed horizontal axis of an upright chart, or it could never be panned
         boolean panFirst = rotated && zoomEnabled && lastContext != null && hasCartesian()
                 && (game == Display.GAME_LEFT || game == Display.GAME_RIGHT) && horizontalAxis().isZoomed();
-        if (!panFirst && tooltipMode != TOOLTIP_NONE && lastContext != null && stepSelection(game)) {
+        if (!panFirst && usesPoints() && lastContext != null && stepSelection(game)) {
             return;
         }
         if (zoomEnabled && hasCartesian() && lastContext != null) {
@@ -2760,9 +2988,10 @@ public class Chart extends Component {
             }
         }
         selected = next;
-        for (SelectionListener l : new ArrayList<SelectionListener>(selectionListeners)) {
-            l.selectionChanged(this, next);
+        if (selectionMode == SELECT_COLUMN) {
+            showTooltipAtX(next.getX());
         }
+        fireSelection(next);
         announceForAccessibility(describe(s, next));
         repaint();
         return true;

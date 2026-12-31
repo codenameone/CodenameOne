@@ -1,0 +1,221 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui.chart;
+
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.Container;
+import com.codename1.ui.Image;
+import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.axis.NumberAxis;
+import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.LineSeries;
+import com.codename1.ui.layouts.BorderLayout;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// What a chart needs in which one day or hour is always selected: the whole column takes a tap, ticks
+/// end where the axis does, a marked point, and series colours from the style sheet.
+public class ChartColumnSelectionTest extends UITestBase {
+    private final List<Integer> selections = new ArrayList<Integer>();
+
+    private ChartContext paint(Chart c) {
+        c.setWidth(600);
+        c.setHeight(400);
+        c.paint(Image.createImage(600, 400).getGraphics());
+        return c.getLastContext();
+    }
+
+    private Chart columns(Chart c) {
+        selections.clear();
+        c.setAnimationDuration(0);
+        c.setZoomEnabled(false);
+        c.setSelectionMode(Chart.SELECT_COLUMN);
+        c.addSelectionListener((chart, point) -> selections.add(point == null ? -1 : point.getIndex()));
+        return c;
+    }
+
+    private static void tap(Chart c, int x, int y) {
+        c.pointerPressed(x, y);
+        c.pointerReleased(x, y);
+    }
+
+    @FormTest
+    public void theWholeColumnOfABarSelectsIt() {
+        BarSeries bars = new BarSeries("Use");
+        bars.setValues(100, 1, 50);
+        Chart c = columns(new Chart().addSeries(bars));
+        ChartContext ctx = paint(c);
+        int low = Math.round(ctx.screenX(bars, 1, 0));
+        tap(c, low, ctx.getPlotY() + 5);                                    // far above the low bar
+        tap(c, low, ctx.getPlotY() + 5);                                    // which a second tap keeps
+        assertEquals(1, c.getSelection().getIndex());
+        tap(c, Math.round(ctx.screenX(bars, 2, 0)), ctx.getPlotY() + ctx.getPlotHeight() + 8);  // its label
+        assertEquals(Arrays.asList(1, 2), selections);
+        c.setSelection(null, 0);
+        assertNull(c.getSelection());
+        c.setSelectionMode(Chart.SELECT_POINT);
+        tap(c, low, ctx.getPlotY() + 5);
+        assertNull(c.getSelection());
+    }
+
+    @FormTest
+    public void aScreenReaderStepsFromPointToPoint() {
+        BarSeries bars = new BarSeries("Use");
+        bars.setValues(100, Double.NaN, 50);
+        Chart c = columns(new Chart().addSeries(bars));
+        AccessibilityAction next = null;
+        AccessibilityAction previous = null;
+        for (AccessibilityAction action : c.getSemantics().getActions()) {
+            if (AccessibilityAction.INCREMENT.equals(action.getId())) {
+                next = action;
+            } else if (AccessibilityAction.DECREMENT.equals(action.getId())) {
+                previous = action;
+            }
+        }
+        assertFalse(next.perform(c, null), "nothing to step to before the chart is on screen");
+        paint(c);
+        assertTrue(next.perform(c, null));
+        assertTrue(next.perform(c, null), "over the day without a value");
+        assertFalse(next.perform(c, null), "there is none after the last");
+        assertTrue(previous.perform(c, null));
+        assertEquals(Arrays.asList(0, 2, 0), selections, "the listener hears of each step, as of a tap");
+        c.setRotated(true);
+        paint(c);
+        assertTrue(next.perform(c, null));
+        assertEquals(2, c.getSelection().getIndex());
+    }
+
+    @FormTest
+    public void theSharedTooltipAndTheSelectionAreAtTheSameHour() {
+        LineSeries use = new LineSeries("Use");
+        use.setValues(5, 100, 3, Double.NaN);
+        LineSeries solar = new LineSeries("Solar");
+        solar.setValues(0, 20, 90, 40);
+        Chart c = columns(new Chart().addSeries(use).addSeries(solar).setTooltipMode(Chart.TOOLTIP_SHARED));
+        ChartContext ctx = paint(c);
+        assertTrue(Double.isNaN(c.getTooltipX()));
+        int y = ctx.getPlotY() + ctx.getPlotHeight() / 2;
+        tap(c, Math.round(ctx.screenX(use, 2, 0)) - 20, y);
+        assertEquals(2, c.getTooltipX());
+        assertEquals(2, c.getSelection().getIndex());
+        // the only line that has a value there
+        tap(c, Math.round(ctx.screenX(use, 3, 0)), y);
+        assertEquals("Solar", c.getSelection().getSeries().getName());
+        c.pointerHover(new int[] {ctx.getPlotX()}, new int[] {y});
+        assertEquals(0, c.getTooltipX());
+        c.pointerHoverReleased(new int[] {0}, new int[] {0});
+        assertEquals(3, c.getTooltipX(), "back at the selection when the mouse has left");
+        c.setSelection(use, 1);
+        assertEquals(1, c.getTooltipX());
+        assertEquals(Arrays.asList(2, 3), selections, "listeners hear only of the user");
+        c.setSelection(null, 0);
+        assertTrue(Double.isNaN(c.getTooltipX()));
+    }
+
+    @FormTest
+    public void ticksEndWhereTheAxisDoes() {
+        NumberAxis axis = new NumberAxis(Axis.LEFT);
+        axis.setRange(0.0, 500.0).setDataBounds(0, 500);
+        assertArrayEquals(new double[] {0, 100, 200, 300, 400, 500}, axis.ticks(6), 1e-9);
+        assertArrayEquals(new double[] {0, 250, 500}, axis.ticks(4), 1e-9);
+        axis.setRange(0.0, 23.0).setDataBounds(0, 23);
+        assertArrayEquals(new double[] {0, 5, 10, 15, 20}, axis.ticks(6), 1e-9, "no round step ends at 23");
+        axis.setTickStep(3);
+        assertArrayEquals(new double[] {0, 3, 6, 9, 12, 15, 18, 21}, axis.ticks(8), 1e-9);
+        assertArrayEquals(new double[] {0, 6, 12, 18}, axis.ticks(7), 1e-9);
+        axis.setRange(0.0, 10000.0).setDataBounds(0, 10000);
+        axis.setTickStep(2000);
+        assertArrayEquals(new double[] {0, 2000, 4000, 6000, 8000, 10000}, axis.ticks(6), 1e-9);
+        assertArrayEquals(new double[] {0, 5000, 10000}, axis.ticks(4), 1e-9, "the end keeps its number");
+        axis.setTickStep(3);
+        axis.setRange(-0.5, 23.5).setDataBounds(0, 23);
+        assertArrayEquals(new double[] {0, 12}, axis.ticks(3), 1e-9);
+        axis.setVisibleRange(4, 5);
+        assertTrue(axis.ticks(5).length > 1, "between two steps they are automatic");
+    }
+
+    @FormTest
+    public void aMarkedPointIsOnTheAxisAndPainted() {
+        LineSeries line = new LineSeries("Use");
+        line.setValues(1, 4, 2);
+        Chart c = columns(new Chart().addSeries(line).addAnnotation(Annotation.point(1, 9, "Peak").setColor(0x123456)));
+        for (int i = 0; i < 2; i++) {
+            c.setRotated(i == 1);
+            paint(c);
+            assertTrue(c.getYAxis().getVisibleMax() >= 9);
+        }
+        c.addAnnotation(Annotation.point(Double.NaN, 1, "nowhere")).addAnnotation(Annotation.point(1, 2, null));
+        paint(c);
+    }
+
+    @FormTest
+    public void aSeriesTakesItsColourFromAStyle() {
+        LineSeries line = new LineSeries("Use");
+        line.setValues(1, 2);
+        Chart c = new Chart().addSeries(line);
+        line.setUIID("EnergyUse");
+        assertEquals(c.getUIManager().getComponentStyle("EnergyUse").getFgColor(), line.getColor());
+        line.setColor(0x123456);
+        assertEquals(0x123456, line.getColor());
+    }
+
+    @FormTest
+    public void theNumberOfAFullBarHasRoomAboveIt() {
+        BarSeries bars = new BarSeries("Use");
+        bars.setValues(500, 100);
+        Chart c = new Chart().addSeries(bars);
+        c.setAnimationDuration(0);
+        c.getYAxis().setRange(0.0, 500.0);
+        int before = paint(c).getPlotY();
+        bars.setShowValues(true);
+        ChartContext ctx = paint(c);
+        assertTrue(ctx.getPlotY() > before);
+        assertTrue(ctx.getPlotY() - c.getY() >= ctx.getFont().getHeight());
+        bars.setValues(200, 100);
+        assertEquals(before, paint(c).getPlotY(), "a low bar needs none");
+    }
+
+    @FormTest
+    public void theColourBehindATransparentChartIsThatOfItsParent() {
+        Chart c = new Chart().addSeries(new LineSeries("Use").setValues(1, 2));
+        c.getAllStyles().setBgTransparency(0);
+        Container parent = new Container(new BorderLayout());
+        parent.getAllStyles().setBgTransparency(255);
+        parent.getAllStyles().setBgColor(0x123456);
+        parent.add(BorderLayout.CENTER, c);
+        assertEquals(0x123456, paint(c).getBackgroundColor());
+        c.getAllStyles().setBgTransparency(255);
+        c.getAllStyles().setBgColor(0x654321);
+        assertEquals(0x654321, paint(c).getBackgroundColor());
+    }
+}
