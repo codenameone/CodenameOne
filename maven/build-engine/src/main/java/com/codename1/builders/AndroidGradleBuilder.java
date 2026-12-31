@@ -2622,6 +2622,8 @@ public class AndroidGradleBuilder extends AndroidPermissionDecisions {
             String existingFilter = request.getArg("android.xintent_filter", "");
             String withAppLinks = InviteManifestFragments.injectAppLinks(existingFilter,
                     inviteHost, InviteBuildHints.slug(request));
+            withAppLinks = InviteManifestFragments.injectShortLinks(withAppLinks,
+                    InviteBuildHints.shortDomain(request), InviteBuildHints.slug(request));
             if (!withAppLinks.equals(existingFilter)) {
                 debug("Invite attribution: adding the App Links filter for " + inviteHost);
                 request.putArgument("android.xintent_filter", withAppLinks);
@@ -5617,6 +5619,10 @@ public class AndroidGradleBuilder extends AndroidPermissionDecisions {
             if (inviteSlug != null && inviteSlug.trim().length() > 0) {
                 inviteDomainProperty += "        Display.getInstance().setProperty(\"invite.slug\", \""
                         + inviteSlug.trim() + "\");\n";
+            }
+            if (InviteBuildHints.sharesShortLinks(request)) {
+                inviteDomainProperty += "        Display.getInstance().setProperty(\"invite.shortDomain\", \""
+                        + InviteBuildHints.shortDomain(request) + "\");\n";
             }
         }
 

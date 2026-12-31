@@ -2955,6 +2955,10 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
                 inviteDomainProperty += "        Display.getInstance().setProperty(\"invite.slug\", \""
                         + inviteSlug.trim() + "\");\n";
             }
+            if (InviteBuildHints.sharesShortLinks(request)) {
+                inviteDomainProperty += "        Display.getInstance().setProperty(\"invite.shortDomain\", \""
+                        + InviteBuildHints.shortDomain(request) + "\");\n";
+            }
         }
         resolveInviteAppClipGroup(request);
         // The reader for what the App Clip left behind. A direct symbol
@@ -11532,7 +11536,8 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
                         inviteAppClipGroup, inviteHost, displayName,
                         embeddedExtensionShortVersion(request),
                         embeddedExtensionBundleVersion(request),
-                        request.getArg("ios.invite.appStoreId", "").trim()),
+                        request.getArg("ios.invite.appStoreId", "").trim(),
+                        InviteBuildHints.shortDomain(request)),
                 new File(distDir, name));
         log("Adding invite App Clip target " + name + " (app group "
                 + inviteAppClipGroup + ")");

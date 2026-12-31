@@ -311,7 +311,9 @@ both without a Mac or store API keys on this machine (details in
 
    (Gradle: `./gradlew buildIosRelease` / `buildAndroid`.) Follow them with the
    BuildCloud MCP server's `list_builds` / `get_build` until `done`; a failed
-   one has its log in `get_build_log`.
+   one has its log in `get_build_log`. If the project has `install.*` hints, a
+   release build also publishes them to the app's public install page (step 6):
+   get the user's explicit yes for that page before building.
 3. **Ask the cloud too.** With the BuildCloud MCP server connected,
    `call_api POST /api/v2/console/apps/{package}/metadata/validate` checks the
    pushed listing with the store's own rules before anything is submitted.
@@ -324,6 +326,17 @@ both without a Mac or store API keys on this machine (details in
    `GET /api/v2/console/submissions` follows review (processing, in review,
    approved, rejected); after a rejection go to `store-review.md` before
    changing anything.
+
+6. **One link for all of it.** Put each store page and download the app has in
+   `codenameone_settings.properties` as `codename1.arg.install.<store>=https://...`
+   (`appstore`, `testflight`, `play`, `huawei`, `samsung`, `amazon`, `apk`,
+   `msstore`, `windows`, `macappstore`, `mac`, `flathub`, `snap`, `linux`, `web`,
+   `xiaomi`, `rustore`, `onestore`, `fdroid`, and the beta signup pages `ios.beta`
+   and `android.beta`).
+   Every release build sends them; `mvn cn1:install-link` (Gradle:
+   `cn1InstallLink`) sends them now, prints `https://cn1.co/<slug>` and saves the
+   QR code. The page offers the visitor's own platform first. It is public, so get
+   an explicit yes before adding the hints: the next release build publishes them.
 
 Every later release is the same loop: re-capture what changed, render,
 `ListingCopy`, `metadata-push`, build, submit. The storyboard and the listing
