@@ -4210,6 +4210,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {
                     return;
                 }
+                // The press of a letter that a field took was not passed on, so its release is not
+                // either: with multi-key mode on, a release without a press reaches the focused
+                // component, and a text area would open again and type the letter twice.
+                if (isTypedInField(kevt) && !pressedKeys.isDown(kevt.getKeyCode())) {
+                    return;
+                }
                 JavaScriptKeyboardInteractionAdapter.handleKeyUp(new JavaScriptKeyboardInteractionAdapter.BacksideHooks() {
                     @Override
                     public void installBacksideHooksInUserInteraction() {

@@ -50,6 +50,7 @@ public class JavaScriptSelectionApp extends Lifecycle {
             throw new IllegalStateException("Default font metrics failed");
         }
         if (query.indexOf("review=paintlock") >= 0) Display.getInstance().setProperty("paintLockEnabled", "true");
+        if (query.indexOf("multikey=true") >= 0) Display.getInstance().setMultiKeyMode(true);
         super.init(context);
     }
 
