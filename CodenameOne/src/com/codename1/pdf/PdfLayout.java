@@ -262,7 +262,8 @@ public final class PdfLayout {
                 repeat = headerHeight <= (limit() - top) / 2;
             }
             float h = drawRow(table, rows.get(r), colX, r >= headers && repeat ? rows.subList(0, headers) : null,
-                    r >= headers && repeat ? headerHeight : 0);
+                    // The first row also stays below a header that is not repeated.
+                    r == headers || r > headers && repeat ? headerHeight : 0);
             if (r < headers) {
                 headerHeight += h;
             }

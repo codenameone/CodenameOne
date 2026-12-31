@@ -44,7 +44,8 @@ public final class StandardFont extends PdfFont {
         this.index = index;
     }
 
-    private boolean isSymbolic() {
+    /// True for Symbol and ZapfDingbats, whose characters are codes of their own.
+    public boolean isSymbolic() {
         return index >= 12;
     }
 

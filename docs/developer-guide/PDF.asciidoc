@@ -18,7 +18,7 @@ The canvas covers what a page needs: paths with lines, curves, rectangles, round
 
 ==== Fonts
 
-The 14 standard PDF fonts (Helvetica, Times, Courier with their bold and italic variants, Symbol and Zapf Dingbats) are constants of `PdfFont`. They cost nothing to use, since every PDF reader has them, but they cover only Western European characters: any other character drawn in one of them comes out as a question mark, and `PdfFont.canDisplay` tells you before. A letter followed by its accent as a character of its own is drawn as the one letter where the font has it.
+The 14 standard PDF fonts (Helvetica, Times, Courier with their bold and italic variants, Symbol and Zapf Dingbats) are constants of `PdfFont`. They cost nothing to use, since every PDF reader has them, but they cover only Western European characters: any other character drawn in one of them comes out as a question mark, and `PdfFont.canDisplay` tells you before. Symbol and Zapf Dingbats take codes of their own instead of Unicode text. A letter followed by its accent as a character of its own is drawn as the one letter where the font has it.
 
 For any other text, load a TrueType or OpenType font with `PdfFont.loadTrueType(byte[])`. Only the glyphs the document uses are embedded, together with a map from each glyph back to its text, so readers can search and copy the text.
 

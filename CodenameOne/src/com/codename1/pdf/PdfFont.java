@@ -34,7 +34,8 @@ import java.text.Normalizer;
 /// their styles, plus [#SYMBOL] and [#ZAPF_DINGBATS]) are built into every
 /// reader and add nothing to the file, but they cover only the Western
 /// European characters of WinAnsiEncoding; any other character is drawn as
-/// `?`, and [#canDisplay(char)] tells. For any other text, load a TrueType
+/// `?`, and [#canDisplay(char)] tells. [#SYMBOL] and [#ZAPF_DINGBATS] take
+/// codes of their own instead of Unicode. For any other text, load a TrueType
 /// font with [#loadTrueType(byte[])]: only the glyphs a document uses are
 /// embedded. A letter and an accent that is a character of its own, as in text
 /// from a Mac, are drawn as the one letter where the font has it.
@@ -122,6 +123,9 @@ public abstract class PdfFont {
     /// decided by itself, so a part of a text comes out as it does in the whole.
     /// Internal.
     protected final String composed(String text) {
+        if (hasOwnCodes()) {
+            return text;
+        }
         int length = text.length();
         StringBuilder out = null;
         int from = 0;
@@ -143,6 +147,11 @@ public abstract class PdfFont {
             from = end;
         }
         return out == null ? text : out.toString();
+    }
+
+    /// True when the characters of a text are codes of this font and not Unicode.
+    final boolean hasOwnCodes() {
+        return this instanceof StandardFont && ((StandardFont) this).isSymbolic();
     }
 
     private static boolean isAccent(char c) {

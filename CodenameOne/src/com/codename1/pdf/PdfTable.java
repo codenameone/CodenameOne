@@ -85,8 +85,8 @@ public final class PdfTable {
     }
 
     /// Whether a row that does not fit on the page moves to the next one whole,
-    /// instead of being split between the two. Only a row higher than a page is
-    /// split then. False by default.
+    /// instead of being split between the two. Only a row higher than a page,
+    /// less the header above it, is split then. False by default.
     public PdfTable setKeepRowsTogether(boolean keep) {
         this.rowsTogether = keep;
         return this;

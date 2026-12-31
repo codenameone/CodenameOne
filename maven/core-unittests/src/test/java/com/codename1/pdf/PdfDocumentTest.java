@@ -512,6 +512,50 @@ class PdfDocumentTest {
     }
 
     @Test
+    void codesOfTheSymbolicFontsAreLeftAlone() {
+        assertEquals("a\u0301", PdfFont.SYMBOL.composed("a\u0301"));
+        PdfParagraph p = new PdfParagraph("\u0080\u0085\u0007", PdfFont.ZAPF_DINGBATS, 12);
+        java.util.List<PdfParagraph.Line> lines = p.lines(400);
+        assertEquals(1, lines.size());
+        assertEquals("\u0080\u0085 ", lines.get(0).fragments.get(0).text);
+    }
+
+    @Test
+    void theLongestLineIsMeasuredInOnePass() {
+        PdfParagraph p = new PdfParagraph("ab cd\nlonger line", PdfFont.HELVETICA, 10).setFirstLineIndent(7);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("longer line", 10), p.longestLine(), 0.2f);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("ab", 10) + 90,
+                new PdfParagraph("ab\nx", PdfFont.HELVETICA, 10).setFirstLineIndent(90).longestLine(), 0.2f);
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < 200000; i++) {
+            many.append("a ");
+        }
+        PdfParagraph longOne = new PdfParagraph(many.toString(), PdfFont.HELVETICA, 10);
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), longOne::longestLine);
+    }
+
+    @Test
+    void aTallHeaderKeepsItsFirstRow() throws Exception {
+        PdfDocument doc = new PdfDocument();
+        PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+        float room = layout.getRemainingHeight();
+        PdfTable t = new PdfTable(1).setHeaderRows(1).setKeepRowsTogether(true);
+        t.addCell("Header" + lines(room * 0.6f)).addCell("First" + lines(room * 0.5f));
+        layout.add(t);
+        String page = PdfReader.open(doc.toByteArray()).extractText(0);
+        assertTrue(page.contains("Header"));
+        assertTrue(page.contains("First"), page);
+    }
+
+    private static String lines(float height) {
+        StringBuilder b = new StringBuilder();
+        for (float h = 0; h < height; h += PdfFont.HELVETICA.getLineHeight(10)) {
+            b.append("\nx");
+        }
+        return b.toString();
+    }
+
+    @Test
     void theHeightOfAParagraphIsWhatItTakes() {
         PdfLayout layout = new PdfLayout(new PdfDocument(), PdfPageSize.A4, 54);
         PdfParagraph p = new PdfParagraph("one\r\ntwo\rthree\tfour\u0007", PdfFont.HELVETICA, 10).setSpaceAfter(0);

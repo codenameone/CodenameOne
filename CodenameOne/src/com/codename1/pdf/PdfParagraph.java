@@ -164,7 +164,7 @@ public final class PdfParagraph {
         final String uri;
 
         Run(String text, PdfFont font, float size, int rgb, String uri) {
-            this.text = text == null ? "" : font.composed(printable(text));
+            this.text = text == null ? "" : font.composed(printable(text, font.hasOwnCodes()));
             this.font = font;
             this.size = size;
             this.rgb = rgb;
@@ -173,12 +173,12 @@ public final class PdfParagraph {
     }
 
     /// `text` with `\n` for every end of a line, U+0085 included, and a space for any other control character,
-    /// which has no glyph.
-    private static String printable(String text) {
+    /// which has no glyph. With `ownCodes` the characters from 0x80 are codes of the font.
+    private static String printable(String text, boolean ownCodes) {
         StringBuilder out = null;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            boolean control = c < ' ' && c != '\n' || c >= 0x7f && c < 0xa0;
+            boolean control = c < ' ' && c != '\n' || c == 0x7f || c > 0x7f && c < 0xa0 && !ownCodes;
             if (control && out == null) {
                 out = new StringBuilder(text.length()).append(text, 0, i);
             }
@@ -189,7 +189,7 @@ public final class PdfParagraph {
                 if (i + 1 == text.length() || text.charAt(i + 1) != '\n') {
                     out.append('\n');
                 }
-            } else if (c == 0x85) {
+            } else if (c == 0x85 && !ownCodes) {
                 out.append('\n');
             } else {
                 out.append(control ? ' ' : c);
@@ -201,8 +201,22 @@ public final class PdfParagraph {
     /// The width that the paragraph needs to break only where its text does.
     float longestLine() {
         float longest = 0;
-        for (Line line : lines(1e6f)) {
-            longest = Math.max(longest, line.offset + line.width);
+        float line = indent;
+        for (Run run : runs) {
+            int start = 0;
+            while (start <= run.text.length()) {
+                int end = run.text.indexOf('\n', start);
+                boolean broken = end >= 0;
+                if (!broken) {
+                    end = run.text.length();
+                }
+                line += run.font.getStringWidth(run.text.substring(start, end), run.size);
+                longest = Math.max(longest, line);
+                if (broken) {
+                    line = 0;
+                }
+                start = end + 1;
+            }
         }
         // More than the rounding of the sums that place a column.
         return longest + 0.1f;
