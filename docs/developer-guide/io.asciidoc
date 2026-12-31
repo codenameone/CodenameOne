@@ -294,7 +294,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 `Database.query` runs a `SELECT` and makes an object of each row. It returns a list, which is empty
 when no row matches, and closes the cursor:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DatabaseQuerySnippet.java[tag=database-query,indent=0]
 ----
@@ -308,7 +308,7 @@ work in a try-with-resources statement.
 `Database.openInMemory` opens a database that has no file and is gone when you close it. It
 suits a cache for one session, and tests, which can open one without starting the app:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DatabaseQuerySnippet.java[tag=database-in-memory,indent=0]
 ----
@@ -458,7 +458,7 @@ client can open these files too.
 
 `Database.transaction` keeps all the changes of a block, or none of them when it throws:
 
-[source,java]
+[source,java,role=cn1-no-try]
 ----
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DatabaseQuerySnippet.java[tag=database-transaction,indent=0]
 ----
