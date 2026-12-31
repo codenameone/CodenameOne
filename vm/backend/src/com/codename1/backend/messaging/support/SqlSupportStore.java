@@ -242,29 +242,31 @@ public final class SqlSupportStore implements SupportStore {
     @Override
     public SupportMessage append(String conversationId, SupportMessage.Author author,
             String authorName, String text, String payload, long timestamp) {
-        ensure();
-        try {
-            long id = db.insert("INSERT INTO " + MESSAGES + " (conversation_id, author, author_name,"
-                    + " text, created_at, payload) VALUES (?, ?, ?, ?, ?, ?)", new Object[] {
-                        conversationId, author.name(), authorName, text, Long.valueOf(timestamp),
-                        payload}, "id");
-            SupportMessage m = new SupportMessage(id, conversationId, author, authorName, text,
-                    timestamp);
-            m.setPayload(payload);
-            return m;
-        } catch (IOException e) {
-            throw failure(e);
-        }
+        SupportMessage m = new SupportMessage(0, conversationId, author, authorName, text, timestamp);
+        m.setPayload(payload);
+        return (SupportMessage) writeMessage(new MessageWork(m, true, ownerSql()));
     }
 
     @Override
     public void update(SupportMessage m) {
+        writeMessage(new MessageWork(m, false, ownerSql()));
+    }
+
+    private String ownerSql() {
+        return "SELECT visitor_id FROM " + CONVERSATIONS + lockHint() + " WHERE id = ?" + lockClause();
+    }
+
+    // Once: a commit whose answer was lost may have stored the message, and again would double it.
+    private Object writeMessage(MessageWork work) {
         ensure();
         try {
-            db.execute("UPDATE " + MESSAGES + " SET guard_note = ?, text = ?, payload = ? WHERE id = ?",
-                    new Object[] {m.getGuardNote(), m.getText(), m.getPayload(), Long.valueOf(m.getId())});
+            return db.inTransaction(work);
         } catch (IOException e) {
             throw failure(e);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("the support store could not be reached: " + e.getMessage(), e);
         }
     }
 
@@ -380,6 +382,16 @@ public final class SqlSupportStore implements SupportStore {
         ensure();
         try {
             db.execute("DELETE FROM " + FILES + " WHERE id = ?", new Object[] {id});
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
+    public void deleteFiles(String conversationId) {
+        ensure();
+        try {
+            db.execute("DELETE FROM " + FILES + " WHERE conversation_id = ?", new Object[] {conversationId});
         } catch (IOException e) {
             throw failure(e);
         }
@@ -600,6 +612,43 @@ public final class SqlSupportStore implements SupportStore {
                 write(t, c);
             }
             return null;
+        }
+    }
+
+    /// Writes a message holding its conversation's row, without its words when the account was
+    /// erased: [SupportService#forgetAccount] marks that row and then empties every message, so
+    /// one written before the mark is among them and one after it is written empty.
+    private static final class MessageWork implements DataSource.Work {
+        private final SupportMessage m;
+        private final boolean added;
+        private final String sql;
+
+        MessageWork(SupportMessage m, boolean added, String sql) {
+            this.m = m;
+            this.added = added;
+            this.sql = sql;
+        }
+
+        @Override
+        public Object run(Database t) throws Exception {
+            Map row = t.queryOne(sql, new Object[] {m.getConversationId()});
+            if (row != null && SupportConversation.forgotten(str(value(row, "visitor_id")))) {
+                m.erase();
+            }
+            if (!added) {
+                t.execute("UPDATE " + MESSAGES + " SET author_name = ?, guard_note = ?, text = ?, payload = ? WHERE id = ?",
+                        new Object[] {m.getAuthorName(), m.getGuardNote(), m.getText(), m.getPayload(),
+                                Long.valueOf(m.getId())});
+                return m;
+            }
+            long id = t.insert("INSERT INTO " + MESSAGES + " (conversation_id, author, author_name,"
+                    + " text, created_at, payload) VALUES (?, ?, ?, ?, ?, ?)", new Object[] {
+                        m.getConversationId(), m.getAuthor().name(), m.getAuthorName(), m.getText(),
+                        Long.valueOf(m.getTimestamp()), m.getPayload()}, "id");
+            SupportMessage stored = new SupportMessage(id, m.getConversationId(), m.getAuthor(),
+                    m.getAuthorName(), m.getText(), m.getTimestamp());
+            stored.setPayload(m.getPayload());
+            return stored;
         }
     }
 

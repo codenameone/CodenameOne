@@ -34,8 +34,10 @@ import com.codename1.backend.HttpServer;
 import com.codename1.backend.security.SecuredServer.Reply;
 import com.codename1.backend.security.core.userdetails.InMemoryUserDetailsManager;
 import com.codename1.backend.security.core.userdetails.User;
+import com.codename1.backend.security.crypto.Jwk;
 import com.codename1.backend.security.oauth2.core.AuthorizationGrantType;
 import com.codename1.backend.security.oauth2.core.ClientAuthenticationMethod;
+import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerKeys;
 import com.codename1.backend.security.oauth2.server.authorization.AuthorizationServerSettings;
 import com.codename1.backend.security.oauth2.server.authorization.ClientSettings;
 import com.codename1.backend.security.oauth2.server.authorization.InMemoryOAuth2AuthorizationService;
@@ -100,6 +102,51 @@ class IntrospectionTest {
             }
             return http.build();
         });
+    }
+
+    /// An issuer read on every request: a token names the address of the moment, whatever
+    /// the setting says, and outside a development profile a request made while there is
+    /// none is refused rather than signed for whatever `Host` it named.
+    @Test
+    void anIssuerThatChangesIsReadOnEveryRequest() throws Exception {
+        final String[] now = {"https://one.example.com"};
+        final java.util.List<Jwk> keys = AuthorizationServerKeys.load(Config.of(new Properties(), "dev")).getKeys();
+        for (String profile : new String[] {"prod", "dev"}) {
+            int port = OAuth2Testing.freePort();
+            Properties settings = new Properties();
+            settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
+            settings.setProperty(AuthorizationServerSettings.ISSUER, "https://setting.example.com");
+            now[0] = "https://one.example.com";
+            SecuredServer server = SecuredServer.start(settings, profile, new Object[] {
+                    new InMemoryUserDetailsManager(User.withUsername("ada").password("{noop}ada-pw")
+                            .roles("USER").build())}, APP, http -> http
+                    .authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
+                    .authorizationServer(as -> as
+                            // the source answers instead of a fixed issuer, also when it has none
+                            .settings(AuthorizationServerSettings.builder().issuer("https://fixed.example.com")
+                                    .issuerSource(() -> now[0]).build())
+                            .registeredClientRepository(new InMemoryRegisteredClientRepository(
+                                    service("1", "svc").build()))
+                            .authorizationService(new InMemoryOAuth2AuthorizationService())
+                            .jwkSource(() -> keys)
+                            .clientSecretEncoder(OAuth2Testing.PLAIN).clock(clock)).build());
+            try {
+                String metadata = "/.well-known/oauth-authorization-server";
+                assertEquals("https://one.example.com", json(server.call("GET", metadata, null, null)).get("issuer"));
+                now[0] = "https://two.example.com";
+                assertEquals("https://two.example.com", json(server.call("GET", metadata, null, null)).get("issuer"));
+                now[0] = null;
+                Reply none = server.call("GET", metadata, null, null, "Host", "evil.example.com");
+                if ("prod".equals(profile)) {
+                    assertEquals(503, none.status, none.toString());
+                    assertFalse(none.toString().contains("evil.example.com"), none.toString());
+                } else {
+                    assertEquals(200, none.status, none.toString());
+                }
+            } finally {
+                server.close();
+            }
+        }
     }
 
     private static String token(SecuredServer server, String client) throws Exception {

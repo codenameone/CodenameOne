@@ -167,6 +167,18 @@ public class BytecodeMethod implements SignatureSet {
      */
     static boolean onDeviceDebug;
 
+    /// The per-method half of on-device debugging: frame descriptors, the locals
+    /// address table and volatile locals, which only a debugger reads. A scoped
+    /// interp host binds a few classes for its interpreter and has no debugger, so
+    /// it keeps the class-level tables (thunks, sidecar) without paying this in
+    /// every method of the application.
+    private static boolean methodDebugInfo() {
+        return onDeviceDebug && !scopedHostOnly;
+    }
+
+    /// Whether onDeviceDebug is on for a scoped interp host alone.
+    private static boolean scopedHostOnly;
+
     /**
      * When true the translator is building the CN1 device runtime host app --
      * the app that loads and interprets bytecode bundles pushed from a
@@ -191,6 +203,12 @@ public class BytecodeMethod implements SignatureSet {
         onDeviceDebug = "true".equalsIgnoreCase(Util.getProperty("cn1.onDeviceDebug", "false"));
 
         interpHost = "true".equalsIgnoreCase(Util.getProperty("cn1.interpHost", "false"));
+        // cn1.interpHostClasses alone turns on the scoped form (InterpHostScope); a full
+        // interpHost=true wins over any class list and means every class.
+        if (!interpHost) {
+            InterpHostScope.setClasses(Util.getProperty("cn1.interpHostClasses", null));
+            interpHost = InterpHostScope.isScoped();
+        }
         if (interpHost) {
             // Order matters: both of these deliberately override whatever the
             // properties above resolved to. An interp-host build that silently
@@ -198,8 +216,16 @@ public class BytecodeMethod implements SignatureSet {
             // interpreter patches and fail in a way that's very hard to
             // diagnose from the C output, so make it impossible to ask for.
             onDeviceDebug = true;
-            optimizerOn = false;
+            // The scoped form keeps the optimizer: the classes the interpreter may
+            // subclass or call are excluded from finalization and devirtualization
+            // (keepsVirtualDispatch), and its bound methods are cull roots
+            // (InterpHostScope.isBoundRoot), so everything else is optimized as usual.
+            if (!InterpHostScope.isScoped()) {
+                optimizerOn = false;
+            }
         }
+        scopedHostOnly = InterpHostScope.isScoped()
+                && !"true".equalsIgnoreCase(Util.getProperty("cn1.onDeviceDebug", "false"));
     }
 
     public static boolean isOnDeviceDebug() {
@@ -219,6 +245,25 @@ public class BytecodeMethod implements SignatureSet {
      */
     public static boolean isInterpHost() {
         return interpHost;
+    }
+
+    /// Whether the optimizer must leave a class's virtual dispatch alone: the
+    /// interpreter may subclass it at run time and patch its vtable. Every class in
+    /// a full interp-host build that is not port internal, only the scoped classes
+    /// in a scoped one, and none in an ordinary build.
+    ///
+    /// #### Parameters
+    ///
+    /// - `bc`: the class
+    ///
+    /// #### Returns
+    ///
+    /// true when finalization and devirtualization must skip it
+    public static boolean keepsVirtualDispatch(ByteCodeClass bc) {
+        if (!interpHost || bc == null || isInterpOpaqueClass(bc.getClsName())) {
+            return false;
+        }
+        return !InterpHostScope.isScoped() || InterpHostScope.classInScope(bc);
     }
 
     /**
@@ -710,7 +755,7 @@ public class BytecodeMethod implements SignatureSet {
         if (!FRAMELESS_ENABLED) {
             return false;
         }
-        if (nativeMethod || abstractMethod || eliminated || synchronizedMethod || onDeviceDebug) {
+        if (nativeMethod || abstractMethod || eliminated || synchronizedMethod || methodDebugInfo()) {
             return false;
         }
         // PHASE 3b: object args/return/locals are allowed only when object-frameless is on
@@ -2019,7 +2064,7 @@ public class BytecodeMethod implements SignatureSet {
         if(nativeMethod) {
             return;
         }
-        if (onDeviceDebug && !eliminated && !bodyCulled) {
+        if (methodDebugInfo() && !eliminated && !bodyCulled) {
             appendFrameInfoStruct(b);
         }
         appendCMethodPrefix(b, "");
@@ -2131,7 +2176,7 @@ public class BytecodeMethod implements SignatureSet {
             // decision for both is the point -- decided apart, only the locals
             // got it, and SP stayed undefined behaviour that gcc on musl
             // eventually refused to compile at all.
-            boolean volatileLocals = FORCE_VOLATILE_LOCALS || onDeviceDebug
+            boolean volatileLocals = FORCE_VOLATILE_LOCALS || methodDebugInfo()
                     || synchronizedMethod;
             framelessHasTryCatch = false;
             for (Instruction tcScan : instructions) {
@@ -2355,7 +2400,7 @@ public class BytecodeMethod implements SignatureSet {
                     localsOffset++;
                 }
             }
-            if (onDeviceDebug && !barebone) {
+            if (methodDebugInfo() && !barebone) {
                 appendLocalsAddressTable(b);
             }
         } else {
@@ -2450,7 +2495,7 @@ public class BytecodeMethod implements SignatureSet {
         // a try/catch in its body ran correctly at -O0, where the variables happen to live
         // in memory, and segfaulted at -O1, where they live in registers that the longjmp
         // leaves stale -- the loop resumed with a garbage cursor and a garbage mode flag.
-        boolean feVolatile = FORCE_VOLATILE_LOCALS || onDeviceDebug || synchronizedMethod;
+        boolean feVolatile = FORCE_VOLATILE_LOCALS || methodDebugInfo() || synchronizedMethod;
         if (!feVolatile) {
             for (Instruction tcScan : instructions) {
                 if (tcScan instanceof TryCatch) {

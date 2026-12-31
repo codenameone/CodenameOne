@@ -278,4 +278,42 @@ class SqlSupportStoreTest {
         SupportConversation c = d.start(id.toString(), "Ada", null, "web");
         assertEquals(64, store.get(c.getId()).getVisitorId().length());
     }
+
+    @Test
+    void forgettingAnAccountErasesItOnTheLockedRow() throws Exception {
+        SupportDeskTest.forgetsAnAccount(new SupportService(new SqlSupportStore(DataSource.open(":memory:", 1)))
+                .setExecutor(new Executor() {
+                    @Override
+                    public void execute(Runnable r) {
+                        r.run();
+                    }
+                }));
+    }
+
+    @Test
+    void whatArrivesWhileAnAccountIsForgottenIsForgottenToo() throws Exception {
+        SupportDeskTest.forgetsWhatArrivesLate(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
+
+    @Test
+    void aFileNoMessageNamesIsForgottenToo() throws Exception {
+        SupportDeskTest.forgetsAFileNoMessageNames(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
+
+    @Test
+    void aLaterPreviewIsForgottenWithTheConversation() throws Exception {
+        SupportDeskTest.forgetsALaterPreview(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
+
+    @Test
+    void anErasureThatFailedHalfWayIsFinishedByTheNext() throws Exception {
+        SupportDeskTest.finishesAFailedErasure(new SqlSupportStore(DataSource.open(":memory:", 1)));
+        SupportDeskTest.keepsNoWordsOfAMessageThatRacesTheErasure(
+                new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
+
+    @Test
+    void aGuardNoteWrittenLateDoesNotBringTheVisitorBack() throws Exception {
+        SupportDeskTest.forgetsWhileTheGuardNoteIsWritten(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
 }

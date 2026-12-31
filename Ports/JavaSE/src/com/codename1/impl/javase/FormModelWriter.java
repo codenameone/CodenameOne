@@ -159,7 +159,8 @@ final class FormModelWriter {
     private static String value(Component c) {
         String v = c instanceof Slider ? String.valueOf(((Slider) c).getProgress())
                 : c instanceof Switch ? ((Switch) c).isValue() ? "on" : "off" : "";
-        return c.isVisible() ? v.length() == 0 ? "-" : v : v.length() == 0 ? "invisible" : "invisible " + v;
+        // hidden is not shown either: setHidden collapses it to nothing where it stands
+        return c.isVisible() && !c.isHidden() ? v.length() == 0 ? "-" : v : v.length() == 0 ? "invisible" : "invisible " + v;
     }
 
     private static String font(com.codename1.ui.Font f) {

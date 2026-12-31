@@ -44,7 +44,7 @@ class SpellcheckDictionariesTest {
     @TempDir
     File dir;
 
-    private static final class TestExecutor extends Executor {
+    private static class TestExecutor extends Executor {
         @Override
         protected String getDeviceIdCode() {
             return "";
@@ -109,6 +109,37 @@ class SpellcheckDictionariesTest {
             // the application's own index is merged, not replaced
             assertEquals("xx_MINE\nen_US\nen_CA\n", new String(readAll(z, "cn1dict_languages.txt"),
                     StandardCharsets.UTF_8));
+        }
+    }
+
+    /// The local builds (AppBuilder and both build plugins) call runBuild, not the cloud
+    /// builder's buildNoException. runBuild used to skip the dictionaries, so every locally
+    /// built Android, iOS, web and desktop app shipped without one and spelling was never
+    /// checked while typing.
+    @Test
+    void theLocalBuildPathAddsTheDictionariesToo() throws Exception {
+        File j = jar("local.jar", "app/Main.class", classWith("Lcom/codename1/spellcheck/SpellChecker;"));
+        final boolean[] sawDictionary = new boolean[1];
+        final File[] built = new File[1];
+        TestExecutor local = new TestExecutor() {
+            @Override
+            public boolean build(File sourceZip, BuildRequest request) {
+                built[0] = sourceZip;
+                try (ZipFile z = new ZipFile(sourceZip)) {
+                    sawDictionary[0] = z.getEntry("cn1dict_en_US.dic") != null
+                            && z.getEntry("app/Main.class") != null;
+                } catch (java.io.IOException err) {
+                    throw new IllegalStateException(err);
+                }
+                return true;
+            }
+        };
+        assertTrue(local.runBuild(j, new BuildRequest()));
+        assertTrue(sawDictionary[0], "the builder was handed a jar without the en_US dictionary");
+        // the copy with the dictionaries is temporary; the application's own jar is left alone
+        assertTrue(built[0] != j && !built[0].exists());
+        try (ZipFile z = new ZipFile(j)) {
+            assertEquals(null, z.getEntry("cn1dict_en_US.dic"));
         }
     }
 

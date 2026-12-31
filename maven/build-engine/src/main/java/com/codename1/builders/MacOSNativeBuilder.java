@@ -944,6 +944,8 @@ public class MacOSNativeBuilder extends Executor {
                 // The commerce switch, endpoint and signing key, which CommerceManager reads
                 // through Display.getProperty and nothing else puts there.
                 + CommerceBuildHints.stubProperties(request)
+                // Hints the application lists in appProperties (AppPropertyHints).
+                + AppPropertyHints.stubProperties(request)
                 + desktopTitleBarStubProperty(request)
                 + svgRegistryInstall
                 + (webauthnDetected
