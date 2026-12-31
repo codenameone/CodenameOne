@@ -3856,6 +3856,10 @@ public class Form extends Container implements TopLevelContainer {
     @Override
     void setFocusedInternal(Component focused) {
         this.focused = focused;
+        // Not for null: what is taken away may be on its way to being replaced.
+        if (focused != null) {
+            focusRing.follow(focused);
+        }
     }
 
     /// This method changes the cmp state to be focused/unfocused and fires the
@@ -4370,11 +4374,12 @@ public class Form extends Container implements TopLevelContainer {
         focusRing.reveal();
     }
 
-    /// Whether the focus is on the last component that Tab goes to, or the first one for backwards.
-    /// It is on both when there is no more than one.
+    /// Whether Tab has nowhere to go on to from the focus, or Shift-Tab for backwards. That is so
+    /// both ways when there is no more than one component. A component that names the next one
+    /// itself is at no end, wherever it stands.
     boolean isAtTabEnd(boolean backwards) {
-        java.util.List<Component> all = buildDesktopTabIterator(this, focused).getComponents();
-        return all.isEmpty() || all.get(backwards ? 0 : all.size() - 1) == focused; //NOPMD CompareObjectsWithEquals
+        TabIterator order = buildDesktopTabIterator(this, focused);
+        return (backwards ? order.getPrevious() : order.getNext()) == null;
     }
 
     /// Escape on an ordinary form: the back command when there is one, nothing otherwise.

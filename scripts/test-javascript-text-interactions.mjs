@@ -125,6 +125,9 @@ text.tagName = 'TEXTAREA';
 text.addEventListener = canvas.addEventListener = () => {};
 const tab = Object.assign(event('keydown', text), { key: 'Tab' });
 listeners.keydown(tab);
+const leaving = Object.assign(event('keydown', tab.target), {key: 'Tab', __cn1BrowserTab: true});
+listeners.keydown(leaving);
+assert.equal(leaving.defaultPrevented, false, 'a Tab that leaves the app stays with the browser');
 assert.equal(tab.defaultPrevented, true, 'cancel native Tab synchronously so CN1 chooses the next field');
 const singleLine = node({'data-cn1-native-selection': 'true', 'data-cn1-single-line': 'true'});
 singleLine.tagName = 'INPUT';
@@ -323,7 +326,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
   const answers = {};
   const fields = { fieldSwitch: null, nativeSelectionElement: () => null, resolveHostRef: value => value,
     hostBridge: { register(name, fn) { answers[name] = fn; } },
-    global: { document: page, KeyboardEvent: InputEvent, navigator: { platform: 'MacIntel' }, clearTimeout() {},
+    global: { document: page, KeyboardEvent: InputEvent, Event: InputEvent, navigator: { platform: 'MacIntel' }, clearTimeout() {},
       setTimeout(fn) { timers.push(fn); return timers.length; }, addEventListener(type, fn) { windowListeners[type] = fn; } } };
   vm.createContext(fields);
   vm.runInContext(['numberText', 'isFieldEditor', 'beginFieldSwitch', 'isCommandKey', 'belongsToNextField', 'holdForNextField', 'takeKeeperText', 'holdText',
@@ -362,6 +365,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
   assert.equal(semantic.exitBefore, semantic, 'before the app');
   assert.equal(tabFrom('first', semantic.within, false), 'framework,button,true');
   assert.equal(tabFrom('last', editor, false), 'browser,cn1-tab-exit,false', 'from a text field as well');
+  assert.equal(typed.pop(), 'editor cn1-leave ', 'whose text is finished');
   semantic.only = element('only');
   assert.equal(tabFrom('only', page.body, false), 'browser,only,true', 'the only component is reached');
   assert.equal(tabFrom('only', semantic.within, false), 'browser,cn1-tab-exit,false', 'and left');

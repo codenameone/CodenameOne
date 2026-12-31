@@ -3942,6 +3942,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     @Override
                     public void keyPressed(int code) {
                         HTML5Implementation.this.keyPressed(code);
+                        if (kevt.getKeyCode() == 9 && semanticOverlay != null) {
+                            // At once, behind the key: the next Tab may come before the tree
+                            // of the screen is brought up to date.
+                            Display.getInstance().callSerially(tabOrderRefresh);
+                        }
                     }
 
                     @Override
@@ -5527,9 +5532,18 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         @Override
                         public void performAction(long nodeId, String actionId, Object argument) {
                             performAccessibilityAction(nodeId, actionId, argument);
-                            Form shown = Display.getInstance().getCurrent();
-                            if (AccessibilityAction.FOCUS.equals(actionId) && shown != null && isDesktop()) {
-                                Accessor.showFocusRing(shown);
+                            if (AccessibilityAction.FOCUS.equals(actionId) && isDesktop()) {
+                                // The action waits for its turn, so the ring has to wait behind it.
+                                Display.getInstance().callSerially(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        Form shown = Display.getInstance().getCurrent();
+                                        if (shown != null) {
+                                            Accessor.showFocusRing(shown);
+                                            publishTabOrder();
+                                        }
+                                    }
+                                });
                             }
                         }
                     });
@@ -5541,35 +5555,44 @@ public class HTML5Implementation extends CodenameOneImplementation {
         if (deferSemanticsWhileAnimating()) {
             return;
         }
-        AccessibilityTreeSnapshot tree = getAccessibilityTreeSnapshot();
-        semanticOverlay.update(tree, devicePixelRatioValue());
-        if (isDesktop()) {
-            publishTabOrder(Display.getInstance().getCurrent(), tree.getNodes().size());
-        }
+        updateSemantics();
     }
 
-    private Component tabOrderFocus;
-    private Form tabOrderForm;
-    private int tabOrderNodes = -1;
+    private void updateSemantics() {
+        semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+        publishTabOrder();
+    }
+
+    private String tabOrder;
 
     /**
      * Tells the page where in the order of Tab the focus is. The form moves the focus on Tab, and
      * the bridge keeps the browser from moving it too, except at the ends: there the browser
      * takes over, or nobody could leave the application with a keyboard.
+     *
+     * <p>Worked out anew every time: enabling a component changes the order and nothing else.</p>
      */
-    private void publishTabOrder(Form form, int nodes) {
-        Component focused = form == null ? null : form.getFocused();
-        if (form == tabOrderForm && focused == tabOrderFocus && nodes == tabOrderNodes) {
+    private void publishTabOrder() {
+        if (accessibilityContainer == null || !isDesktop()) {
             return;
         }
-        tabOrderForm = form;
-        tabOrderFocus = focused;
-        tabOrderNodes = nodes;
+        Form form = Display.getInstance().getCurrent();
         boolean first = form == null || Accessor.isAtTabEnd(form, true);
         boolean last = form == null || Accessor.isAtTabEnd(form, false);
-        accessibilityContainer.setAttribute("data-cn1-tab-order",
-                first ? last ? "only" : "first" : last ? "last" : "inside");
+        String order = first ? last ? "only" : "first" : last ? "last" : "inside";
+        if (!order.equals(tabOrder)) {
+            tabOrder = order;
+            accessibilityContainer.setAttribute("data-cn1-tab-order", order);
+        }
     }
+
+    // One for every key, not a new one for each.
+    private final Runnable tabOrderRefresh = new Runnable() {
+        @Override
+        public void run() {
+            publishTabOrder();
+        }
+    };
 
     /**
      * Holds the semantic tree still while an animation runs.
@@ -5613,7 +5636,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 }
                 semanticRefreshPending = false;
                 if (semanticOverlay != null && accessibilityContainer != null) {
-                    semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+                    updateSemantics();
                 }
             }
         });
@@ -8306,6 +8329,24 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     
                 });
                 
+                // Tab left the application from here. The text is kept, and the focus stays where
+                // the browser takes it.
+                inputEl.addEventListener("cn1-leave", new EventListener() {
+                    @Override
+                    public void handleEvent(Event evt) {
+                        callSerially(new Runnable() {
+                            @Override
+                            public void run() {
+                                doneEventFired = true;
+                                if (currentEditingField != null) {
+                                    pendingTextChanges = currentEditingField.getText();
+                                }
+                                finishTextEditing();
+                            }
+                        });
+                    }
+                });
+
                 if (isIOS()) {
                     // The keyboard of a phone comes and goes with the focus of its editor.
                     inputEl.addEventListener("focus", new EventListener() {

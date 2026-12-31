@@ -3697,16 +3697,29 @@ public class Component implements Animation, StyleListener, Editable {
         }
     }
 
+    private static boolean showsCaret(Component owner) {
+        return owner instanceof TextArea
+                && (((TextArea) owner).isEditing() || owner instanceof TextField && ((TextField) owner).isEditable());
+    }
+
     /// Draws a ring inside the bounds, light on the outside and dark on the inside, so that it is
-    /// seen on every colour. A text field shows its caret, and a theme that draws another border
-    /// for the focus has said it already.
+    /// seen on every colour. Text that can be written in shows its caret, and a theme that draws
+    /// another border for the focus has said it already, while that border is the one painted: a
+    /// pointer over the component brings the hover style.
+    /// The form is asked for the focus, which moves without telling the component when one is
+    /// replaced by another.
     private void paintFocusRing(Graphics g) {
         Component owner = getLeadComponent();
         owner = owner == null ? this : owner;
-        Style on = getSelectedStyle();
+        TopLevelContainer top = getTopLevelContainer();
+        // What acts as one has the focus itself or in the component that leads it.
+        Component focus = top == null ? null : top.getFocused();
+        if (focus != this && focus != owner || showsCaret(owner)) { //NOPMD CompareObjectsWithEquals
+            return;
+        }
         Border plain = getUnselectedStyle().getBorder();
-        if (!owner.hasFocus() || owner instanceof TextArea
-                || on.getBorder() != null && !on.getBorder().equals(plain)) {
+        Border painted = getStyle().getBorder();
+        if (painted != null && !painted.equals(plain) && painted.equals(getSelectedStyle().getBorder())) {
             return;
         }
         Display d = Display.getInstance();

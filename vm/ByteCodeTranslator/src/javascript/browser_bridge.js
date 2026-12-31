@@ -2153,7 +2153,7 @@
     doc.addEventListener('touchcancel', finishTouch, { passive: false, capture: true });
     doc.addEventListener('keydown', function(event) {
       var el = nativeSelectionElement(event.target);
-      if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && event.key === 'Tab') {
+      if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && event.key === 'Tab' && !event.__cn1BrowserTab) {
         // The worker chooses the next CN1 component; suppress the browser's
         // unrelated tab order before the asynchronous callback reaches it.
         event.preventDefault();
@@ -2689,6 +2689,8 @@
         var el = event.target;
         if (browserTakesTab(event)) {
           event.__cn1BrowserTab = true;
+          // The worker does not hear of this Tab, but the text of the field is finished.
+          if (isFieldEditor(el)) el.dispatchEvent(new global.Event('cn1-leave'));
         } else if (isFieldEditor(el) || /^(INPUT|TEXTAREA)$/.test(el && el.tagName) && nativeSelectionElement(el)) {
           // The worker chooses the next field, not the browser.
           event.preventDefault();

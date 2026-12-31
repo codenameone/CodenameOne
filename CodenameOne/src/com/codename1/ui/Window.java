@@ -1013,8 +1013,10 @@ public class Window extends Container implements TopLevelContainer {
             this.focused.setFocus(false);
         }
         this.focused = focused;
+        // Not for null: what is taken away may be on its way to being replaced.
         if (focused != null) {
             focused.setFocus(true);
+            focusRing.follow(focused);
         }
     }
 
@@ -1149,7 +1151,8 @@ public class Window extends Container implements TopLevelContainer {
             return false;
         }
         setFocused(next);
-        focusRing.show(next);
+        // Not next: a focus listener may have sent the focus on.
+        focusRing.show(getFocused());
         focusRing.reveal();
         return true;
     }

@@ -31,6 +31,8 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.plaf.UIManager;
 
 import java.lang.reflect.Field;
+import com.codename1.ui.geom.Dimension;
+
 import java.util.Hashtable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -79,13 +81,13 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         assertSame(button(f, 1), f.getFocused(), "Tab must advance focus to the next component");
     }
 
-    /** Whether a ring is drawn in a component. */
+    /** Whether a ring is drawn around a component, not only around something in it. */
     private boolean ringed(Component c) {
         // It is painted at its place in the form, which a smaller image would leave outside.
-        Image i = Image.createImage(c.getComponentForm().getWidth(), c.getComponentForm().getHeight());
-        int before = implementation.getRoundRects();
+        Image i = Image.createImage(Display.getInstance().getDisplayWidth(), Display.getInstance().getDisplayHeight());
+        implementation.getRoundRects().clear();
         c.paintComponent(i.getGraphics(), true);
-        return implementation.getRoundRects() > before;
+        return implementation.getRoundRects().contains(new Dimension(c.getWidth() - 1, c.getHeight() - 1));
     }
 
     @FormTest
@@ -134,6 +136,95 @@ class DesktopKeyboardConventionsTest extends UITestBase {
     }
 
     @FormTest
+    void textThatIsOnlyReadHasARingAndAFieldItsCaret() {
+        implementation.setDesktop(true);
+        Form f = new Form("Keys", new BoxLayout(BoxLayout.Y_AXIS));
+        Button one = new Button("One");
+        TextArea area = new TextArea("Some text");
+        area.setEditable(false);
+        area.setFocusable(true);
+        TextField field = new TextField("Field");
+        f.add(one).add(area).add(field);
+        f.show();
+        DisplayTest.flushEdt();
+        f.setFocused(one);
+        f.showFocusRing();
+        f.setFocused(area);
+        assertTrue(ringed(area), "nothing else shows that the focus is here");
+        f.setFocused(field);
+        assertFalse(ringed(field), "the caret does");
+        field.setEditable(false);
+        assertTrue(ringed(field), "there is none in a field that is only read");
+    }
+
+    @FormTest
+    void theRingGoesToWhatReplacesTheFocusedComponent() {
+        implementation.setDesktop(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        f.setFocused(button(f, 0));
+        f.keyPressed(KEY_TAB);
+        Button instead = new Button("Instead");
+        f.getContentPane().replace(button(f, 1), instead, null);
+        f.revalidate();
+        DisplayTest.flushEdt();
+        assertSame(instead, f.getFocused());
+        assertTrue(ringed(instead));
+    }
+
+    @FormTest
+    void theRingOfAWindowIsWhereAListenerSentTheFocus() {
+        implementation.setDesktop(true);
+        implementation.setMultiWindowSupported(true);
+        final Window w = new Window("Keys", new BoxLayout(BoxLayout.Y_AXIS));
+        Button one = new Button("One");
+        Button two = new Button("Two");
+        final Button three = new Button("Three");
+        w.add(one).add(two).add(three);
+        w.setSize(new Dimension(300, 300));
+        w.show();
+        DisplayTest.flushEdt();
+        w.setFocused(one);
+        two.addFocusListener(new com.codename1.ui.events.FocusListener() {
+            @Override
+            public void focusGained(Component cmp) {
+                w.setFocused(three);
+            }
+
+            @Override
+            public void focusLost(Component cmp) {
+            }
+        });
+        w.moveFocusByTab(false);
+        try {
+            assertSame(three, w.getFocused());
+            assertTrue(ringed(three));
+            assertFalse(ringed(two));
+        } finally {
+            w.dispose();
+        }
+    }
+
+    @FormTest
+    void theSelectedBorderStandsForTheRingOnlyWhileItIsPainted() {
+        implementation.setDesktop(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        Button b = button(f, 1);
+        b.getUnselectedStyle().setBorder(com.codename1.ui.plaf.Border.createLineBorder(1, 0));
+        b.getSelectedStyle().setBorder(com.codename1.ui.plaf.Border.createLineBorder(3, 0xff0000));
+        b.getPressedStyle().setBorder(com.codename1.ui.plaf.Border.createLineBorder(1, 0));
+        f.setFocused(button(f, 0));
+        f.keyPressed(KEY_TAB);
+        assertFalse(ringed(b), "the theme says it");
+        b.pressed();
+        assertTrue(ringed(b), "another style is painted now");
+        b.released();
+    }
+
+    @FormTest
     void theOrderOfTabKnowsItsEnds() {
         implementation.setDesktop(true);
         Form f = threeButtonForm();
@@ -144,8 +235,14 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         assertFalse(f.isAtTabEnd(false));
         f.setFocused(button(f, 1));
         assertFalse(f.isAtTabEnd(true) || f.isAtTabEnd(false));
+        button(f, 2).setEnabled(false);
+        assertTrue(f.isAtTabEnd(false), "Tab does not go to what is disabled");
+        button(f, 2).setEnabled(true);
+        assertFalse(f.isAtTabEnd(false));
         f.setFocused(button(f, 2));
         assertTrue(f.isAtTabEnd(false));
+        button(f, 2).setNextFocusRight(button(f, 1));
+        assertFalse(f.isAtTabEnd(false), "the last one names the next itself");
 
         Form alone = new Form("Alone", new BoxLayout(BoxLayout.Y_AXIS));
         Button ok = new Button("OK");

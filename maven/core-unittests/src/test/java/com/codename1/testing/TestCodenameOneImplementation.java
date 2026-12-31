@@ -3233,15 +3233,18 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
 
     @Override
     public void drawRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {
-        roundRects++;
+        if (roundRects.size() >= 64) {
+            roundRects.remove(0);
+        }
+        roundRects.add(new Dimension(width, height));
     }
 
-    /// How many outlines with round corners were drawn so far.
-    public int getRoundRects() {
+    /// The sizes of the outlines with round corners that were drawn last.
+    public List<Dimension> getRoundRects() {
         return roundRects;
     }
 
-    private int roundRects;
+    private final List<Dimension> roundRects = new ArrayList<Dimension>();
 
     @Override
     public void fillRoundRect(Object graphics, int x, int y, int width, int height, int arcWidth, int arcHeight) {
