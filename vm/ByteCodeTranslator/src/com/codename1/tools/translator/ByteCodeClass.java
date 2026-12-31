@@ -513,8 +513,7 @@ public class ByteCodeClass {
             // mark all non-final classes that aren't inherited as final for use in
             // additional optimizations
             for(ByteCodeClass bc : lst) {
-                if(BytecodeMethod.isInterpHost()
-                        && !BytecodeMethod.isInterpOpaqueClass(bc.getClsName())) {
+                if(BytecodeMethod.keepsVirtualDispatch(bc)) {
                     continue;
                 }
                 if(bc.isFinalClass() || bc.isInterface || bc.isIsAbstract()) {
@@ -539,8 +538,7 @@ public class ByteCodeClass {
 
             // we try to disable the "virtual" aspect of methods where possible
             for(ByteCodeClass bc : lst) {
-                if(BytecodeMethod.isInterpHost()
-                        && !BytecodeMethod.isInterpOpaqueClass(bc.getClsName())) {
+                if(BytecodeMethod.keepsVirtualDispatch(bc)) {
                     continue;
                 }
                 if(bc.isFinalClass()) {
@@ -717,6 +715,15 @@ public class ByteCodeClass {
         marked = false;
     }
     
+    /// Marks a scoped interp-host class as a root (see InterpHostScope).
+    static void markScopedRoots(List<ByteCodeClass> lst) {
+        for (ByteCodeClass bc : lst) {
+            if (InterpHostScope.classInScope(bc)) {
+                bc.markDependent(lst);
+            }
+        }
+    }
+
     private void markDependent(List<ByteCodeClass> lst) {
         if(marked) {
             return;
@@ -1027,6 +1034,12 @@ public class ByteCodeClass {
             return;
         }
         for (ByteCodeClass bc : allClasses) {
+            // Scoped form: only a class the interpreter may name can be the element
+            // of an array it creates. Seeding every class put three ids, three
+            // clazz structs and three registrations on each.
+            if (!InterpHostScope.classInScope(bc)) {
+                continue;
+            }
             String name = bc.getClsName();
             for (int rank = 1; rank <= 3; rank++) {
                 addArrayType(name, rank);
@@ -2349,7 +2362,13 @@ public class ByteCodeClass {
         // class. Wrapped in CN1_ON_DEVICE_DEBUG so release builds don't pay
         // the data or registration cost.
         if (BytecodeMethod.isOnDeviceDebug()) {
-            appendOnDeviceDebugFieldTable(b);
+            // Scoped interp host: only a class the interpreter may reach publishes its
+            // field offsets (the sidecar's field rows follow the same rule).
+            if (InterpHostScope.classInScope(this)) {
+                appendOnDeviceDebugFieldTable(b);
+            } else {
+                appendInterpClassRegistration(b);
+            }
             appendOnDeviceDebugInvokeThunks(b);
         }
 
@@ -2397,6 +2416,9 @@ public class ByteCodeClass {
         boolean portInternal = clsName.startsWith("com_codename1_impl_");
         boolean nativeSidecar = clsName.startsWith("java_io_") || clsName.startsWith("java_net_")
                 || clsName.startsWith("java_nio_");
+        // The scoped form culls, but a method in scope is a root of the cull, so its wrapper is
+        // live as well; methodInScope below leaves out every other one. A method the
+        // application listed (java.io.File#getPath) has a row, and needs its thunk.
         if (portInternal || (nativeSidecar && !BytecodeMethod.isInterpHost())) {
             return;
         }
@@ -2416,6 +2438,8 @@ public class ByteCodeClass {
         for (BytecodeMethod m : methods) {
             if (m.isEliminated()) continue;
             if (m.isConstructor() && !ctorThunks) continue;
+            // Thunk iff sidecar method row: a row without a thunk would crash.
+            if (!InterpHostScope.methodInScope(this, m)) continue;
             String name = m.getMethodName();
             if ("__CLINIT__".equals(name) || "<clinit>".equals(name)) continue;
             // Abstract methods have no body to call. Native methods are
@@ -2424,7 +2448,10 @@ public class ByteCodeClass {
             // We rely on the class-prefix filter above to skip whole
             // packages whose native sidecar isn't linked in this build
             // (java.io / java.net / java.nio / com.codename1.impl).
-            if (m.isAbstract()) continue;
+            // A scoped build binds no override below a scoped declaration, so an
+            // abstract one gets a thunk too: it calls the virtual_ entry, and the
+            // receiver's vtable picks whichever override it has (InterpHostScope).
+            if (m.isAbstract() && !InterpHostScope.isScoped()) continue;
             eligible.add(m);
         }
         if (eligible.isEmpty()) return;
@@ -2444,6 +2471,22 @@ public class ByteCodeClass {
         }
         b.append("}\n");
         b.append("#endif // CN1_ON_DEVICE_DEBUG\n");
+    }
+
+    /**
+     * Registers the class object of a class outside a scoped interpreter's list, and of its
+     * arrays. The sidecar names every retained class, so {@code String.class} and
+     * {@code new String[1]} resolve to an id in a macro whatever the list says; with nothing
+     * behind the id the first was null and the second an {@code Object[]}, which a listed
+     * method taking a {@code String[]} then read as one.
+     */
+    private void appendInterpClassRegistration(StringBuilder b) {
+        b.append("\n#ifdef CN1_ON_DEVICE_DEBUG\n#include \"cn1_reflect.h\"\n");
+        b.append("__attribute__((constructor)) static void __cn1_dbg_register_").append(clsName).append("(void) {\n");
+        b.append("    cn1_debugger_register_class(cn1_class_id_").append(clsName)
+          .append(", &class__").append(clsName).append(");\n");
+        appendInterpArrayClassRegistrations(b);
+        b.append("}\n#endif // CN1_ON_DEVICE_DEBUG\n");
     }
 
     private void appendOnDeviceDebugFieldTable(StringBuilder b) {
@@ -2552,7 +2595,9 @@ public class ByteCodeClass {
         // `Object[]` for `HostType[]` and breaking casts, class literals and
         // host calls expecting the array type.
         for (int rank = 1; rank <= 3; rank++) {
-            if (!arrayTypes.contains(rank + "_" + clsName)) {
+            // the question the sidecar's rows and the structs ask, so an element class that
+            // exists only below a deeper array is registered too
+            if (!emitsArrayClass(clsName, rank)) {
                 continue;
             }
             b.append("    cn1_debugger_register_class(cn1_array_").append(rank)

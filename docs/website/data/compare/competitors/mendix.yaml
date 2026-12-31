@@ -8,6 +8,76 @@ summary: Low-code platform whose server runtime serves a model's pages and logic
 blurb: Hosted low-code platform with React Native mobile apps. Codename One is Java, Kotlin or Python you own, and builds
   iOS in the cloud without a Mac.
 cells:
+  make.start:
+    v: 'A prompt to Maia, the built-in AI, or a blank app'
+    r: par
+    src: https://docs.mendix.com/refguide/new-app/
+    at: 2026-12-26
+  make.ai_choice:
+    v: 'Maia, with your own AI provider if you want, or your own coding agent such as Claude Code, connected to Studio Pro'
+    r: par
+    src: https://docs.mendix.com/refguide/maia-external-agents/
+    at: 2026-12-26
+  make.ai_cost:
+    v: '2,400 free Maia Units a month per company, then more to buy. Your own provider or agent uses none'
+    r: par
+    src: https://docs.mendix.com/refguide/mendix-ai-assistance/
+    at: 2026-12-26
+  make.by_hand:
+    v: 'Everything: pages, data and logic are edited in Studio Pro'
+    r: par
+    src: https://docs.mendix.com/refguide/modeling/
+    at: 2026-12-26
+  make.kinds:
+    v: 'Web apps, progressive web apps and native mobile apps; games are not mentioned'
+    r: par
+    src: https://docs.mendix.com/refguide/mobile/
+    at: 2026-12-26
+  make.debug:
+    v: 'Yes: [breakpoints in Studio Pro](https://docs.mendix.com/refguide/debug-microflows-and-nanoflows/), JUnit and microflow tests, and a remote API that starts them'
+    r: par
+    src: https://docs.mendix.com/appstore/modules/unit-testing/
+    at: 2026-12-26
+  own.source:
+    v: 'Apps are models in Mendix Studio Pro, run by the Mendix Runtime'
+    r: win
+    src: https://docs.mendix.com/refguide/runtime/
+    at: 2026-12-25
+  own.continue:
+    v: 'A model in Mendix Studio Pro, run by the Mendix Runtime'
+    r: win
+    src: https://docs.mendix.com/refguide/runtime/
+    at: 2026-12-25
+  own.server:
+    v: 'Can run on other hosting, but without a Mendix license it stops after 2 to 4 hours'
+    r: win
+    src: https://docs.mendix.com/developerportal/deploy/licensing-apps-outside-mxcloud/
+    at: 2026-12-26
+  own.free_live:
+    v: 'Yes: a Free App on Mendix Cloud, which sleeps after about an hour without use'
+    r: par
+    src: https://docs.mendix.com/developerportal/deploy/mendix-cloud-deploy/
+    at: 2026-12-26
+  own.stores:
+    v: 'App Store and Google Play; you sign and submit the app'
+    r: win
+    src: https://docs.mendix.com/refguide/mobile/distributing-mobile-apps/
+    at: 2026-12-26
+  lang.primary:
+    v: 'Visual models, with Java for custom actions'
+    r: par
+    src: https://docs.mendix.com/refguide/java-programming/
+    at: 2026-12-26
+  ui.model:
+    v: 'Native UI elements in mobile apps, not a web view'
+    r: par
+    src: https://docs.mendix.com/refguide/mobile/introduction-to-mobile-technologies/native-mobile/
+    at: 2026-12-26
+  dev.ai:
+    v: 'MCP server in Studio Pro for outside agents; agent skills and MCP tools for Maia'
+    r: par
+    src: https://docs.mendix.com/refguide/maia-external-agents/
+    at: 2026-12-26
   reach.windows:
     v: 'No: no Windows desktop target is listed'
     r: win
@@ -79,10 +149,10 @@ cells:
     src: https://docs.mendix.com/refguide/mobile/
     at: 2026-12-16
   build.ios_without_mac:
-    v: 'No: local iOS builds need a Mac with Xcode, and the PWA wrapper needs a Mac for the signed IPA'
+    v: 'Through another company''s build service, such as Appcircle or Bitrise; building locally needs a Mac with Xcode'
     r: win
-    src: https://docs.mendix.com/refguide/mobile/distributing-mobile-apps/building-native-apps/native-build-locally/
-    at: 2026-12-16
+    src: https://docs.mendix.com/refguide/mobile/distributing-mobile-apps/building-native-apps/appcircle/
+    at: 2026-12-26
   build.cloud:
     v: 'No: App Center cloud builds were removed from the Native Mobile Builder; builds run locally or in third-party
       CI'
@@ -90,6 +160,9 @@ cells:
     src: https://docs.mendix.com/releasenotes/mobile/mendix-native-mobile-builder/
     at: 2026-12-16
 edge:
+- claim: 'An app that runs without its builder. A [Vibe](/vibe/) project can be downloaded whole on every plan, server and database code included. A Mendix app on other hosting stops after 2 to 4 hours unless you pay Mendix for it'
+  src: https://docs.mendix.com/developerportal/deploy/licensing-apps-outside-mxcloud/
+  at: 2026-12-26
 - claim: Code you own. A Codename One app is Java or Kotlin source in your own repository, built with Maven or Gradle
     locally or on BuildCloud; nothing runs on a vendor platform.
   src: ev:doc-intro
@@ -104,14 +177,16 @@ abstract: |-
 
   Where Mendix keeps an app as a model on its platform, Codename One keeps the whole stack as source. Apps and backend are written in one language and share their entity classes, the backend compiles to a native binary, and a single build covers phones, the web, desktops, watches, TV and embedded Linux.
 story:
-  - title: Source instead of a model
+  - title: What you have when you stop paying
     body: |-
-      With Codename One the app is a Java or Kotlin source tree that lives in your repository, not a model held by a runtime. Maven or Gradle builds it, locally or on BuildCloud, and once it runs it does not need any vendor's platform to stay up.
+      A Mendix app is a model, run by the Mendix Runtime. You can host it somewhere else, but the runtime needs a license: without one it stops after 2 to 4 hours.
 
-      A Mendix app is a model in Mendix Studio Pro, run by the Mendix Runtime. That is the point of the platform: the model is what you edit and the runtime does the rest. It also means the app exists where that runtime does.
+      [Vibe](/vibe/), the app builder of Codename One, gives you the whole project on every plan, the free one included. The app, the server and the database code are Java on an open source framework, and they run without Vibe.
+
+      Both let you bring your own AI. Mendix also sells units for its own assistant, Maia, after a free monthly amount. Vibe has no AI credits to buy. It makes websites and 2D games too, and its plan for the App Store and Google Play is $25 a month, billed yearly.
   - title: The iOS build
     body: |-
-      Mendix's local build guide requires a Mac with Xcode, and its PWA wrapper needs a Mac for the signed IPA. App Center cloud builds were removed from the Native Mobile Builder, so builds run locally or in third-party CI.
+      Mendix's local build guide requires a Mac with Xcode, and its PWA wrapper needs a Mac for the signed IPA. Cloud builds of a native app go through another company, such as Appcircle or Bitrise, with an account and a setup of its own.
 
       Codename One's BuildCloud builds iOS and Android on its own servers. A team on Windows or Linux ships to the App Store without a Mac, and a Linux runner is enough for every target.
 

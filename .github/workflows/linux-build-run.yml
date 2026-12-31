@@ -860,8 +860,11 @@ jobs:
           # exists to close. port-status-publish.yml dispatches the rebuild for
           # the producers it handles; do the same for the ones that publish
           # themselves. In the same step as the publish, so it runs only when
-          # the publish actually succeeded.
-          gh workflow run website-docs.yml --ref master -f deploy_production=true
+          # the publish actually succeeded. GitHub refusing it (an HTTP 500) is
+          # not a failure of this suite: the site also rebuilds daily, and
+          # port-status-publish.yml still fails on a dispatch that stays broken.
+          gh workflow run website-docs.yml --ref master -f deploy_production=true \
+            || echo "::warning::Could not ask for a website rebuild; the daily one shows these reports."
 
       - name: Upload screenshots that have no golden
         if: always()
@@ -1303,8 +1306,11 @@ jobs:
           # exists to close. port-status-publish.yml dispatches the rebuild for
           # the producers it handles; do the same for the ones that publish
           # themselves. In the same step as the publish, so it runs only when
-          # the publish actually succeeded.
-          gh workflow run website-docs.yml --ref master -f deploy_production=true
+          # the publish actually succeeded. GitHub refusing it (an HTTP 500) is
+          # not a failure of this suite: the site also rebuilds daily, and
+          # port-status-publish.yml still fails on a dispatch that stays broken.
+          gh workflow run website-docs.yml --ref master -f deploy_production=true \
+            || echo "::warning::Could not ask for a website rebuild; the daily one shows these reports."
 
       - name: Upload screenshots that have no golden
         if: always()

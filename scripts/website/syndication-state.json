@@ -4209,6 +4209,11 @@
         "tags_set": true,
         "canonical_set": true,
         "syndicated_at": "2026-12-31T01:01:10+00:00"
+      },
+      "devto": {
+        "id": 5426364,
+        "url": "https://dev.to/codenameone/ai-built-uis-that-dont-look-ai-built-2lfa",
+        "syndicated_at": "2026-12-31T17:31:47+00:00"
       }
     }
   }

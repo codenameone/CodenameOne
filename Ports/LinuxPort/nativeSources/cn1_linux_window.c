@@ -475,6 +475,36 @@ static gboolean cn1OnTouch(GtkWidget* widget, GdkEventTouch* e, gpointer data) {
     }
 }
 
+/* The code each held key's press was delivered with, by hardware key code, so its release
+ * is delivered with the same one. GDK translates a key through the modifiers in force at each
+ * event: a capital typed with Shift let go first went down as 'T' and came up as 't', and
+ * Display drops a release whose press it never saw, so the capital was never released. One
+ * table for every window, because there is one keyboard; GTK delivers every key event on its
+ * own thread. */
+#define CN1_LINUX_KEY_SLOTS 256
+static int cn1PressedKeyCodes[CN1_LINUX_KEY_SLOTS];
+
+int cn1LinuxKeyEventCode(GdkEventKey* e) {
+    /* Printable Unicode passes through gdk_keyval_to_unicode; the navigation keys have no
+     * Unicode mapping and keep the keyval, the CN1 game-key codes the EDT recognises. */
+    int code = (int) gdk_keyval_to_unicode(e->keyval);
+    if (code == 0) {
+        code = (int) e->keyval;
+    }
+    if (e->hardware_keycode < CN1_LINUX_KEY_SLOTS) {
+        if (e->type == GDK_KEY_PRESS) {
+            cn1PressedKeyCodes[e->hardware_keycode] = code;
+        } else {
+            int pressed = cn1PressedKeyCodes[e->hardware_keycode];
+            cn1PressedKeyCodes[e->hardware_keycode] = 0;
+            if (pressed != 0) {
+                code = pressed;
+            }
+        }
+    }
+    return code;
+}
+
 static gboolean cn1OnKey(GtkWidget* widget, GdkEventKey* e, gpointer data) {
     (void) widget;
     (void) data;
@@ -523,13 +553,7 @@ static gboolean cn1OnKey(GtkWidget* widget, GdkEventKey* e, gpointer data) {
     if (cn1LinuxTextInputFilter(CN1_MAIN_WINDOW_SLOT, e)) {
         return TRUE;
     }
-    /* Map the GDK keyval to a Codename One key code: printable Unicode passes
-     * through gdk_keyval_to_unicode; the navigation keys map to the CN1 game-key
-     * codes the EDT recognises. */
-    int code = (int) gdk_keyval_to_unicode(e->keyval);
-    if (code == 0) {
-        code = (int) e->keyval;
-    }
+    int code = cn1LinuxKeyEventCode(e);
     cn1LinuxPushEvent(e->type == GDK_KEY_PRESS ? CN1_EVENT_KEY_PRESSED : CN1_EVENT_KEY_RELEASED, 0, 0, code);
     return TRUE;
 }

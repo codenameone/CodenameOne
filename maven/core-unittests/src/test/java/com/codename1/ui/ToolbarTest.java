@@ -170,6 +170,137 @@ class ToolbarTest extends UITestBase {
         }
     }
 
+    /// A desktop window is a landscape tablet to the side menu, which opened across three
+    /// quarters of it; `sideMenuMaxWidthMMInt` holds the menu to a menu's width.
+    @FormTest
+    void sideMenuMaxWidthMMCapsTheOnTopSideMenus() throws Exception {
+        implementation.setBuiltinSoundsEnabled(false);
+        implementation.setTablet(true);
+        implementation.setPortrait(false);
+        implementation.setDisplaySize(2000, 1200);
+        Toolbar.setOnTopSideMenu(true);
+        assertEquals(1500, openedSideMenuWidth(false),
+                "unset, a landscape tablet's left menu is three quarters of the display");
+        assertEquals(500, openedSideMenuWidth(true),
+                "and its right menu a quarter");
+
+        java.util.Hashtable props = new java.util.Hashtable();
+        props.put("@sideMenuMaxWidthMMInt", "80");
+        UIManager.getInstance().addThemeProps(props);
+        // the test implementation converts one millimetre to one pixel
+        assertEquals(80, openedSideMenuWidth(false), "the constant caps the left menu");
+        assertEquals(80, openedSideMenuWidth(true), "and the right one");
+
+        props.put("@sideMenuMaxWidthMMInt", "1800");
+        UIManager.getInstance().addThemeProps(props);
+        assertEquals(1500, openedSideMenuWidth(false), "a cap wider than the menu leaves it alone");
+    }
+
+    private int openedSideMenuWidth(boolean right) throws Exception {
+        Form form = new Form("Menu", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        form.show();
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        if (right) {
+            toolbar.addCommandToRightSideMenu("Entry", null, evt -> { });
+            toolbar.openRightSideMenu();
+        } else {
+            toolbar.addCommandToSideMenu("Entry", null, evt -> { });
+            toolbar.openSideMenu();
+        }
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        awaitAnimations(form);
+        String field = right ? "rightSidemenuDialog" : "sidemenuDialog";
+        java.lang.reflect.Field dialogField = Toolbar.class.getDeclaredField(field);
+        dialogField.setAccessible(true);
+        int width = ((Component) dialogField.get(toolbar)).getWidth();
+        disableSideMenuAnimation(toolbar, field);
+        if (right) {
+            toolbar.closeRightSideMenu();
+        } else {
+            toolbar.closeSideMenu();
+        }
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        return width;
+    }
+
+    /// Back closes an open drawer, as it does on every platform that has one. It went straight
+    /// to the form's back command instead: on a screen with one the app left the screen with
+    /// the menu still drawn over it, and on a screen without one Android minimized the app.
+    @FormTest
+    void backClosesAnOpenSideMenuAndRunsNothingElse() throws Exception {
+        java.lang.reflect.Field backField = MenuBar.class.getDeclaredField("backSK");
+        backField.setAccessible(true);
+        int originalBack = backField.getInt(null);
+        // the test implementation reports -1 as its back key, which no key press carries
+        int backKey = -11;
+        try {
+            backField.setInt(null, backKey);
+            implementation.setDesktop(false);
+            final int[] fired = new int[1];
+            Toolbar toolbar = formWithOpenSideMenu(fired);
+            Form form = toolbar.getComponentForm();
+            form.keyPressed(backKey);
+            form.keyReleased(backKey);
+            awaitAnimations(form);
+            assertFalse(toolbar.isSideMenuShowing(), "Back closes the open side menu");
+            assertEquals(0, fired[0], "Back with the menu open runs nothing behind it");
+
+            form.keyPressed(backKey);
+            form.keyReleased(backKey);
+            flushSerialCalls();
+            assertEquals(1, fired[0], "with the menu closed, Back is the form's again");
+        } finally {
+            backField.setInt(null, originalBack);
+        }
+    }
+
+    /// Escape is the desktop's back key, and closes the menu the same way.
+    @FormTest
+    void escapeClosesAnOpenSideMenuOnTheDesktop() throws Exception {
+        implementation.setDesktop(true);
+        try {
+            final int[] fired = new int[1];
+            Toolbar toolbar = formWithOpenSideMenu(fired);
+            Form form = toolbar.getComponentForm();
+            form.keyPressed(27);
+            form.keyReleased(27);
+            awaitAnimations(form);
+            assertFalse(toolbar.isSideMenuShowing(), "Escape closes the open side menu");
+            assertEquals(0, fired[0], "Escape with the menu open runs nothing behind it");
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    private Toolbar formWithOpenSideMenu(final int[] backFired) throws Exception {
+        Toolbar.setOnTopSideMenu(true);
+        Form form = new Form("Menu", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        toolbar.addCommandToSideMenu("Entry", null, evt -> { });
+        form.setBackCommand(new Command("Back") {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                backFired[0]++;
+            }
+        });
+        form.show();
+        form.getAnimationManager().flush();
+        flushSerialCalls();
+        toolbar.openSideMenu();
+        awaitAnimations(form);
+        assertTrue(toolbar.isSideMenuShowing(), "the side menu opened");
+        // the slide out runs on the EDT this test holds: closed without it, the menu is gone
+        // as soon as it is asked to go
+        disableSideMenuAnimation(toolbar, "sidemenuDialog");
+        return toolbar;
+    }
+
     @FormTest
     void theSideMenuButtonHasAnAccessibleLabel() {
         Toolbar.setOnTopSideMenu(true);
@@ -1088,27 +1219,41 @@ class ToolbarTest extends UITestBase {
         return false;
     }
 
-    private Toolbar formWithOpenSideMenu(final int[] backFired) throws Exception {
-        Toolbar.setOnTopSideMenu(true);
-        Form form = new Form("Menu", new BorderLayout());
+    /// The arrow policy empties the command's name so only the arrow is drawn, which
+    /// left the back button a control with no accessible label: a screen reader
+    /// announced nothing for it.
+    @FormTest
+    void theBackArrowKeepsItsNameForScreenReaders() {
+        Form form = new Form("Details", new BorderLayout());
         Toolbar toolbar = new Toolbar();
         form.setToolbar(toolbar);
-        toolbar.addCommandToSideMenu("Entry", null, evt -> { });
-        form.setBackCommand(new Command("Back") {
-            @Override
-            public void actionPerformed(ActionEvent evt) {
-                backFired[0]++;
-            }
-        });
-        form.show();
-        form.getAnimationManager().flush();
-        flushSerialCalls();
-        toolbar.openSideMenu();
-        awaitAnimations(form);
-        assertTrue(toolbar.isSideMenuShowing(), "the side menu opened");
-        // the slide out runs on the EDT this test holds: closed without it, the menu is gone
-        // as soon as it is asked to go
-        disableSideMenuAnimation(toolbar, "sidemenuDialog");
-        return toolbar;
+        Command back = toolbar.setBackCommand("Inbox", Toolbar.BackCommandPolicy.AS_ARROW, null);
+        Button arrow = toolbar.findCommandComponent(back);
+        assertNotNull(arrow, "the back arrow is in the title bar");
+        assertEquals("", back.getCommandName(), "only the arrow is drawn");
+        assertEquals("Back", arrow.getAccessibilityText(), "a back arrow is announced as going back");
+        assertEquals("Inbox", arrow.getSemantics().getHint(), "and where it goes is the hint read after it");
+
+        Form unnamed = new Form("Details", new BorderLayout());
+        Toolbar other = new Toolbar();
+        unnamed.setToolbar(other);
+        Command plain = other.setBackCommand("", Toolbar.BackCommandPolicy.AS_ARROW, null);
+        assertEquals("Back", other.findCommandComponent(plain).getAccessibilityText());
+    }
+
+    /// The search command is a magnifier with no text, so its button needs a label of
+    /// its own for a screen reader.
+    @FormTest
+    void theSearchButtonIsLabelledForScreenReaders() {
+        Form form = new Form("Files", new BorderLayout());
+        Toolbar toolbar = new Toolbar();
+        form.setToolbar(toolbar);
+        toolbar.addSearchCommand(e -> { });
+        Button search = null;
+        for (Command c : toolbar.getRightBarCommands()) {
+            search = toolbar.findCommandComponent(c);
+        }
+        assertNotNull(search, "the search button is in the title bar");
+        assertEquals("Search", search.getAccessibilityText());
     }
 }

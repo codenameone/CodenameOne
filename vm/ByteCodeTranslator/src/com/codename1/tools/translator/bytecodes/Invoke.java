@@ -272,8 +272,7 @@ public class Invoke extends Instruction {
         if (bc == null) {
             return null;
         }
-        if (BytecodeMethod.isInterpHost() && !bc.isFinalClass()
-                && !BytecodeMethod.isInterpOpaqueClass(bc.getClsName())) {
+        if (BytecodeMethod.keepsVirtualDispatch(bc) && !bc.isFinalClass()) {
             // The same closed-world assumption resolveConcreteInvokeOwner refuses
             // for an interp-host build: an interpreted subclass (or implementor)
             // synthesized at runtime is an implementation this set cannot contain,
@@ -340,8 +339,7 @@ public class Invoke extends Instruction {
         if (ownerClass == null || ownerClass.getConcreteClass() == null) {
             return null;
         }
-        if (BytecodeMethod.isInterpHost() && !ownerClass.isFinalClass()
-                && !BytecodeMethod.isInterpOpaqueClass(ownerClass.getClsName())) {
+        if (BytecodeMethod.keepsVirtualDispatch(ownerClass) && !ownerClass.isFinalClass()) {
             // "Exactly one concrete implementor" is a closed-world fact, and an
             // interp-host build has no closed world -- an interpreted subclass
             // synthesized at runtime is a second implementor the translator

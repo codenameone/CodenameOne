@@ -258,11 +258,18 @@ public final class Display extends CN1Constants {
     /// stack traces of callSerially() calls to be stored, and logged if the
     /// Runnable throws an exception.
     private boolean enableAsyncStackTraces;
-    /// A pure touch device has no focus showing when the user is using the touch
-    /// interface. Selection only shows when the user actually touches the screen
-    /// or suddenly switches to using a keypad/trackball. This sort of interface
-    /// is common in Android devices
-    private boolean pureTouch;
+    /// Whether a touch hides the focus. It does by default, on every platform. The focus is the
+    /// selected style of the component, `UIID.selected` in CSS, and what the user did last decides
+    /// whether it shows:
+    ///
+    /// - A finger or a pen: only during the touch itself, on the component under it.
+    /// - A mouse click: it stays, since Enter then triggers the component that was clicked.
+    /// - A key, such as Tab or an arrow: it stays.
+    ///
+    /// A text component that is being edited shows it either way, and so does a device without a
+    /// touch screen, such as a TV. With this off the focus always shows. The theme constant
+    /// `pureTouchBool` sets it.
+    private boolean pureTouch = true;
     private Graphics codenameOneGraphics;
     /// Indicates whether this is a touch device
     private boolean touchScreen;
@@ -376,7 +383,8 @@ public final class Display extends CN1Constants {
     private long nextKeyRepeatEvent;
     private long longKeyPressTime;
     private int longPressInterval = 500;
-    private boolean lastInteractionWasKeypad;
+    /// Whether the user last pressed a key or a mouse button, rather than touching the screen.
+    private boolean focusShown;
     private boolean processingSerialCalls;
     private int PATHLENGTH;
 
@@ -418,8 +426,11 @@ public final class Display extends CN1Constants {
     private EventDispatcher virtualKeyboardListeners;
     private int lastSizeChangeEventWH = -1;
     private DebugRunnable currentEdtContext;
-    private int previousKeyPressed;
-    private int lastKeyPressed;
+    /// The keys pressed and not yet released, oldest first, which `#keyReleased(int)` lets
+    /// through. A form shown or an edit started empties it: a release whose press came before
+    /// that belongs to what was there before.
+    private final int[] heldKeyCodes = new int[HELD_KEYS];
+    private int heldKeyCount;
     /// Offset of the dimensions in the size-change packet currently queued, or -1.
     /// A newer size overwrites it rather than queueing behind it.
     private int lastSizeChangeOffset = -1;
@@ -463,6 +474,9 @@ public final class Display extends CN1Constants {
     /// silent -- the lookup returns -1 and the setter no-ops -- so the window simply
     /// behaves as though the drag never happened.
     private static final int TRACKED_KEY_PRESSES = 33;
+
+    /// How many keys `#heldKeyCodes` remembers: more than two hands hold down at once.
+    private static final int HELD_KEYS = 12;
 
     /// Key codes currently held, paired with `#keyPressTargets` by index.
     private final int[] keyPressCodes = new int[TRACKED_KEY_PRESSES];
@@ -1127,6 +1141,46 @@ public final class Display extends CN1Constants {
     /// - `darkMode`: can be set to null to reset to platform default
     public void setDarkMode(Boolean darkMode) {
         this.darkMode = darkMode;
+    }
+
+    /// Re-resolves the installed theme and restyles every form on screen: the current one
+    /// and, when that is a dialog or another modal form, each form shown under it, down
+    /// to the first. Call it after a change that alters which styles apply, such as
+    /// `setDarkMode`, so the switch shows at once instead of only on forms created
+    /// afterwards. Restyling only the current form leaves the form under a dialog in the
+    /// old look, and it is visible around the dialog.
+    ///
+    /// Must be called on the EDT.
+    public void refreshTheme() {
+        UIManager.getInstance().refreshTheme();
+        ArrayList<Form> stack = new ArrayList<Form>();
+        Form f = getCurrent();
+        while (f != null && !containsForm(stack, f)) {
+            stack.add(f);
+            f = f.getPreviousForm();
+        }
+        // the bottom form first: a modal form's backdrop is drawn from the one under it,
+        // and a blurred backdrop is a snapshot, so that one must already be restyled
+        for (int i = stack.size() - 1; i >= 0; i--) {
+            Form form = stack.get(i);
+            form.refreshTheme();
+            Form under = form.getPreviousForm();
+            if (under != null) {
+                // restyling replaced the style that carried the backdrop painter
+                form.initDialogBgPainter(form.getStyle().getBgPainter(), under);
+            }
+            form.revalidate();
+            form.repaint();
+        }
+    }
+
+    private static boolean containsForm(java.util.List<Form> forms, Form f) {
+        for (Form x : forms) {
+            if (x == f) { //NOPMD CompareObjectsWithEquals - identity: a form appears once
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Internal platform snapshot used by native-theme inheritance.
@@ -2619,6 +2673,12 @@ public final class Display extends CN1Constants {
         }
         cancelAllKeyRepeats();
         cancelAllLongPresses();
+        if (current != null && !multiKeyMode) {
+            // The release filter forgets the keys held when a form is shown (heldKeyCount,
+            // below), so the releases of those this form saw go down are dropped. Kept, their
+            // records took the next press of the same key to this form after it was gone.
+            forgetKeyPressesFor(current);
+        }
         current = newForm;
         impl.setCurrentForm(current);
         current.setVisible(true);
@@ -2632,8 +2692,7 @@ public final class Display extends CN1Constants {
         } else {
             repaint(current);
         }
-        lastKeyPressed = 0;
-        previousKeyPressed = 0;
+        heldKeyCount = 0;
         newForm.onShowCompletedImpl();
         AccessibilityManager.getInstance().invalidate(newForm,
                 AccessibilityManager.CHANGE_STRUCTURE | AccessibilityManager.CHANGE_PANE);
@@ -2746,9 +2805,14 @@ public final class Display extends CN1Constants {
         f.scrollComponentToVisible(cmp);
         Component.setDisableSmoothScrolling(false);
         cancelAllKeyRepeats();
-        lastKeyPressed = 0;
-        previousKeyPressed = 0;
+        heldKeyCount = 0;
         impl.editStringImpl(cmp, maxSize, constraint, text, initiatingKeycode);
+        if (cmp instanceof TextArea && ((TextArea) cmp).selectAllOnEdit) {
+            // asked for before the editor existed (TextArea.selectAll): the editor has just
+            // put its caret at the end, so the selection goes in after it
+            ((TextArea) cmp).selectAllOnEdit = false;
+            impl.selectAllNativeEditorText(cmp);
+        }
     }
 
     /// Allows us to stop editString on the given text component
@@ -3090,16 +3154,61 @@ public final class Display extends CN1Constants {
             return;
         }
 
-        lastInteractionWasKeypad = lastInteractionWasKeypad || (keyCode != MenuBar.leftSK && keyCode != MenuBar.clearSK && keyCode != MenuBar.backSK);
-
         // this solves a Sony Ericsson bug where on slider open/close someone "brilliant" chose
         // to send a keyPress with a -43/-44 keycode... Without ever sending a key release!
         boolean armed = (keyCode >= 0 || getGameAction(keyCode) > 0) || keyCode == impl.getClearKeyCode();
         long now = System.currentTimeMillis();
         int keyRepeatInitialIntervalTime = 800;
         chargeKeyRepeat(windowId, keyCode, armed, now, now + keyRepeatInitialIntervalTime);
-        previousKeyPressed = lastKeyPressed;
-        lastKeyPressed = keyCode;
+        if (armed && impl.isNativeKeyRepeat()) {
+            // The platform repeats the press itself; keep only the long-press timer. The
+            // synthetic repeat on top of it typed a letter every 10ms into a text editor
+            // until a matching release arrived, and kept typing when none did.
+            disarmKeyRepeatOnly(windowId);
+        }
+        if (windowId == 0) {
+            // a window's releases are not filtered (keyReleasedImpl), so its presses would only
+            // crowd out the main form's
+            holdKey(keyCode);
+        }
+    }
+
+    // Keys go down and up on the platform's input thread and the EDT empties the list, so
+    // every index below comes from one read of the count: a clear in between cannot index
+    // outside the array. It can be undone, though -- the count written back brings back codes
+    // it cleared -- so a release it was meant to drop can still get through. After a form
+    // change that release finds no press recorded (keyPressTargets is forgotten with the form)
+    // and goes nowhere; after an edit starts it reaches the form that saw the key go down, as
+    // the same race let it through the two codes this replaced.
+    private void holdKey(int keyCode) {
+        int[] held = heldKeyCodes;
+        int n = Math.min(heldKeyCount, held.length);
+        for (int i = 0; i < n; i++) {
+            if (held[i] == keyCode) {
+                // the platform's own repeat presses it again without a release
+                return;
+            }
+        }
+        if (n == held.length) {
+            // more keys down than hands hold: a release went elsewhere, and the oldest is it
+            System.arraycopy(held, 1, held, 0, n - 1);
+            n--;
+        }
+        held[n] = keyCode;
+        heldKeyCount = n + 1;
+    }
+
+    private boolean releaseHeldKey(int keyCode) {
+        int[] held = heldKeyCodes;
+        int n = Math.min(heldKeyCount, held.length);
+        for (int i = 0; i < n; i++) {
+            if (held[i] == keyCode) {
+                System.arraycopy(held, i + 1, held, i, n - i - 1);
+                heldKeyCount = n - 1;
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Pushes a key release event with the given keycode into Codename One
@@ -3113,21 +3222,15 @@ public final class Display extends CN1Constants {
             return;
         }
         if (!multiKeyMode) {
-            // this can happen when traversing from the native form to the current form
-            // caused by a keypress
-            // We need the previous key press for Codename One issue 108 which can occur when typing into
-            // text field rapidly and pressing two buttons at once. Originally I had a patch
-            // here specifically to the native edit but that patch doesn't work properly for
-            // all native phone bugs (e.g. incoming phone call rejected and the key release is
-            // sent to the java application).
-            if (keyCode != lastKeyPressed) {
-                if (keyCode != previousKeyPressed) {
-                    return;
-                } else {
-                    previousKeyPressed = 0;
-                }
-            } else {
-                lastKeyPressed = 0;
+            // A release whose press this form never saw is dropped: one that follows a press
+            // on the native editor or the previous form, or a phone call rejected with a key
+            // whose release the platform hands the application. Every key still down is let
+            // through, since typing quickly overlaps keys (Codename One issue 108). This
+            // remembered only the last two pressed, so a third key down dropped the release
+            // of the first, and a field that opens its editor on a release opened on the
+            // second letter and lost the first.
+            if (!releaseHeldKey(keyCode)) {
+                return;
             }
         }
         addSingleArgumentEvent(KEY_RELEASED, keyCode);
@@ -3378,7 +3481,6 @@ public final class Display extends CN1Constants {
             // saw. Same rule as the key path.
             return;
         }
-        lastInteractionWasKeypad = false;
         chargeLongPress(windowId, x[0], y[0]);
         // Still tracked globally: this is "where the pointer last was", which
         // getCurrentPointerEvent reports and which is not per window.
@@ -3604,6 +3706,18 @@ public final class Display extends CN1Constants {
         Window w = Desktop.getInstance().windowById(windowId);
         if (w != null) {
             w.chargeKeyRepeat(keyCode, armed, now, firstRepeatAt);
+        }
+    }
+
+    /// Clears the repeat flag a press just armed, leaving its long-press timer alone.
+    private void disarmKeyRepeatOnly(int windowId) {
+        if (windowId == 0) {
+            keyRepeatCharged = false;
+            return;
+        }
+        Window w = Desktop.getInstance().windowById(windowId);
+        if (w != null) {
+            w.disarmKeyRepeatOnly();
         }
     }
 
@@ -4040,8 +4154,11 @@ public final class Display extends CN1Constants {
                     // focus moves mid-hold the repeats landed in the new window while
                     // the key-up still went to the old one: the new window entered its
                     // pressed state and no release was ever coming for it.
-                    Container pressTarget = rememberKeyPress(inputEventStackTmp[offset], f);
-                    pressTarget.keyPressed(inputEventStackTmp[offset]);
+                    int pressedKey = inputEventStackTmp[offset];
+                    focusShown = focusShown || pressedKey != MenuBar.leftSK && pressedKey != MenuBar.clearSK
+                            && pressedKey != MenuBar.backSK;
+                    Container pressTarget = rememberKeyPress(pressedKey, f);
+                    pressTarget.keyPressed(pressedKey);
                     offset++;
                     break;
                 case KEY_RELEASED:
@@ -4075,6 +4192,7 @@ public final class Display extends CN1Constants {
                     }
                     setDragOccured(windowId, false);
                     resetDragHistory(windowId);
+                    focusShown = isMousePress();
                     xArray1[0] = inputEventStackTmp[offset];
                     offset++;
                     yArray1[0] = inputEventStackTmp[offset];
@@ -4099,6 +4217,7 @@ public final class Display extends CN1Constants {
                     }
                     setDragOccured(windowId, false);
                     resetDragHistory(windowId);
+                    focusShown = isMousePress();
                     int[] array1 = readArrayStackArgument(inputEventStackTmp, offset);
                     offset += array1.length + 1;
                     int[] array2 = readArrayStackArgument(inputEventStackTmp, offset);
@@ -5283,20 +5402,36 @@ public final class Display extends CN1Constants {
         this.allowMinimizing = allowMinimizing;
     }
 
-    /// This is an internal state flag relevant only for pureTouch mode (otherwise it
-    /// will always be true). A pureTouch mode is stopped if a user switches to using
-    /// the trackball/navigation pad and this flag essentially toggles between those two modes.
+    /// Whether the press that is being handled came from a mouse, by the type that arrived with
+    /// it. The simulator is operated with a mouse, but one that shows a phone stands for a finger.
+    private boolean isMousePress() {
+        return impl.getPointerType() == PointerEvent.TYPE_MOUSE && (!impl.isSimulator() || impl.isDesktop());
+    }
+
+    /// Whether the focus is hidden now, except under a touch. Without a touch screen the focus is
+    /// the only thing that shows where one is. Apple TV reports touches, but only of its remote.
+    private boolean hidesFocus() {
+        return pureTouch && !focusShown && touchScreen && !impl.isTV();
+    }
+
+    /// The keyboard brought the focus to where it is by a way of the platform's own, with no key
+    /// pressed here: Tab from around a web application, for one.
+    void focusedByKeyboard() {
+        focusShown = true;
+    }
+
+    /// Whether a component that has the focus is painted with its selected style now. A touch
+    /// hides the focus, a mouse click or a key press shows it. See `#setPureTouch(boolean)`.
     ///
     /// #### Returns
     ///
     /// the shouldRenderSelection
     public boolean shouldRenderSelection() {
-        return !pureTouch || anySelectionPressed() || lastInteractionWasKeypad;
+        return !hidesFocus() || anySelectionPressed();
     }
 
-    /// This is an internal state flag relevant only for pureTouch mode (otherwise it
-    /// will always be true). A pureTouch mode is stopped if a user switches to using
-    /// the trackball/navigation pad and this flag essentially toggles between those two modes.
+    /// Whether a component that has the focus is painted with its selected style now. A touch
+    /// hides the focus, a mouse click or a key press shows it. See `#setPureTouch(boolean)`.
     ///
     /// #### Parameters
     ///
@@ -5335,14 +5470,21 @@ public final class Display extends CN1Constants {
         boolean pressed = top == null
                 ? mainSurfacePressIsOver(c)
                 : top.asContainer().showsSelectionFor(c);
-        return !pureTouch || lastInteractionWasKeypad || pressed
+        return !hidesFocus() || pressed
                 || c.shouldRenderComponentSelection();
     }
 
-    /// A pure touch device has no focus showing when the user is using the touch
-    /// interface. Selection only shows when the user actually touches the screen
-    /// or suddenly switches to using a keypad/trackball. This sort of interface
-    /// is common in Android devices
+    /// Whether a touch hides the focus. It does by default, on every platform. The focus is the
+    /// selected style of the component, `UIID.selected` in CSS, and what the user did last decides
+    /// whether it shows:
+    ///
+    /// - A finger or a pen: only during the touch itself, on the component under it.
+    /// - A mouse click: it stays, since Enter then triggers the component that was clicked.
+    /// - A key, such as Tab or an arrow: it stays.
+    ///
+    /// A text component that is being edited shows it either way, and so does a device without a
+    /// touch screen, such as a TV. With this off the focus always shows. The theme constant
+    /// `pureTouchBool` sets it.
     ///
     /// #### Returns
     ///
@@ -5351,10 +5493,17 @@ public final class Display extends CN1Constants {
         return pureTouch;
     }
 
-    /// A pure touch device has no focus showing when the user is using the touch
-    /// interface. Selection only shows when the user actually touches the screen
-    /// or suddenly switches to using a keypad/trackball. This sort of interface
-    /// is common in Android devices
+    /// Whether a touch hides the focus. It does by default, on every platform. The focus is the
+    /// selected style of the component, `UIID.selected` in CSS, and what the user did last decides
+    /// whether it shows:
+    ///
+    /// - A finger or a pen: only during the touch itself, on the component under it.
+    /// - A mouse click: it stays, since Enter then triggers the component that was clicked.
+    /// - A key, such as Tab or an arrow: it stays.
+    ///
+    /// A text component that is being edited shows it either way, and so does a device without a
+    /// touch screen, such as a TV. With this off the focus always shows. The theme constant
+    /// `pureTouchBool` sets it.
     ///
     /// #### Parameters
     ///
@@ -5466,6 +5615,130 @@ public final class Display extends CN1Constants {
             out.add(w.publishedNativeMenuCommands());
         }
         return out;
+    }
+
+    private final ArrayList<ActionListener> exitRequestListeners =
+            new ArrayList<ActionListener>();
+    private boolean exitRequestRunning;
+
+    /// Adds a listener that is asked before a quit the *user* requested is carried out: the
+    /// main window's close button, the platform's Quit command (Command-Q on a Mac, the
+    /// Dock's Quit) and an application's own Quit command that calls `#requestExit()`.
+    ///
+    /// A listener that must keep the application running -- a document with unsaved changes
+    /// whose owner chose Cancel -- consumes the event. The listener runs on the event dispatch
+    /// thread and may block it with a modal dialog; a port that asks shows the main window
+    /// first when a dialog needs one (see `#restoreMinimizedApplication()`).
+    ///
+    /// `#exitApplication()` is not asked: it is the decision itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void addExitRequestListener(ActionListener l) {
+        if (!exitRequestListeners.contains(l)) {
+            exitRequestListeners.add(l);
+        }
+    }
+
+    /// Removes a listener added with `#addExitRequestListener(ActionListener)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `l`: the listener
+    public void removeExitRequestListener(ActionListener l) {
+        exitRequestListeners.remove(l);
+    }
+
+    /// Whether any listener is asked before a quit, see
+    /// `#addExitRequestListener(ActionListener)`.
+    ///
+    /// #### Returns
+    ///
+    /// true when a quit has to be asked about first
+    public boolean hasExitRequestListeners() {
+        return !exitRequestListeners.isEmpty();
+    }
+
+    /// Asks every exit request listener whether the application may quit. Call it on the
+    /// event dispatch thread; it returns once each listener has answered, which may be after
+    /// a modal dialog. A request made while another is still being asked is refused, so a
+    /// second Command-Q pressed over the first one's dialog does not stack a second dialog.
+    ///
+    /// #### Returns
+    ///
+    /// true when no listener consumed the request and the application may exit
+    public boolean requestExit() {
+        if (exitRequestRunning) {
+            return false;
+        }
+        if (exitRequestListeners.isEmpty()) {
+            return true;
+        }
+        exitRequestRunning = true;
+        try {
+            Object[] all = exitRequestListeners.toArray();
+            ActionEvent evt = new ActionEvent(this, ActionEvent.Type.Other);
+            for (Object l : all) {
+                ((ActionListener) l).actionPerformed(evt);
+                if (evt.isConsumed()) {
+                    return false;
+                }
+            }
+            return true;
+        } finally {
+            exitRequestRunning = false;
+        }
+    }
+
+    /// Runs the command `form` offers for a standard desktop role (`Command#DESKTOP_ROLE_COPY`,
+    /// `Command#DESKTOP_ROLE_CUT`, `Command#DESKTOP_ROLE_PASTE`...), when it has one and it is
+    /// enabled.
+    ///
+    /// A port whose menu bar keeps the platform's own Cut, Copy and Paste -- the Mac's, which
+    /// act on the focused text field -- calls this when no text field is being edited, so
+    /// Command-C still copies what the application has selected: cells of a grid, shapes of a
+    /// drawing. Without it the keystroke reached nothing but a text selection.
+    ///
+    /// #### Parameters
+    ///
+    /// - `form`: the form the keystroke was typed into
+    /// - `role`: the role
+    ///
+    /// #### Returns
+    ///
+    /// true when a command ran
+    public boolean runDesktopRoleCommand(Form form, String role) {
+        if (form == null || role == null) {
+            return false;
+        }
+        Vector v = form.nativeMenuCommands();
+        if (v != null && runRole(v, role)) {
+            return true;
+        }
+        Toolbar tb = form.getToolbar();
+        if (tb == null) {
+            return false;
+        }
+        // a form whose menus are not native keeps them in its side menu
+        Vector side = new Vector();
+        for (Command c : tb.getSideMenuCommands()) {
+            side.addElement(c);
+        }
+        return runRole(tb.getAllNativeMenuCommands(), role) || runRole(side, role);
+    }
+
+    private static boolean runRole(Vector v, String role) {
+        for (int i = 0; i < v.size(); i++) {
+            Object o = v.elementAt(i);
+            if (o instanceof Command && role.equals(((Command) o).getDesktopRole())
+                    && ((Command) o).isEnabled()) {
+                Command c = (Command) o;
+                c.actionPerformed(new ActionEvent(c, ActionEvent.Type.Command));
+                return true;
+            }
+        }
+        return false;
     }
 
     /// Exits the application...
@@ -6613,6 +6886,23 @@ public final class Display extends CN1Constants {
         NativeDragAndDrop.beginTransfer(content);
     }
 
+    /// Whether the platform has a character viewer for emoji and symbols, as the Mac's
+    /// Edit menu offers with "Emoji & Symbols". An application lists that entry only when
+    /// this is true.
+    ///
+    /// #### Returns
+    ///
+    /// true when [#showCharacterPalette()] opens one
+    public boolean isCharacterPaletteSupported() {
+        return impl.isCharacterPaletteSupported();
+    }
+
+    /// Opens the platform's character viewer; the character picked is typed into the text
+    /// being edited. Does nothing where [#isCharacterPaletteSupported()] is false.
+    public void showCharacterPalette() {
+        impl.showCharacterPalette();
+    }
+
     /// Returns the current content of the clipboard
     ///
     /// #### Returns
@@ -7482,6 +7772,25 @@ public final class Display extends CN1Constants {
         impl.showSaveDialog(request, callback);
     }
 
+    /// The icon the platform's file manager shows for a file or folder: Finder's on a Mac,
+    /// where a folder is the blue folder and a document carries its application's icon.
+    /// Platforms without one answer null, and the caller draws its own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file or folder, a `FileSystemStorage` path
+    /// - `size`: the icon's width and height in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the icon, or null
+    public Image getFileIcon(String path, int size) {
+        if (path == null || size <= 0) {
+            return null;
+        }
+        return impl.getFileIcon(path, size);
+    }
+
     /// Checks whether this platform's file dialogs have a capability.
     ///
     /// #### Parameters
@@ -8172,6 +8481,53 @@ public final class Display extends CN1Constants {
     /// true if the movie player component doesn't need to include such controls
     public boolean isNativeVideoPlayerControlsIncluded() {
         return impl.isNativeVideoPlayerControlsIncluded();
+    }
+
+    /// Whether this platform can make the running application the default handler for a
+    /// document type, as `setDefaultHandler(String[])` asks. True on native macOS 12 and
+    /// newer; false everywhere else, where both other calls answer false and do nothing.
+    ///
+    /// #### Returns
+    ///
+    /// true when default-handler requests are supported
+    public boolean isDefaultHandlerSupported() {
+        return impl.isDefaultHandlerSupported();
+    }
+
+    /// Whether the running application is the default handler for a document type.
+    ///
+    /// #### Parameters
+    ///
+    /// - `type`: the type, as a uniform type identifier on Apple platforms (for example
+    ///   `org.openxmlformats.wordprocessingml.document`)
+    ///
+    /// #### Returns
+    ///
+    /// true when this application opens that type by default; false when it does not, the
+    /// type is null, or the platform cannot tell
+    public boolean isDefaultHandler(String type) {
+        return type != null && impl.isDefaultHandler(type);
+    }
+
+    /// Asks the platform to make the running application the default handler for each type.
+    /// The operating system may ask the person to confirm, and the change happens after this
+    /// returns, so read `isDefaultHandler(String)` again later rather than right away. An
+    /// application must declare each type in its own metadata (on macOS,
+    /// `CFBundleDocumentTypes`) or the request is refused.
+    ///
+    /// #### Parameters
+    ///
+    /// - `types`: the types, as uniform type identifiers on Apple platforms
+    ///
+    /// #### Returns
+    ///
+    /// true when the request was handed to the platform; false when it is unsupported or
+    /// `types` is null or empty
+    public boolean setDefaultHandler(String[] types) {
+        if (types == null || types.length == 0) {
+            return false;
+        }
+        return impl.setDefaultHandler(types);
     }
 
     /// Indicates if the underlying platform supports sharing capabilities

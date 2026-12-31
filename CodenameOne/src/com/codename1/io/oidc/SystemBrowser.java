@@ -80,6 +80,27 @@ public final class SystemBrowser {
         return n != null && n.isSupported();
     }
 
+    /// The display property a port answers with its own redirect page, see
+    /// [#getPlatformRedirectUri()].
+    public static final String PLATFORM_REDIRECT_PROPERTY = "SystemBrowser.redirectUri";
+
+    /// The redirect URI the platform's sign-in flow catches by itself, or null when it
+    /// has none and the application must supply one (its own scheme, a loopback port).
+    ///
+    /// The JavaScript port answers with the `oauth-redirect.html` page it serves next to
+    /// the application: [#authenticate(String, String)] opens the provider in a popup,
+    /// and that page hands the redirect back to the application from the popup. Register
+    /// this exact URI with the identity provider (a "Web application" client at Google,
+    /// the "Single-page application" platform at Microsoft).
+    ///
+    /// #### Returns
+    ///
+    /// the absolute redirect URI, or null
+    public static String getPlatformRedirectUri() {
+        String uri = CN.getProperty(PLATFORM_REDIRECT_PROPERTY, null);
+        return uri == null || uri.length() == 0 ? null : uri;
+    }
+
     /// Registers the native [OidcBrowserNative] implementation. Called at
     /// app startup by the port (`OidcBrowserNativeImpl.init()`); cn1lib
     /// authors can also call this to plug in their own implementation -- for
@@ -152,7 +173,10 @@ public final class SystemBrowser {
         }
         final AsyncResource<String> out = new AsyncResource<String>();
         OidcBrowserNative p = getProvider();
-        if (p != null && p.isSupported()) {
+        String page = getPlatformRedirectUri();
+        // a flow with a redirect page of its own hears from that page alone; any other
+        // address is watched for by the window
+        if (p != null && p.isSupported() && (page == null || page.equals(redirectUri))) {
             authenticateNative(p, authorizationUrl, redirectUri, out);
         } else {
             authenticateBrowserWindow(authorizationUrl, redirectUri, out);

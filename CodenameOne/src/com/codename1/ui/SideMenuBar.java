@@ -987,7 +987,7 @@ public class SideMenuBar extends MenuBar {
     }
 
     Container constructSideNavigationPanel() {
-        Container menu = new Container(new BoxLayout(BoxLayout.Y_AXIS));
+        Container menu = new SideNavigationPanel();
         menu.setUIID("SideNavigationPanel");
         Rectangle safeRect = new Rectangle();
         Display.getInstance().getDisplaySafeArea(safeRect);
@@ -999,6 +999,39 @@ public class SideMenuBar extends MenuBar {
         menu.setScrollableY(true);
         menu.setScrollVisible(getUIManager().isThemeConstant("sideMenuScrollVisibleBool", false));
         return menu;
+    }
+
+    /// The side menu's panel. Its top padding makes room for the status bar, and padding is
+    /// inside the panel, so entries scrolled up were drawn through it, over the clock and the
+    /// battery. They are clipped below the status bar instead, as a native list is.
+    static final class SideNavigationPanel extends Container {
+        private final Rectangle safeArea = new Rectangle();
+
+        SideNavigationPanel() {
+            super(new BoxLayout(BoxLayout.Y_AXIS));
+        }
+
+        @Override
+        public void paint(Graphics g) {
+            Display.getInstance().getDisplaySafeArea(safeArea);
+            // the panel's top on screen; getAbsoluteY() would take its own scroll off as well
+            Container parent = getParent();
+            int band = safeArea.getY() - getY() - (parent == null ? 0 : parent.getAbsoluteY());
+            if (band <= 0 || getScrollY() <= 0) {
+                super.paint(g);
+                return;
+            }
+            int clipX = g.getClipX();
+            int clipY = g.getClipY();
+            int clipW = g.getClipWidth();
+            int clipH = g.getClipHeight();
+            // paint() is called translated by the scroll, so the panel's top edge is at
+            // getY() + getScrollY() here
+            g.clipRect(getX() + getScrollX(), getY() + getScrollY() + band, getWidth(),
+                    Math.max(0, getHeight() - band));
+            super.paint(g);
+            g.setClip(clipX, clipY, clipW, clipH);
+        }
     }
 
     Container constructRightSideNavigationPanel() {

@@ -109,6 +109,18 @@ final class BuildHintsGeneral {
                         + "the service signs with its own key; a response that fails the check "
                         + "is ignored and the app falls back to the store's receipts."));
 
+        h.add(new Hint("appProperties")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("A comma separated list of build hint names the builders copy into the "
+                        + "application's properties, read at run time with "
+                        + "`CN.getProperty(name, default)`, for example "
+                        + "`google.clientId,microsoft.clientId`. Only listed hints "
+                        + "are copied. Never list a password or a secret key: whoever has the "
+                        + "application can read it. A listed hint the build leaves unset is skipped, and a name "
+                        + "with anything but letters, digits, `.`, `_` or `-` fails the build."));
+
         h.add(new Hint("invite.domain")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)
@@ -118,7 +130,9 @@ final class BuildHintsGeneral {
                         + "(`+https://<host>/i/<slug>/<code>+`). Changing it points the generated "
                         + "Android App Link intent filter and the iOS associated domain at a "
                         + "different link service; the matching `apple-app-site-association` and "
-                        + "`assetlinks.json` must be served from that host."));
+                        + "`assetlinks.json` must be served from that host. `cn1.co` shares short "
+                        + "links, `+https://cn1.co/<slug>/<code>+`, and needs `invite.slug`; on iOS "
+                        + "register the App Clip experience for `+https://cn1.co/<slug>/+` first."));
 
         h.add(new Hint("invite.slug")
                 .group(HintGroup.GENERAL)
@@ -131,6 +145,162 @@ final class BuildHintsGeneral {
                         + "invite-enabled app, so when this is unset the filter matches every "
                         + "invite link on the domain and a device with two such apps installed "
                         + "may show a chooser or open the other one."));
+
+        h.add(new Hint("install.slug")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The name in the app's install link, `+https://cn1.co/<slug>+`: lower-case "
+                        + "letters, digits and dashes. Left out, an app with invites uses its "
+                        + "invite slug and any other is named after the app. A link can be renamed for a "
+                        + "day after it's created."));
+
+        h.add(new Hint("install.appstore")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's App Store page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.testflight")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's public TestFlight link, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.ios.beta")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of your own signup page for the iOS beta, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.play")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Google Play page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.huawei")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Huawei AppGallery page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.samsung")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Samsung Galaxy Store page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.amazon")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Amazon Appstore page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.xiaomi")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Xiaomi GetApps page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.rustore")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's RuStore page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.onestore")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's ONE Store page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.fdroid")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's F-Droid page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.android.beta")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of your own signup page for the Android beta, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.apk")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of an APK you host, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.msstore")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Microsoft Store page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.windows")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of a Windows download you host, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.macappstore")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Mac App Store page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.mac")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of a Mac download you host, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.flathub")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Flathub page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.snap")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the app's Snap Store page, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.linux")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of a Linux download you host, offered by the app's install link. "
+                        + "A release build sends it."));
+
+        h.add(new Hint("install.web")
+                .group(HintGroup.GENERAL)
+                .type(HintType.STRING)
+                .platform("general")
+                .doc("The `https` address of the version of the app that runs in the browser, offered by the app's install link. "
+                        + "A release build sends it."));
 
         h.add(new Hint("KeepScreenOn")
                 .group(HintGroup.GENERAL)

@@ -158,6 +158,8 @@ GtkWidget* cn1LinuxWindowWidget(void);
 GtkWidget* cn1LinuxTextCanvas(int slot);
 GtkWidget* cn1LinuxDesktopDrawingArea(int slot);
 gboolean cn1LinuxTextInputFilter(int slot, GdkEventKey* event);
+/* The Codename One key code of a key event: a release answers the code its press did. */
+int cn1LinuxKeyEventCode(GdkEventKey* event);
 
 /* Additional desktop windows (cn1_linux_desktopwindow.c). A secondary window
  * carries its own GtkWindow, drawing area, peer overlay and cairo back buffer;

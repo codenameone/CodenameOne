@@ -27,7 +27,9 @@ import com.codename1.junit.FormTest;
 import com.codename1.ui.Form;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
+import com.codename1.ui.events.PointerEvent;
 import com.codename1.ui.Container;
+import com.codename1.ui.Display;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.Button;
 import com.codename1.ui.Component;
@@ -161,6 +163,12 @@ public class ComponentHoverStyleTest extends UITestBase {
         form.add(field).add(area).add(leadRow).add(other);
         form.show();
         leadRow.setLeadComponent(lead);
+        // What hovers is a mouse, and a click of it shows the focus.
+        implementation.setPointerType(PointerEvent.TYPE_MOUSE);
+        Display.getInstance().pointerPressed(new int[] {0}, new int[] {0});
+        Display.getInstance().pointerReleased(new int[] {0}, new int[] {0});
+        flushSerialCalls();
+        implementation.resetPointerEventMetadata();
         for (TextArea input : new TextArea[]{field, area, lead}) {
             Style hover = new Style(input.getUnselectedStyle());
             hover.setBorder(Border.createLineBorder(1, 0x777777));

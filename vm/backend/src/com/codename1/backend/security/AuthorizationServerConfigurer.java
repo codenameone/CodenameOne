@@ -539,12 +539,16 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
         int verificationAttempts;
         int verificationWindow;
         try {
-            if (issuer == null) {
+            // A source replaces the setting rather than backing it up: the API checks
+            // tokens against the source alone, so one signed under the setting while the
+            // source has no answer would be refused by the server that issued it.
+            if (issuer == null && s.getIssuerSource() == null) {
                 String configured = http.getConfig().get(AuthorizationServerSettings.ISSUER);
                 issuer = configured == null ? null
                         : AuthorizationServerSettings.validIssuer(configured);
             }
-            if (issuer == null && !http.getConfig().isDevelopmentProfile()) {
+            if (issuer == null && s.getIssuerSource() == null
+                    && !http.getConfig().isDevelopmentProfile()) {
                 throw new IllegalStateException("The authorization server needs to be told its "
                         + "issuer: set " + AuthorizationServerSettings.ISSUER + " to the address "
                         + "clients reach this server at, such as https://id.example.com");
@@ -631,6 +635,7 @@ public final class AuthorizationServerConfigurer extends SecurityConfigurer {
                 clients,
                 authorizations, keys, encoder, secrets, customizer, userInfo, verificationLimiter,
                 verificationAttempts, verificationWindow, clock);
+        server.setIssuerRequired(!http.getConfig().isDevelopmentProfile());
         server.clientRegistration(registration);
         server.authorizationConsent(consent, consentPage);
         server.redirectUriValidator(redirectUriValidator);

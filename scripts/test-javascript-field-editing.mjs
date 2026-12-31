@@ -617,6 +617,19 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await page.waitForTimeout(1500);
           assert.equal(await page.evaluate(() => document.querySelectorAll('.cn1-text-held').length), 0);
         }]] : [],
+        ['every quick tap counts beside a web view, also when the finger is up before the answer', async page => {
+          await page.goto(base.replace('fieldediting', 'quicktaps'));
+          await page.waitForFunction(() => !document.getElementById('cn1-splash') && document.querySelector('iframe'),
+            null, { timeout: 60000 });
+          await page.waitForTimeout(700);
+          const p = await boxOf(page, 'button', 1);
+          for (let i = 1; i <= 6; i++) {
+            if (i === 4) await page.evaluate(() => { window.__lag = 60; });
+            await page.touchscreen.tap(p.x, p.y);
+            await status(page, 'Taps ' + i);
+            await page.waitForTimeout(i < 4 ? 300 : 900);
+          }
+        }],
         ['a tap on the next field moves to it', async page => {
           await tap(page, FIRST);
           await editorOpen(page);

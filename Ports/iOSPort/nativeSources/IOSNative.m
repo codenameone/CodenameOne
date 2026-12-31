@@ -91,6 +91,7 @@ static id<NSObject> cn1MacIdleActivity = nil;
 #import "NetworkConnectionImpl.h"
 #include "com_codename1_impl_ios_IOSImplementation.h"
 #include "com_codename1_impl_ios_IOSBiometrics.h"
+#include "com_codename1_impl_ios_IOSFontData.h"
 #include "com_codename1_impl_ios_IOSDeviceIntegrity.h"
 #include "com_codename1_impl_ios_IOSSecureStorage.h"
 #include "com_codename1_impl_ios_IOSNfc.h"
@@ -1514,6 +1515,128 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_getClipboardRepresentation___java_l
 #endif
     }
     JAVA_OBJECT result = data == nil ? JAVA_NULL : nsDataToByteArr(data);
+    POOL_END();
+    return result;
+}
+
+// The sfnt file of a system font, rebuilt from its tables: iOS keeps system fonts where an
+// application cannot read them, and a PDF export has to embed the file. The table directory
+// is sorted by tag, every table padded to four bytes, and the checksums and head's
+// checkSumAdjustment recomputed as the OpenType specification defines them.
+static uint32_t cn1SfntChecksum(const uint8_t* p, size_t len) {
+    uint32_t sum = 0;
+    for (size_t i = 0; i < len; i += 4) {
+        uint32_t v = 0;
+        for (size_t k = 0; k < 4; k++) {
+            v = (v << 8) | (i + k < len ? p[i + k] : 0);
+        }
+        sum += v;
+    }
+    return sum;
+}
+
+static void cn1PutU32(uint8_t* p, uint32_t v) {
+    p[0] = (uint8_t)(v >> 24);
+    p[1] = (uint8_t)(v >> 16);
+    p[2] = (uint8_t)(v >> 8);
+    p[3] = (uint8_t)v;
+}
+
+static int cn1CompareTags(const void* a, const void* b) {
+    uint32_t x = *(const uint32_t*)a;
+    uint32_t y = *(const uint32_t*)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSFontData_systemFontData___java_lang_String_R_byte_1ARRAY(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT postScriptName) {
+    if (postScriptName == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    POOL_BEGIN();
+    JAVA_OBJECT result = JAVA_NULL;
+    NSString* name = toNSString(CN1_THREAD_STATE_PASS_ARG postScriptName);
+    CGFontRef font = name == nil ? NULL : CGFontCreateWithFontName((__bridge CFStringRef)name);
+    CFArrayRef tagArray = font == NULL ? NULL : CGFontCopyTableTags(font);
+    CFIndex count = tagArray == NULL ? 0 : CFArrayGetCount(tagArray);
+    if (count > 0 && count < 0x1000) {
+        uint32_t* tags = (uint32_t*)malloc(sizeof(uint32_t) * count);
+        CFDataRef* tables = (CFDataRef*)calloc(count, sizeof(CFDataRef));
+        for (CFIndex i = 0; i < count; i++) {
+            tags[i] = (uint32_t)(uintptr_t)CFArrayGetValueAtIndex(tagArray, i);
+        }
+        qsort(tags, count, sizeof(uint32_t), cn1CompareTags);
+        BOOL cff = NO;
+        size_t total = 12 + 16 * (size_t)count;
+        for (CFIndex i = 0; i < count; i++) {
+            tables[i] = CGFontCopyTableForTag(font, tags[i]);
+            if (tags[i] == 0x43464620) {
+                cff = YES;
+            }
+            if (tables[i] != NULL) {
+                total += ((size_t)CFDataGetLength(tables[i]) + 3) & ~(size_t)3;
+            }
+        }
+        NSMutableData* out = [NSMutableData dataWithLength:total];
+        uint8_t* b = (uint8_t*)[out mutableBytes];
+        uint16_t n = 0;
+        for (CFIndex i = 0; i < count; i++) {
+            if (tables[i] != NULL) {
+                n++;
+            }
+        }
+        uint16_t selector = 0;
+        while ((1 << (selector + 1)) <= n) {
+            selector++;
+        }
+        uint16_t range = (uint16_t)((1 << selector) * 16);
+        cn1PutU32(b, cff ? 0x4F54544F : 0x00010000);
+        b[4] = (uint8_t)(n >> 8);
+        b[5] = (uint8_t)n;
+        b[6] = (uint8_t)(range >> 8);
+        b[7] = (uint8_t)range;
+        b[8] = (uint8_t)(selector >> 8);
+        b[9] = (uint8_t)selector;
+        uint16_t shift = (uint16_t)(n * 16 - range);
+        b[10] = (uint8_t)(shift >> 8);
+        b[11] = (uint8_t)shift;
+        size_t offset = 12 + 16 * (size_t)n;
+        size_t rec = 12;
+        size_t headOffset = 0;
+        BOOL hasHead = NO;
+        for (CFIndex i = 0; i < count; i++) {
+            if (tables[i] == NULL) {
+                continue;
+            }
+            size_t len = (size_t)CFDataGetLength(tables[i]);
+            memcpy(b + offset, CFDataGetBytePtr(tables[i]), len);
+            if (tags[i] == 0x68656164 && len >= 12) {
+                // head: checkSumAdjustment counts as zero in its own table's checksum
+                cn1PutU32(b + offset + 8, 0);
+                headOffset = offset;
+                hasHead = YES;
+            }
+            cn1PutU32(b + rec, tags[i]);
+            cn1PutU32(b + rec + 4, cn1SfntChecksum(b + offset, len));
+            cn1PutU32(b + rec + 8, (uint32_t)offset);
+            cn1PutU32(b + rec + 12, (uint32_t)len);
+            rec += 16;
+            offset += (len + 3) & ~(size_t)3;
+            CFRelease(tables[i]);
+        }
+        if (hasHead) {
+            cn1PutU32(b + headOffset + 8, 0xB1B0AFBA - cn1SfntChecksum(b, offset));
+        }
+        [out setLength:offset];
+        free(tables);
+        free(tags);
+        result = n == 0 ? JAVA_NULL : nsDataToByteArr(out);
+    }
+    if (tagArray != NULL) {
+        CFRelease(tagArray);
+    }
+    if (font != NULL) {
+        CGFontRelease(font);
+    }
     POOL_END();
     return result;
 }
@@ -3172,6 +3295,11 @@ void CN1MacCopyTextSelection(int windowId) {
         CN1_THREAD_GET_STATE_PASS_ARG windowId);
 }
 
+void CN1MacStockEditAction(int windowId, int action) {
+    com_codename1_impl_ios_IOSImplementation_macStockEditAction___int_int(
+        CN1_THREAD_GET_STATE_PASS_ARG windowId, action);
+}
+
 void CN1MacPointerButton(int button, int mask, int modifiers) {
     com_codename1_impl_ios_IOSImplementation_pointerButtonCallback___int_int_int(
         CN1_THREAD_GET_STATE_PASS_ARG button, mask, modifiers);
@@ -3528,6 +3656,117 @@ void com_codename1_impl_ios_IOSNative_setMacWindowUndecorated___boolean(CN1_THRE
 #elif TARGET_OS_MACCATALYST
     CN1SetMacWindowUndecorated(undecorated ? YES : NO);
 #endif
+}
+
+/* ---- Default document handler (native macOS 12+) ------------------------
+ * NSWorkspace's content-type API takes a UTType, whose framework the translator links weakly on
+ * every slice. The setter shows the system's own confirmation and reports through a completion
+ * handler, so the Java side answers only "asked" and reads the state again later. */
+#if TARGET_OS_OSX
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <CoreServices/CoreServices.h>
+#endif
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerSupported___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_OSX
+    if (@available(macOS 12.0, *)) {
+        return JAVA_TRUE;
+    }
+#endif
+    return JAVA_FALSE;
+}
+
+static JAVA_BOOLEAN cn1IsDefaultHandlerFor(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT uti) {
+#if TARGET_OS_OSX
+    if (@available(macOS 12.0, *)) {
+        NSString *identifier = toNSString(CN1_THREAD_STATE_PASS_ARG uti);
+        if (identifier == nil) {
+            return JAVA_FALSE;
+        }
+        UTType *type = [UTType typeWithIdentifier:identifier];
+        if (type == nil) {
+            return JAVA_FALSE;
+        }
+        NSURL *handler = [[NSWorkspace sharedWorkspace] URLForApplicationToOpenContentType:type];
+        NSURL *mine = [[NSBundle mainBundle] bundleURL];
+        if (handler == nil || mine == nil) {
+            return JAVA_FALSE;
+        }
+        NSString *handlerId = [[NSBundle bundleWithURL:handler] bundleIdentifier];
+        NSString *myId = [[NSBundle mainBundle] bundleIdentifier];
+        if (handlerId != nil && myId != nil) {
+            return [handlerId caseInsensitiveCompare:myId] == NSOrderedSame ? JAVA_TRUE : JAVA_FALSE;
+        }
+        return [[[handler URLByStandardizingPath] path] isEqualToString:[[mine URLByStandardizingPath] path]] ? JAVA_TRUE : JAVA_FALSE;
+    }
+#endif
+    return JAVA_FALSE;
+}
+
+static JAVA_BOOLEAN cn1SetDefaultHandlerFor(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT uti) {
+#if TARGET_OS_OSX
+    if (@available(macOS 12.0, *)) {
+        NSString *identifier = toNSString(CN1_THREAD_STATE_PASS_ARG uti);
+        if (identifier == nil) {
+            return JAVA_FALSE;
+        }
+        UTType *type = [UTType typeWithIdentifier:identifier];
+        NSURL *mine = [[NSBundle mainBundle] bundleURL];
+        if (type == nil || mine == nil) {
+            return JAVA_FALSE;
+        }
+        /* What macOS does here, measured against the two APIs:
+         * - NSWorkspace setDefaultApplicationAtURL:toOpenContentType: (macOS 12+) presents
+         *   its own "change the default app?" confirmation for EVERY call, so asking for
+         *   twelve types was twelve system dialogs in a row.
+         *   setDefaultApplicationAtURL:toOpenContentTypeOfFileAtURL: is the same per-type
+         *   prompt keyed by a file instead of a type, so it is no better.
+         * - LSSetDefaultRoleHandlerForContentType (deprecated in macOS 12 but still
+         *   honoured) changes the handler synchronously and shows nothing.
+         * The app asks the person first, in its own checklist, so that is the ONE
+         * confirmation; the silent call is tried first and NSWorkspace (one prompt for
+         * this type) only when Launch Services refuses it. */
+        NSString *bundleId = [[NSBundle mainBundle] bundleIdentifier];
+        if (bundleId != nil) {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            OSStatus status = LSSetDefaultRoleHandlerForContentType((__bridge CFStringRef)identifier,
+                kLSRolesAll, (__bridge CFStringRef)bundleId);
+#pragma clang diagnostic pop
+            if (status == noErr) {
+                return JAVA_TRUE;
+            }
+            NSLog(@"Codename One: Launch Services refused %@ (%d), asking through NSWorkspace", identifier, (int)status);
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [[NSWorkspace sharedWorkspace] setDefaultApplicationAtURL:mine toOpenContentType:type
+                completionHandler:^(NSError *error) {
+                    if (error != nil) {
+                        NSLog(@"Codename One: could not become the default for %@: %@", identifier, error);
+                    }
+                }];
+        });
+        return JAVA_TRUE;
+    }
+#endif
+    return JAVA_FALSE;
+}
+
+/* The two bodies above return from many places, so the pool is drained in these
+ * wrappers: they are called on a VM thread, which has no autorelease pool of its own,
+ * and the bodies create autoreleased NSString/NSURL/NSBundle objects. */
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+    POOL_BEGIN();
+    JAVA_BOOLEAN result = cn1IsDefaultHandlerFor(CN1_THREAD_STATE_PASS_ARG uti);
+    POOL_END();
+    return result;
+}
+
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_setDefaultHandlerFor___java_lang_String_R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT uti) {
+    POOL_BEGIN();
+    JAVA_BOOLEAN result = cn1SetDefaultHandlerFor(CN1_THREAD_STATE_PASS_ARG uti);
+    POOL_END();
+    return result;
 }
 
 /* ---- Mac Catalyst desktop windows (CN1MacWindows.m) --------------------- */
@@ -3951,7 +4190,11 @@ JAVA_INT com_codename1_impl_ios_IOSNative_getFileSize___java_lang_String(CN1_THR
 }
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_getFileLastModified___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path) {
-#ifdef checkModificationDatePermission
+    // Apple's required-reason API list (the privacy manifest) covers iOS, iPadOS, tvOS,
+    // visionOS and watchOS, not macOS, so the Mac port reads the date unconditionally:
+    // compiled out, every file reads as modified at 0 and a file list cannot say when
+    // a document was really last changed
+#if defined(checkModificationDatePermission) || TARGET_OS_OSX
     POOL_BEGIN();
     NSString* ns = toNSString(CN1_THREAD_STATE_PASS_ARG path);
     if([ns hasPrefix:@"file:"]) {
@@ -4104,11 +4347,18 @@ void com_codename1_impl_ios_IOSNative_listFilesInDir___java_lang_String_java_lan
 #ifndef NEW_CODENAME_ONE_VM
     org_xmlvm_runtime_XMLVMArray* strArray = files;
     JAVA_ARRAY_OBJECT* data = (JAVA_ARRAY_OBJECT*)strArray->fields.org_xmlvm_runtime_XMLVMArray.array_;
+    int capacity = strArray->fields.org_xmlvm_runtime_XMLVMArray.length_;
 #else
     JAVA_ARRAY_OBJECT* data = (JAVA_ARRAY_OBJECT*)CN1_ARRAY_DATA((JAVA_ARRAY)files);
+    int capacity = ((JAVA_ARRAY)files)->length;
 #endif
     
+    // The caller sized the array from an earlier count; a file created since then must not
+    // be written past its end.
     int count = nsArr.count;
+    if (count > capacity) {
+        count = capacity;
+    }
     for(int iter = 0 ; iter < count ; iter++) {
         NSString* currentString = [nsArr objectAtIndex:iter];
         JAVA_OBJECT str = fromNSString(CN1_THREAD_STATE_PASS_ARG currentString);
@@ -4524,6 +4774,22 @@ JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_minimizeApplication__(CN1_THREAD_S
 void com_codename1_impl_ios_IOSNative_restoreMinimizedApplication__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject)
 {
     //XMLVM_BEGIN_WRAPPER[com_codename1_impl_ios_IOSNative_restoreMinimizedApplication__]
+#if TARGET_OS_OSX
+    // The main window back on screen: deminiaturized, or shown again after its
+    // close button closed it while the application asked whether it may quit
+    // (Display.addExitRequestListener). The window is kept (releasedWhenClosed NO).
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSWindow *window = [[CN1MacHost sharedHost] builtWindow];
+        if (window == nil) {
+            return;
+        }
+        if (window.miniaturized) {
+            [window deminiaturize:nil];
+        }
+        [NSApp activateIgnoringOtherApps:YES];
+        [window makeKeyAndOrderFront:nil];
+    });
+#endif
     //XMLVM_END_WRAPPER
 }
 
@@ -10145,6 +10411,99 @@ void com_codename1_impl_ios_IOSNative_showSaveFileDialog___java_lang_String_bool
 #else
     com_codename1_impl_ios_IOSImplementation_fileDialogResult___java_lang_String_int(CN1_THREAD_STATE_PASS_ARG JAVA_NULL, requestId);
 #endif
+}
+
+// ---- Security-scoped bookmarks (com.codename1.io.FileAccessGrants) ----
+// A sandboxed Mac app keeps a file the person picked readable across launches only
+// through a bookmark made while the panel's grant is in force. These compile on every
+// Apple target; only the security-scope options are macOS-only, and only a sandboxed
+// Mac build calls them (IOSImplementation.isFileAccessGrantRequired).
+JAVA_BOOLEAN com_codename1_impl_ios_IOSNative_isAppSandboxed___R_boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if TARGET_OS_OSX
+    return getenv("APP_SANDBOX_CONTAINER_ID") != NULL ? JAVA_TRUE : JAVA_FALSE;
+#else
+    return JAVA_FALSE;
+#endif
+}
+
+static NSString *cn1BookmarkFor(NSURL *url) {
+    if (url == nil) {
+        return nil;
+    }
+#if TARGET_OS_OSX
+    NSURLBookmarkCreationOptions opts = NSURLBookmarkCreationWithSecurityScope;
+#else
+    NSURLBookmarkCreationOptions opts = 0;
+#endif
+    NSError *err = nil;
+    NSData *data = [url bookmarkDataWithOptions:opts includingResourceValuesForKeys:nil relativeToURL:nil error:&err];
+    if (data == nil) {
+        return nil;
+    }
+    return [data base64EncodedStringWithOptions:0];
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_createSecurityScopedBookmark___java_lang_String_R_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT path) {
+    if (path == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    JAVA_OBJECT result = JAVA_NULL;
+    POOL_BEGIN();
+    NSString *p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    // Reads the volume, which may be a slow or remote one: the collector does not wait for it.
+    CN1_YIELD_THREAD;
+    NSString *b64 = p.length == 0 ? nil : cn1BookmarkFor([NSURL fileURLWithPath:p]);
+    CN1_RESUME_THREAD;
+    if (b64 != nil) {
+        result = fromNSString(CN1_THREAD_STATE_PASS_ARG b64);
+    }
+    CN1_KEEP_ALIVE(path); // p is the string it caches
+    POOL_END();
+    return result;
+}
+
+JAVA_OBJECT com_codename1_impl_ios_IOSNative_resolveSecurityScopedBookmark___java_lang_String_R_java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT bookmark) {
+    if (bookmark == JAVA_NULL) {
+        return JAVA_NULL;
+    }
+    JAVA_OBJECT result = JAVA_NULL;
+    POOL_BEGIN();
+    NSString *b64 = toNSString(CN1_THREAD_STATE_PASS_ARG bookmark);
+    NSData *data = b64 == nil ? nil : [[NSData alloc] initWithBase64EncodedString:b64 options:0];
+#ifndef CN1_USE_ARC
+    [data autorelease];
+#endif
+    if (data != nil) {
+#if TARGET_OS_OSX
+        NSURLBookmarkResolutionOptions opts = NSURLBookmarkResolutionWithSecurityScope | NSURLBookmarkResolutionWithoutUI;
+#else
+        NSURLBookmarkResolutionOptions opts = NSURLBookmarkResolutionWithoutUI;
+#endif
+        BOOL stale = NO;
+        NSError *err = nil;
+        NSString *answer = nil;
+        // Reads the volume, which may be a slow or remote one: the collector does not wait for it.
+        CN1_YIELD_THREAD;
+        NSURL *url = [NSURL URLByResolvingBookmarkData:data options:opts relativeToURL:nil bookmarkDataIsStale:&stale error:&err];
+        if (url != nil && url.path.length > 0) {
+            // Access is kept for the life of the process: the app reads the file or folder
+            // whenever the person opens it, so there is no matching stop call.
+            [url startAccessingSecurityScopedResource];
+            NSString *fresh = stale ? cn1BookmarkFor(url) : nil;
+            if (fresh != nil) {
+                answer = [NSString stringWithFormat:@"1%@\n%@", url.path, fresh];
+            } else {
+                answer = [@"0" stringByAppendingString:url.path];
+            }
+        }
+        CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(bookmark); // its cached string is read above
+        if (answer != nil) {
+            result = fromNSString(CN1_THREAD_STATE_PASS_ARG answer);
+        }
+    }
+    POOL_END();
+    return result;
 }
 
 // macOS open/save panels for Display.showOpenDialog/showSaveDialog. Filters
@@ -15864,6 +16223,71 @@ static NSFont *cn1MacSystemFontForAlias(NSString *name, CGFloat size) {
 }
 #endif
 
+/// Asks Core Text, in the background, to activate an Apple downloadable font
+/// (Produkt, Avenir Next variants and the other faces iWork documents name).
+/// These fonts are often already on disk, fetched for Keynote or Pages, yet stay
+/// invisible to a plain name lookup until a process requests them through
+/// CTFontDescriptorMatchFontDescriptorsWithProgressHandler.
+///
+/// Nothing waits for it. The caller is answered "not installed" at once and
+/// draws in its replacement font; when the match ends and the name resolves,
+/// IOSImplementation.installedFontsChangedCallback tells the application, which
+/// looks the font up again. A font that has to be downloaded can take as long
+/// as the network takes without anything on screen stalling for it. Every name
+/// is asked for once: a miss is remembered.
+static void cn1RequestDownloadableFont(NSString *name) {
+    static NSMutableSet *tried = nil;
+    if (name == nil || [name length] == 0 || [name hasPrefix:@"native:"]) {
+        return;
+    }
+    @synchronized ([CN1Font class]) { // cn1-blocking: guards the set of names already asked for; holders test and add one name, never wait
+        if (tried == nil) {
+            tried = [[NSMutableSet alloc] init];
+        }
+        if ([tried containsObject:name]) {
+            return;
+        }
+        [tried addObject:name];
+    }
+    NSString *asked = [NSString stringWithString:name];
+    CTFontDescriptorRef byName = CTFontDescriptorCreateWithAttributes((BRIDGE_CAST CFDictionaryRef)@{(BRIDGE_CAST NSString *)kCTFontNameAttribute: asked});
+    CTFontDescriptorRef byFamily = CTFontDescriptorCreateWithAttributes((BRIDGE_CAST CFDictionaryRef)@{(BRIDGE_CAST NSString *)kCTFontFamilyNameAttribute: asked});
+    NSArray *descs = @[(BRIDGE_CAST id)byName, (BRIDGE_CAST id)byFamily];
+    CFRelease(byName);
+    CFRelease(byFamily);
+    CTFontDescriptorMatchFontDescriptorsWithProgressHandler((BRIDGE_CAST CFArrayRef)descs, NULL,
+        ^bool(CTFontDescriptorMatchingState state, CFDictionaryRef progress) {
+            if (state == kCTFontDescriptorMatchingDidFinish) {
+                // Only the family is asked for (loadInstalledFont never sends its probed
+                // variant names), and a family name need not resolve through
+                // fontWithName: itself, so a match that produced any face counts too --
+                // the repeated lookup then finds the variant it wanted.
+                CFArrayRef matched = progress == NULL ? NULL
+                    : (CFArrayRef)CFDictionaryGetValue(progress, kCTFontDescriptorMatchingResult);
+                BOOL anyMatched = matched != NULL && CFArrayGetCount(matched) > 0;
+                // Java is entered from the main thread, as every other callback of
+                // this port is; the matching queue is not a thread the VM knows.
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (anyMatched || [CN1Font fontWithName:asked size:12] != nil) {
+                        com_codename1_impl_ios_IOSImplementation_installedFontsChangedCallback__(CN1_THREAD_GET_STATE_PASS_SINGLE_ARG);
+                    }
+                });
+            }
+            return true;
+        });
+}
+
+void com_codename1_impl_ios_IOSNative_requestDownloadableFont___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT name) {
+    POOL_BEGIN();
+    NSString *str = toNSString(CN1_THREAD_STATE_PASS_ARG name);
+    // A name that already resolves needs no match; cn1RequestDownloadableFont
+    // remembers every name it was given, so each is requested once per process.
+    if (str != nil && [CN1Font fontWithName:str size:12] == nil) {
+        cn1RequestDownloadableFont(str);
+    }
+    POOL_END();
+}
+
 JAVA_LONG com_codename1_impl_ios_IOSNative_createTruetypeFont___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT name) {
     int pSize = 14;
 
@@ -15930,6 +16354,9 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_createTruetypeFont___java_lang_String
         cn1RegisterBundledFontsOnce();
         fnt = [CN1Font fontWithName:str size:pSize];
     }
+    // No downloadable-font request here: createTruetypeFont is also called with the
+    // variant names loadInstalledFont probes, and those must never reach the network.
+    // loadInstalledFont asks for the family alone, through requestDownloadableFont.
 
 #ifndef CN1_USE_ARC
     [fnt retain];
@@ -17222,11 +17649,31 @@ void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(
 
 #endif
 }
+
+void com_codename1_impl_ios_IOSNative_selectAllNativeEditorText__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {
+#if !TARGET_OS_OSX
+    // The editor is created synchronously on the main queue when editing starts, so this
+    // lands after it. Setting the range, rather than sending selectAll:, selects without
+    // raising the edit menu.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        POOL_BEGIN();
+        if (editingComponent != nil && [editingComponent conformsToProtocol:@protocol(UITextInput)]) {
+            id<UITextInput> input = (id<UITextInput>)editingComponent;
+            UITextRange *all = [input textRangeFromPosition:input.beginningOfDocument toPosition:input.endOfDocument];
+            if (all != nil) {
+                input.selectedTextRange = all;
+            }
+        }
+        POOL_END();
+    });
+#endif
+}
 #else // TARGET_OS_WATCH: no inline native text-editing peer on the watch.
 void com_codename1_impl_ios_IOSNative_foldVKB__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {}
 void com_codename1_impl_ios_IOSNative_hideTextEditing__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {}
 void com_codename1_impl_ios_IOSNative_setNativeEditingComponentVisible___boolean(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_BOOLEAN b) {}
 void com_codename1_impl_ios_IOSNative_updateNativeEditorText___java_lang_String(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT text) {}
+void com_codename1_impl_ios_IOSNative_selectAllNativeEditorText__(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject) {}
 #endif // !TARGET_OS_WATCH (native text-editing peer functions)
 
 JAVA_LONG com_codename1_impl_ios_IOSNative_connectSocket___java_lang_String_int_int(CN1_THREAD_STATE_MULTI_ARG JAVA_OBJECT instanceObject, JAVA_OBJECT host, JAVA_INT port, JAVA_INT connectTimeout) {
@@ -20559,6 +21006,9 @@ void com_codename1_impl_ios_IOSNative_announceForAccessibility___java_lang_Strin
 #if !TARGET_OS_OSX
 @interface CN1AccessibilityElement : UIAccessibilityElement
 @property(nonatomic, assign) long long cn1NodeId;
+// The node this one is inside. The tree is handed to UIKit flat, so it is the only way back
+// to a scrolling ancestor from a node that does not scroll itself.
+@property(nonatomic, assign) long long cn1ParentId;
 @property(nonatomic, retain) NSArray *cn1Actions;
 /* The open menu or dialog that VoiceOver's escape gesture closes, 0 for none. The gesture
  * goes to the element being read, which is seldom the menu itself. */
@@ -20624,16 +21074,37 @@ static void CN1PerformAccessibilityAction(long long nodeId, NSString *actionId, 
 #if TARGET_OS_OSX
     return NO;
 #else
-    NSString *action = nil;
-    if (direction == UIAccessibilityScrollDirectionDown || direction == UIAccessibilityScrollDirectionRight
-            || direction == UIAccessibilityScrollDirectionNext) {
-        action = CN1AccessibilityActionId(self.cn1Actions, @"scrollForward");
-    } else {
-        action = CN1AccessibilityActionId(self.cn1Actions, @"scrollBackward");
+    NSString *wanted = direction == UIAccessibilityScrollDirectionDown
+            || direction == UIAccessibilityScrollDirectionRight
+            || direction == UIAccessibilityScrollDirectionNext ? @"scrollForward" : @"scrollBackward";
+    // A three finger swipe scrolls what the focused node is in when the node does not scroll
+    // itself: a paragraph of a document, a row of a list. Only the element under focus is
+    // asked, and the tree is flat, so the scroll is found by walking up the parent ids.
+    NSArray *siblings = nil;
+    id container = self.accessibilityContainer;
+    if ([container respondsToSelector:@selector(accessibilityElements)]) {
+        siblings = [container accessibilityElements];
     }
-    if (action == nil) return NO;
-    CN1PerformAccessibilityAction(self.cn1NodeId, action, nil);
-    return YES;
+    CN1AccessibilityElement *current = self;
+    for (int depth = 0; current != nil && depth < 64; depth++) {
+        NSString *action = CN1AccessibilityActionId(current.cn1Actions, wanted);
+        if (action != nil) {
+            CN1PerformAccessibilityAction(current.cn1NodeId, action, nil);
+            return YES;
+        }
+        long long parentId = current.cn1ParentId;
+        current = nil;
+        if (parentId > 0) {
+            for (id candidate in siblings) {
+                if ([candidate isKindOfClass:[CN1AccessibilityElement class]]
+                        && ((CN1AccessibilityElement *) candidate).cn1NodeId == parentId) {
+                    current = (CN1AccessibilityElement *) candidate;
+                    break;
+                }
+            }
+        }
+    }
+    return NO;
 #endif
 }
 
@@ -20672,7 +21143,8 @@ static UIAccessibilityTraits CN1AccessibilityTraitsForNode(NSDictionary *node) {
     if ([role isEqualToString:@"SEARCH_FIELD"]) traits |= UIAccessibilityTraitSearchField;
     if ([role isEqualToString:@"HEADING"] || [CN1JSONValue(node, @"headingLevel") intValue] > 0)
         traits |= UIAccessibilityTraitHeader;
-    if ([role isEqualToString:@"SLIDER"] || [role isEqualToString:@"SPIN_BUTTON"])
+    if ([role isEqualToString:@"SLIDER"] || [role isEqualToString:@"SPIN_BUTTON"]
+            || [role isEqualToString:@"COMBO_BOX"])
         traits |= UIAccessibilityTraitAdjustable;
     if ([CN1JSONValue(node, @"selected") boolValue]) traits |= UIAccessibilityTraitSelected;
     id enabled = CN1JSONValue(node, @"enabled");
@@ -20771,9 +21243,15 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
             CN1AccessibilityElement *element = [[CN1AccessibilityElement alloc] initWithAccessibilityContainer:container];
             NSNumber *nodeId = [node objectForKey:@"id"];
             element.cn1NodeId = [nodeId longLongValue];
+            element.cn1ParentId = [CN1JSONValue(node, @"parent") longLongValue];
             element.cn1Actions = CN1JSONValue(node, @"actions");
             element.accessibilityLabel = CN1JSONValue(node, @"label");
             NSString *hint = CN1JSONValue(node, @"hint");
+            // an empty field is named by its placeholder and also has it as its hint; VoiceOver
+            // would read it twice, where a UITextField reads its placeholder once
+            if (hint != nil && [hint isEqualToString:element.accessibilityLabel]) {
+                hint = nil;
+            }
             NSString *error = CN1JSONValue(node, @"error");
             element.accessibilityHint = error == nil ? hint : hint == nil ? error : [NSString stringWithFormat:@"%@. %@", hint, error];
             element.accessibilityValue = CN1AccessibilityValueForNode(node);
