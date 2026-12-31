@@ -10450,7 +10450,10 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createSecurityScopedBookmark___java
     JAVA_OBJECT result = JAVA_NULL;
     POOL_BEGIN();
     NSString *p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    // Reads the volume, which may be a slow or remote one: the collector does not wait for it.
+    CN1_YIELD_THREAD;
     NSString *b64 = p.length == 0 ? nil : cn1BookmarkFor([NSURL fileURLWithPath:p]);
+    CN1_RESUME_THREAD;
     if (b64 != nil) {
         result = fromNSString(CN1_THREAD_STATE_PASS_ARG b64);
     }
@@ -10477,18 +10480,23 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_resolveSecurityScopedBookmark___jav
 #endif
         BOOL stale = NO;
         NSError *err = nil;
+        NSString *answer = nil;
+        // Reads the volume, which may be a slow or remote one: the collector does not wait for it.
+        CN1_YIELD_THREAD;
         NSURL *url = [NSURL URLByResolvingBookmarkData:data options:opts relativeToURL:nil bookmarkDataIsStale:&stale error:&err];
         if (url != nil && url.path.length > 0) {
             // Access is kept for the life of the process: the app reads the file or folder
             // whenever the person opens it, so there is no matching stop call.
             [url startAccessingSecurityScopedResource];
-            NSString *answer;
             NSString *fresh = stale ? cn1BookmarkFor(url) : nil;
             if (fresh != nil) {
                 answer = [NSString stringWithFormat:@"1%@\n%@", url.path, fresh];
             } else {
                 answer = [@"0" stringByAppendingString:url.path];
             }
+        }
+        CN1_RESUME_THREAD;
+        if (answer != nil) {
             result = fromNSString(CN1_THREAD_STATE_PASS_ARG answer);
         }
     }

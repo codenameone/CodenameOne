@@ -37,8 +37,10 @@
 // space, so a layout that measures word-plus-space items placed RTL words
 // touching, and typing a space at the end of an RTL word moved nothing.
 // scripts/check-apple-string-width.sh compiles this header and holds it to
-// that contract. The trailing whitespace run is therefore measured on its own
-// (a whitespace-only string is counted) and added to the rest.
+// that contract. When the sizing dropped the trailing whitespace run, that run
+// is therefore measured on its own (a whitespace-only string is counted) and
+// added. A string it was counted in is left as measured: the font may kern the
+// space against the letter before it, which two separate measures lose.
 //
 // CN1_SW_SIZE(string, font) is the platform's raw sizing call, returning a
 // CGFloat; the caller defines it before including this header.
@@ -55,8 +57,9 @@ static inline CGFloat CN1StringWidthOf(NSString* s, id font) {
     if (end == len || end == 0) {
         return CN1_SW_SIZE(s, font);
     }
-    return CN1_SW_SIZE([s substringToIndex:end], font)
-        + CN1_SW_SIZE([s substringFromIndex:end], font);
+    CGFloat all = CN1_SW_SIZE(s, font);
+    CGFloat text = CN1_SW_SIZE([s substringToIndex:end], font);
+    return all > text ? all : text + CN1_SW_SIZE([s substringFromIndex:end], font);
 }
 
 #endif
