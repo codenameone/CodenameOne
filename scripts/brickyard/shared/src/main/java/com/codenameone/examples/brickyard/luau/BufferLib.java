@@ -41,7 +41,7 @@ final class BufferLib {
 
     private static int offset(LuaBuffer b, Object[] a, int i, int size, String fn) {
         int off = Stdlib.integer(a, i, fn);
-        if (off < 0 || off + size > b.data.length) {
+        if (off < 0 || size > b.data.length - off) {
             throw LuaError.rt("buffer access out of bounds");
         }
         return off;
@@ -202,7 +202,7 @@ final class BufferLib {
                 LuaBuffer src = (LuaBuffer) sv;
                 int soff = Stdlib.optInteger(a, 3, "copy", 0);
                 int n = a.length > 4 && a[4] != null ? Stdlib.integer(a, 4, "copy") : src.data.length - soff;
-                if (doff < 0 || soff < 0 || n < 0 || doff + n > dst.data.length || soff + n > src.data.length) {
+                if (doff < 0 || soff < 0 || n < 0 || n > dst.data.length - doff || n > src.data.length - soff) {
                     throw LuaError.rt("buffer access out of bounds");
                 }
                 System.arraycopy(src.data, soff, dst.data, doff, n);
@@ -216,7 +216,7 @@ final class BufferLib {
                 int off = Stdlib.integer(a, 1, "fill");
                 int v = Stdlib.integer(a, 2, "fill");
                 int n = a.length > 3 && a[3] != null ? Stdlib.integer(a, 3, "fill") : r.data.length - off;
-                if (off < 0 || n < 0 || off + n > r.data.length) {
+                if (off < 0 || n < 0 || n > r.data.length - off) {
                     throw LuaError.rt("buffer access out of bounds");
                 }
                 for (int k = 0; k < n; k++) {

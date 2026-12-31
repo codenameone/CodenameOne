@@ -612,7 +612,7 @@ public final class BigInt implements Comparable<BigInt> {
         int n = Math.max(w.length - words, 1);
         int[] r = new int[n];
         for (int i = 0; i < n; i++) {
-            int lo = i + words < w.length ? w[i + words] : fill;
+            int lo = words < w.length - i ? w[i + words] : fill;
             int hi = i + words + 1 < w.length ? w[i + words + 1] : fill;
             r[i] = bits == 0 ? lo : (lo >>> bits) | (hi << (32 - bits));
         }

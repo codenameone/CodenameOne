@@ -404,7 +404,7 @@ final class UnityYaml {
             if (c == '\\' && i + 1 < s.length()) {
                 char n = s.charAt(++i);
                 int digits = n == 'U' ? 8 : n == 'u' ? 4 : n == 'x' ? 2 : 0;
-                if (digits > 0 && i + digits < s.length()) {
+                if (digits > 0 && digits < s.length() - i) {
                     try {
                         sb.appendCodePoint(Integer.parseInt(s.substring(i + 1, i + 1 + digits), 16));
                         i += digits;

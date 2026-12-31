@@ -234,7 +234,7 @@ public final class AppAttestVerifier implements IntegrityVerifier {
     }
 
     private static boolean regionEquals(byte[] data, int offset, byte[] expected) {
-        if (offset + expected.length > data.length) {
+        if (expected.length > data.length - offset) {
             return false;
         }
         for (int i = 0; i < expected.length; i++) {

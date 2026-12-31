@@ -5412,7 +5412,7 @@ public class CodenameOneSettings extends Lifecycle {
             } else {
                 return false;
             }
-            if (i + following >= bytes.length) {
+            if (following >= bytes.length - i) {
                 return false;
             }
             int value = b & payload;

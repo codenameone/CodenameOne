@@ -598,7 +598,7 @@ final class DocReader {
                         return;
                 }
             }
-            if (a + n > end) {
+            if (n > end - a) {
                 return;
             }
             f.op(op, b, a, n);
@@ -2280,7 +2280,7 @@ final class DocReader {
                 if (extra.contains("<w:t ")) {
                     body.append(extra);
                 }
-                if (grid != null && i + span < grid.length) {
+                if (grid != null && span < grid.length - i) {
                     w += grid[i + span];
                 }
                 span++;

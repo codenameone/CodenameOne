@@ -113,7 +113,7 @@ public class TableRow extends LinearLayout {
             if (lp.column >= next) {
                 next = lp.column;
             }
-            if (next + lp.span > map.length) {
+            if (lp.span > map.length - next) {
                 View[] grown = new View[(next + lp.span) * 2];
                 System.arraycopy(map, 0, grown, 0, map.length);
                 map = grown;

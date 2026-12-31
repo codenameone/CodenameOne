@@ -7443,7 +7443,7 @@ public final class HttpServer {
         }
 
         void ensure(int extra) {
-            if (outLength + extra <= out.length) {
+            if (extra <= out.length - outLength) {
                 return;
             }
             int size = out.length * 2;
@@ -8937,7 +8937,7 @@ public final class HttpServer {
             int end = out.ends[out.current];
             int n = writeNow(conn, (byte[]) out.arrays[out.current], at, end - at);
             out.offsets[out.current] = at + n;
-            if (at + n < end) {
+            if (n < end - at) {
                 return false;
             }
             out.arrays[out.current] = null;

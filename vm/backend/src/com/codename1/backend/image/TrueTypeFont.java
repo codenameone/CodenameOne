@@ -726,7 +726,7 @@ public final class TrueTypeFont implements RasterFont {
             double dx;
             double dy;
             int argLen = (flags & 1) != 0 ? 4 : 2;
-            if (q + argLen > limit) {
+            if (argLen > limit - q) {
                 return;
             }
             if (argLen == 4) {
@@ -821,7 +821,7 @@ public final class TrueTypeFont implements RasterFont {
         int starts = ends + segX2 + 2;
         int deltas = starts + segX2;
         int offsets = deltas + segX2;
-        if (offsets + segX2 > d.length) {
+        if (segX2 > d.length - offsets) {
             return 0;
         }
         int lo = 0;
@@ -1052,7 +1052,7 @@ public final class TrueTypeFont implements RasterFont {
             int id = u16(d, r + 6);
             int l = u16(d, r + 8);
             int o = strings + u16(d, r + 10);
-            if ((id != 1 && id != 2) || o + l > end) {
+            if ((id != 1 && id != 2) || l > end - o) {
                 continue;
             }
             int score;

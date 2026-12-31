@@ -484,7 +484,7 @@ public final class PdfFontDecoder {
             return 2;
         }
         for (int n = 1; n <= 4; n++) {
-            if (codeSpaceLengths[n] != 0 && (n == 4 || !hasLonger(n) || pos + n >= s.length
+            if (codeSpaceLengths[n] != 0 && (n == 4 || !hasLonger(n) || n >= s.length - pos
                     || toUnicode.containsKey(Integer.valueOf(read(s, pos, n))))) {
                 return Math.min(n, s.length - pos);
             }

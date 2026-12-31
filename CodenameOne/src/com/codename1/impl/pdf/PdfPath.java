@@ -51,7 +51,7 @@ public final class PdfPath {
             ops = n;
         }
         ops[opCount++] = o;
-        if (ptCount + coords > pts.length) {
+        if (coords > pts.length - ptCount) {
             float[] n = new float[Math.max(pts.length * 2, ptCount + coords)];
             System.arraycopy(pts, 0, n, 0, ptCount);
             pts = n;

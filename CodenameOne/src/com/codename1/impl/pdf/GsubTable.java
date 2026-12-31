@@ -253,7 +253,7 @@ final class GsubTable {
                 for (int j = 0; j < n; j++) {
                     int lig = set + u16(set + 2 + j * 2);
                     int comps = u16(lig + 2);
-                    if (pos + comps > end) {
+                    if (comps > end - pos) {
                         continue;
                     }
                     boolean match = true;

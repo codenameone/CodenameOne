@@ -202,7 +202,7 @@ final class PyJson {
 
 
         private void room(int n) {
-            if (len + n > buf.length) {
+            if (n > buf.length - len) {
                 char[] b = new char[Math.max(buf.length * 2, len + n)];
                 System.arraycopy(buf, 0, b, 0, len);
                 buf = b;

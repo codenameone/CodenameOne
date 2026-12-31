@@ -158,7 +158,7 @@ final class MongoConnection {
                     throw new IOException("A MongoDB reply is truncated");
                 }
                 int size = Bson.intAt(body, at);
-                if (size < 5 || at + size > end) {
+                if (size < 5 || size > end - at) {
                     throw new IOException("A MongoDB reply is truncated");
                 }
                 reply = Bson.decode(body, at, size);
@@ -168,7 +168,7 @@ final class MongoConnection {
                     throw new IOException("A MongoDB reply is truncated");
                 }
                 int size = Bson.intAt(body, at);
-                if (size < 4 || at + size > end) {
+                if (size < 4 || size > end - at) {
                     throw new IOException("A MongoDB reply is truncated");
                 }
                 at += size;

@@ -169,7 +169,7 @@ public class StringReader extends Reader {
             if (pos == this.count) {
                 return -1;
             }
-            int end = pos + len > this.count ? this.count : pos + len;
+            int end = len > this.count - pos ? this.count : pos + len;
             str.getChars(pos, end, buf, offset);
             int read = end - pos;
             pos = end;

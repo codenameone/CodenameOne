@@ -1,0 +1,13 @@
+import java.lang.ref.WeakReference;
+import java.util.Map;
+
+class SearchIndexer {
+    private Map<Object, WeakReference<Object>> running; // BAD
+    private WeakReference plain;
+
+    void put(Object key, Object value) {
+        running.put(key, new WeakReference<Object>(value)); // BAD
+        plain = new WeakReference(value);
+        Object back = plain.get();
+    }
+}

@@ -185,7 +185,7 @@ public final class Pop3Store extends StoreConnection implements MailReceiver {
                 break;
             }
             int from = n > 0 && b[0] == '.' ? 1 : 0;
-            if (tooLarge || msg.length() + n > maxMessageSize) {
+            if (tooLarge || n > maxMessageSize - msg.length()) {
                 tooLarge = true;
                 msg.reset();
                 continue;

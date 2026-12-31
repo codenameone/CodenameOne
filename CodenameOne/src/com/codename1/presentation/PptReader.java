@@ -1370,7 +1370,7 @@ final class PptReader {
     }
 
     private void need(int p, int n, int end) throws IOException {
-        if (p + n > end) {
+        if (n > end - p) {
             throw damaged("text style past its record");
         }
     }

@@ -212,7 +212,7 @@ public final class FontFiles {
             int id = u16(d, record + 6);
             int length = u16(d, record + 8);
             int at = strings + u16(d, record + 10);
-            if (id >= found.length || at < 0 || at + length > d.length) {
+            if (id >= found.length || at < 0 || length > d.length - at) {
                 continue;
             }
             boolean wide = platform == 0 || (platform == 3 && (encoding == 0 || encoding == 1 || encoding == 10));

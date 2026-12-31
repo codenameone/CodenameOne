@@ -652,7 +652,7 @@ public final class RbxlReader {
         }
 
         byte[] bytes(int n) {
-            if (n < 0 || p + n > d.length) {
+            if (n < 0 || n > d.length - p) {
                 throw new ArrayIndexOutOfBoundsException(n);
             }
             byte[] o = new byte[n];

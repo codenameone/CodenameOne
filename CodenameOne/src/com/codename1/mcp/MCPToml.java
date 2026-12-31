@@ -639,7 +639,7 @@ final class MCPToml {
                     sb.append(e);
                 } else if (e == 'u' || e == 'U') {
                     int digits = e == 'u' ? 4 : 8;
-                    if (p + digits > raw.length()) {
+                    if (digits > raw.length() - p) {
                         error = "a key has a truncated unicode escape";
                         return null;
                     }

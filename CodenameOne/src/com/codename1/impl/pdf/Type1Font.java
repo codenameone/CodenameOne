@@ -228,7 +228,7 @@ public final class Type1Font {
             q++;
         }
         q++;
-        if (q + len[0] > p.length || len[0] < 0) {
+        if (len[0] > p.length - q || len[0] < 0) {
             return null;
         }
         return new int[] {q, len[0]};

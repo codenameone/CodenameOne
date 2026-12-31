@@ -496,7 +496,7 @@ public final class PdfFile {
             // The data holds at most this many entries, whatever /Size says.
             count = Math.min(count, (d.length - pos) / entry);
             for (int i = 0; i < count; i++) {
-                if (pos + entry > d.length) {
+                if (entry > d.length - pos) {
                     break;
                 }
                 int type = widths[0] == 0 ? 1 : (int) field(d, pos, widths[0]);
@@ -645,7 +645,7 @@ public final class PdfFile {
     }
 
     private static boolean startsWith(byte[] d, int p, String s) {
-        if (p < 0 || p + s.length() > d.length) {
+        if (p < 0 || s.length() > d.length - p) {
             return false;
         }
         for (int i = 0; i < s.length(); i++) {

@@ -319,7 +319,7 @@ public final class SiteCloneLowering {
                     continue;
                 }
                 if (s.line < 1 || s.line > x.lines.length || !x.lines[s.line - 1].startsWith(cn, s.col)
-                        || s.col + cn.length() < x.lines[s.line - 1].length()
+                        || cn.length() < x.lines[s.line - 1].length() - s.col
                         && Character.isJavaIdentifierPart(x.lines[s.line - 1].charAt(s.col + cn.length()))) {
                     continue;
                 }
@@ -666,7 +666,7 @@ public final class SiteCloneLowering {
                     continue;
                 }
                 if (s.line < 1 || s.line > x.lines.length || !x.lines[s.line - 1].startsWith(cn, s.col)
-                        || s.col + cn.length() < x.lines[s.line - 1].length()
+                        || cn.length() < x.lines[s.line - 1].length() - s.col
                         && Character.isJavaIdentifierPart(x.lines[s.line - 1].charAt(s.col + cn.length()))) {
                     continue;
                 }

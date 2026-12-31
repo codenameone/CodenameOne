@@ -287,7 +287,7 @@ public final class ImageInfo {
     }
 
     private static boolean ascii(byte[] d, int at, String s) {
-        if (at < 0 || at + s.length() > d.length) {
+        if (at < 0 || s.length() > d.length - at) {
             return false;
         }
         for (int i = 0; i < s.length(); i++) {

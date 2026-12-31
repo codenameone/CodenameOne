@@ -1804,7 +1804,7 @@ public final class Pattern {
         }
 
         private int hex(int digits) {
-            if (at + digits > p.length()) {
+            if (digits > p.length() - at) {
                 throw error("Illegal hexadecimal escape sequence");
             }
             int v = 0;

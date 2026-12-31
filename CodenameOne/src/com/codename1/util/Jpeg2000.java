@@ -234,7 +234,7 @@ public final class Jpeg2000 {
             if (l <= 0) {
                 return;
             }
-            if (n + l > a.length) {
+            if (l > a.length - n) {
                 byte[] b = new byte[Math.max(a.length * 2, n + l)];
                 System.arraycopy(a, 0, b, 0, n);
                 a = b;

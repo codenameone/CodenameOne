@@ -214,7 +214,7 @@ public final class ProtoReader {
         if (n < 0) {
             throw new IOException("Negative length");
         }
-        if (pos + n > limit) {
+        if (n > limit - pos) {
             throw new EOFException("Truncated protobuf stream: need " + n
                     + " more bytes but " + (limit - pos) + " remaining");
         }

@@ -321,7 +321,7 @@ public final class PropertyLists {
     }
 
     private static boolean startsWith(byte[] data, int at, String ascii) {
-        if (at + ascii.length() > data.length) {
+        if (ascii.length() > data.length - at) {
             return false;
         }
         for (int i = 0; i < ascii.length(); i++) {

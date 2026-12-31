@@ -290,7 +290,7 @@ public final class ClientRegistration {
             }
             String before = issuerTemplate.substring(0, at);
             String after = issuerTemplate.substring(at + "{tenantid}".length());
-            if (issuer.length() <= before.length() + after.length()
+            if (issuer.length() - before.length() <= after.length()
                     || !issuer.startsWith(before) || !issuer.endsWith(after)) {
                 return false;
             }

@@ -616,7 +616,7 @@ public final class GeneralPath implements Shape {
             System.arraycopy(types, 0, tmp, 0, typeSize);
             types = tmp;
         }
-        if (pointSize + pointCount > points.length) {
+        if (pointCount > points.length - pointSize) {
             float[] tmp = new float[pointSize + Math.max(Math.max(BUFFER_CAPACITY * 2, pointCount), pointSize >> 1)];
             System.arraycopy(points, 0, tmp, 0, pointSize);
             points = tmp;

@@ -283,7 +283,7 @@ final class StaticLibraryAlignment {
     }
 
     private static boolean startsWith(byte[] b, int p, byte[] prefix) {
-        if (p < 0 || p + prefix.length > b.length) {
+        if (p < 0 || prefix.length > b.length - p) {
             return false;
         }
         for (int i = 0; i < prefix.length; i++) {

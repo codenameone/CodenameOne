@@ -103,7 +103,7 @@ final class Wire {
     }
 
     private void ensure(int more) {
-        if (len + more > buf.length) {
+        if (more > buf.length - len) {
             byte[] bigger = new byte[Math.max(buf.length * 2, len + more)];
             System.arraycopy(buf, 0, bigger, 0, len);
             buf = bigger;
@@ -201,7 +201,7 @@ final class Wire {
     }
 
     private void need(int n) {
-        if (pos + n > len) {
+        if (n > len - pos) {
             throw new IllegalArgumentException("data truncated");
         }
     }

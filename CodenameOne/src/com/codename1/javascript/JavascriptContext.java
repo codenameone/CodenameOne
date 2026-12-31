@@ -804,33 +804,34 @@ public class JavascriptContext {
         }
 
         String var = RETURN_VAR + "_call_" + (callId++);
-        String js = var + "=(" + jsFunc + ").call(" + self.toJSPointer();
+        StringBuilder call = new StringBuilder(var).append("=(").append(jsFunc).append(").call(").append(self.toJSPointer());
         int len = params.length;
         for (int i = 0; i < len; i++) {
             Object param = params[i];
-            js += ", ";
+            call.append(", ");
 
             if (param instanceof Integer || param instanceof Long || param instanceof Double || param instanceof Float) {
-                js += param.toString();
+                call.append(param.toString());
             } else if (param instanceof Boolean) {
-                js += ((Boolean) param).booleanValue() ? "true" : "false";
+                call.append(((Boolean) param).booleanValue() ? "true" : "false");
             } else if (param instanceof String) {
                 String escaped = StringUtil.replaceAll((String) param, "\\", "\\\\");
                 escaped = StringUtil.replaceAll(escaped, "'", "\\'");
-                js += "'" + escaped + "'";
+                call.append('\'').append(escaped).append('\'');
             } else if (param instanceof JSObject) {
-                js += ((JSObject) param).toJSPointer();
+                call.append(((JSObject) param).toJSPointer());
             } else if (param instanceof JSFunction) {
                 // We need to assign this JSFunction to something.
                 JSObject temp = (JSObject) this.get("{}");
                 temp.set("callback", param);
-                js += temp.toJSPointer() + ".callback";
+                call.append(temp.toJSPointer()).append(".callback");
             } else {
-                js += "null";
+                call.append("null");
             }
 
         }
-        js += ")";
+        call.append(")");
+        String js = call.toString();
 
         // We need to intialize the var to undefined in case the actual
         // javascript adjusts the window.location or doesn't cause a

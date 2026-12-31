@@ -99,7 +99,7 @@ public final class HTMLUtils {
         if (str == null) {
             return "";
         }
-        String encodedStr = "";
+        StringBuilder encodedStr = new StringBuilder(str.length());
         for (int i = 0; i < str.length(); i++) {
             char c = str.charAt(i);
             if (
@@ -107,20 +107,19 @@ public final class HTMLUtils {
                     ((c >= 'a') && (c <= 'z')) || ((c >= 'A') && (c <= 'Z')) ||
                             ((c >= '0') && (c <= '9')) ||
                             (c == '-') || (c == '.') || (c == '_') || (c == '~')) {
-                encodedStr += c;
+                encodedStr.append(c);
             } else if (c >= 0x80) { // UTF encoding - See http://en.wikipedia.org/wiki/UTF-8
                 int firstLiteral = c / 256;
                 int secLiteral = c % 256;
                 if (c <= 0x07ff) { // 2 literals unicode
                     firstLiteral = 192 + (firstLiteral << 2) + (secLiteral >> 6);
                     secLiteral = 128 + (secLiteral & 63);
-                    encodedStr += "%" + Integer.toHexString(firstLiteral).toUpperCase() + "%" + Integer.toHexString(secLiteral).toUpperCase();
+                    encodedStr.append("%").append(Integer.toHexString(firstLiteral).toUpperCase()).append("%").append(Integer.toHexString(secLiteral).toUpperCase());
                 } else { // 3 literals unicode
                     int thirdLiteral = 128 + (secLiteral & 63);
                     secLiteral = 128 + ((firstLiteral % 16) << 2) + (secLiteral >> 6);
                     firstLiteral = 224 + (firstLiteral >> 4);
-                    encodedStr += "%" + Integer.toHexString(firstLiteral).toUpperCase() + "%" + Integer.toHexString(secLiteral).toUpperCase()
-                            + "%" + Integer.toHexString(thirdLiteral).toUpperCase();
+                    encodedStr.append("%").append(Integer.toHexString(firstLiteral).toUpperCase()).append("%").append(Integer.toHexString(secLiteral).toUpperCase()).append("%").append(Integer.toHexString(thirdLiteral).toUpperCase());
                 }
 //            The max value of a char is 0xffff, so though URL encoding supports values bigger than that, we can't provide for it
             /*} else if (c>0xffff) { // 4 literals unicode (CJK upper ranges and others)
@@ -141,11 +140,11 @@ public final class HTMLUtils {
                 if (c < 16) {
                     prefix += "0"; //For a value lesser than 16, we'd like to get %0F and not %F
                 }
-                encodedStr += prefix + Integer.toHexString(c).toUpperCase();
+                encodedStr.append(prefix).append(Integer.toHexString(c).toUpperCase());
 
             }
         }
-        return encodedStr;
+        return encodedStr.toString();
     }
 
 

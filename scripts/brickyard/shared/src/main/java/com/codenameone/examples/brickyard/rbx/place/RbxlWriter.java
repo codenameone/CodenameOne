@@ -606,7 +606,7 @@ public final class RbxlWriter {
         }
 
         private void room(int k) {
-            if (n + k > b.length) {
+            if (k > b.length - n) {
                 byte[] nb = new byte[Math.max(b.length * 2, n + k)];
                 System.arraycopy(b, 0, nb, 0, n);
                 b = nb;

@@ -139,7 +139,7 @@ public class UiImage {
         int pos = 0;
         do {
             int n = Math.min(65535, raw.length - pos);
-            boolean last = pos + n >= raw.length;
+            boolean last = n >= raw.length - pos;
             z.write(last ? 1 : 0);
             z.write(n & 0xff);
             z.write((n >> 8) & 0xff);

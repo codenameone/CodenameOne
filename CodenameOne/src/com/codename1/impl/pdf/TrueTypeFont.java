@@ -160,7 +160,7 @@ public final class TrueTypeFont extends PdfFont {
             int platform = u16(rec);
             int len = u16(rec + 8);
             int off = strings + u16(rec + 10);
-            if (off + len > data.length) {
+            if (len > data.length - off) {
                 continue;
             }
             StringBuilder sb = new StringBuilder();
@@ -488,7 +488,7 @@ public final class TrueTypeFont extends PdfFont {
             end = u16(loca + g * 2 + 2) * 2;
         }
         int glyf = table("glyf");
-        if (end <= start || glyf + end > data.length) {
+        if (end <= start || end > data.length - glyf) {
             return null;
         }
         return new int[] {glyf + start, end - start};
@@ -804,7 +804,7 @@ public final class TrueTypeFont extends PdfFont {
         for (int i = 0; i < b.length; i += 4) {
             int v = 0;
             for (int j = 0; j < 4; j++) {
-                v = (v << 8) | (i + j < b.length ? b[i + j] & 0xff : 0);
+                v = (v << 8) | (j < b.length - i ? b[i + j] & 0xff : 0);
             }
             sum += v;
         }

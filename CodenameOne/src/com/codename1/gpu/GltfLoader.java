@@ -629,7 +629,7 @@ public final class GltfLoader {
             int chunkType = readUInt32(data, pos + 4);
             int chunkStart = pos + 8;
             int len = (int) chunkLength;
-            if (chunkStart + len > data.length) {
+            if (len > data.length - chunkStart) {
                 len = data.length - chunkStart;
             }
             if (chunkType == CHUNK_JSON) {

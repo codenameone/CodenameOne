@@ -374,7 +374,7 @@ public class GridLayoutManager extends LinearLayoutManager {
                     span = size;
                 }
             }
-            if (span + positionSpanSize <= spanCount) {
+            if (positionSpanSize <= spanCount - span) {
                 return span;
             }
             return 0;
@@ -395,7 +395,7 @@ public class GridLayoutManager extends LinearLayoutManager {
                     group++;
                 }
             }
-            if (span + positionSpanSize > spanCount) {
+            if (positionSpanSize > spanCount - span) {
                 group++;
             }
             return group;

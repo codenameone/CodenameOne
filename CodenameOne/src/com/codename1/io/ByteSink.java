@@ -60,7 +60,7 @@ public class ByteSink {
     }
 
     public void ensure(int extra) {
-        if (length + extra <= data.length) {
+        if (extra <= data.length - length) {
             return;
         }
         int size = data.length * 2;

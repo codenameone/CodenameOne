@@ -1104,7 +1104,7 @@ public final class DartUri {
             } else {
                 throw new FormatException("Invalid UTF-8 byte sequence: " + original);
             }
-            if (i + size > length) {
+            if (size > length - i) {
                 throw new FormatException("Invalid UTF-8 byte sequence: " + original);
             }
             for (int k = 1; k < size; k++) {

@@ -166,7 +166,7 @@ public final class SettingsForm {
     }
 
     static boolean fits(int limit, int spent, int bricks) {
-        return limit < 0 || spent + bricks <= limit;
+        return limit < 0 || bricks <= limit - spent;
     }
 
     public static void recordSpend(int bricks) {

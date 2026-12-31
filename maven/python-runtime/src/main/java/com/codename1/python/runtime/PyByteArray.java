@@ -197,7 +197,7 @@ public final class PyByteArray extends PyObject {
     }
 
     private void insertAt(int at, byte[] b) {
-        if (size + b.length > buf.length) {
+        if (b.length > buf.length - size) {
             byte[] n = new byte[Math.max(size + b.length, buf.length * 2 + 8)];
             System.arraycopy(buf, 0, n, 0, size);
             buf = n;

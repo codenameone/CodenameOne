@@ -195,7 +195,7 @@ public final class Schedule {
             t += tech.breakMinutes;
         }
         int back = p.leg(prev, home, t);
-        if (t + back > sh.end) {
+        if (back > sh.end - t) {
             return INFEASIBLE;
         }
         drive += back;

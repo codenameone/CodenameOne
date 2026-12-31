@@ -444,7 +444,7 @@ public abstract class AbsListView extends AdapterView<ListAdapter> {
                 edge = true;
             }
         }
-        if (deltaY < 0 && mFirstPosition + count >= mItemCount) {
+        if (deltaY < 0 && count >= mItemCount - mFirstPosition) {
             int room = lastBottom - bottom;
             if (room <= 0) {
                 return true;
@@ -591,7 +591,7 @@ public abstract class AbsListView extends AdapterView<ListAdapter> {
         if (direction < 0) {
             return mFirstPosition > 0 || getChildAt(0).getTop() < listTop();
         }
-        return mFirstPosition + count < mItemCount || maxBottom(0, count) > listBottom();
+        return count < mItemCount - mFirstPosition || maxBottom(0, count) > listBottom();
     }
 
     public int pointToPosition(int x, int y) {

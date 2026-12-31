@@ -1,0 +1,27 @@
+class Lexer {
+    private String next() {
+        return null;
+    }
+
+    String adjacent() {
+        String text = "";
+        String part = next();
+        while (part != null) {
+            text += part; // BAD
+            part = next();
+        }
+        return text;
+    }
+
+    String names(String[] all) {
+        String out = "";
+        int total = 0;
+        for (String s : all) {
+            String one = s;
+            one += "!";
+            total += one.length();
+        }
+        out += total;
+        return out;
+    }
+}

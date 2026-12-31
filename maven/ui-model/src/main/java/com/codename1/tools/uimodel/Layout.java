@@ -174,7 +174,7 @@ final class Layout {
 
     private static boolean overflows(Node p, int axis) {
         for (Node n : p.children) {
-            if (place(n, axis) + size(n, axis) > size(p, axis)) {
+            if (size(n, axis) > size(p, axis) - place(n, axis)) {
                 return true;
             }
         }

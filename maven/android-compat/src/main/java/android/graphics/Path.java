@@ -127,7 +127,7 @@ public class Path {
             ops = n;
         }
         ops[nOps++] = op;
-        if (nPts + coords.length > pts.length) {
+        if (coords.length > pts.length - nPts) {
             float[] n = new float[Math.max(pts.length * 2, nPts + coords.length)];
             System.arraycopy(pts, 0, n, 0, nPts);
             pts = n;

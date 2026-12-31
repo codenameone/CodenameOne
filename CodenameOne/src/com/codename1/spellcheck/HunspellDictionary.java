@@ -354,7 +354,7 @@ public final class HunspellDictionary {
     }
 
     private static boolean matches(String[] cond, String s, int from) {
-        if (from < 0 || from + cond.length > s.length()) {
+        if (from < 0 || cond.length > s.length() - from) {
             return false;
         }
         for (int i = 0; i < cond.length; i++) {

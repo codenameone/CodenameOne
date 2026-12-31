@@ -202,7 +202,7 @@ public final class InMemoryOAuth2AuthorizationService implements OAuth2Authoriza
         }
         List<String> expired = new ArrayList<String>();
         for (OAuth2Authorization a : authorizations.values()) {
-            if (a.getExpiresAt() < now && purged + expired.size() < limit) {
+            if (a.getExpiresAt() < now && expired.size() < limit - purged) {
                 expired.add(a.getId());
             }
         }

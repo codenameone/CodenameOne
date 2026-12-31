@@ -13024,7 +13024,7 @@ public class IOSImplementation extends CodenameOneImplementation {
 
         @Override
         public void write(byte[] b, int off, int len) throws IOException {
-            if (usingBuffer && buf.size() + len < maxBufferSize) {
+            if (usingBuffer && len < maxBufferSize - buf.size()) {
                 buf.write(b, off, len);
             } else if (usingBuffer) {
                 usingBuffer = false;

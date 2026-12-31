@@ -71,7 +71,7 @@ public final class Protobuf {
     ///
     /// - `len`: its length
     public Protobuf(byte[] data, int off, int len) {
-        if (off < 0 || len < 0 || off + len > data.length || off + len < 0) {
+        if (off < 0 || len < 0 || len > data.length - off) {
             throw new IllegalArgumentException("Range outside the data");
         }
         this.data = data;

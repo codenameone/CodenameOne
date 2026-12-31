@@ -317,7 +317,7 @@ final class OtlpEncoding {
         private int length;
 
         private void ensure(int extra) {
-            if (length + extra > data.length) {
+            if (extra > data.length - length) {
                 int size = data.length * 2;
                 while (size < length + extra) {
                     size *= 2;

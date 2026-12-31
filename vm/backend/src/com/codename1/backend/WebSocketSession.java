@@ -321,7 +321,7 @@ public final class WebSocketSession {
                 // for a small text frame is the whole message. The same reasoning
                 // as writeHeadAndBody's combined write.
                 if (headerLength + length <= HttpServer.COMBINED_WRITE_LIMIT) {
-                    if (scratch.length < headerLength + length) {
+                    if (scratch.length - headerLength < length) {
                         scratch = new byte[headerLength + length];
                     }
                     System.arraycopy(header, 0, scratch, 0, headerLength);
@@ -638,7 +638,7 @@ public final class WebSocketSession {
                 return fail(WebSocketFrames.CLOSE_BAD_PAYLOAD, "the text message is not valid UTF-8");
             }
         }
-        if (message.length < messageLength + length) {
+        if (message.length - messageLength < length) {
             int grown = message.length == 0 ? READ_BUFFER_FLOOR : message.length * 2;
             while (grown < messageLength + length) {
                 grown *= 2;

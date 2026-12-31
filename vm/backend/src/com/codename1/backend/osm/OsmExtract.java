@@ -416,7 +416,7 @@ public final class OsmExtract {
                 wayFlagList = Arrays.copyOf(wayFlagList, size);
                 wayStart = Arrays.copyOf(wayStart, size + 1);
             }
-            if (refCount + count > refs.length) {
+            if (count > refs.length - refCount) {
                 refs = Arrays.copyOf(refs, Math.max(refs.length * 2, refCount + count));
             }
             System.arraycopy(r, 0, refs, refCount, count);

@@ -227,7 +227,7 @@ public final class OBJLoader {
         private int n;
 
         void add(float... v) {
-            if (n + v.length > a.length) {
+            if (v.length > a.length - n) {
                 float[] b = new float[Math.max(a.length * 2, n + v.length)];
                 System.arraycopy(a, 0, b, 0, n);
                 a = b;

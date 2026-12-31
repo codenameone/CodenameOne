@@ -168,8 +168,8 @@ public final class Table implements Block {
         List<Merge> m = new ArrayList<Merge>();
         if (merges != null) {
             for (Merge merge : merges) {
-                if (merge.row + merge.rows > rows.size()
-                        || merge.column + merge.columns > columnCount) {
+                if (merge.rows > rows.size() - merge.row
+                        || merge.columns > columnCount - merge.column) {
                     throw new IllegalArgumentException("Merge outside the table");
                 }
                 for (Merge other : m) {

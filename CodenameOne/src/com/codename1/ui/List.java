@@ -530,7 +530,7 @@ public class List<T> extends Component implements ActionSource {
             int scroll = orientation == HORIZONTAL ? getScrollX() : getScrollY();
             int padding = orientation == HORIZONTAL ? style.getPaddingLeftNoRTL() : style.getPaddingTop();
             int first = Math.max(0, (scroll - padding) / stride - 1);
-            if (first + windowSize > modelSize) {
+            if (windowSize > modelSize - first) {
                 first = Math.max(0, modelSize - windowSize);
             }
             for (int index = first; index < first + windowSize; index++) {

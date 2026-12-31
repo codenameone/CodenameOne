@@ -139,7 +139,7 @@ public final class Snappy {
                 int n = tag >>> 2;
                 if (n >= 60) {
                     int bytes = n - 59;
-                    if (pos + bytes > end) {
+                    if (bytes > end - pos) {
                         throw new IOException("Truncated literal");
                     }
                     n = 0;

@@ -75,7 +75,7 @@ public class Path {
     }
 
     private void push(float... v) {
-        if (size + v.length > cmd.length) {
+        if (v.length > cmd.length - size) {
             float[] n = new float[Math.max(cmd.length * 2, size + v.length)];
             System.arraycopy(cmd, 0, n, 0, size);
             cmd = n;

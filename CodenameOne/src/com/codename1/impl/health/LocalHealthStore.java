@@ -215,7 +215,7 @@ public class LocalHealthStore extends HealthStore {
                 // truncated.
                 continue;
             }
-            if (counted + weight > limit) {
+            if (weight > limit - counted) {
                 // Only a flattened series can weigh more than one, so
                 // this is the record the limit falls inside. The points
                 // are chosen from the end the caller asked to read from,

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Our own rules over the Java syntax tree. scripts/check-code-rules.py runs them
+  over every tracked .java file, and a finding fails.
+
+  A rule here comes from a defect a review found after our own checks had passed.
+  The message says what goes wrong, the description says why and names the pull
+  request, and fixtures/<rule>.java.txt holds the code as it was: a line that must
+  be found ends in "// BAD", and nothing else in the file may be.
+
+  An exception is a comment on the line, with a reason:
+      //NOPMD RangeCheckOverflow - both come from a table of 16 entries
+-->
+<ruleset name="cn1-code-rules"
+    xmlns="http://pmd.sourceforge.net/ruleset/2.0.0"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://pmd.sourceforge.net/ruleset/2.0.0 https://pmd.sourceforge.io/ruleset_2_0_0.xsd">
+    <description>Defects that reviews found, as rules</description>
+
+    <rule name="RangeCheckOverflow" language="java"
+        class="net.sourceforge.pmd.lang.rule.xpath.XPathRule"
+        message="This sum can pass the largest int, turn negative and pass the check. Write b &gt; length - a instead of a + b &gt; length.">
+        <description>
+            A bounds check that adds two ints before comparing. PR 6548: SharedSequence.remove(1,
+            Integer.MAX_VALUE) passed `index + count &gt; size`. ProtoReader.ensure had the same check
+            on a length read from the wire.
+        </description>
+        <priority>2</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//InfixExpression[@Operator = ('>', '>=', '<', '<=')]
+    (: A search loop: its variable climbs to a size that is already in memory. :)
+    [not(ancestor-or-self::*[parent::ForStatement or parent::WhileStatement or parent::DoStatement][1][self::Expression or self::InfixExpression or self::MethodCall])]
+    /InfixExpression[@Operator = '+']
+        [count(*) = 2]
+        [not(*[self::NumericLiteral or self::StringLiteral or self::CharLiteral or self::InfixExpression])]
+        [not(*[pmd-java:typeIsExactly('long') or pmd-java:typeIsExactly('float') or pmd-java:typeIsExactly('double') or pmd-java:typeIs('java.lang.String')])]
+        [for $sum in . return ../*[not(. is $sum)][
+            self::FieldAccess[@Name = 'length']
+            or self::MethodCall[@MethodName = ('length', 'size', 'remaining', 'available')]
+            or self::VariableAccess[matches(@Name, '^(length|len|size|limit|count|capacity|end|total)$|(Length|Size|Limit|Count|Capacity|End)$')]
+            or self::FieldAccess[matches(@Name, '^(length|len|size|limit|count|capacity|end|total)$|(Length|Size|Limit|Count|Capacity|End)$')]
+        ]]
+                ]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <rule name="GenericWeakReference" language="java"
+        class="net.sourceforge.pmd.lang.rule.xpath.XPathRule"
+        message="WeakReference and SoftReference take no type argument in vm/JavaAPI and Ports/CLDC11. Use the raw type and cast what get() returns.">
+        <description>
+            Compiles against the JDK and fails against the device's class library. PR 6564
+            (SearchIndexer) broke the native backend build with it, PR 6566 (EncodedImage) the Ant build.
+        </description>
+        <priority>1</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//ClassType[@SimpleName = ('WeakReference', 'SoftReference', 'PhantomReference')][TypeArguments]
+                ]]></value>
+            </property>
+        </properties>
+    </rule>
+
+    <rule name="StringGrowthInLoop" language="java"
+        class="net.sourceforge.pmd.lang.rule.xpath.XPathRule"
+        message="Each turn of this loop copies the whole string so far, which is quadratic. Append to a StringBuilder.">
+        <description>
+            A String that grows by += in a loop. PR 6548: the script lexer joined adjacent literals
+            this way, and a file of one-character literals ran for minutes.
+        </description>
+        <priority>3</priority>
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+(//ForStatement | //WhileStatement | //DoStatement | //ForeachStatement)
+    //AssignmentExpression[@Operator = '+=']
+        [VariableAccess[1][pmd-java:typeIsExactly('java.lang.String')]]
+        [for $n in VariableAccess[1]/@Name return
+            not((ancestor::ForStatement | ancestor::WhileStatement | ancestor::DoStatement | ancestor::ForeachStatement)[last()]
+                //LocalVariableDeclaration//VariableId[@Name = $n])]
+                ]]></value>
+            </property>
+        </properties>
+    </rule>
+</ruleset>

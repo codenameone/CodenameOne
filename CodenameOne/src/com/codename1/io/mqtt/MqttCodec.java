@@ -535,7 +535,7 @@ public final class MqttCodec {
         }
         int n = ((body[pos[0]] & 0xff) << 8) | (body[pos[0] + 1] & 0xff);
         pos[0] += 2;
-        if (pos[0] + n > body.length) {
+        if (n > body.length - pos[0]) {
             throw new MqttException("Truncated field");
         }
         byte[] out = new byte[n];

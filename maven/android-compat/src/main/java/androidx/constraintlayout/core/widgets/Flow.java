@@ -458,7 +458,7 @@ public class Flow extends VirtualLayout {
         public void createConstraints(boolean isInRtl, int chainIndex, boolean isLastChain) {
             final int count = mCount;
             for (int i = 0; i < count; i++) {
-                if (mStartIndex + i >= mDisplayedWidgetsCount) {
+                if (i >= mDisplayedWidgetsCount - mStartIndex) {
                     break;
                 }
                 ConstraintWidget widget = mDisplayedWidgets[mStartIndex + i];
@@ -478,7 +478,7 @@ public class Flow extends VirtualLayout {
                 if (isInRtl) {
                     index = count - 1 - i;
                 }
-                if (mStartIndex + index >= mDisplayedWidgetsCount) {
+                if (index >= mDisplayedWidgetsCount - mStartIndex) {
                     break;
                 }
                 ConstraintWidget widget = mDisplayedWidgets[mStartIndex + index];
@@ -514,7 +514,7 @@ public class Flow extends VirtualLayout {
                         if (isInRtl) {
                             index = count - 1 - i;
                         }
-                        if (mStartIndex + index >= mDisplayedWidgetsCount) {
+                        if (index >= mDisplayedWidgetsCount - mStartIndex) {
                             break;
                         }
                         ConstraintWidget widget = mDisplayedWidgets[mStartIndex + index];
@@ -530,7 +530,7 @@ public class Flow extends VirtualLayout {
                     if (isInRtl) {
                         index = count - 1 - i;
                     }
-                    if (mStartIndex + index >= mDisplayedWidgetsCount) {
+                    if (index >= mDisplayedWidgetsCount - mStartIndex) {
                         break;
                     }
                     ConstraintWidget widget = mDisplayedWidgets[mStartIndex + index];
@@ -627,7 +627,7 @@ public class Flow extends VirtualLayout {
                     }
                 }
                 for (int i = 0; i < count; i++) {
-                    if (mStartIndex + i >= mDisplayedWidgetsCount) {
+                    if (i >= mDisplayedWidgetsCount - mStartIndex) {
                         break;
                     }
                     ConstraintWidget widget = mDisplayedWidgets[mStartIndex + i];
@@ -713,7 +713,7 @@ public class Flow extends VirtualLayout {
             final int count = mCount;
             int widgetSize = availableSpace / mNbMatchConstraintsWidgets; // that's completely incorrect and only works for spread with no weights?
             for (int i = 0; i < count; i++) {
-                if (mStartIndex + i >= mDisplayedWidgetsCount) {
+                if (i >= mDisplayedWidgetsCount - mStartIndex) {
                     break;
                 }
                 ConstraintWidget widget = mDisplayedWidgets[mStartIndex + i];
@@ -741,7 +741,7 @@ public class Flow extends VirtualLayout {
             biggestDimension = 0;
             final int count = mCount;
             for (int i = 0; i < count; i++) {
-                if (mStartIndex + i >= mDisplayedWidgetsCount) {
+                if (i >= mDisplayedWidgetsCount - mStartIndex) {
                     break;
                 }
                 ConstraintWidget widget = mDisplayedWidgets[mStartIndex + i];

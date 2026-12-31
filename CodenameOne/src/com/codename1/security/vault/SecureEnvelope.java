@@ -352,7 +352,7 @@ public final class SecureEnvelope {
         if (saltLength > MAX_SALT) {
             throw new VaultException(VaultError.CORRUPT, "envelope salt is implausibly long");
         }
-        if (at + saltLength > sealed.length) {
+        if (saltLength > sealed.length - at) {
             throw new VaultException(VaultError.CORRUPT, "envelope truncated in the salt");
         }
         byte[] salt = Bytes.slice(sealed, at, saltLength);
@@ -366,7 +366,7 @@ public final class SecureEnvelope {
             throw new VaultException(VaultError.UNSUPPORTED_FORMAT,
                     "suite 1 requires a " + NONCE_LENGTH + " byte nonce, found " + nonceLength);
         }
-        if (at + nonceLength > sealed.length) {
+        if (nonceLength > sealed.length - at) {
             throw new VaultException(VaultError.CORRUPT, "envelope truncated in the nonce");
         }
         byte[] nonce = Bytes.slice(sealed, at, nonceLength);
@@ -379,7 +379,7 @@ public final class SecureEnvelope {
         if (keyIdLength > MAX_KEY_ID) {
             throw new VaultException(VaultError.CORRUPT, "envelope key id is implausibly long");
         }
-        if (at + keyIdLength > sealed.length) {
+        if (keyIdLength > sealed.length - at) {
             throw new VaultException(VaultError.CORRUPT, "envelope truncated in the key id");
         }
         String keyId = Bytes.fromUtf8(sealed, at, keyIdLength);

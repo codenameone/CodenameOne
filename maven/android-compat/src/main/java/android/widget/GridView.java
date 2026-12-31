@@ -247,7 +247,7 @@ public class GridView extends AbsListView {
             int numColumns = mNumColumns;
             for (int i = 0; i < mItemCount; i += numColumns) {
                 ourSize += childHeight;
-                if (i + numColumns < mItemCount) {
+                if (numColumns < mItemCount - i) {
                     ourSize += mVerticalSpacing;
                 }
                 if (ourSize >= heightSize) {
@@ -305,7 +305,7 @@ public class GridView extends AbsListView {
         }
         fillDown(mFirstPosition, top);
         int count = getChildCount();
-        if (count > 0 && mFirstPosition + count >= mItemCount) {
+        if (count > 0 && count >= mItemCount - mFirstPosition) {
             int gap = listBottom() - maxBottom(0, count);
             int firstTop = getChildAt(0).getTop();
             if (gap > 0 && (mFirstPosition > 0 || firstTop < listTop())) {

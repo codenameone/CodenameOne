@@ -84,7 +84,7 @@ public class CharArrayReader extends Reader {
 
         /* This is according to spec */
         int bufferLength = buf.length;
-        this.count = offset + length < bufferLength ? length : bufferLength;
+        this.count = length < bufferLength - offset ? length : bufferLength;
     }
 
     /// This method closes this CharArrayReader. Once it is closed, you can no
@@ -222,7 +222,7 @@ public class CharArrayReader extends Reader {
                 throw new IOException();
             }
             if (pos < this.count) {
-                int bytesRead = pos + len > this.count ? this.count - pos : len;
+                int bytesRead = len > this.count - pos ? this.count - pos : len;
                 System.arraycopy(this.buf, pos, buffer, offset, bytesRead);
                 pos += bytesRead;
                 return bytesRead;

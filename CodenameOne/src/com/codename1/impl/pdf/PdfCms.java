@@ -458,7 +458,7 @@ public final class PdfCms {
             int len = data[p++] & 0xff;
             if (len >= 0x80) {
                 int n = len & 0x7f;
-                if (n == 0 || n > 4 || p + n > end) {
+                if (n == 0 || n > 4 || n > end - p) {
                     throw new IllegalStateException("bad length");
                 }
                 len = 0;
@@ -469,7 +469,7 @@ public final class PdfCms {
                     throw new IllegalStateException("bad length");
                 }
             }
-            if (p + len > end) {
+            if (len > end - p) {
                 throw new IllegalStateException("truncated");
             }
             return new int[] {tag, p, len, p + len};

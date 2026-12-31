@@ -223,7 +223,7 @@ public final class Bson {
     }
 
     private static void need(int at, int n, int limit) throws IOException {
-        if (n < 0 || at + n > limit || at + n < at) {
+        if (n < 0 || n > limit - at) {
             throw new IOException("A BSON document is truncated");
         }
     }

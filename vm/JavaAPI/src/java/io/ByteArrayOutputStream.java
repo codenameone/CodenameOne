@@ -82,7 +82,7 @@ public class ByteArrayOutputStream extends OutputStream {
 
     private void expand(int i) {
         /* Can the buffer handle @i more bytes, if not expand it */
-        if (count + i <= buf.length) {
+        if (i <= buf.length - count) {
             return;
         }
 

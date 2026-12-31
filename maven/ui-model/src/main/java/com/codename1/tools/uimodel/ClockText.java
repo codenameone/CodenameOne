@@ -197,7 +197,7 @@ final class ClockText {
     /// the same way as far as the two can tell.
     static boolean isPrinted(String a, String b) {
         int two = 2 * PRINT;
-        return a.length() >= two + PRINT && b.length() >= two + PRINT
+        return a.length() - two >= PRINT && b.length() - two >= PRINT
                 && (a.substring(0, PRINT).equals(b.substring(0, PRINT))
                 || a.substring(PRINT, two).equals(b.substring(PRINT, two))
                 || (a.endsWith("~") || b.endsWith("~"))

@@ -6723,7 +6723,7 @@ final class Infer {
                 List<Ty> kept = new ArrayList<Ty>(args.size());
                 for (int i = 0; i < args.size(); i++) {
                     Ty a = args.get(i);
-                    Ty prm = i + self < f.params.length ? f.params[i + self] : null;
+                    Ty prm = self < f.params.length - i ? f.params[i + self] : null;
                     if (prm == null || prm.k == Ty.K.BOT || prm.unseen() || Ty.join(prm, a).equals(prm)) {
                         kept.add(a);
                     } else {

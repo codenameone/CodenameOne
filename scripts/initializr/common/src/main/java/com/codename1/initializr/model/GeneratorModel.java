@@ -3904,7 +3904,7 @@ public class GeneratorModel {
     }
 
     private static boolean matchesIgnoreCase(String text, int start, String token) {
-        if (start < 0 || start + token.length() > text.length()) {
+        if (start < 0 || token.length() > text.length() - start) {
             return false;
         }
         for (int i = 0; i < token.length(); i++) {

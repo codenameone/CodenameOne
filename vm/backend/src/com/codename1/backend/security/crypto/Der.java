@@ -458,7 +458,7 @@ public final class Der {
             int length = data[pos++] & 0xff;
             if (length >= 0x80) {
                 int count = length & 0x7f;
-                if (count == 0 || count > 3 || pos + count > end) {
+                if (count == 0 || count > 3 || count > end - pos) {
                     throw new IOException("Unsupported DER length");
                 }
                 length = 0;

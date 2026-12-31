@@ -940,7 +940,7 @@ public final class SqlServer extends ServerSession {
     private byte[] readWholeMessage(int limit) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream(64);
         while (more()) {
-            if (out.size() + packetLeft > limit) {
+            if (packetLeft > limit - out.size()) {
                 throw new IOException("The server's answer to the first packet is too long");
             }
             byte[] part = wire.readFully(packetLeft);

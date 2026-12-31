@@ -307,7 +307,7 @@ public final class EcP256Codec {
             } else if (len > 0x7f) {
                 throw new RuntimeException("unsupported DER length");
             }
-            if (pos + len > end) {
+            if (len > end - pos) {
                 throw new RuntimeException("truncated DER");
             }
             return len;

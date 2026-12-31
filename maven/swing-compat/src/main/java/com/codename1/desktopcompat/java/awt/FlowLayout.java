@@ -137,7 +137,7 @@ public class FlowLayout implements LayoutManager {
         Insets in = target.getInsets();
         int across = in.left + in.right + hgap * 2;
         int limit = wrapWidth(target);
-        if (w + across <= limit) {
+        if (across <= limit - w) {
             answeredRows = first ? 0 : 1;
             return new Dimension(w + across, h + in.top + in.bottom + vgap * 2);
         }

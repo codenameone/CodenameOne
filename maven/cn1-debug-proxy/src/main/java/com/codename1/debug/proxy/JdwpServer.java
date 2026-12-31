@@ -2587,7 +2587,7 @@ public final class JdwpServer implements DeviceConnection.DeviceListener {
         private byte[] arr = new byte[64];
         private int n = 0;
         private void ensure(int more) {
-            if (n + more > arr.length) {
+            if (more > arr.length - n) {
                 int cap = arr.length;
                 while (cap < n + more) cap *= 2;
                 byte[] na = new byte[cap];

@@ -1871,7 +1871,7 @@ public class DefaultLookAndFeel extends LookAndFeel implements FocusListener {
             text = txt;
         } else {
             text = ta.getTextAt(ta.getCursorY());
-            if (ta.getCursorPosition() + text.length() < txt.length()) {
+            if (text.length() < txt.length() - ta.getCursorPosition()) {
                 char c = txt.charAt(ta.getCursorPosition() + text.length());
                 if (c == '\n') {
                     text += "\n";

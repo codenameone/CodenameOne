@@ -251,7 +251,7 @@ final class AppleSignedData {
             int len = d[p++] & 0xff;
             if (len >= 0x80) {
                 int n = len & 0x7f;
-                if (n == 0 || n > 3 || p + n > limit) {
+                if (n == 0 || n > 3 || n > limit - p) {
                     throw new IOException("Malformed certificate");
                 }
                 len = 0;

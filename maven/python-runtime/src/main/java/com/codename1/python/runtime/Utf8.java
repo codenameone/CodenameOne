@@ -187,7 +187,7 @@ final class Utf8 {
                 continue;
             }
             boolean bad = false;
-            if (i + need >= b.length) {
+            if (need >= b.length - i) {
                 if (strict) {
                     for (int k = 1; i + k < b.length; k++) {
                         if (!continues(c, k, b[i + k] & 0xff)) {

@@ -328,7 +328,7 @@ final class LabelEngine {
                 candidate.remember(font, h, textW, perGlyph, widths);
             }
         }
-        if (textW <= 0 || total < textW + h) {
+        if (textW <= 0 || total - textW < h) {
             return false;
         }
         if (repeat < textW + h) {

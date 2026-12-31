@@ -206,7 +206,7 @@ public final class Rlp {
     }
 
     private static int readLength(byte[] d, int pos, int ll, int limit) {
-        if (pos + ll > limit) {
+        if (ll > limit - pos) {
             throw new IllegalArgumentException("Truncated RLP length");
         }
         if (d[pos] == 0) {

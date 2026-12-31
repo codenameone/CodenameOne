@@ -377,7 +377,7 @@ public final class ScopeStage {
             }
             sb.append('"').append(c.get(i).name).append('"');
         }
-        if (c.size() > from + max) {
+        if (c.size() - from > max) {
             sb.append(", ...");
         }
         return sb.toString();

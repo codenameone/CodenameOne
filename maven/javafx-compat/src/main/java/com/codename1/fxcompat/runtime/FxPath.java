@@ -119,7 +119,7 @@ public final class FxPath {
             commands = grown;
         }
         commands[commandCount++] = command;
-        if (pointCount + coordinates > points.length) {
+        if (coordinates > points.length - pointCount) {
             double[] grown = new double[Math.max(points.length * 2, pointCount + coordinates)];
             System.arraycopy(points, 0, grown, 0, pointCount);
             points = grown;

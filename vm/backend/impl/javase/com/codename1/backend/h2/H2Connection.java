@@ -560,7 +560,7 @@ public final class H2Connection {
         if (dead && active == 0) {
             return false;
         }
-        if (inLength + len > in.length) {
+        if (len > in.length - inLength) {
             byte[] grown = new byte[Math.max(in.length * 2, inLength + len)];
             System.arraycopy(in, 0, grown, 0, inLength);
             in = grown;

@@ -125,7 +125,7 @@ final class GattReader {
         if (underflow) {
             return false;
         }
-        if (offset + count > data.length) {
+        if (count > data.length - offset) {
             underflow = true;
             return false;
         }

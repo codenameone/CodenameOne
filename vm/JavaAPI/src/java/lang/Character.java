@@ -2048,7 +2048,7 @@ class UnicodeHelper {
                 count = 1;
             }
             if (b != 0 || count < 128) {
-                if (index + count >= buffer.length) {
+                if (count >= buffer.length - index) {
                     ranges[rangeIndex++] = new Range(codePoint, codePoint + index, Arrays.copyOf(buffer, index));
                     codePoint += index + count;
                     index = 0;

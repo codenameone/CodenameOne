@@ -366,7 +366,7 @@ public final class DataSource {
                     discard(candidate);
                 }
                 // One that rested is asked below, outside the monitor: it takes a round trip.
-                if (rested == null && served && url != null && all.size() + opening < maxSize) {
+                if (rested == null && served && url != null && opening < maxSize - all.size()) {
                     opening++;
                     reserved = true;
                     // What it waited for is counted in `opening` from here on. In the

@@ -204,7 +204,7 @@ public final class RichTextImporter {
                 boolean strike = value.startsWith("[line-through]#", i);
                 int prefix = strike ? 15 : 12;
                 int end = value.indexOf('#', i + prefix);
-                if (end > i + prefix) {
+                if (end - i > prefix) {
                     TextStyle nested = strike ? style.withStrike(true) : style.withUnderline(true);
                     appendAsciiDocInline(out, value.substring(i + prefix, end), nested, href);
                     i = end + 1;

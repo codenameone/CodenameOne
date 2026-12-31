@@ -116,7 +116,7 @@ public class Frame<V extends Value> {
     }
 
     public void push(V value) {
-        if (numLocals + numStack >= values.length) {
+        if (numStack >= values.length - numLocals) {
             throw new IndexOutOfBoundsException("Insufficient maximum stack size.");
         }
         values[numLocals + numStack++] = value;

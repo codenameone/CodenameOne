@@ -1103,7 +1103,7 @@ class GcSteadyStateIntegrationTest {
             while (end < line.length() && Character.isDigit(line.charAt(end))) {
                 end++;
             }
-            if (end > at + key.length()) {
+            if (end - at > key.length()) {
                 max = Math.max(max, Long.parseLong(line.substring(at + key.length(), end)));
             }
         }

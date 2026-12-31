@@ -92,7 +92,7 @@ public class PropertyResourceBundle extends ResourceBundle {
             } else {
                 return false;
             }
-            if (i + extra >= data.length) {
+            if (extra >= data.length - i) {
                 return false;
             }
             int cp = b & (0x3f >> extra);

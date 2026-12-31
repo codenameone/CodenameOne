@@ -61,7 +61,7 @@ public final class RivePath {
             System.arraycopy(verbs, 0, n, 0, verbCount);
             verbs = n;
         }
-        if (pointCount + floats > points.length) {
+        if (floats > points.length - pointCount) {
             float[] n = new float[Math.max(points.length * 2, pointCount + floats)];
             System.arraycopy(points, 0, n, 0, pointCount);
             points = n;

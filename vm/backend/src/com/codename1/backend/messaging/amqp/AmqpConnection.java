@@ -378,7 +378,7 @@ final class AmqpConnection {
         int length;
 
         private void room(int n) {
-            if (length + n > data.length) {
+            if (n > data.length - length) {
                 byte[] bigger = new byte[Math.max(data.length * 2, length + n)];
                 System.arraycopy(data, 0, bigger, 0, length);
                 data = bigger;
@@ -469,7 +469,7 @@ final class AmqpConnection {
         }
 
         private void need(int n) throws IOException {
-            if (n < 0 || p + n > b.length) {
+            if (n < 0 || n > b.length - p) {
                 throw new IOException("The AMQP broker sent a truncated frame");
             }
         }

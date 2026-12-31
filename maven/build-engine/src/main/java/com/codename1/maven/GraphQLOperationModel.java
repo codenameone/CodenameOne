@@ -360,9 +360,9 @@ final class GraphQLOperationModel {
         private boolean peekWord(String kw) {
             skipIgnored();
             int n = kw.length();
-            if (pos + n > src.length()) return false;
+            if (n > src.length() - pos) return false;
             if (!src.regionMatches(pos, kw, 0, n)) return false;
-            if (pos + n < src.length() && isNamePart(src.charAt(pos + n))) return false;
+            if (n < src.length() - pos && isNamePart(src.charAt(pos + n))) return false;
             return true;
         }
 

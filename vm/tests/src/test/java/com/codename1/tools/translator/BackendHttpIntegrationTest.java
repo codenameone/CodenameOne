@@ -5065,7 +5065,7 @@ class BackendHttpIntegrationTest {
         boolean huffman = (block[at] & 0x80) != 0;
         int[] cursor = { at };
         int length = hpackInteger(block, cursor, 7);
-        if (length < 0 || cursor[0] + length > block.length) {
+        if (length < 0 || length > block.length - cursor[0]) {
             return -1;
         }
         StringBuilder text = new StringBuilder();
@@ -5142,7 +5142,7 @@ class BackendHttpIntegrationTest {
     private static int hpackSkipString(byte[] block, int at) {
         int[] cursor = { at };
         int length = hpackInteger(block, cursor, 7);
-        if (length < 0 || cursor[0] + length > block.length) {
+        if (length < 0 || length > block.length - cursor[0]) {
             return -1;
         }
         return cursor[0] + length;

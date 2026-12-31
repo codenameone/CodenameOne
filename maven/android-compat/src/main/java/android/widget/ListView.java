@@ -344,7 +344,7 @@ public class ListView extends AbsListView {
         }
         int lastBottom = getChildAt(count - 1).getBottom();
         int gap = listBottom() - lastBottom;
-        if (gap > 0 && mFirstPosition + count >= mItemCount) {
+        if (gap > 0 && count >= mItemCount - mFirstPosition) {
             int firstTop = getChildAt(0).getTop();
             if (mFirstPosition > 0 || firstTop < listTop()) {
                 if (mFirstPosition == 0) {

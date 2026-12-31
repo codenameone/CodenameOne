@@ -375,7 +375,7 @@ public class GridLayout extends ViewGroup {
                         if (minorWasDefined) {
                             major++;
                         } else {
-                            if (minor + minorSpan <= limit) {
+                            if (minorSpan <= limit - minor) {
                                 minor++;
                             } else {
                                 minor = 0;

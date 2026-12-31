@@ -821,7 +821,7 @@ public final class SceneCompiler {
     }
 
     private static boolean tag(byte[] b, int at, String tag) {
-        if (at < 0 || at + tag.length() > b.length) {
+        if (at < 0 || tag.length() > b.length - at) {
             return false;
         }
         for (int i = 0; i < tag.length(); i++) {

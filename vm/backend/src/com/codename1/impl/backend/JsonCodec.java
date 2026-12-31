@@ -558,7 +558,7 @@ public final class JsonCodec {
 
     /// The decimal value of `count` digits at `from`, or -1.
     private static int digits(String s, int from, int count) {
-        if (from < 0 || from + count > s.length()) {
+        if (from < 0 || count > s.length() - from) {
             return -1;
         }
         int v = 0;

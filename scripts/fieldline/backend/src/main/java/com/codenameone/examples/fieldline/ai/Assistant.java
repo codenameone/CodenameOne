@@ -765,7 +765,7 @@ public class Assistant {
             if (name.isEmpty() || !name.get(0).equals(words.get(at))) {
                 continue;
             }
-            int whole = at + name.size() <= words.size() && words.subList(at, at + name.size()).equals(name)
+            int whole = name.size() <= words.size() - at && words.subList(at, at + name.size()).equals(name)
                     ? name.size() : 0;
             if (whole > length) {
                 who.clear();

@@ -467,11 +467,11 @@ public class GenerateGrpcMojo extends AbstractMojo {
         private boolean peek(String keyword) {
             skipWhitespaceAndComments();
             int n = keyword.length();
-            if (pos + n > src.length()) return false;
+            if (n > src.length() - pos) return false;
             if (!src.regionMatches(pos, keyword, 0, n)) return false;
             // Single-char punctuation matches without identifier boundary.
             if (n == 1 && !Character.isJavaIdentifierPart(keyword.charAt(0))) return true;
-            if (pos + n < src.length() && Character.isJavaIdentifierPart(src.charAt(pos + n))) return false;
+            if (n < src.length() - pos && Character.isJavaIdentifierPart(src.charAt(pos + n))) return false;
             return true;
         }
 

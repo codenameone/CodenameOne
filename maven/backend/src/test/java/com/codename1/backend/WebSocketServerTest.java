@@ -263,7 +263,7 @@ class WebSocketServerTest {
                 byte[] piece = new byte[length];
                 System.arraycopy(payload, offset, piece, 0, length);
                 boolean first = offset == 0;
-                boolean last = offset + length >= payload.length;
+                boolean last = length >= payload.length - offset;
                 client.send(last, 0,
                         first ? WebSocketFrames.OP_BINARY : WebSocketFrames.OP_CONTINUATION,
                         true, piece, 0);

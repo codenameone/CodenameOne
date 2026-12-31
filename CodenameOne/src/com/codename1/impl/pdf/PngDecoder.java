@@ -78,7 +78,7 @@ public final class PngDecoder {
             int len = int32(data, pos);
             int type = int32(data, pos + 4);
             int body = pos + 8;
-            if (len < 0 || body + len > data.length) {
+            if (len < 0 || len > data.length - body) {
                 throw new IOException("Truncated PNG chunk");
             }
             if (type == 0x49484452) { // IHDR

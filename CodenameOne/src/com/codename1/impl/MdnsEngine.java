@@ -823,7 +823,7 @@ public abstract class MdnsEngine {
         int pos;
 
         void ensure(int n) {
-            if (pos + n > buf.length) {
+            if (n > buf.length - pos) {
                 byte[] b = new byte[Math.max(buf.length * 2, pos + n)];
                 System.arraycopy(buf, 0, b, 0, pos);
                 buf = b;

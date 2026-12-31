@@ -1263,7 +1263,7 @@ public final class String implements java.lang.CharSequence, Comparable<String>,
      * Tests if this string starts with the specified prefix beginning at the specified index.
      */
     public boolean startsWith(java.lang.String prefix, int toffset){
-        if(toffset < 0 || toffset + prefix.count > count) {
+        if(toffset < 0 || prefix.count > count - toffset) {
             return false;
         }
         if (prefix.count > 0) {

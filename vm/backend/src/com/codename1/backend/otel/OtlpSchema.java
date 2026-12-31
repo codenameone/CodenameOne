@@ -832,7 +832,7 @@ final class OtlpSchema {
                         rejected[0] = readVarint(body, at);
                     } else if (innerField == 2 && innerWire == 2) {
                         int n = (int) readVarint(body, at);
-                        if (n < 0 || at[0] + n > end) {
+                        if (n < 0 || n > end - at[0]) {
                             throw new IOException("truncated response");
                         }
                         message[0] = new String(body, at[0], n, "UTF-8");

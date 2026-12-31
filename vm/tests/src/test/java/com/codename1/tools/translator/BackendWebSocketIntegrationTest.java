@@ -298,7 +298,7 @@ class BackendWebSocketIntegrationTest {
             int chunk = 65536;
             for (int offset = 0; offset < png.length; offset += chunk) {
                 int length = Math.min(chunk, png.length - offset);
-                client.frame(offset + length >= png.length, 0,
+                client.frame(length >= png.length - offset, 0,
                         offset == 0 ? 2 : 0, true, slice(png, offset, length));
             }
         } else {

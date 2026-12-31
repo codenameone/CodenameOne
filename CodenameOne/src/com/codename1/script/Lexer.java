@@ -331,7 +331,7 @@ final class Lexer {
     }
 
     private char peek(int n) {
-        return at + n < src.length() ? src.charAt(at + n) : 0;
+        return n < src.length() - at ? src.charAt(at + n) : 0;
     }
 
     private static boolean isDigit(char ch) {
@@ -480,7 +480,7 @@ final class Lexer {
     }
 
     private int hex(int from, int n) {
-        if (from + n > src.length()) {
+        if (n > src.length() - from) {
             throw error("bad escape");
         }
         try {

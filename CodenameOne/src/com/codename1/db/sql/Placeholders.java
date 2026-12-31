@@ -83,7 +83,7 @@ final class Placeholders {
                 // really is version gated, and left alone on MySQL, where it is an
                 // ordinary comment.
                 int opener = executableCommentOpener(sql, at, length, executableComments);
-                if (opener > 0 && at + opener < length && sql.charAt(at + opener) >= '0'
+                if (opener > 0 && opener < length - at && sql.charAt(at + opener) >= '0'
                         && sql.charAt(at + opener) <= '9') {
                     gated = true;
                 }
@@ -486,7 +486,7 @@ final class Placeholders {
                 // A gate is digits straight after the opener, and the opener is
                 // three characters for "/*!" and four for MariaDB's "/*M!".
                 int opener = executableCommentOpener(sql, at, length, executableComments);
-                if (opener > 0 && at + opener < length && sql.charAt(at + opener) >= '0'
+                if (opener > 0 && opener < length - at && sql.charAt(at + opener) >= '0'
                         && sql.charAt(at + opener) <= '9') {
                     return true;
                 }

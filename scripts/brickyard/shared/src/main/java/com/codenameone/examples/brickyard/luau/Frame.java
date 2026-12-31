@@ -59,7 +59,7 @@ final class Frame {
     }
 
     void ensure(int extra) {
-        if (sp + extra > stk.length) {
+        if (extra > stk.length - sp) {
             Object[] n = new Object[Math.max(stk.length * 2, sp + extra + 8)];
             System.arraycopy(stk, 0, n, 0, sp);
             stk = n;

@@ -111,7 +111,7 @@ public final class DrawList {
         DrawCommand[] to = spare;
         for (int width = 1; width < count; width *= 2) {
             for (int low = 0; low < count; low += width * 2) {
-                int mid = low + width < count ? low + width : count;
+                int mid = width < count - low ? low + width : count;
                 int high = low + width * 2 < count ? low + width * 2 : count;
                 int a = low;
                 int b = mid;

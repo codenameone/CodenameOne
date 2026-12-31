@@ -97,7 +97,7 @@ final class Ber {
             length = first;
         } else {
             int count = first & 0x7f;
-            if (count == 0 || count > 4 || p + count > end) {
+            if (count == 0 || count > 4 || count > end - p) {
                 throw new IOException("A BER length that cannot be read");
             }
             length = 0;

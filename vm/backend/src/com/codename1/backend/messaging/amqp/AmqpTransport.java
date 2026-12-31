@@ -404,7 +404,7 @@ public final class AmqpTransport extends PollingTransport {
             int at = 0;
             while (at < body.length) {
                 AmqpConnection.Frame part = c.read();
-                if (part.type != AmqpConnection.BODY || at + part.payload.length > body.length) {
+                if (part.type != AmqpConnection.BODY || part.payload.length > body.length - at) {
                     throw new IOException("The AMQP broker sent a malformed message body");
                 }
                 System.arraycopy(part.payload, 0, body, at, part.payload.length);

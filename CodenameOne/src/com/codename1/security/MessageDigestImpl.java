@@ -1497,7 +1497,7 @@ abstract class MessageDigestImpl {
             }
             long r = 0;
             for (int i = w - 1; i >= 0; i--) {
-                r = r << 8 | (off + i < b.length ? b[off + i] & 0xff : 0);
+                r = r << 8 | (i < b.length - off ? b[off + i] & 0xff : 0);
             }
             return r;
         }

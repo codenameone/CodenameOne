@@ -75,7 +75,7 @@ public class ByteArrayInputStream extends java.io.InputStream{
         this.buf = buf;
         pos = offset;
         mark = offset;
-        count = offset + length > buf.length ? buf.length : offset + length;
+        count = length > buf.length - offset ? buf.length : offset + length;
     }
 
     /**

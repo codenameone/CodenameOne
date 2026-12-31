@@ -75,7 +75,7 @@ public class NSFileInputStream extends InputStream {
         if(offset >= length) {
             return -1;
         }
-        if(offset + len > length) {
+        if(len > length - offset) {
             len = length - offset;
         }
         IOSImplementation.nativeInstance.readFile(nsFileHandle, b, off, len);

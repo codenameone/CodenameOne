@@ -213,7 +213,7 @@ public class XMLParser {
         }
 
         void add(char[] src, int off, int count) {
-            if (len + count > chars.length) {
+            if (count > chars.length - len) {
                 grow(len + count);
             }
             System.arraycopy(src, off, chars, len, count);
@@ -226,7 +226,7 @@ public class XMLParser {
 
         void add(String s) {
             int count = s.length();
-            if (len + count > chars.length) {
+            if (count > chars.length - len) {
                 grow(len + count);
             }
             for (int i = 0; i < count; i++) {

@@ -151,7 +151,7 @@ public class DefaultTableModel extends AbstractTableModel {
     public void moveRow(int start, int end, int to) {
         int count = end - start + 1;
         int size = getRowCount();
-        if (start < 0 || end >= size || count <= 0 || to < 0 || to + count > size) {
+        if (start < 0 || end >= size || count <= 0 || to < 0 || count > size - to) {
             throw new ArrayIndexOutOfBoundsException("moveRow " + start + ".." + end + " to " + to);
         }
         if (to == start) {

@@ -234,7 +234,7 @@ public class JLayeredPane extends JComponent implements Accessible {
         if (start == -1) {
             start = end;
         }
-        if (position > -1 && start + position <= end) {
+        if (position > -1 && position <= end - start) {
             return start + position;
         }
         return end;

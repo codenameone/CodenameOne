@@ -588,7 +588,7 @@ abstract class AbstractStringBuilder {
         }
         int subCount = subString.length();
         if (subCount > 0) {
-            if (subCount + start > count) {
+            if (start > count - subCount) {
                 return -1;
             }
             // TODO optimize charAt to direct array access
@@ -602,7 +602,7 @@ abstract class AbstractStringBuilder {
                         break;
                     }
                 }
-                if (!found || subCount + i > count) {
+                if (!found || i > count - subCount) {
                     return -1; // handles subCount > count || start >= count
                 }
                 int o1 = i;

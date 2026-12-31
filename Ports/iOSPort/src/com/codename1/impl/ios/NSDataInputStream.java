@@ -79,7 +79,7 @@ public class NSDataInputStream extends InputStream {
         if(offset >= length) {
             return -1;
         }
-        if(offset + len > length) {
+        if(len > length - offset) {
             len = length - offset;
         }
         IOSImplementation.nativeInstance.read(nsData, b, off, len, offset);

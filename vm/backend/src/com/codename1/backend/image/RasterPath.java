@@ -60,7 +60,7 @@ public final class RasterPath {
             System.arraycopy(ops, 0, b, 0, opCount);
             ops = b;
         }
-        if (coordCount + n > coords.length) {
+        if (n > coords.length - coordCount) {
             double[] c = new double[Math.max(coords.length * 2, coordCount + n)];
             System.arraycopy(coords, 0, c, 0, coordCount);
             coords = c;

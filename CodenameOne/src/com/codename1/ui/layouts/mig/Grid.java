@@ -1013,7 +1013,7 @@ public final class Grid {
     }
 
     private static Float[] extractSubArray(DimConstraint[] specs, Float[] arr, int ix, int len) {
-        if (arr == null || arr.length < ix + len) {
+        if (arr == null || arr.length - ix < len) {
             Float[] growLastArr = new Float[len];
 
             // Handle a group where some rows (first one/few and/or last one/few) are docks.

@@ -2855,7 +2855,7 @@ public final class Display extends CN1Constants {
     private static final int TERMINATION_RESERVE = 64;
 
     private boolean hasInputEventStackCapacity(int additionalSlots) {
-        return inputEventStackPointer + additionalSlots < inputEventStack.length;
+        return additionalSlots < inputEventStack.length - inputEventStackPointer;
     }
 
     /// Capacity for an event that may be dropped, which stops short of the reserve.

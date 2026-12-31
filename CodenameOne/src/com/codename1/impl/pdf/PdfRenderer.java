@@ -1882,7 +1882,7 @@ public final class PdfRenderer {
     private static double[] nums(List<?> l, int from) {
         double[] v = new double[6];
         for (int i = 0; i < 6; i++) {
-            v[i] = from + i < l.size() ? num(l.get(from + i)) : 0;
+            v[i] = i < l.size() - from ? num(l.get(from + i)) : 0;
         }
         return v;
     }

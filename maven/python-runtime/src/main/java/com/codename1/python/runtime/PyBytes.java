@@ -847,7 +847,7 @@ public final class PyBytes extends PyObject {
     }
 
     private static boolean matchesAt(byte[] h, byte[] n, int at) {
-        if (at < 0 || at + n.length > h.length) {
+        if (at < 0 || n.length > h.length - at) {
             return false;
         }
         for (int i = 0; i < n.length; i++) {

@@ -78,7 +78,7 @@ final class ShortVec {
     }
 
     private void ensure(int n) {
-        if (len + n > buf.length) {
+        if (n > buf.length - len) {
             byte[] b = new byte[Math.max(buf.length * 2, len + n)];
             System.arraycopy(buf, 0, b, 0, len);
             buf = b;

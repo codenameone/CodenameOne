@@ -329,7 +329,7 @@ public final class Cbor {
             } else {
                 throw malformed("text that is not UTF-8");
             }
-            if (iter + more >= utf8.length) {
+            if (more >= utf8.length - iter) {
                 throw malformed("text that is not UTF-8");
             }
             for (int tail = 1 ; tail <= more ; tail++) {

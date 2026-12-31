@@ -229,7 +229,7 @@ public class OutputStreamWriter extends java.io.Writer {
             // run zero times for a negative length and return as though it had written
             // something, where Writer.write says it throws.
             ensureOpen();
-            if(off < 0 || len < 0 || off + len > cbuf.length || off + len < 0) {
+            if(off < 0 || len < 0 || len > cbuf.length - off) {
                 throw new IndexOutOfBoundsException();
             }
             if(utf8) {
@@ -265,7 +265,7 @@ public class OutputStreamWriter extends java.io.Writer {
             // Same reasoning as the char[] overload: substring used to raise this, and
             // the encode loop does not.
             ensureOpen();
-            if(off < 0 || len < 0 || off + len > str.length() || off + len < 0) {
+            if(off < 0 || len < 0 || len > str.length() - off) {
                 throw new StringIndexOutOfBoundsException();
             }
             if(utf8) {
@@ -307,7 +307,7 @@ public class OutputStreamWriter extends java.io.Writer {
             os.write(b, off, len);
             return;
         }
-        if(count + len > buf.length) {
+        if(len > buf.length - count) {
             flushBuffer();
         }
         System.arraycopy(b, off, buf, count, len);

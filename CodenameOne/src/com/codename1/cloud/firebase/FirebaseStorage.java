@@ -203,7 +203,7 @@ public class FirebaseStorage {
     void sendChunk(String uploadUrl, byte[] data, int offset, AsyncResource<Map<String, Object>> out,
                    UploadProgress progress, int attempt) {
         int len = Math.min(chunkSize, data.length - offset);
-        boolean last = offset + len >= data.length;
+        boolean last = len >= data.length - offset;
         byte[] chunk = new byte[len];
         System.arraycopy(data, offset, chunk, 0, len);
         Map<String, String> h = new HashMap<String, String>();

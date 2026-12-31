@@ -99,7 +99,7 @@ final class Utf8 {
                 // overlong one-byte form; F5..FF encodes nothing at all.
                 return false;
             }
-            if (at + following >= end) {
+            if (following >= end - at) {
                 return false;                 // truncated at the end of the range
             }
             int second = bytes[at + 1] & 0xff;

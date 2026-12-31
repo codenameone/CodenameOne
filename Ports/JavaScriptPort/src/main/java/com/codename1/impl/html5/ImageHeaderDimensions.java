@@ -38,7 +38,7 @@ final class ImageHeaderDimensions {
     /// `{width, height}` as the browser will report them, or null when the format
     /// is not recognised or the header is cut short.
     static int[] read(byte[] b, int off, int len) {
-        if (b == null || len < 10 || off < 0 || off + len > b.length) {
+        if (b == null || len < 10 || off < 0 || len > b.length - off) {
             return null;
         }
         int end = off + len;

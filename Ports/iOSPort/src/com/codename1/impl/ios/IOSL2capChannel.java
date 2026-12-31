@@ -58,7 +58,7 @@ class IOSL2capChannel extends L2capChannel {
             if (len == 0) {
                 return 0;
             }
-            if (off < 0 || len < 0 || off + len > b.length) {
+            if (off < 0 || len < 0 || len > b.length - off) {
                 throw new IOException("invalid offset/length");
             }
             if (!open) {
@@ -81,7 +81,7 @@ class IOSL2capChannel extends L2capChannel {
             if (b == null) {
                 throw new IOException("null buffer");
             }
-            if (off < 0 || len < 0 || off + len > b.length) {
+            if (off < 0 || len < 0 || len > b.length - off) {
                 throw new IOException("invalid offset/length");
             }
             while (len > 0) {

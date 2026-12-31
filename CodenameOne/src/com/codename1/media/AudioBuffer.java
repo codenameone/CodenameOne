@@ -142,7 +142,7 @@ public class AudioBuffer {
     /// - `offset`: The offset in the destination array to start copying to.
     public void copyTo(float[] dest, int offset) {
         int len = size;
-        if (dest.length < offset + len) {
+        if (dest.length - offset < len) {
             throw new IllegalArgumentException("Destination is not big enough to store len " + len + " at offset " + offset + ".  Length only " + dest.length);
         }
 

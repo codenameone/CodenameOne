@@ -113,7 +113,7 @@ public class ByteCodec extends Converter<Object, Object> implements Codec {
             } else {
                 throw new FormatException("Unexpected extension byte (at offset " + i + ")");
             }
-            if (i + n >= end) {
+            if (n >= end - i) {
                 throw new FormatException("Unfinished UTF-8 octet sequence (at offset " + i + ")");
             }
             int cp = v & (0x3f >> n);
@@ -402,7 +402,7 @@ public class ByteCodec extends Converter<Object, Object> implements Codec {
             while (pad + have < len && s.charAt(pad + have) == '=') {
                 have++;
             }
-            if (need == 0 || pad + have < len || have > need) {
+            if (need == 0 || have < len - pad || have > need) {
                 throw new FormatException("Invalid padding character (at character " + (pad + Math.min(have, need) + 1)
                         + ")");
             }

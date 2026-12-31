@@ -438,7 +438,7 @@ final class Multipart {
                 if (pair) {
                     iter++;
                 }
-                if (n + utf.length > out.length) {
+                if (utf.length > out.length - n) {
                     byte[] grown = new byte[out.length + utf.length + 16];
                     System.arraycopy(out, 0, grown, 0, n);
                     out = grown;

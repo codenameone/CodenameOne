@@ -204,7 +204,7 @@ public class DateTime implements Comparable {
     }
 
     private static boolean digits(String s, int from, int count) {
-        if (from + count > s.length()) {
+        if (count > s.length() - from) {
             return false;
         }
         for (int k = from; k < from + count; k++) {

@@ -47,7 +47,7 @@ final class Lz4 {
                     lit += b;
                 } while (b == 255);
             }
-            if (op + lit > size || ip + lit > end) {
+            if (lit > size - op || lit > end - ip) {
                 throw new IllegalArgumentException("Corrupt LZ4 block: literals overrun");
             }
             System.arraycopy(src, ip, out, op, lit);
@@ -68,7 +68,7 @@ final class Lz4 {
             }
             match += 4;
             int from = op - offset;
-            if (offset == 0 || from < 0 || op + match > size) {
+            if (offset == 0 || from < 0 || match > size - op) {
                 throw new IllegalArgumentException("Corrupt LZ4 block: bad match");
             }
             if (offset >= match) {

@@ -998,7 +998,7 @@ public class TextField extends TextArea {
         while (numOfChars <= pos && currentY < getLines()) {
             currentLine = getTextAt(currentY);
             currentLineLength = currentLine.length();
-            if (numOfChars + currentLineLength < text.length() &&
+            if (currentLineLength < text.length() - numOfChars &&
                     (text.charAt(numOfChars + currentLineLength) == '\n' ||
                             text.charAt(numOfChars + currentLineLength) == ' ')) {
                 currentLineLength++;

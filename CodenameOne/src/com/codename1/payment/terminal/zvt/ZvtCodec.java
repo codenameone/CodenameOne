@@ -208,7 +208,7 @@ final class ZvtCodec {
             len = (bytes[3] & 0xff) | ((bytes[4] & 0xff) << 8);
             start = 5;
         }
-        if (start + len > bytes.length) {
+        if (len > bytes.length - start) {
             throw new IOException("Truncated APDU");
         }
         byte[] data = new byte[len];
@@ -335,7 +335,7 @@ final class ZvtCodec {
             int len = bmpLength(bmp);
             if (len == -2 || len == -3) {
                 int digits = -len;
-                if (i + digits > data.length) {
+                if (digits > data.length - i) {
                     break;
                 }
                 int n = 0;
@@ -354,7 +354,7 @@ final class ZvtCodec {
             } else if (len < 0) {
                 break;
             }
-            if (i + len > data.length) {
+            if (len > data.length - i) {
                 break;
             }
             byte[] v = new byte[len];

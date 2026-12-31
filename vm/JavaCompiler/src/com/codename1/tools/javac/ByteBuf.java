@@ -36,7 +36,7 @@ final class ByteBuf {
     }
 
     private void ensure(int extra) {
-        if (length + extra > data.length) {
+        if (extra > data.length - length) {
             int n = data.length * 2;
             while (n < length + extra) {
                 n *= 2;

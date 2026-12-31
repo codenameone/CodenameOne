@@ -183,7 +183,7 @@ final class Bytes {
                 scratch[put++] = REPLACEMENT;
                 continue;
             }
-            if (at + extra > end) {
+            if (extra > end - at) {
                 scratch[put++] = REPLACEMENT;
                 break;
             }
@@ -280,7 +280,7 @@ final class Bytes {
                 b.append(REPLACEMENT);
                 continue;
             }
-            if (at + extra > end) {
+            if (extra > end - at) {
                 b.append(REPLACEMENT);
                 break;
             }

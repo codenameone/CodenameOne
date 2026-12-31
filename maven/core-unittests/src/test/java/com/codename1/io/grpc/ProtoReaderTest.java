@@ -54,6 +54,20 @@ class ProtoReaderTest {
         assertEquals(2, r.remaining());
     }
 
+    /// A length of the largest int made the sum in the bounds check negative, which passed it.
+    @Test
+    void aLengthPastTheEndIsTruncationWhateverItsSize() throws IOException {
+        int[] lengths = {5, 1 << 20, Integer.MAX_VALUE - 6, Integer.MAX_VALUE};
+        for (int length : lengths) {
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            writer(buf).writeVarint32(length);
+            buf.write('x');
+            byte[] message = buf.toByteArray();
+            assertThrows(EOFException.class, () -> ProtoReader.of(message).readBytes(), "bytes of " + length);
+            assertThrows(EOFException.class, () -> ProtoReader.of(message).readString(), "string of " + length);
+        }
+    }
+
     @Test
     void varintRoundTrips() throws IOException {
         int[] samples = {0, 1, 127, 128, 300, 16384, Integer.MAX_VALUE, -1};

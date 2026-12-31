@@ -480,7 +480,7 @@ final class OsmPbfReader {
         int wire;
 
         Proto(byte[] data, int start, int length) throws IOException {
-            if (start < 0 || length < 0 || start + length > data.length || start + length < 0) {
+            if (start < 0 || length < 0 || length > data.length - start) {
                 throw new IOException("Field outside its message");
             }
             this.data = data;

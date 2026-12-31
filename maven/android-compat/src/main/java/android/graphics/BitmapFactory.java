@@ -162,7 +162,7 @@ public class BitmapFactory {
     /// The MIME type of encoded image data, read from its signature bytes
     /// the way Android's decoder reports it; null when unrecognized.
     static String mimeType(byte[] d, int off, int len) {
-        if (d == null || len < 3 || off < 0 || off + len > d.length) {
+        if (d == null || len < 3 || off < 0 || len > d.length - off) {
             return null;
         }
         if (len >= 8 && (d[off] & 0xff) == 0x89 && d[off + 1] == 'P' && d[off + 2] == 'N' && d[off + 3] == 'G') {

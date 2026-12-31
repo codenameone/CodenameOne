@@ -362,7 +362,7 @@ public final class MqttClient {
     }
 
     private void onReceived(byte[] data, int len) {
-        if (bufLen + len > buf.length) {
+        if (len > buf.length - bufLen) {
             byte[] nb = new byte[Math.max(buf.length * 2, bufLen + len)];
             System.arraycopy(buf, 0, nb, 0, bufLen);
             buf = nb;

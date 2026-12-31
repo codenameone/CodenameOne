@@ -1,0 +1,46 @@
+class SharedSequence {
+    private int size;
+    private byte[] buf;
+    private int pos;
+    private int limit;
+
+    void remove(int index, int count) {
+        if (index < 0 || count < 0 || index + count > size) { // BAD
+            throw new IndexOutOfBoundsException();
+        }
+    }
+
+    void ensure(int n) {
+        if (pos + n > limit) { // BAD
+            throw new IllegalStateException();
+        }
+        if (n > limit - pos) {
+            throw new IllegalStateException();
+        }
+    }
+
+    boolean fits(int off, int len) {
+        return off + len <= buf.length; // BAD
+    }
+
+    boolean ends(String s, int at, int n) {
+        return s.length() < at + n; // BAD
+    }
+
+    boolean fine(long at, int n, double x, double w) {
+        return at + n > size || x + w > limit || pos + 1 > limit;
+    }
+
+    int find(byte[] hay, byte[] needle, int n) {
+        for (int i = 0; i + needle.length <= hay.length; i++) {
+            if (i + n > hay.length) { // BAD
+                return i;
+            }
+        }
+        int at = 0;
+        while (at < 5 && at + n < hay.length) {
+            at++;
+        }
+        return -1;
+    }
+}

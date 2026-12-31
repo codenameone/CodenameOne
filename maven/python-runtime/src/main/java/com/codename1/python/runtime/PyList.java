@@ -321,7 +321,7 @@ public final class PyList extends PyObject {
                 // x.extend(x) copies what x held before.
                 Object[] src = o.items;
                 Object[] dst = items;
-                if (size + n > dst.length) {
+                if (n > dst.length - size) {
                     Object[] g = new Object[Math.max(4, size == 0 ? n : size + n + (size >> 1))];
                     System.arraycopy(dst, 0, g, 0, size);
                     items = g;

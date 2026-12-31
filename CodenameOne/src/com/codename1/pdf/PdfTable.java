@@ -135,7 +135,7 @@ public final class PdfTable {
         int used = 0;
         for (int i = 0; i < cells.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
             Cell c = cells.get(i);
-            if (used + c.colspan > weights.length) {
+            if (c.colspan > weights.length - used) {
                 rows.add(row);
                 row = new ArrayList<Cell>();
                 used = 0;

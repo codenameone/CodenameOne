@@ -2662,7 +2662,7 @@ public final class Py {
     /// `a, *b, c = value`: `before` items, a list, then `after` items.
     public static Object[] unpackStar(Object o, int before, int after) {
         Object[] all = toArray(o);
-        if (all.length < before + after) {
+        if (all.length - before < after) {
             throw valueError("not enough values to unpack (expected at least " + (before + after)
                     + ", got " + all.length + ")");
         }

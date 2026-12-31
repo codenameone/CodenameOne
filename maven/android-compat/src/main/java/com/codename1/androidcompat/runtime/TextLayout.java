@@ -162,7 +162,7 @@ public final class TextLayout {
         int len = para.length();
         while (pos < len) {
             int fit = fit(para, pos, paint, width);
-            if (pos + fit >= len) {
+            if (fit >= len - pos) {
                 l.lines.add(para.substring(pos));
                 return;
             }

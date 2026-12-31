@@ -150,7 +150,7 @@ final class LaunchpadPicture {
 
     /// An unsigned number of a file, 0 past its end.
     private static int number(byte[] data, int at, int bytes, boolean little) {
-        if (at < 0 || at + bytes > data.length) {
+        if (at < 0 || bytes > data.length - at) {
             return 0;
         }
         int v = 0;

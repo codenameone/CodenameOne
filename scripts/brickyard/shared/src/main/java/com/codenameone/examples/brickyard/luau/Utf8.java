@@ -125,7 +125,7 @@ public final class Utf8 {
         } else {
             return -1;
         }
-        if (i + len > s.length()) {
+        if (len > s.length() - i) {
             return -1;
         }
         for (int k = 1; k < len; k++) {
