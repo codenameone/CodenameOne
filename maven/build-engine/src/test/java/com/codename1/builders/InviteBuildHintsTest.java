@@ -120,4 +120,22 @@ public class InviteBuildHintsTest {
         assertEquals("links.example.com",
                 InviteBuildHints.domain(request("invite.domain", "links.example.com")));
     }
+
+    @Test
+    void theShortDomainIsRegisteredBesideTheDefaultOneAndSharedOnRequest() {
+        assertEquals("cn1.co", InviteBuildHints.shortDomain(request("invite.slug", "acme")));
+        assertEquals("", InviteBuildHints.shortDomain(request("invite.slug", "")));
+        BuildRequest own = request("invite.domain", "links.example.com");
+        own.putArgument("invite.slug", "acme");
+        assertEquals("", InviteBuildHints.shortDomain(own));
+        assertTrue(!InviteBuildHints.sharesShortLinks(request("invite.slug", "acme")));
+
+        BuildRequest asked = request("invite.domain", "https://CN1.co/");
+        assertThrows(IllegalArgumentException.class, () -> InviteBuildHints.shortDomain(asked));
+        asked.putArgument("invite.slug", "acme");
+        assertTrue(InviteBuildHints.sharesShortLinks(asked));
+        assertEquals("cn1.co", InviteBuildHints.shortDomain(asked));
+        // The short domain has no API: the app keeps talking to the default host.
+        assertEquals("cloud.codenameone.com", InviteBuildHints.domain(asked));
+    }
 }

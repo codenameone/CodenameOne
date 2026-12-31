@@ -7,6 +7,7 @@ import threading
 
 fail = set()
 opened = []
+ran = []
 
 
 class _Db:
@@ -57,4 +58,5 @@ def close(db):
 
 def run(db, sql, params, query):
     _use(db, "run")
+    ran.append((db, sql))
     return (("one",), [(1,)], 0, 0, (None,)) if query else ((), [], 1, 0, ())

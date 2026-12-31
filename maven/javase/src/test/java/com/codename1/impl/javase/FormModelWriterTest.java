@@ -106,12 +106,11 @@ class FormModelWriterTest {
         // An icon font's glyph has no pixels of its own to read, and is fingerprinted all the same.
         assertTrue(drawn(written[1], "Glyph", 10).matches("\\d+x\\d+:[0-9a-f]+"), written[1]);
         for (String set : new String[]{"\t40\t-\tcom.codename1.ui.Slider\n",
-                "\ton\t-\tcom.codename1.components.Switch\n", "\tinvisible\t-\tcom.codename1.ui.Label\n", "\t9x8:",
+                "\ton\t-\tcom.codename1.components.Switch\n", "\tinvisible\t-\tcom.codename1.ui.Label\n",
+                "\tinvisible 7\t-\tcom.codename1.ui.Slider\n", "\t9x8:",
                 "\tYour name\t", "\ttwo lines\tQuiet\n"}) {
             assertTrue(written[1].contains(set), set.trim() + " in " + written[1]);
         }
-        assertEquals(2, written[1].split("\tinvisible\t-\tcom.codename1.ui.Label\n", -1).length - 1,
-                "the hidden label is not shown, as the invisible one is not: " + written[1]);
         // Who draws it: only the application knows what its own drawing shows.
         assertEquals("com.codename1.ui.Label", drawn(written[1], "Quiet", 15));
         assertEquals(Mine.class.getName(), drawn(written[1], "Mine", 15));
@@ -186,8 +185,8 @@ class FormModelWriterTest {
         Label hidden = new Label("Hidden");
         hidden.setVisible(false);
         row.add(hidden);
-        // collapsed where it stands, which is not shown either
-        Label collapsed = new Label("Collapsed");
+        com.codename1.ui.Slider collapsed = new com.codename1.ui.Slider();
+        collapsed.setProgress(7);
         collapsed.setHidden(true);
         row.add(collapsed);
         row.add(new TextField("", "Your\tname"));

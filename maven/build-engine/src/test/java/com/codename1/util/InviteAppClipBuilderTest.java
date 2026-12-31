@@ -235,4 +235,19 @@ class InviteAppClipBuilderTest {
         assertFalse(src.contains("isEqualToString:@\"code\"]"),
                 "the clip still matches the old query key");
     }
+
+    @Test
+    void theClipReadsShortLinksOnlyWhenTheBuildRegistersThem() throws Exception {
+        Map<String, byte[]> f = InviteAppClipBuilder.buildFileMap(PKG, GROUP,
+                "cloud.codenameone.com", "My App", "1.4", "17", "", "cn1.co");
+        assertTrue(text(f, "CN1InviteClip.entitlements").contains("<string>appclips:cn1.co</string>"));
+        assertTrue(text(f, "CN1InviteClip.entitlements")
+                .contains("<string>appclips:cloud.codenameone.com</string>"));
+        String m = text(f, "CN1InviteClipDelegate.m");
+        int shortLink = m.indexOf("caseInsensitiveCompare:@\"cn1.co\"");
+        // The installed app takes the code in the path, so the clip must not prefer the query's.
+        assertTrue(shortLink > 0 && shortLink < m.indexOf("c.queryItems"));
+        assertTrue(!text(files(), "CN1InviteClip.entitlements").contains("cn1.co"));
+        assertTrue(!text(files(), "CN1InviteClipDelegate.m").contains("cn1.co"));
+    }
 }

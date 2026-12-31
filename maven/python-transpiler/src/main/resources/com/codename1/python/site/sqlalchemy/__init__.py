@@ -1178,9 +1178,11 @@ class Select(ClauseElement):
         self._distinct = False
         self._options = []
         self._exec_opts = {}
+        self._lock = None
 
     def _clone(self):
         s = Select()
+        s._lock = self._lock
         s._options = list(self._options)
         s._exec_opts = dict(self._exec_opts)
         s._slots = list(self._slots)
@@ -1275,6 +1277,13 @@ class Select(ClauseElement):
         s._options.extend(opts)
         return s
 
+    def with_for_update(self, nowait=False, read=False, of=None, skip_locked=False, key_share=False):
+        if of is not None or key_share:
+            raise NotImplementedError("with_for_update: of and key_share are not supported")
+        s = self._clone()
+        s._lock = (nowait, read, skip_locked)
+        return s
+
     def execution_options(self, **kw):
         s = self._clone()
         s._exec_opts.update(kw)
@@ -1353,6 +1362,8 @@ class Select(ClauseElement):
         _dedupe_labels(cols)
         sql = "SELECT " + ("DISTINCT " if self._distinct else "") + ", ".join(cols)
         sql = self._compile_rest(ctx, sql, froms)
+        if self._lock is not None:
+            sql += ctx.dialect.for_update_clause(*self._lock)
         ctx.outer = saved_outer
         ctx.correlate = saved_corr
         return sql
@@ -1391,7 +1402,7 @@ class Select(ClauseElement):
         ctx = _Ctx()
         sql = _compile_top(self, ctx)
         cur = conn._run(sql, ctx.params)
-        res = CursorResult._from_cursor(cur, self._slots, session)
+        res = CursorResult._from_cursor(cur, self._slots, session, self._exec_opts.get("populate_existing", False))
         res._yield_per = self._exec_opts.get("yield_per")
         return res
 
@@ -2043,7 +2054,7 @@ class CursorResult(_Rows):
         self.inserted_primary_key = None
 
     @staticmethod
-    def _from_cursor(cur, slots, session=None):
+    def _from_cursor(cur, slots, session=None, populate=False):
         desc = cur.description
         if desc is None:
             return CursorResult([], [], cur.rowcount, cur.lastrowid)
@@ -2056,7 +2067,7 @@ class CursorResult(_Rows):
         for i, k in enumerate(keys):
             if k is not None and k not in km:
                 km[k] = i
-        return CursorResult(_load_rows(cur, slots, km, session), keys, cur.rowcount, cur.lastrowid)
+        return CursorResult(_load_rows(cur, slots, km, session, populate), keys, cur.rowcount, cur.lastrowid)
 
     def keys(self):
         return list(self._keys)
@@ -2097,13 +2108,13 @@ def _cursor_rows(cur):
             yield r
 
 
-def _load_rows(cur, slots, km, session):
+def _load_rows(cur, slots, km, session, populate=False):
     for r in _cursor_rows(cur):
         vals = []
         pos = 0
         for sl in slots:
             if sl.mapper is not None:
-                vals.append(sl.mapper._load_row(session, r[pos:pos + sl.width], sl.cols))
+                vals.append(sl.mapper._load_row(session, r[pos:pos + sl.width], sl.cols, populate))
             else:
                 vals.append(sl.elem.type.result(r[pos]))
             pos += sl.width
@@ -2302,8 +2313,33 @@ class _Dialect:
         return " \nLIMIT ? OFFSET ?"
 
 
+    def for_update_clause(self, nowait, read, skip_locked):
+        # SQLite has no row locks: a transaction that writes is the only one.
+        return ""
+
+    def isolation_statement(self, level):
+        """What sets the isolation level of a connection, None when it has it."""
+        if level in ("SERIALIZABLE", "READ UNCOMMITTED"):
+            # Without a shared cache SQLite is serializable whatever was asked for.
+            return None
+        raise exc.ArgumentError("Isolation level %s is not supported on %s here" % (level, self.name))
+
+
 class SQLiteDialect(_Dialect):
     pass
+
+
+_LEVELS = ("READ UNCOMMITTED", "READ COMMITTED", "REPEATABLE READ", "SERIALIZABLE")
+
+
+def _level(dialect, level):
+    if level not in _LEVELS:
+        raise exc.ArgumentError("Isolation level %s is not supported on %s here" % (level, dialect.name))
+    return level
+
+
+def _for_update(nowait, skip_locked):
+    return " NOWAIT" if nowait else " SKIP LOCKED" if skip_locked else ""
 
 
 def _server_type(t, names):
@@ -2358,6 +2394,12 @@ class PGDialect(_Dialect):
             ctx.params.append(offset)
         return sql
 
+    def for_update_clause(self, nowait, read, skip_locked):
+        return (" FOR SHARE" if read else " FOR UPDATE") + _for_update(nowait, skip_locked)
+
+    def isolation_statement(self, level):
+        return "SET SESSION CHARACTERISTICS AS TRANSACTION ISOLATION LEVEL " + _level(self, level)
+
 
 class MySQLDialect(_Dialect):
     name = "mysql"
@@ -2404,6 +2446,17 @@ class MySQLDialect(_Dialect):
         ctx.params.append(offset)
         ctx.params.append(limit if limit is not None else 18446744073709551615)
         return " \nLIMIT ?, ?"
+
+    def for_update_clause(self, nowait, read, skip_locked):
+        # SQLAlchemy writes LOCK IN SHARE MODE NOWAIT, which MySQL refuses: there
+        # only the newer words take an option. MariaDB knows only the older ones.
+        options = _for_update(nowait, skip_locked)
+        if not read:
+            return " FOR UPDATE" + options
+        return (" FOR SHARE" if options and self.name == "mysql" else " LOCK IN SHARE MODE") + options
+
+    def isolation_statement(self, level):
+        return "SET SESSION TRANSACTION ISOLATION LEVEL " + _level(self, level)
 
 
 class MariaDBDialect(MySQLDialect):
@@ -2753,10 +2806,14 @@ class Engine:
       connection taken in turn.
     """
 
-    def __init__(self, url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30):
+    def __init__(self, url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30,
+                 isolation_level=None):
         self.url = url
         self.echo = echo
         self.dialect = _dialect_for(url)
+        # As in SQLAlchemy, "read_committed" is "READ COMMITTED".
+        self._setup = None if isolation_level is None else self.dialect.isolation_statement(
+            isolation_level.replace("_", " ").upper())
         sqlite = self.dialect.name == "sqlite"
         self._shared = sqlite and poolclass is _pool.StaticPool
         self._in_turn = sqlite != (poolclass is _pool.StaticPool)
@@ -2781,7 +2838,7 @@ class Engine:
             if self.dialect.name == "sqlite":
                 return _sqlite3.connect(self.url.database or ":memory:")
             from . import _cn1dbapi
-            dbapi = _cn1dbapi.connect(self.url._backend_url())
+            dbapi = _cn1dbapi.connect(self.url._backend_url(), self._setup)
         except _sqlite3.Error as e:
             raise self._wrapped(e)
         if dbapi.server_dialect == "mariadb" and self.dialect.name == "mysql":
@@ -2874,7 +2931,8 @@ class Engine:
             slot.dbapi.close()
 
 
-def create_engine(url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30, **kwargs):
+def create_engine(url, echo=False, poolclass=None, pool_size=5, max_overflow=10, pool_timeout=30,
+                  isolation_level=None, **kwargs):
     if not isinstance(url, URL):
         url = make_url(url)
     if echo:
@@ -2887,7 +2945,7 @@ def create_engine(url, echo=False, poolclass=None, pool_size=5, max_overflow=10,
             h = _logging.StreamHandler(_sys.stdout)
             h.setFormatter(_logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
             log.addHandler(h)
-    return Engine(url, echo, poolclass, pool_size, max_overflow, pool_timeout)
+    return Engine(url, echo, poolclass, pool_size, max_overflow, pool_timeout, isolation_level)
 
 
 class Inspector:

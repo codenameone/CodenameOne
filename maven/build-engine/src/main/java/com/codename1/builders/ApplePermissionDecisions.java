@@ -1754,6 +1754,20 @@ abstract class ApplePermissionDecisions extends Executor {
         }
     }
 
+    /// The associated domains an app with invites declares: `applinks:` opens
+    /// the installed app, `appclips:` offers the App Clip to everybody else.
+    ///
+    /// @param inviteHost the invite links' host
+    /// @param shortHost  the short links' host, or empty for none
+    /// @return the entitlement values
+    static String[] inviteAssociatedDomains(String inviteHost, String shortHost) {
+        if (shortHost.length() == 0) {
+            return new String[] {"applinks:" + inviteHost, "appclips:" + inviteHost};
+        }
+        return new String[] {"applinks:" + inviteHost, "appclips:" + inviteHost,
+            "applinks:" + shortHost, "appclips:" + shortHost};
+    }
+
     /// The associated domains an application that hands out invite links needs.
     void inviteAssociatedDomains(BuildRequest request) {
         if (usesInvites
@@ -1769,7 +1783,7 @@ abstract class ApplePermissionDecisions extends Executor {
             // hands the code to the app the person then installs. Declaring
             // only applinks: leaves that person with a Safari page and no
             // way to attribute the install that follows.
-            String[] wanted = {"applinks:" + inviteHost, "appclips:" + inviteHost};
+            String[] wanted = inviteAssociatedDomains(inviteHost, InviteBuildHints.shortDomain(request));
             for (String want : wanted) {
                 if (IPhoneBuilder.declaresAssociatedDomain(existingDomains, want)) {
                     continue;

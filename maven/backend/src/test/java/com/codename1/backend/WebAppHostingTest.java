@@ -232,6 +232,30 @@ class WebAppHostingTest {
     }
 
     @Test
+    @DisplayName("a website at the root leaves the app beneath it reachable")
+    void aSiteAtTheRootLeavesTheAppReachable(@TempDir File dir) throws Exception {
+        File site = new File(dir, "site");
+        File app = new File(dir, "app");
+        assertTrue(site.mkdirs() && app.mkdirs());
+        write(new File(site, "index.html"), "<html>the site</html>");
+        write(new File(app, "index.html"), "<html>the app</html>");
+        write(new File(app, "port.js"), "port();");
+        Properties settings = settings(app, "/app", null);
+        settings.setProperty(Config.STATIC_ROOT, site.getAbsolutePath());
+        settings.setProperty(Config.STATIC_PREFIX, "/");
+        Backend backend = Backend.builder(Config.of(settings, "test")).quiet().handler(nothing()).start();
+        try {
+            assertEquals("<html>the site</html>", get(port, "/", null, null).text());
+            // the site holds no app/ directory: its 404 used to end the chain there
+            assertEquals("<html>the app</html>", get(port, "/app/", null, null).text());
+            assertEquals("port();", get(port, "/app/port.js", null, null).text());
+            assertEquals(404, get(port, "/missing.html", null, null).status);
+        } finally {
+            backend.stop();
+        }
+    }
+
+    @Test
     @DisplayName("a server with no web build serves none, and says nothing")
     void absentByDefault() throws Exception {
         Properties settings = new Properties();

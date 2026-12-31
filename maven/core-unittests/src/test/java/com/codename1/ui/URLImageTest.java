@@ -91,10 +91,19 @@ class URLImageTest extends UITestBase {
         URLImage img2 = URLImage.createToStorage(placeholder, "storageKey2", url, URLImage.RESIZE_SCALE);
         img2.fetch();
 
-        com.codename1.ui.DisplayTest.flushEdt();
-        try {
-            Thread.sleep(200);
-        } catch (InterruptedException e) {}
+        // Until it is stored: a request that is still on its way after this test
+        // is in the queue that the next one expects to be empty. The wait ends before
+        // EDTTestInterceptor gives up on the test, and on the EDT with it.
+        long end = System.currentTimeMillis() + 3500;
+        while (!(com.codename1.io.Storage.getInstance().exists("storageKey2")
+                && NetworkManager.getInstance().isQueueIdle()) && System.currentTimeMillis() < end) {
+            com.codename1.ui.DisplayTest.flushEdt();
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {}
+        }
+        assertTrue(com.codename1.io.Storage.getInstance().exists("storageKey2"), "the image was not downloaded");
+        assertTrue(NetworkManager.getInstance().isQueueIdle(), "a request was still on its way");
         com.codename1.ui.DisplayTest.flushEdt();
     }
 

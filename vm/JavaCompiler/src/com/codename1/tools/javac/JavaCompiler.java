@@ -105,6 +105,17 @@ public final class JavaCompiler {
     }
 
     /**
+     * Whether to emit a {@code LocalVariableTable} naming every declared local and
+     * parameter, for a debugger. Off by default, so the output is unchanged.
+     */
+    public JavaCompiler setLocalVariableTable(boolean on) {
+        localVariableTable = on;
+        return this;
+    }
+
+    private boolean localVariableTable;
+
+    /**
      * Makes the classes that extend {@code name} extend {@code replacement} instead, a
      * subclass of it with the same constructors, and {@code new} make one: what they
      * inherit, or call through {@code super}, is then the replacement's, and their own
@@ -124,6 +135,7 @@ public final class JavaCompiler {
         Compiler c = new Compiler(library);
         c.defaultImports.addAll(defaultImports);
         c.redirects.addAll(redirects);
+        c.localVariableTable = localVariableTable;
         c.superclasses.putAll(superclasses);
         c.scripts.putAll(scripts);
         Map<String, byte[]> classes = c.compile(sources);

@@ -23,7 +23,7 @@ from java.com.codename1.backend.push import PushNotification, PushTarget
 from java.java.util import ArrayList
 from sqlalchemy import select
 
-from fieldline.domain import Preference, Technician
+from fieldline.domain import Preference, ScheduleChange, Technician
 from fieldline.push import push_devices
 from fieldline.push.sender import sender
 
@@ -32,6 +32,18 @@ def _count(touched, tech_id):
     if not tech_id:
         return
     touched[tech_id] = touched.get(tech_id, 0) + 1
+
+
+def _touched(s, run_id):
+    """How many jobs of each technician a run changed, by id. Read from its
+    rows: what the app is sent of a run has their names, which two may share."""
+    out = {}
+    for c in s.scalars(select(ScheduleChange).where(ScheduleChange.run_id == run_id)).all():
+        _count(out, c.from_tech)
+        # One that only moved to another time is still one job.
+        if c.to_tech != c.from_tech:
+            _count(out, c.to_tech)
+    return out
 
 
 def targets(s, touched):
@@ -53,20 +65,8 @@ def schedule_changed(s, run):
     changes = run.get("changes")
     if not changes:
         return
-    touched = {}
-    for c in changes:
-        # ChangeDto names technicians by name; the run's rows by id.
-        _count(touched, c.get("fromTechId", c.get("fromTech")))
-        _count(touched, c.get("toTechId", c.get("toTech")))
     try:
-        by_name = {}
-        for t in s.scalars(select(Technician)).all():
-            by_name[t.name] = t.id
-        ids_touched = {}
-        for key, n in touched.items():
-            tid = key if s.get(Technician, key) is not None else by_name.get(key)
-            if tid:
-                ids_touched[tid] = ids_touched.get(tid, 0) + n
+        ids_touched = _touched(s, run["id"])
         for tech_id, to in targets(s, ids_touched).items():
             n = ids_touched[tech_id]
             devices = ArrayList()
@@ -77,5 +77,7 @@ def schedule_changed(s, run):
                       else "%d of your jobs moved. Tap to see your day." % n) \
                 .collapseKey("schedule").deepLink("fieldline://today").data("run", run["id"]).build()
             sender().send(devices, message, None)
-    except RuntimeError as failed:
+    except Exception as failed:
+        # The plan is stored and told of: a notice that fails must not make it look undone.
+        s.rollback()
         print("Could not send schedule notices: %s" % failed, file=sys.stderr)

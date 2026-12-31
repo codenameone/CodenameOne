@@ -54,6 +54,32 @@ public final class Db {
         this.connection = connection;
     }
 
+    /// Creates the directory a file-backed database lives in. sqlite creates the
+    /// FILE but never its parent, so a service booted from an empty working
+    /// directory with "jdbc:sqlite:data/app.db" failed to open before it had
+    /// written anything. An in-memory database (":memory:", a "file:" URI or an
+    /// empty name) has no directory to create; a failure here is left to the open
+    /// that follows, which reports it. Answers whether a directory was made.
+    static boolean createParentDirectory(String path) {
+        if (path == null) {
+            return false;
+        }
+        String file = path;
+        if (file.regionMatches(true, 0, "jdbc:sqlite:", 0, 12)) {
+            file = file.substring(12);
+        }
+        int query = file.indexOf('?');
+        if (query >= 0) {
+            file = file.substring(0, query);
+        }
+        if (file.length() == 0 || file.charAt(0) == ':'
+                || file.regionMatches(true, 0, "file:", 0, 5)) {
+            return false;
+        }
+        java.io.File parent = new java.io.File(file).getParentFile();
+        return parent != null && !parent.exists() && parent.mkdirs();
+    }
+
     public static Db open(String path) throws IOException {
         // Db is the SQLite class on both arms: the packaged one hands this string
         // straight to sqlite3_open. Accepting "jdbc:postgresql:..." here because a
@@ -69,7 +95,7 @@ public final class Db {
         if (path != null && path.regionMatches(true, 0, "jdbc:", 0, 5)
                 && !path.regionMatches(true, 0, "jdbc:sqlite:", 0, 12)) {
             throw new IOException("Db opens SQLite only, and the translated build "
-                    + "would hand " + path + " to sqlite3_open. Use Database.open for "
+                    + "would hand " + Urls.forMessage(path) + " to sqlite3_open. Use Database.open for "
                     + "PostgreSQL or MySQL.");
         }
         // FORWARDED IN THE SPELLING IT ARRIVED IN, which is safe: measured
@@ -80,6 +106,7 @@ public final class Db {
         // the URL the developer sees quoted back in an error.
         String url = path != null && path.regionMatches(true, 0, "jdbc:", 0, 5)
                 ? path : "jdbc:sqlite:" + path;
+        createParentDirectory(path);
         try {
             Connection connection = DriverManager.getConnection(url);
             connection.setAutoCommit(true);

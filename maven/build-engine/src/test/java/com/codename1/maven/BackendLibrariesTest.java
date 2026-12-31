@@ -166,6 +166,27 @@ public class BackendLibrariesTest {
     }
 
     @Test
+    public void theNextCompileSeesTheLibraryJarNotLastBuildsCopy() throws Exception {
+        File library = library(true);
+        File classes = app(library);
+        List<String> cp = Collections.singletonList(library.getAbsolutePath());
+        BackendLibraries.merge(cp, classes);
+        File merged = new File(classes, "com/lib/LibNote.class");
+        assertTrue(merged.isFile());
+        File own = new File(classes, "com/app/Own.class");
+        mkdirs(own.getParentFile());
+        Files.write(own.toPath(), "own".getBytes(StandardCharsets.UTF_8));
+        // target/classes is read ahead of every jar: a copy left there answers
+        // for an upgraded library in the compile that follows.
+        assertTrue(BackendLibraries.unmerge(classes) > 0);
+        assertFalse("the merged copy is gone before javac runs", merged.exists());
+        assertTrue("the module's own classes stay", own.isFile());
+        assertFalse(new File(classes, BackendLibraries.RECORD).exists());
+        BackendLibraries.merge(cp, classes);
+        assertTrue("process-annotations copies it back", merged.isFile());
+    }
+
+    @Test
     public void aDroppedLibraryLeavesNothingBehind() throws Exception {
         File library = library(true);
         File classes = app(library);

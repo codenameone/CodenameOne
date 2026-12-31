@@ -20,8 +20,16 @@ carries, with the reasons the app shows when it is wrong."""
 from fieldline.web import Status
 
 
+def _text(value, what):
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise Status(400, "That is not a value for " + what)
+    return value.strip()
+
+
 def optional(value, limit, what):
-    text = "" if value is None else value.strip()
+    text = _text(value, what)
     if len(text) > limit:
         raise Status(400, "That is too long for " + what)
     return text
@@ -35,7 +43,7 @@ def required(value, limit, what):
 
 
 def one_of(value, allowed, fallback, what):
-    text = "" if value is None else value.strip()
+    text = _text(value, what)
     if len(text) == 0:
         return fallback
     if text in allowed:

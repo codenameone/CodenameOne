@@ -43,7 +43,50 @@ class InviteBuildHints {
     /** The default link host, used when the hint is absent or blank. */
     static final String DEFAULT_DOMAIN = "cloud.codenameone.com";
 
+    /**
+     * The install links' domain. An invite there is {@code /<slug>/<code>}.
+     */
+    static final String SHORT_DOMAIN = "cn1.co";
+
     private InviteBuildHints() {
+    }
+
+    /**
+     * The short domain this build registers beside the default one, or the
+     * empty string. A project with a domain of its own registers only that,
+     * and one with no slug has no short address to register.
+     *
+     * @param request the build request
+     * @return {@link #SHORT_DOMAIN} or the empty string
+     * @throws IllegalArgumentException when the project asked for short links
+     *         and names no slug: the short address begins with it
+     */
+    static String shortDomain(BuildRequest request) {
+        boolean slugged = !slug(request).isEmpty();
+        if (sharesShortLinks(request)) {
+            if (!slugged) {
+                throw new IllegalArgumentException("invite.domain=cn1.co needs invite.slug as well: a "
+                        + "short invite link is https://cn1.co/<slug>/<code>. The slug is shown in the "
+                        + "invite settings of the build console.");
+            }
+            return SHORT_DOMAIN;
+        }
+        return slugged && DEFAULT_DOMAIN.equalsIgnoreCase(configuredDomain(request)) ? SHORT_DOMAIN : "";
+    }
+
+    /**
+     * Whether the app shares {@code https://cn1.co/<slug>/<code>} links, which
+     * a project asks for with {@code invite.domain=cn1.co}.
+     *
+     * <p>Only on request. An App Clip experience is registered in App Store
+     * Connect for one link prefix, so a rebuild that started sharing links with
+     * another one would stop attributing iOS installs without a word.</p>
+     *
+     * @param request the build request
+     * @return true to share short links
+     */
+    static boolean sharesShortLinks(BuildRequest request) {
+        return SHORT_DOMAIN.equalsIgnoreCase(configuredDomain(request));
     }
 
     /**
@@ -53,6 +96,13 @@ class InviteBuildHints {
      * @return the trimmed hint, or the default when it is absent or blank
      */
     static String domain(BuildRequest request) {
+        // The short domain serves pages and no API. The link service, and the
+        // links shared before the project moved, stay on the default host.
+        String host = configuredDomain(request);
+        return SHORT_DOMAIN.equalsIgnoreCase(host) ? DEFAULT_DOMAIN : host;
+    }
+
+    private static String configuredDomain(BuildRequest request) {
         String value = request.getArg("invite.domain", DEFAULT_DOMAIN);
         if (value == null) {
             return DEFAULT_DOMAIN;
