@@ -1675,7 +1675,7 @@ public class Resources {
                 }
                 if ("@defaultFontSizeInt".equals(key) && defaultFontSizeSetPriority < 1) {
                     int themeMedianFontSize = Integer.parseInt((String) theme.get(key));
-                    if (themeMedianFontSize > 0) {
+                    if (themeMedianFontSize > 0 && Font.isNativeFontSchemeSupported()) {
                         double adjustedFontSize = themeMedianFontSize * CN.convertToPixels(1f) * 25.4 / (CN.isDesktop() ? 96f : 160f);
                         Font.setDefaultFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, (float) adjustedFontSize / CN.convertToPixels(1f)));
                         defaultFontSizeSetPriority = 1;
@@ -1683,7 +1683,7 @@ public class Resources {
                 }
                 if (CN.isTablet() && "@defaultTabletFontSizeInt".equals(key) && defaultFontSizeSetPriority < 2) {
                     int themeMedianFontSize = Integer.parseInt((String) theme.get(key));
-                    if (themeMedianFontSize > 0) {
+                    if (themeMedianFontSize > 0 && Font.isNativeFontSchemeSupported()) {
                         double adjustedFontSize = themeMedianFontSize * CN.convertToPixels(1f) * 25.4 / (CN.isDesktop() ? 96f : 160f);
                         Font.setDefaultFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, (float) adjustedFontSize / CN.convertToPixels(1f)));
                         defaultFontSizeSetPriority = 2;
@@ -1691,7 +1691,7 @@ public class Resources {
                 }
                 if (CN.isDesktop() && "@defaultDesktopFontSizeInt".equals(key) && defaultFontSizeSetPriority < 3) {
                     int themeMedianFontSize = Integer.parseInt((String) theme.get(key));
-                    if (themeMedianFontSize > 0) {
+                    if (themeMedianFontSize > 0 && Font.isNativeFontSchemeSupported()) {
                         double adjustedFontSize = themeMedianFontSize * CN.convertToPixels(1f) * 25.4 / (CN.isDesktop() ? 96f : 160f);
                         Font.setDefaultFont(Font.createTrueTypeFont(Font.NATIVE_MAIN_REGULAR, (float) adjustedFontSize / CN.convertToPixels(1f)));
                         defaultFontSizeSetPriority = 3;

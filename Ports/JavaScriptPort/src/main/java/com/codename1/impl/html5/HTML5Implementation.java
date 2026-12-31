@@ -7606,14 +7606,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private native static void _fieldSwitched(HTMLInputElement editor);
 
     /**
-     * The component Tab moves to from a field that was edited. After the last field that is,
-     * on a desktop, the next component of any kind, and then the first one again.
+     * The component Tab moves to from a field that was edited. On a desktop that is the next
+     * component of any kind, as it is from a button. On a phone it is the next field: the
+     * keyboard on the screen has a key for that.
      */
     private Component tabFrom(Form form, Component field, boolean backwards) {
-        Component next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
-        if (next == null && isDesktop()) {
+        Component next;
+        if (isDesktop()) {
             Accessor.moveFocusByTab(form, backwards);
             next = form.getFocused();
+        } else {
+            next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
         }
         return next == field ? null : next;
     }
