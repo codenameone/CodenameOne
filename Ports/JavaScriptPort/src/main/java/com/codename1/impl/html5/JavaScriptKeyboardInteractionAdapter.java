@@ -64,9 +64,9 @@ public final class JavaScriptKeyboardInteractionAdapter {
         dispatch.nativeCallSerially(new Runnable() {
             @Override
             public void run() {
-                if (event.getKeyCode() == 16) {
-                    dispatch.setShiftKeyDown(true);
-                }
+                // Every key says whether Shift is held: a key sent by a tool, or one whose Shift was
+                // pressed while another window had the keyboard, comes without a Shift of its own.
+                dispatch.setShiftKeyDown(event.getKeyCode() == 16 || event.isShiftKey());
                 if (event.getCharCode() != 0) {
                     dispatch.setLastCharCode(event.getCharCode());
                 }
@@ -81,7 +81,20 @@ public final class JavaScriptKeyboardInteractionAdapter {
             @Override
             public void run() {
                 if (event.getKeyCode() == 16) {
-                    dispatch.setShiftKeyDown(false);
+                    // Behind the keys that were pressed with it, which may still be waiting for the
+                    // event thread: a quick Shift-Tab went forward. The first turn may belong to the
+                    // cycle that has not looked at those keys yet, the one after it cannot.
+                    dispatch.callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            dispatch.callSerially(new Runnable() {
+                                @Override
+                                public void run() {
+                                    dispatch.setShiftKeyDown(false);
+                                }
+                            });
+                        }
+                    });
                 }
                 dispatch.keyReleased(dispatch.translateKeyCode(event));
             }

@@ -44,6 +44,7 @@ import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.accessibility.AccessibilityNode;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.plaf.Border;
+import com.codename1.ui.plaf.CSSBorder;
 import com.codename1.ui.plaf.GlassRecipe;
 import com.codename1.ui.plaf.LookAndFeel;
 import com.codename1.ui.plaf.RoundBorder;
@@ -3719,7 +3720,7 @@ public class Component implements Animation, StyleListener, Editable {
         }
         Border plain = getUnselectedStyle().getBorder();
         Border painted = getStyle().getBorder();
-        if (painted != null && !painted.equals(plain) && painted.equals(getSelectedStyle().getBorder())) {
+        if (painted != null && painted.equals(getSelectedStyle().getBorder()) && !drawsAlike(painted, plain)) {
             return;
         }
         Display d = Display.getInstance();
@@ -3744,6 +3745,39 @@ public class Component implements Animation, StyleListener, Editable {
         g.setAntiAliased(smooth);
         g.setAlpha(alpha);
         g.setColor(color);
+    }
+
+    /// Whether two borders look the same. The rounded ones are equal only to themselves, and a
+    /// theme makes one for each style: a button whose corners are round in every style says nothing
+    /// about the focus with them.
+    private static boolean drawsAlike(Border a, Border b) {
+        if (a == null || b == null || a.getClass() != b.getClass()) {
+            return false;
+        }
+        if (a instanceof RoundRectBorder) {
+            RoundRectBorder x = (RoundRectBorder) a;
+            RoundRectBorder y = (RoundRectBorder) b;
+            return alike(x.getStrokeThickness(), y.getStrokeThickness()) && x.isStrokeMM() == y.isStrokeMM()
+                    && x.getStrokeColor() == y.getStrokeColor() && x.getStrokeOpacity() == y.getStrokeOpacity()
+                    && x.getShadowOpacity() == y.getShadowOpacity() && x.getShadowColor() == y.getShadowColor()
+                    && alike(x.getShadowSpread(), y.getShadowSpread());
+        }
+        if (a instanceof RoundBorder) {
+            RoundBorder x = (RoundBorder) a;
+            RoundBorder y = (RoundBorder) b;
+            return alike(x.getStrokeThickness(), y.getStrokeThickness()) && x.isStrokeMM() == y.isStrokeMM()
+                    && x.getStrokeColor() == y.getStrokeColor() && x.getStrokeOpacity() == y.getStrokeOpacity()
+                    && x.getColor() == y.getColor() && x.getOpacity() == y.getOpacity()
+                    && x.getShadowOpacity() == y.getShadowOpacity() && x.getShadowSpread() == y.getShadowSpread();
+        }
+        if (a instanceof CSSBorder) {
+            return ((CSSBorder) a).toCSSString().equals(((CSSBorder) b).toCSSString());
+        }
+        return a.equals(b);
+    }
+
+    private static boolean alike(float a, float b) {
+        return com.codename1.util.MathUtil.compare(a, b) == 0;
     }
 
     private void paintRippleEffect(Graphics g) {

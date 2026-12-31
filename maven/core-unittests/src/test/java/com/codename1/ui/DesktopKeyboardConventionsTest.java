@@ -224,6 +224,30 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         b.released();
     }
 
+    /// A theme makes a border for each style, and a button with round corners has them in all of them.
+    @FormTest
+    void roundCornersAloneDoNotStandForTheRing() {
+        implementation.setDesktop(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        Button b = button(f, 1);
+        com.codename1.ui.plaf.Border[][] pairs = {
+                {com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2), com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2)},
+                {com.codename1.ui.plaf.RoundBorder.create().color(0xff), com.codename1.ui.plaf.RoundBorder.create().color(0xff)},
+                {new com.codename1.ui.plaf.CSSBorder("border-radius:2mm"), new com.codename1.ui.plaf.CSSBorder("border-radius:2mm")}};
+        for (com.codename1.ui.plaf.Border[] pair : pairs) {
+            b.getUnselectedStyle().setBorder(pair[0]);
+            b.getSelectedStyle().setBorder(pair[1]);
+            f.setFocused(button(f, 0));
+            f.keyPressed(KEY_TAB);
+            assertTrue(ringed(b), "nothing else shows the focus with a " + pair[0].getClass().getName());
+        }
+        b.getSelectedStyle().setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2).strokeColor(0xff0000).stroke(1, true));
+        b.getUnselectedStyle().setBorder(pairs[0][0]);
+        assertFalse(ringed(b), "the theme draws a line around it");
+    }
+
     @FormTest
     void theOrderOfTabKnowsItsEnds() {
         implementation.setDesktop(true);
