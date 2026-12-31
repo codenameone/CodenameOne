@@ -27,7 +27,9 @@ import java.util.List;
 
 /// A table for [PdfLayout]. A column with the weight 0 is as wide as its longest
 /// line, which is what numbers need, and the others share the rest of the width in
-/// proportion to their weights. Cells fill the rows left to right and wrap
+/// proportion to their weights. They keep a fifth of the width at least: where the columns
+/// with the weight 0 need more than the rest, they shrink in proportion and their text wraps.
+/// When all weights are 0 the columns fill the width in proportion to their longest lines. Cells fill the rows left to right and wrap
 /// their text, also inside a word that is wider than its column. A row that does not
 /// fit continues on the next page, and the header rows are repeated at the top of every
 /// page the table spans, never alone at the end of one. With
@@ -60,7 +62,8 @@ public final class PdfTable {
     float spaceAfter = 8;
 
     /// A table with one column per weight. A column with the weight 0 is as wide as its
-    /// longest line; the others share the rest.
+    /// longest line; the others share the rest, a fifth of the width at least, for which the columns
+    /// with the weight 0 shrink. When all weights are 0 the columns fill the width.
     public PdfTable(float... columnWeights) {
         if (columnWeights == null || columnWeights.length == 0) {
             throw new IllegalArgumentException("A table needs at least one column");
@@ -165,6 +168,7 @@ public final class PdfTable {
                 col += c.colspan;
             }
         }
+        widenForSpans(widths);
         for (int i = 0; i < weights.length; i++) {
             total += weights[i];
             fixed += widths[i];
@@ -182,6 +186,29 @@ public final class PdfTable {
             edges[i + 1] = edges[i] + w;
         }
         return edges;
+    }
+
+    /// Gives columns of the weight 0 what a cell over several of them needs beyond the widths they
+    /// have from the cells of one column. A span with a column that has a weight takes it from that one.
+    private void widenForSpans(float[] widths) {
+        for (List<Cell> row : rows()) {
+            int col = 0;
+            for (Cell c : row) {
+                float have = 0;
+                boolean measured = c.colspan > 1;
+                for (int i = col; i < col + c.colspan; i++) {
+                    have += widths[i];
+                    measured &= weights[i] == 0;
+                }
+                float missing = measured ? c.paragraph.longestLine() + 2 * padding - have : 0;
+                if (missing > 0) {
+                    for (int i = col; i < col + c.colspan; i++) {
+                        widths[i] += missing / c.colspan;
+                    }
+                }
+                col += c.colspan;
+            }
+        }
     }
 
     /// The cells grouped into rows.

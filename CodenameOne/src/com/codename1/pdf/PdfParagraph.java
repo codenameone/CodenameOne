@@ -172,13 +172,13 @@ public final class PdfParagraph {
         }
     }
 
-    /// `text` with `\n` for every end of a line and a space for any other control character,
+    /// `text` with `\n` for every end of a line, U+0085 included, and a space for any other control character,
     /// which has no glyph.
     private static String printable(String text) {
         StringBuilder out = null;
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            boolean control = c < ' ' && c != '\n' || c == 0x7f;
+            boolean control = c < ' ' && c != '\n' || c >= 0x7f && c < 0xa0;
             if (control && out == null) {
                 out = new StringBuilder(text.length()).append(text, 0, i);
             }
@@ -189,6 +189,8 @@ public final class PdfParagraph {
                 if (i + 1 == text.length() || text.charAt(i + 1) != '\n') {
                     out.append('\n');
                 }
+            } else if (c == 0x85) {
+                out.append('\n');
             } else {
                 out.append(control ? ' ' : c);
             }

@@ -102,6 +102,40 @@ class PdfDocumentTest {
     }
 
     @Test
+    void textIsMeasuredTheWayItIsDrawn() {
+        PdfFont f = PdfFont.HELVETICA;
+        assertEquals(f.getStringWidth("\u00ef", 1000), f.getStringWidth("i\u0308", 1000), 0.01f);
+        assertEquals("\u00ef", f.composed("i\u0308"));
+        // the accents of one letter that the font lacks do not keep the others apart
+        assertEquals("\u00ef \u3042\u0301 \u00e9", f.composed("i\u0308 \u3042\u0301 e\u0301"));
+        assertEquals("\u0301a", f.composed("\u0301a"));
+        assertEquals("plain", f.composed("plain"));
+    }
+
+    @Test
+    void aLongTextWithAnAccentIsComposedInOnePass() {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 400000; i++) {
+            text.append(i < 200000 ? 'a' : 'b');
+        }
+        String longText = text.append("e\u0301").toString();
+        String composed = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+                () -> PdfFont.HELVETICA.composed(longText));
+        assertEquals(400001, composed.length());
+    }
+
+    @Test
+    void controlCharactersAreSpacesAndLineEnds() throws Exception {
+        PdfDocument doc = new PdfDocument();
+        PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 40);
+        PdfParagraph p = new PdfParagraph("one\u0085two\u0090three", PdfFont.HELVETICA, 10);
+        assertEquals(2, p.lines(500).size());
+        layout.add(p);
+        layout.finish();
+        assertFalse(PdfReader.open(doc.toByteArray()).extractText(0).contains("?"));
+    }
+
+    @Test
     void lettersOfOtherScriptsStayQuestionMarksAndSymbolIsLeftAlone() throws Exception {
         assertFalse(PdfFont.HELVETICA.canDisplay('\u65e5'));
         assertFalse(PdfFont.SYMBOL.canDisplay('\u017a'));
@@ -499,6 +533,14 @@ class PdfDocumentTest {
         assertEquals(50, none[1], 0.01f);
         assertEquals(100, none[2], 0.01f);
         assertEquals(50, new PdfTable(0, 0).columnEdges(0, 100)[1], 0.01f, "without cells");
+
+        float[] span = new PdfTable(0, 0, 1).addCell(new PdfParagraph("Two columns", PdfFont.HELVETICA, 10), 2, -1)
+                .addCell("rest").columnEdges(0, 300);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("Two columns", 10) + 8, span[2], 0.2f);
+        assertEquals(span[2] / 2, span[1], 0.01f);
+        float[] allZero = new PdfTable(0, 0, 0).addCell(new PdfParagraph("aa", PdfFont.HELVETICA, 10), 2, -1)
+                .addCell("aa").columnEdges(0, 100);
+        assertEquals(50, allZero[2], 0.01f);
     }
 
     @Test

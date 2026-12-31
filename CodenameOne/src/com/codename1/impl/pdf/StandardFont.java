@@ -59,7 +59,8 @@ public final class StandardFont extends PdfFont {
     }
 
     private static final int[][] TABLES = new int[14][];
-    /// The fonts of [#more()]. A race makes the same font twice, which does no harm.
+    /// The fonts of [#more()], read and written only by [#more(int)], which is synchronized: a font
+    /// has fields that are not final, and another thread could see them before they are set.
     private static final TrueTypeFont[] MORE = new TrueTypeFont[6];
 
     /// The 256 widths, by WinAnsi code (built-in code for the symbolic
@@ -116,7 +117,10 @@ public final class StandardFont extends PdfFont {
             return null;
         }
         // Sans serif, serif and monospaced, each regular and bold.
-        int style = index / 4 * 2 + index % 2;
+        return more(index / 4 * 2 + index % 2);
+    }
+
+    private static synchronized TrueTypeFont more(int style) {
         TrueTypeFont f = MORE[style];
         if (f == null) {
             try {
@@ -151,12 +155,13 @@ public final class StandardFont extends PdfFont {
 
     @Override
     public float getStringWidth(String text, float size) {
+        String drawn = composed(text);
         int[] w = widths();
         int total = 0;
         float embedded = 0;
-        int len = text.length();
+        int len = drawn.length();
         for (int i = 0; i < len; i++) {
-            char c = text.charAt(i);
+            char c = drawn.charAt(i);
             if (needsMore(c)) {
                 embedded += more().getStringWidth(String.valueOf(c), size);
             } else {

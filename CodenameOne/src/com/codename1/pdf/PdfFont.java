@@ -120,19 +120,44 @@ public abstract class PdfFont {
     public abstract boolean canDisplay(char c);
 
     /// `text` with each letter and the accents after it as one character, where
-    /// this font has it.
-    final String composed(String text) {
-        boolean accents = false;
-        for (int i = 0; i < text.length() && !accents; i++) {
-            accents = text.charAt(i) >= 0x300 && text.charAt(i) < 0x370;
+    /// this font has it. Text is drawn and measured this way. Each letter is
+    /// decided by itself, so a part of a text comes out as it does in the whole.
+    /// Internal.
+    protected final String composed(String text) {
+        int length = text.length();
+        StringBuilder out = null;
+        int from = 0;
+        while (from < length) {
+            int end = from + 1;
+            while (end < length && isAccent(text.charAt(end))) {
+                end++;
+            }
+            char base = text.charAt(from);
+            boolean letter = end > from + 1 && !isAccent(base) && (base < 0xd800 || base > 0xdfff);
+            if (letter && out == null) {
+                out = new StringBuilder(length).append(text, 0, from);
+            }
+            if (letter) {
+                out.append(composedLetter(text.substring(from, end)));
+            } else if (out != null) {
+                out.append(text, from, end);
+            }
+            from = end;
         }
-        if (!accents) {
-            return text;
-        }
-        String one = Normalizer.normalize(text, Normalizer.Form.NFC);
+        return out == null ? text : out.toString();
+    }
+
+    private static boolean isAccent(char c) {
+        return c >= 0x300 && c < 0x370;
+    }
+
+    private String composedLetter(String letter) {
+        String one = Normalizer.normalize(letter, Normalizer.Form.NFC);
         for (int i = 0; i < one.length(); i++) {
-            if (text.indexOf(one.charAt(i)) < 0 && !canDisplay(one.charAt(i))) {
-                return text;
+            char c = one.charAt(i);
+            // the accents that are left were in the text before
+            if (!isAccent(c) && letter.indexOf(c) < 0 && !canDisplay(c)) {
+                return letter;
             }
         }
         return one;
