@@ -454,7 +454,7 @@ SoftKey, Touch, Bar, Title, Right, Native
 |The arrow image used to draw the `pullToRefresh` animation
 
 |pureTouchBool
-|Indicates the pure touch mode
+|Hides the focus, meaning the selected style, after a touch. A mouse click or a key press shows it. Defaults to `true`. With `false` the focus always shows. See <<focus-and-selected-style>>
 
 |radioOppositeSideBool
 |Indicates the radio button should be drawn on the opposite side to the text and not next to the text

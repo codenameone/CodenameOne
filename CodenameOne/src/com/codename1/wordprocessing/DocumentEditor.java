@@ -73,6 +73,17 @@ public class DocumentEditor extends Container {
     private final class EditorLayout extends Layout {
         @Override
         public void layoutContainer(Container parent) {
+            if (view.getWidth() != parent.getLayoutWidth() || view.getHeight() != parent.getLayoutHeight()) {
+                // What is in view depends on the size. Not from here: it adds and removes components.
+                com.codename1.ui.Display.getInstance().callSerially(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (isInitialized()) {
+                            syncPeers();
+                        }
+                    }
+                });
+            }
             view.setX(0);
             view.setY(0);
             view.setWidth(parent.getLayoutWidth());

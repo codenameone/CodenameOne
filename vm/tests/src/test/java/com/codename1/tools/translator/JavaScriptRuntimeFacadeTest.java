@@ -1073,6 +1073,8 @@ class JavaScriptRuntimeFacadeTest {
             calls.add("installBacksideHooks");
             return null;
         });
+        final boolean[] hold = new boolean[1];
+        final java.util.List<Runnable> held = new java.util.ArrayList<Runnable>();
         Object keyDispatch = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{keyDispatchClass}, (proxy, method, args) -> {
             String name = method.getName();
             String suffix = "";
@@ -1087,7 +1089,9 @@ class JavaScriptRuntimeFacadeTest {
                 }
             }
             calls.add(name + suffix);
-            if ("nativeCallSerially".equals(name) || "callSerially".equals(name)) {
+            if ("callSerially".equals(name) && hold[0]) {
+                held.add((Runnable) args[0]);
+            } else if ("nativeCallSerially".equals(name) || "callSerially".equals(name)) {
                 ((Runnable) args[0]).run();
             }
             if ("translateKeyCode".equals(name)) {
@@ -1105,6 +1109,20 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(calls.contains("preventDefault"));
         assertTrue(calls.contains("setLastCharCode:65"));
         assertTrue(calls.contains("keyPressed:123"));
+        assertTrue(calls.contains("setShiftKeyDown:false"));
+
+        calls.clear();
+        Object shiftTabEvent = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{eventViewClass}, (proxy, method, args) -> {
+            if ("getKeyCode".equals(method.getName())) return 9;
+            if ("getCharCode".equals(method.getName())) return 0;
+            if ("isShiftKey".equals(method.getName())) return true;
+            throw new UnsupportedOperationException(method.getName());
+        });
+        adapterClass.getMethod("handleKeyDown", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, editingState, backsideHooks, keyDispatch, shiftTabEvent, pressedKeys);
+        assertTrue(calls.indexOf("setShiftKeyDown:true") >= 0
+                && calls.indexOf("setShiftKeyDown:true") < calls.indexOf("keyPressed:123"),
+                "a key says itself that Shift is held");
 
         calls.clear();
         Object shiftEvent = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{eventViewClass}, (proxy, method, args) -> {
@@ -1115,8 +1133,25 @@ class JavaScriptRuntimeFacadeTest {
         });
         adapterClass.getMethod("handleKeyUp", backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
                 .invoke(null, backsideHooks, keyDispatch, shiftEvent, pressedKeys);
-        assertTrue(calls.contains("setShiftKeyDown:false"));
+        assertTrue(calls.indexOf("callSerially:Runnable") >= 0
+                && calls.indexOf("setShiftKeyDown:false") > calls.indexOf("callSerially:Runnable"),
+                "Shift is let go of behind the keys that were pressed with it");
         assertTrue(calls.contains("keyReleased:123"));
+
+        // It is pressed again before the event thread comes to the release.
+        calls.clear();
+        held.clear();
+        hold[0] = true;
+        adapterClass.getMethod("handleKeyUp", backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, backsideHooks, keyDispatch, shiftEvent, pressedKeys);
+        adapterClass.getMethod("handleKeyDown", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, editingState, backsideHooks, keyDispatch, shiftEvent, pressedKeys);
+        while (!held.isEmpty()) {
+            held.remove(0).run();
+        }
+        hold[0] = false;
+        assertTrue(calls.contains("setShiftKeyDown:true"));
+        assertFalse(calls.contains("setShiftKeyDown:false"), "Shift is held");
 
         calls.clear();
         adapterClass.getMethod("handleKeyPress", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass)
