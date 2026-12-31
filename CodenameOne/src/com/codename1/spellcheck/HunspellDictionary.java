@@ -670,7 +670,7 @@ public final class HunspellDictionary {
             ArrayList<Integer> next = new ArrayList<Integer>();
             for (Integer place : places) {
                 int from = place.intValue() / 2;
-                boolean had = place.intValue() % 2 == 1;
+                boolean had = place.intValue() % 2 != 0;
                 for (int i = from + Math.max(1, compoundMin); i <= n - compoundMin; i++) {
                     String p = w.substring(from, i);
                     boolean bad = withForbidden && part(p, count == 0 ? 0 : 1, true);
