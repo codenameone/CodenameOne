@@ -10457,6 +10457,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createSecurityScopedBookmark___java
     if (b64 != nil) {
         result = fromNSString(CN1_THREAD_STATE_PASS_ARG b64);
     }
+    CN1_KEEP_ALIVE(path); // p is the string it caches
     POOL_END();
     return result;
 }
@@ -10496,6 +10497,7 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_resolveSecurityScopedBookmark___jav
             }
         }
         CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(bookmark); // its cached string is read above
         if (answer != nil) {
             result = fromNSString(CN1_THREAD_STATE_PASS_ARG answer);
         }
