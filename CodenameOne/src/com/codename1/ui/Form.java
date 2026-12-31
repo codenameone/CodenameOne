@@ -3856,10 +3856,7 @@ public class Form extends Container implements TopLevelContainer {
     @Override
     void setFocusedInternal(Component focused) {
         this.focused = focused;
-        // Not for null: what is taken away may be on its way to being replaced.
-        if (focused != null) {
-            focusRing.follow(focused);
-        }
+        focusRing.follow(focused);
     }
 
     /// This method changes the cmp state to be focused/unfocused and fires the

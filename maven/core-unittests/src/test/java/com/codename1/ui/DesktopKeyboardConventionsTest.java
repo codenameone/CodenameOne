@@ -173,6 +173,36 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         assertTrue(ringed(instead));
     }
 
+    /// Everything is taken away and made anew, and what was there goes on to another form.
+    @FormTest
+    void theRingOutlivesWhatHadTheFocusAndStaysWithTheKeyboard() {
+        implementation.setDesktop(true);
+        implementation.setMultiWindowSupported(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        f.setFocused(button(f, 0));
+        f.keyPressed(KEY_TAB);
+        Button moved = button(f, 1);
+        assertTrue(ringed(moved));
+        f.getContentPane().removeAll();
+        Button anew = new Button("Anew");
+        f.add(anew);
+        f.revalidate();
+        DisplayTest.flushEdt();
+        f.setFocused(anew);
+        assertTrue(ringed(anew), "nobody has touched a pointer");
+
+        Window w = new Window("Other", new BoxLayout(BoxLayout.Y_AXIS));
+        w.add(moved);
+        w.setSize(new Dimension(300, 300));
+        w.show();
+        DisplayTest.flushEdt();
+        w.setFocused(moved);
+        assertFalse(ringed(moved), "no key brought the focus here");
+        w.dispose();
+    }
+
     @FormTest
     void theRingOfAWindowIsWhereAListenerSentTheFocus() {
         implementation.setDesktop(true);

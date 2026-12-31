@@ -308,7 +308,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
         return !e.defaultPrevented; } };
     return el;
   }
-  const semantic = { on: null, within: { id: 'button' }, getAttribute: () => semantic.on,
+  const semantic = { on: null, within: element('button'), getAttribute: () => semantic.on,
     contains: el => el === semantic.within || semantic.actions.includes(el), actions: [], querySelectorAll: () => semantic.actions,
     querySelector: () => semantic.only, parentNode: { insertBefore(el, before) { semantic.exitBefore = before; } } };
   const page = { activeElement: null, body: { id: 'body' }, getElementById: id => id === 'cn1-accessibility-tree' ? semantic : id === 'cn1-tab-exit' ? null : screen,
@@ -324,7 +324,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
     stopImmediatePropagation() { this.stopped = true; }
   }
   const answers = {};
-  const fields = { fieldSwitch: null, nativeSelectionElement: () => null, resolveHostRef: value => value,
+  const fields = { fieldSwitch: null, beforeActions: null, nativeSelectionElement: () => null, resolveHostRef: value => value,
     hostBridge: { register(name, fn) { answers[name] = fn; } },
     global: { document: page, KeyboardEvent: InputEvent, Event: InputEvent, navigator: { platform: 'MacIntel' }, clearTimeout() {},
       setTimeout(fn) { timers.push(fn); return timers.length; }, addEventListener(type, fn) { windowListeners[type] = fn; } } };
@@ -374,7 +374,9 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
   assert.equal(tabFrom('last', semantic.within, false), 'browser,delete,true');
   assert.equal(tabFrom('last', semantic.actions[0], false), 'browser,delete,false');
   assert.equal(tabFrom('last', semantic.actions[1], true), 'browser,archive,false');
+  assert.equal(tabFrom('last', semantic.actions[0], true), 'browser,button,true', 'back to where they were entered from');
   assert.equal(tabFrom('last', semantic.actions[1], false), 'browser,cn1-tab-exit,false');
+  assert.equal(tabFrom('last', semantic.actions[0], true), 'browser,delete,false', 'the browser knows when they were entered from outside');
   semantic.actions = [];
   page.activeElement = null;
   semantic.on = null;

@@ -28,8 +28,17 @@ package com.codename1.ui;
 final class FocusRing {
     private Component at;
 
-    /// Shows the ring for the component that has the focus now, or nowhere for null.
+    /// Whether the keyboard is in use. The focus is nowhere for a moment when what had it is taken
+    /// away, and the ring is there again with the next component that gets it.
+    private boolean on;
+
+    /// Shows the ring for the component that has the focus now, or stops showing it for null.
     void show(Component focused) {
+        on = focused != null;
+        move(focused);
+    }
+
+    private void move(Component focused) {
         Component to = focused;
         if (focused != null) {
             // What is made of several components and acts as one is seen as one.
@@ -47,10 +56,10 @@ final class FocusRing {
         }
     }
 
-    /// The focus moved by other means than Tab, such as an arrow key.
+    /// The focus moved by other means than Tab, such as an arrow key, or is nowhere for null.
     void follow(Component focused) {
-        if (at != null) {
-            show(focused);
+        if (on) {
+            move(focused);
         }
     }
 

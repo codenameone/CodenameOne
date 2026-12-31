@@ -56,6 +56,9 @@ public final class JavaScriptKeyboardInteractionAdapter {
         return !editing && (event.getKeyCode() == 9 || event.getKeyCode() == 11);
     }
 
+    /** How many keys were pressed while Shift was held, Shift itself among them. */
+    private static int pressesWithShift;
+
     public static void handleKeyDown(final EditingState editingState, final BacksideHooks hooks, final KeyDispatch dispatch, final KeyEventView event) {
         if (shouldPreventDefaultOnKeyDown(editingState.isEditing(), event)) {
             dispatch.preventDefault();
@@ -66,7 +69,11 @@ public final class JavaScriptKeyboardInteractionAdapter {
             public void run() {
                 // Every key says whether Shift is held: a key sent by a tool, or one whose Shift was
                 // pressed while another window had the keyboard, comes without a Shift of its own.
-                dispatch.setShiftKeyDown(event.getKeyCode() == 16 || event.isShiftKey());
+                boolean shift = event.getKeyCode() == 16 || event.isShiftKey();
+                if (shift) {
+                    pressesWithShift++;
+                }
+                dispatch.setShiftKeyDown(shift);
                 if (event.getCharCode() != 0) {
                     dispatch.setLastCharCode(event.getCharCode());
                 }
@@ -81,6 +88,7 @@ public final class JavaScriptKeyboardInteractionAdapter {
             @Override
             public void run() {
                 if (event.getKeyCode() == 16) {
+                    final int before = pressesWithShift;
                     // Behind the keys that were pressed with it, which may still be waiting for the
                     // event thread: a quick Shift-Tab went forward. The first turn may belong to the
                     // cycle that has not looked at those keys yet, the one after it cannot.
@@ -90,7 +98,10 @@ public final class JavaScriptKeyboardInteractionAdapter {
                             dispatch.callSerially(new Runnable() {
                                 @Override
                                 public void run() {
-                                    dispatch.setShiftKeyDown(false);
+                                    // Unless it is down again by now.
+                                    if (before == pressesWithShift) {
+                                        dispatch.setShiftKeyDown(false);
+                                    }
                                 }
                             });
                         }

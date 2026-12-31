@@ -1013,11 +1013,10 @@ public class Window extends Container implements TopLevelContainer {
             this.focused.setFocus(false);
         }
         this.focused = focused;
-        // Not for null: what is taken away may be on its way to being replaced.
         if (focused != null) {
             focused.setFocus(true);
-            focusRing.follow(focused);
         }
+        focusRing.follow(focused);
     }
 
     /// {@inheritDoc}

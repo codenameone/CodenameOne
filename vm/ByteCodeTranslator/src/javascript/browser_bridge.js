@@ -2621,6 +2621,9 @@
         && (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas' || tree.contains(el)));
   }
 
+  // The component from which Tab went on to the buttons for further actions.
+  var beforeActions = null;
+
   // Whether the browser takes this Tab: at the ends of the framework's order, which it leaves
   // for what is around the app, and among the buttons for further actions, which are no components
   // and come after all of them.
@@ -2643,12 +2646,19 @@
       if (order !== 'only' && order !== (back ? 'first' : 'last')) return false;
       if (!back && buttons.length) {
         event.preventDefault();
+        beforeActions = tree.contains(el) ? el : null;
         buttons[0].focus({ preventScroll: true });
         return true;
       }
+    } else if (back && at === 0 && beforeActions && tree.contains(beforeActions)) {
+      // The framework has its focus there still, and the elements need not lie in its order.
+      event.preventDefault();
+      beforeActions.focus({ preventScroll: true });
+      return true;
     } else if (back || at < buttons.length - 1) {
       return true;
     }
+    beforeActions = null;
     // The browser goes on from where the focus is, so that has to be the edge of the app.
     var exit = doc.getElementById('cn1-tab-exit');
     if (!exit) {
