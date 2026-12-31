@@ -568,6 +568,36 @@ class PdfDocumentTest {
     }
 
     @Test
+    void anEndOfALineInTwoRunsIsOne() {
+        PdfFont f = PdfFont.HELVETICA;
+        assertEquals(2, new PdfParagraph("one\r", f, 10).append("\ntwo", f, 10).lines(400).size());
+        assertEquals(2, new PdfParagraph("one\r", f, 10).append("", f, 10)
+                .appendLink("\ntwo", "https://example.com", f, 10, 0).lines(400).size());
+        assertEquals(3, new PdfParagraph("one\r", f, 10).append("\n\ntwo", f, 10).lines(400).size());
+        assertEquals(3, new PdfParagraph("one\n", f, 10).append("\ntwo", f, 10).lines(400).size());
+    }
+
+    @Test
+    void aTableThatExactlyFitsStaysOnThePage() {
+        for (int mode = 0; mode < 3; mode++) {
+            for (int rows = 1; rows <= 30; rows++) {
+                for (float size = 7; size < 13; size += 0.7f) {
+                    PdfDocument doc = new PdfDocument();
+                    PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+                    PdfTable t = new PdfTable(1, 1).setSpaceAfter(0).setKeepTogether(mode == 1)
+                            .setKeepRowsTogether(mode == 2).setFont(PdfFont.HELVETICA, size);
+                    for (int r = 0; r < rows; r++) {
+                        t.addCell("a").addCell("b");
+                    }
+                    layout.addSpace(layout.getRemainingHeight() - layout.getHeight(t));
+                    layout.add(t);
+                    assertEquals(1, doc.getPageCount(), mode + " with " + rows + " rows of " + size);
+                }
+            }
+        }
+    }
+
+    @Test
     void tableRejectsWeightsThatAreNotPositive() {
         assertThrows(IllegalArgumentException.class, () -> new PdfTable(1f, Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> new PdfTable(1f, -1f));

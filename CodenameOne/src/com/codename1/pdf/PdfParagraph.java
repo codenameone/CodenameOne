@@ -77,6 +77,7 @@ public final class PdfParagraph {
     float spaceBefore;
     float spaceAfter = 6;
     float indent;
+    private boolean endsWithReturn;
 
     /// An empty paragraph; add text with the `append` methods.
     public PdfParagraph() {
@@ -94,13 +95,23 @@ public final class PdfParagraph {
 
     /// Adds text in color `rgb` (`0xRRGGBB`).
     public PdfParagraph append(String text, PdfFont font, float size, int rgb) {
-        runs.add(new Run(text, font, size, rgb, null));
-        return this;
+        return add(text, font, size, rgb, null);
     }
 
     /// Adds text that opens `uri` when clicked, in color `rgb`.
     public PdfParagraph appendLink(String text, String uri, PdfFont font, float size, int rgb) {
-        runs.add(new Run(text, font, size, rgb, uri));
+        return add(text, font, size, rgb, uri);
+    }
+
+    private PdfParagraph add(String text, PdfFont font, float size, int rgb, String uri) {
+        String rest = text;
+        if (text != null && text.length() > 0) {
+            if (endsWithReturn && text.charAt(0) == '\n') {
+                rest = text.substring(1);       // CR and LF are one end of a line, also in two runs
+            }
+            endsWithReturn = text.charAt(text.length() - 1) == '\r';
+        }
+        runs.add(new Run(rest, font, size, rgb, uri));
         return this;
     }
 

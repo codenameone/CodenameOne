@@ -66,6 +66,10 @@ public final class PdfLayout {
     /// Images are placed against the right margin.
     public static final int ALIGN_RIGHT = 2;
 
+    /// What a height may exceed its room by, in points: the sums of line heights are rounded, each in its own
+    /// order, and what fits exactly must not move to another page for that.
+    private static final float ROUNDING = 0.05f;
+
     private final PdfDocument document;
     private final PdfPageSize size;
     private float top;
@@ -166,7 +170,7 @@ public final class PdfLayout {
 
     private void ensure(float height) {
         getCurrentPage();
-        if (y + height > limit() && y > top) {
+        if (y + height > limit() + ROUNDING && y > top) {
             newPage();
         }
     }
@@ -247,7 +251,7 @@ public final class PdfLayout {
         List<List<PdfTable.Cell>> rows = table.rows();
         int headers = Math.min(table.headerRows, rows.size());
         float whole = table.together ? getHeight(table) : 0;
-        if (whole > limit() - y && whole <= limit() - top
+        if (whole > limit() - y + ROUNDING && whole <= limit() - top + ROUNDING
                 || headers < rows.size() && !startFits(table, rows, headers, colX)) {
             newPage();
         }
@@ -284,7 +288,7 @@ public final class PdfLayout {
         }
         List<PdfTable.Cell> first = rows.get(headers);
         float whole = rowHeight(table, first, colX);
-        if (table.rowsTogether && height + whole <= limit() - top) {
+        if (table.rowsTogether && height + whole <= limit() - top + ROUNDING) {
             height += whole;
         } else {
             float line = 0;
@@ -296,7 +300,7 @@ public final class PdfLayout {
             }
             height += line + 2 * table.padding;
         }
-        return height <= limit() - y || height > limit() - top;
+        return height <= limit() - y + ROUNDING || height > limit() - top + ROUNDING;
     }
 
     /// Draws one row, across pages as needed; answers the total height of
@@ -328,12 +332,12 @@ public final class PdfLayout {
                 whole = Math.max(whole, h + 2 * pad);
             }
             // On a page that has only the header it gets no more room by moving on.
-            if (whole > limit() - y && whole <= limit() - top - headerHeight) {
+            if (whole > limit() - y + ROUNDING && whole <= limit() - top - headerHeight + ROUNDING) {
                 continueOnNewPage(table, headerRows, colX);
             }
         }
         while (true) {
-            float avail = limit() - y - 2 * pad;
+            float avail = limit() - y - 2 * pad + ROUNDING;
             float firstLine = 0;
             for (int i = 0; i < n; i++) {
                 if (next[i] < lines.get(i).size()) {
@@ -342,7 +346,7 @@ public final class PdfLayout {
             }
             if (firstLine > avail && y > top) {
                 continueOnNewPage(table, headerRows, colX);
-                avail = limit() - y - 2 * pad;
+                avail = limit() - y - 2 * pad + ROUNDING;
             }
             float rowHeight = 0;
             int[] end = new int[n];
