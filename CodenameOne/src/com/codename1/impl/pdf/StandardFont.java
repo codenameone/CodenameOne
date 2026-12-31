@@ -26,8 +26,7 @@ import com.codename1.pdf.PdfFont;
 import java.io.IOException;
 
 /// One of the 14 standard fonts, drawn in WinAnsiEncoding (Symbol and
-/// ZapfDingbats in their built-in encodings). The European letters that this
-/// encoding lacks come from [#more()], a font that is embedded for them.
+/// ZapfDingbats in their built-in encodings).
 @com.codename1.impl.SharedWithBackend
 public final class StandardFont extends PdfFont {
     /// Unicode of WinAnsiEncoding codes 0x80 to 0x9F; 0 where undefined.
@@ -59,9 +58,6 @@ public final class StandardFont extends PdfFont {
     }
 
     private static final int[][] TABLES = new int[14][];
-    /// The fonts of [#more()], read and written only by [#more(int)], which is synchronized: a font
-    /// has fields that are not final, and another thread could see them before they are set.
-    private static final TrueTypeFont[] MORE = new TrueTypeFont[6];
 
     /// The 256 widths, by WinAnsi code (built-in code for the symbolic
     /// fonts), of standard font `index`. Benign race: every thread
@@ -111,38 +107,6 @@ public final class StandardFont extends PdfFont {
         return -1;
     }
 
-    /// The font with the letters this one lacks, null for the symbolic fonts.
-    public PdfFont more() {
-        if (isSymbolic()) {
-            return null;
-        }
-        // Sans serif, serif and monospaced, each regular and bold.
-        return more(index / 4 * 2 + index % 2);
-    }
-
-    private static synchronized TrueTypeFont more(int style) {
-        TrueTypeFont f = MORE[style];
-        if (f == null) {
-            try {
-                f = new TrueTypeFont(PackedData.unpack(EuropeanFontData.chunks(style), EuropeanFontData.length(style)));
-            } catch (IOException err) {
-                throw new IllegalStateException("The font of the framework cannot be read: " + err.getMessage(), err);
-            }
-            MORE[style] = f;
-        }
-        return f;
-    }
-
-    /// True when `c` is drawn with [#more()].
-    public boolean needsMore(char c) {
-        return code(c) < 0 && !isSymbolic() && more().canDisplay(c);
-    }
-
-    /// How far the letters of [#more()], which are upright, lean in this font.
-    public float getSlant() {
-        return index % 4 < 2 || isSymbolic() ? 0 : index / 4 == 1 ? 0.27f : 0.21f;
-    }
-
     private int codeOrFallback(char c) {
         int code = code(c);
         return code >= 0 ? code : (isSymbolic() ? 0x20 : '?');
@@ -158,17 +122,11 @@ public final class StandardFont extends PdfFont {
         String drawn = composed(text);
         int[] w = widths();
         int total = 0;
-        float embedded = 0;
         int len = drawn.length();
         for (int i = 0; i < len; i++) {
-            char c = drawn.charAt(i);
-            if (needsMore(c)) {
-                embedded += more().getStringWidth(String.valueOf(c), size);
-            } else {
-                total += w[codeOrFallback(c)];
-            }
+            total += w[codeOrFallback(drawn.charAt(i))];
         }
-        return total * size / 1000f + embedded;
+        return total * size / 1000f;
     }
 
     @Override
@@ -183,7 +141,7 @@ public final class StandardFont extends PdfFont {
 
     @Override
     public boolean canDisplay(char c) {
-        return code(c) >= 0 || needsMore(c);
+        return code(c) >= 0;
     }
 
     @Override

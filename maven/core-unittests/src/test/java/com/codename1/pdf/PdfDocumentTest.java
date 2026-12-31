@@ -56,44 +56,11 @@ class PdfDocumentTest {
         }
     }
 
-    /// Polish, Greek, Russian, a French amount with its narrow space, a minus sign.
-    private static final String EUROPEAN = "Zo\u00eb \u0141uk, \u0141\u00f3d\u017a, \u0391\u03b8\u03ae\u03bd\u03b1, "
-            + "\u041a\u0438\u0457\u0432, 1\u202f234,50 \u20ac, \u22125";
-
-    @Test
-    void standardFontsWriteEuropeanLanguages() throws Exception {
-        PdfFont[] fonts = {PdfFont.HELVETICA, PdfFont.HELVETICA_BOLD, PdfFont.HELVETICA_OBLIQUE,
-            PdfFont.TIMES_ROMAN, PdfFont.TIMES_BOLD_ITALIC, PdfFont.COURIER, PdfFont.COURIER_BOLD};
-        for (PdfFont font : fonts) {
-            for (int i = 0; i < EUROPEAN.length(); i++) {
-                assertTrue(font.canDisplay(EUROPEAN.charAt(i)), font.getName() + " " + i);
-            }
-            PdfDocument doc = new PdfDocument();
-            doc.addPage(PdfPageSize.A4).getCanvas().setFont(font, 12).drawText(EUROPEAN, 40, 40);
-            String read = PdfReader.open(doc.toByteArray()).extractText(0).replace('\u00a0', ' ').trim();
-            assertEquals(EUROPEAN.replace('\u202f', ' '), read, font.getName());
-        }
-        assertEquals(PdfFont.COURIER.getStringWidth("Lodz", 10), PdfFont.COURIER.getStringWidth("\u0141\u00f3d\u017a", 10), 0.01);
-        assertEquals(PdfFont.HELVETICA.getStringWidth("z", 1000), PdfFont.HELVETICA.getStringWidth("\u017a", 1000), 1);
-    }
-
-    /// Skolt Sami, Livonian, Azerbaijani, Vietnamese, Romanian.
-    private static final String LATIN = "\u01e8\u01e5\u01ef\u0292 \u022f\u0231\u022d \u018f\u0259 \u1ec7\u01b0\u1edf \u0219\u021b";
-
-    @Test
-    void everyLatinLetterIsBuiltIn() throws Exception {
-        for (PdfFont font : new PdfFont[] {PdfFont.HELVETICA, PdfFont.TIMES_BOLD, PdfFont.COURIER}) {
-            PdfDocument doc = new PdfDocument();
-            doc.addPage(PdfPageSize.A4).getCanvas().setFont(font, 12).drawText(LATIN, 40, 40);
-            assertEquals(LATIN, PdfReader.open(doc.toByteArray()).extractText(0).trim(), font.getName());
-        }
-    }
-
     @Test
     void aLetterAndItsAccentAreDrawnAsOne() throws Exception {
         PdfDocument doc = new PdfDocument();
-        doc.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA, 12).drawText("Zoe\u0308 Lo\u0301dz\u0301", 40, 40);
-        assertEquals("Zo\u00eb L\u00f3d\u017a", PdfReader.open(doc.toByteArray()).extractText(0).trim());
+        doc.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA, 12).drawText("Zoe\u0308 Lo\u0301dz", 40, 40);
+        assertEquals("Zo\u00eb L\u00f3dz", PdfReader.open(doc.toByteArray()).extractText(0).trim());
         PdfDocument laidOut = new PdfDocument();
         PdfLayout layout = new PdfLayout(laidOut, PdfPageSize.A4, 40);
         layout.add(new PdfParagraph("Zoe\u0308", PdfFont.HELVETICA, 12));
@@ -136,42 +103,12 @@ class PdfDocumentTest {
     }
 
     @Test
-    void lettersOfOtherScriptsStayQuestionMarksAndSymbolIsLeftAlone() throws Exception {
+    void lettersTheFontLacksAreQuestionMarks() throws Exception {
         assertFalse(PdfFont.HELVETICA.canDisplay('\u65e5'));
-        assertFalse(PdfFont.SYMBOL.canDisplay('\u017a'));
+        assertFalse(PdfFont.HELVETICA.canDisplay('\u017a'));
         PdfDocument doc = new PdfDocument();
-        doc.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA, 12).drawText("a\u65e5b\u2011c", 40, 40);
-        assertEquals("a?b-c", PdfReader.open(doc.toByteArray()).extractText(0).trim());
-    }
-
-    @Test
-    void embeddedLettersLeanInAnObliqueFontAndOnlyWhenUsed() throws Exception {
-        PdfDocument plain = new PdfDocument().setCompress(false);
-        plain.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA_OBLIQUE, 12).drawText("1\u202f234 \u20ac", 40, 40);
-        assertFalse(new String(plain.toByteArray(), StandardCharsets.ISO_8859_1).contains("FontFile2"));
-        PdfDocument doc = new PdfDocument().setCompress(false);
-        doc.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA_OBLIQUE, 12).drawText("a\u0141b", 40, 40);
-        String file = new String(doc.toByteArray(), StandardCharsets.ISO_8859_1);
-        assertTrue(file.contains("FontFile2"));
-        assertTrue(file.contains("1 0 0.21 -1 "), file.substring(0, 900));
-        assertTrue(file.contains("1 0 0 -1 40 40 Tm (a) Tj"), file.substring(0, 900));
-    }
-
-    @Test
-    void europeanLettersWrapWithTheirParagraph() throws Exception {
-        PdfDocument doc = new PdfDocument();
-        PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 200);
-        StringBuilder text = new StringBuilder();
-        for (int i = 0; i < 40; i++) {
-            text.append("\u017c\u00f3\u0142w").append(i).append(' ');
-        }
-        layout.add(new PdfParagraph(text.toString().trim(), PdfFont.TIMES_ROMAN, 12)
-                .setAlignment(PdfParagraph.ALIGN_JUSTIFY));
-        layout.finish();
-        String read = PdfReader.open(doc.toByteArray()).extractText(0);
-        for (int i = 0; i < 40; i++) {
-            assertTrue(read.contains("\u017c\u00f3\u0142w" + i), read);
-        }
+        doc.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA, 12).drawText("a\u65e5b\u2011c 1\u202f234", 40, 40);
+        assertEquals("a?b-c 1 234", PdfReader.open(doc.toByteArray()).extractText(0).replace('\u00a0', ' ').trim());
     }
 
     @Test

@@ -41,17 +41,15 @@ public abstract class FontState {
     /// Appends the logical-order `text` as a `Tj` operand; with `rtl`, as
     /// a right-to-left run: reversed, with mirrored characters swapped.
     public void showText(StringBuilder content, String text, boolean rtl) {
-        showText(content, rtl ? reversed(text) : text);
-    }
-
-    /// The right-to-left run `text` from left to right, with mirrored characters
-    /// swapped.
-    public static String reversed(String text) {
+        if (!rtl) {
+            showText(content, text);
+            return;
+        }
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = text.length() - 1; i >= 0; i--) {
             sb.append(Bidi.mirror(text.charAt(i)));
         }
-        return sb.toString();
+        showText(content, sb.toString());
     }
 
     /// Writes the font dictionary as object [#objectNumber] and anything

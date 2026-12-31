@@ -32,22 +32,20 @@ import java.text.Normalizer;
 ///
 /// The 14 standard PDF fonts ([#HELVETICA], [#TIMES_ROMAN], [#COURIER] and
 /// their styles, plus [#SYMBOL] and [#ZAPF_DINGBATS]) are built into every
-/// reader. They write every language in Latin letters, from Sami and Livonian
-/// to Vietnamese, and Greek and Cyrillic: the letters that the readers' fonts
-/// lack, such as the first one of the city of Lodz in Polish, are embedded in
-/// the file. A letter and an accent that is a character of its own, as in text
-/// from a Mac, are drawn as the one letter. There is no font to add for any of
-/// them. A character of another script is drawn as `?`, and
-/// [#canDisplay(char)] tells. For those, load a TrueType font with
-/// [#loadTrueType(byte[])]: only the glyphs a document uses are embedded.
+/// reader and add nothing to the file, but they cover only the Western
+/// European characters of WinAnsiEncoding; any other character is drawn as
+/// `?`, and [#canDisplay(char)] tells. For any other text, load a TrueType
+/// font with [#loadTrueType(byte[])]: only the glyphs a document uses are
+/// embedded. A letter and an accent that is a character of its own, as in text
+/// from a Mac, are drawn as the one letter where the font has it.
 ///
 /// ```java
 /// PdfDocument doc = new PdfDocument();
 /// PdfCanvas canvas = doc.addPage(PdfPageSize.A4).getCanvas();
-/// canvas.setFont(PdfFont.HELVETICA, 12).drawText("Total", 72, 72);
-/// PdfFont japanese = PdfFont.loadTrueType(Util.readInputStream(
-///         CN.getResourceAsStream("/NotoSansJP-Regular.ttf")));
-/// canvas.setFont(japanese, 12).drawText("\u5408\u8a08", 72, 90);
+/// PdfFont body = PdfFont.loadTrueType(Util.readInputStream(
+///         CN.getResourceAsStream("/NotoSans-Regular.ttf")));
+/// canvas.setFont(body, 12);
+/// canvas.drawText("Grusse, Jalapeno", 72, 72);
 /// ```
 ///
 /// A font object holds no per-document state and may be shared by any
