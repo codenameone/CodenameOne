@@ -1032,7 +1032,10 @@ public class SettingsPanel extends Container {
                     Display.getInstance().callSerially(new Runnable() {
                         @Override
                         public void run() {
-                            commit();
+                            // a value the application set meanwhile is the later one
+                            if (String.valueOf(setting.get()).equals(shown)) {
+                                commit();
+                            }
                         }
                     });
                 }

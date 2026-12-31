@@ -438,7 +438,10 @@ public final class LatexSyntax implements SyntaxHighlighter {
         int start = from + 1;
         for (int i = start; i < to; i++) {
             char c = text.charAt(i);
-            if (c == '{') {
+            if (c == '\\') {
+                // an escaped brace groups nothing
+                i++;
+            } else if (c == '{') {
                 depth++;
             } else if (c == '}') {
                 depth--;

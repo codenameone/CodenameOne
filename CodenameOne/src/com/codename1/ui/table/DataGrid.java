@@ -789,6 +789,44 @@ public class DataGrid extends ScrollSurface {
         repaint();
     }
 
+    // The selected cells go with their columns when one moves. Columns that no longer stand side
+    // by side are no rectangle, and the selection is then of the column the keyboard is on.
+    private void selectionFollows(int first, int last, int from, int to) {
+        int lo = Integer.MAX_VALUE;
+        int hi = -1;
+        for (int c = first; c <= last; c++) {
+            int at = movedColumn(c, from, to);
+            lo = Math.min(lo, at);
+            hi = Math.max(hi, at);
+        }
+        boolean forward = anchorColumn <= leadColumn;
+        if (hi - lo == last - first) {
+            if (first == last) {
+                anchorColumn = lo;
+                leadColumn = lo;
+            } else {
+                anchorColumn = forward ? lo : hi;
+                leadColumn = forward ? hi : lo;
+            }
+            return;
+        }
+        leadColumn = movedColumn(leadColumn, from, to);
+        anchorColumn = leadColumn;
+        selectedAll = false;
+        selectionListeners.fireSelectionEvent(lead, lead);
+    }
+
+    // Where a visible column is once the one at `from` was moved to `to`.
+    private static int movedColumn(int column, int from, int to) {
+        if (column == from) {
+            return to;
+        }
+        if (from < column && column <= to) {
+            return column - 1;
+        }
+        return to <= column && column < from ? column + 1 : column;
+    }
+
     private void dropMissing() {
         for (int i = sortColumns.size() - 1; i >= 0; i--) {
             if (!columns.contains(sortColumns.get(i))) {
@@ -2705,7 +2743,8 @@ public class DataGrid extends ScrollSurface {
             if (top < oy) {
                 oy = top;
             } else if (top + rh > oy + bh) {
-                oy = top + rh - bh;
+                // a row taller than the body shows from its top
+                oy = Math.min(top, top + rh - bh);
             }
         }
         if (column >= frozenCount && column < vis.length) {
@@ -3105,9 +3144,10 @@ public class DataGrid extends ScrollSurface {
         if (gesture == GESTURE_MOVE && committed && moveTarget >= 0 && moveTarget != dragColumn) {
             GridColumn moving = vis[dragColumn];
             GridColumn target = vis[moveTarget];
+            int[] sel = getSelectedColumnRange();
             moveColumn(columns.indexOf(moving), columns.indexOf(target));
-            if (leadColumn == dragColumn) {
-                leadColumn = moveTarget;
+            if (sel != null) {
+                selectionFollows(sel[0], sel[1], dragColumn, moveTarget);
             }
         } else if (gesture == GESTURE_RESIZE && committed && dragColumn >= 0) {
             // The width is kept in millimetres, like one that was set, and the

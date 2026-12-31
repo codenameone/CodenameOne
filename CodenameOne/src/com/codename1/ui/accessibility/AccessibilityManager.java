@@ -40,6 +40,7 @@ import com.codename1.ui.Tabs;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.TextHolder;
+import com.codename1.ui.TextInputClient;
 import com.codename1.ui.TopLevelContainer;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.table.Table;
@@ -871,14 +872,28 @@ public final class AccessibilityManager {
         List<BuildNode> before = modalLayer;
         resolveComponentInto(component, destination);
         // the last one met is the one on top: a layer paints over the components before it.
-        // A layer met inside this one is over it, and stays, unless this one's node took its place.
+        // A layer met inside this one is over it, and stays, unless this one's node took its place:
+        // merged into one, they are the layer together, whichever of them is modal.
         // Asked only of what produced nodes, so a hidden component is not given semantics.
-        if (destination.size() > start && (modalLayer == before //NOPMD CompareObjectsWithEquals
-                || component.getSemantics().getGrouping() == AccessibilityGrouping.MERGE_DESCENDANTS)
-                && component != buildingRoot //NOPMD CompareObjectsWithEquals
-                && component.getSemantics().isModal()) {
-            modalLayer = new ArrayList<BuildNode>(destination.subList(start, destination.size()));
+        List<BuildNode> made = destination.subList(start, destination.size());
+        boolean met = modalLayer != before; //NOPMD CompareObjectsWithEquals
+        boolean gone = met && !holds(made, modalLayer.get(0));
+        if (component == buildingRoot) { //NOPMD CompareObjectsWithEquals
+            if (gone) {
+                modalLayer = before;
+            }
+        } else if (gone && !made.isEmpty() || !met && !made.isEmpty() && component.getSemantics().isModal()) {
+            modalLayer = new ArrayList<BuildNode>(made);
         }
+    }
+
+    private static boolean holds(List<BuildNode> nodes, BuildNode node) {
+        for (BuildNode n : nodes) {
+            if (n == node || holds(n.children, node)) { //NOPMD CompareObjectsWithEquals
+                return true;
+            }
+        }
+        return false;
     }
 
     private void resolveComponentInto(Component component, List<BuildNode> destination) {
@@ -1509,6 +1524,12 @@ public final class AccessibilityManager {
     }
 
     private void applyInferredTextStates(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        // a field that is drawn says what is typed in it as it does to the keyboard; what the
+        // application said of it stands
+        if (builder.obscured == null && component instanceof TextInputClient
+                && (((TextInputClient) component).getConfig().getConstraint() & TextArea.PASSWORD) != 0) {
+            builder.obscured = Boolean.TRUE;
+        }
         if (isDrawnField(component, builder)) {
             // read as a field is, by its name and then what is typed in it
             String content = ((TextHolder) component).getText();

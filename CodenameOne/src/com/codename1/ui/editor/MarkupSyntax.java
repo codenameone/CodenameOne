@@ -401,13 +401,13 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             } else {
                 tableCols = -1;
             }
-            boolean alone = t.length() == 0 || t.startsWith("|") || headingLevel(t, '#') > 0 || allOf(t, '*');
+            boolean alone = t.length() == 0 || t.startsWith("|") || headingLevel(t, '#') > 0 || isRule(l, t);
             if (alone || isListItem(t) || t.startsWith(">") && i > from && !lines.get(i - 1).trim().startsWith(">")) {
                 markdownParagraph(lines, from, i, out);
                 from = i;
             }
             if (alone) {
-                if (!allOf(t, '*')) {
+                if (!isRule(l, t)) {
                     markdownParagraph(lines, i, i + 1, out);
                 }
                 from = i + 1;
@@ -473,6 +473,30 @@ public final class MarkupSyntax implements SyntaxHighlighter {
     }
 
     // Whether a line starts an item of a list, which is a paragraph of its own.
+    // The line under a heading, or one across the page: it ends the paragraph above it.
+    private static boolean isRule(String line, String t) {
+        if (t.length() == 0 || line.startsWith("    ") || line.startsWith("\t")) {
+            return false;
+        }
+        char mark = t.charAt(0);
+        if (mark == '=' || mark == '-' && allOf(t, mark)) {
+            return allOf(t, mark);
+        }
+        if (mark != '-' && mark != '_' && mark != '*') {
+            return false;
+        }
+        int marks = 0;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (c == mark) {
+                marks++;
+            } else if (c != ' ' && c != '\t') {
+                return false;
+            }
+        }
+        return marks > 2;
+    }
+
     private static boolean isListItem(String t) {
         int i = 0;
         while (i < t.length() && "*-+.".indexOf(t.charAt(i)) >= 0) {
@@ -599,6 +623,8 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         for (String a : BUILTIN_ATTRIBUTES) {
             attrs.add(a);
         }
+        // what the attributes set so far stand for, in the titles after them
+        Map<String, String> values = new HashMap<String, String>();
         // the ids sections are given from their titles, as Asciidoctor makes them
         boolean ids = true;
         String prefix = "_";
@@ -628,7 +654,12 @@ public final class MarkupSyntax implements SyntaxHighlighter {
                 name = name.startsWith("!") ? name.substring(1) : name;
                 name = name.endsWith("!") ? name.substring(0, name.length() - 1) : name;
                 attrs.add(name);
-                String value = t.substring(t.indexOf(':', 1) + 1).trim();
+                String value = withAttributes(t.substring(t.indexOf(':', 1) + 1).trim(), values);
+                if (unset) {
+                    values.remove(name);
+                } else {
+                    values.put(name, value);
+                }
                 if ("sectids".equals(name)) {
                     ids = !unset;
                 } else if ("idprefix".equals(name)) {
@@ -657,6 +688,8 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             if (level > 0) {
                 String title = t.substring(level).trim();
                 // a section is also referred to by its title
+                anchors.add(title);
+                title = withAttributes(title, values);
                 anchors.add(title);
                 // one mark is the document's own title, which has no id
                 if (ids && level > 1 && !named && !anchored) {
@@ -810,6 +843,31 @@ public final class MarkupSyntax implements SyntaxHighlighter {
 
     // The id Asciidoctor gives a section: its title in lower case with what is not a letter, a
     // digit, a space or one of _ - . left out, and each run of spaces, - and . made one separator.
+    // A text with the attributes it names replaced by what they stand for, where that is known.
+    private static String withAttributes(String text, Map<String, String> values) {
+        int at = text.indexOf('{');
+        if (at < 0 || values.isEmpty()) {
+            return text;
+        }
+        StringBuilder b = new StringBuilder();
+        int from = 0;
+        while (at >= 0) {
+            int end = text.indexOf('}', at);
+            if (end < 0) {
+                break;
+            }
+            String value = at > 0 && text.charAt(at - 1) == '\\' ? null : values.get(text.substring(at + 1, end));
+            if (value == null) {
+                at = text.indexOf('{', at + 1);
+                continue;
+            }
+            b.append(text.substring(from, at)).append(value);
+            from = end + 1;
+            at = text.indexOf('{', from);
+        }
+        return b.append(text.substring(from)).toString();
+    }
+
     private static String sectionId(String title, String prefix, String separator) {
         char sep = separator.length() == 0 ? 0 : separator.charAt(0);
         StringBuilder b = new StringBuilder();

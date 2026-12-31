@@ -1208,4 +1208,39 @@ class AccessibilitySemanticsTest extends UITestBase {
                     find(AccessibilityInspector.snapshot(form), row).getLabel());
         }
     }
+
+    @FormTest
+    void aControlThatMergesAModalKeepsItsNameAndActions() {
+        Form form = form();
+        Container card = place(form, new Container(), 0, 0, 300, 300);
+        card.getSemantics().setLabel("Card").setGrouping(AccessibilityGrouping.MERGE_DESCENDANTS)
+                .addAction(new AccessibilityAction("archive", "Archive", new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component source, Object argument) {
+                        return true;
+                    }
+                }));
+        Container inner = place(card, new Container(), 0, 50, 200, 200);
+        inner.getSemantics().setModal(true).setLabel("Inner");
+        Label behind = place(form, new Label("Behind"), 0, 310, 200, 30);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertNull(findOrNull(tree, inner), "it is part of the card");
+        AccessibilityNodeSnapshot node = findOrNull(tree, card);
+        assertNotNull(node);
+        assertEquals("Card", node.getLabel());
+        assertNotNull(node.getAction("archive"));
+        assertNull(findOrNull(tree, behind), "still behind the modal");
+    }
+
+    @FormTest
+    void aFieldTheApplicationObscuredStaysObscured() {
+        Form form = form();
+        com.codename1.ui.EditField field = new com.codename1.ui.EditField("hunter2", "", TextArea.PASSWORD);
+        field.getSemantics().setLabel("Token").setObscured(Boolean.TRUE);
+        place(form, field, 0, 0, 200, 40);
+        field.setConstraint(TextArea.ANY);
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), field);
+        assertEquals(Boolean.TRUE, node.getObscured());
+        assertNull(node.getValue());
+    }
 }

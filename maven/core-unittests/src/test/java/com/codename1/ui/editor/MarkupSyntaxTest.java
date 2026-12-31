@@ -268,4 +268,29 @@ class MarkupSyntaxTest {
         assertEquals(0, LatexSyntax.validate("\\citestyle{plain}", java.util.Arrays.asList("a")).size());
         assertEquals(1, LatexSyntax.validate("\\citep{plain}", java.util.Arrays.asList("a")).size());
     }
+
+    @Test
+    void anEscapedBraceGroupsNothing() {
+        assertEquals("", messages(LatexSyntax.validate(
+                "\\begin{lstlisting}[caption={A \\{ brace},label=lst:x]\ncode\n\\end{lstlisting}\\ref{lst:x}", null)));
+    }
+
+    @Test
+    void aRuleEndsTheParagraphAboveIt() {
+        for (String rule : new String[] {"---", "===", "-", "___", "- - -", "* * *", "***"}) {
+            assertEquals(2, MarkupSyntax.validate("`one\n" + rule + "\ntwo`", MarkupSyntax.MARKDOWN).size(), rule);
+            assertEquals(0, MarkupSyntax.validate("`one`\n" + rule + "\ntwo", MarkupSyntax.MARKDOWN).size(), rule);
+        }
+        assertEquals(0, MarkupSyntax.validate("`one\n_ _\ntwo`", MarkupSyntax.MARKDOWN).size(), "no rule");
+        assertEquals(0, MarkupSyntax.validate("`one\n    ---\ntwo`", MarkupSyntax.MARKDOWN).size(), "indented, it goes on");
+    }
+
+    @Test
+    void anAttributeInATitleIsInItsId() {
+        String doc = ":product: Acme\n\n== {product} Guide\n\n";
+        assertEquals("", asciidoc(doc + "<<_acme_guide>> <<Acme Guide>>"));
+        assertEquals(1, MarkupSyntax.validate(doc + "<<_product_guide>>", MarkupSyntax.ASCIIDOC).size());
+        assertEquals("", asciidoc(":a: One\n:b: {a} Two\n\n== {b}\n\n:a: Six\n\n== {a}\n\n<<_one_two>> <<_six>>"),
+                "as it stands at the title");
+    }
 }

@@ -177,4 +177,17 @@ class EditFieldTest extends UITestBase {
         assertTrue(set.perform(field, "a\nb"));
         assertEquals("ab", field.getText());
     }
+
+    @FormTest
+    void aSingleLineFieldTakesNoLineBreakFromAComposition() {
+        EditField f = show(new EditField(""));
+        f.setComposingText("a\nb", 3);
+        f.finishComposing();
+        assertEquals("ab", f.getText());
+        f.setSingleLineTextArea(false);
+        f.setText("");
+        f.setComposingText("a\nb", 3);
+        f.finishComposing();
+        assertEquals("a\nb", f.getText());
+    }
 }

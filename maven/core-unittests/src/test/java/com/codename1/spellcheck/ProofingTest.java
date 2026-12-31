@@ -279,4 +279,13 @@ class ProofingTest extends UITestBase {
         assertTrue(c.isCorrect("cafe\u0301sman"), "the same word with the accent as a character of its own");
         assertFalse(c.isCorrect("caf\u00e9man"));
     }
+
+    @Test
+    void aCompoundOfAllowedPartsIsRightHoweverItsAccentIsWritten() throws Exception {
+        SpellChecker c = SpellChecker.create(HunspellDictionary.fromBytes(
+                "SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyz\nFORBIDDENWORD !\nCOMPOUNDFLAG C\nCOMPOUNDMIN 3\n".getBytes("UTF-8"),
+                "6\ncaf/C\n\u00e9man/C\ncaf\u00e9/C!\nman/C\ncafe/C\neman/C\n".getBytes("UTF-8")));
+        assertTrue(c.isCorrect("caf\u00e9man"));
+        assertTrue(c.isCorrect("cafe\u0301man"));
+    }
 }

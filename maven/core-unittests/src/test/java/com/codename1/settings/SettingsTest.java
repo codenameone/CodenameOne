@@ -659,4 +659,26 @@ class SettingsTest extends UITestBase {
             implementation.setDesktop(false);
         }
     }
+
+    @com.codename1.junit.FormTest
+    void aValueSetAfterTheWindowClosedIsTheOneThatStays() {
+        implementation.setDesktop(true);
+        try {
+            IntSetting size = new IntSetting("later", "Later", 10, 0, 100);
+            Settings.add(size);
+            com.codename1.ui.Form form = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+            SettingsPanel panel = new SettingsPanel();
+            form.add(com.codename1.ui.layouts.BorderLayout.CENTER, panel);
+            form.show();
+            flushSerialCalls();
+            ((com.codename1.ui.TextField) named(panel, "settingsStepper.later.field")).setText("27");
+            new com.codename1.ui.Form().show();
+            size.set(50);
+            flushSerialCalls();
+            flushSerialCalls();
+            assertEquals(50, size.get());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
 }

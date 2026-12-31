@@ -364,4 +364,44 @@ class DialogPopupMenuTest extends UITestBase {
         assertSame(two, on[0]);
         assertSame(one, on[1], "and again when the choice is another");
     }
+
+    @FormTest
+    void aChoiceMadeAfterACancelThatWasRefusedCounts() {
+        assertEquals("One", cancelThenPick(false));
+        assertNull(cancelThenPick(true), "the listener closed the menu itself");
+    }
+
+    private static String cancelThenPick(final boolean closes) {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        final Command back = new Command("Cancel");
+        final Command one = new Command("One");
+        menu.setBackCommand(back);
+        menu.add(new Button(one));
+        menu.addCommandListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                if (evt.getCommand() == back) {
+                    evt.consume();
+                    if (closes) {
+                        menu.dispose();
+                    }
+                }
+            }
+        });
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                menu.cancel();
+                if (!closes) {
+                    menu.actionCommandImpl(one);
+                }
+            }
+        });
+        Command picked = menu.showPopupMenu(anchor, null);
+        return picked == null ? null : picked.getCommandName();
+    }
 }

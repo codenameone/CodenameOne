@@ -8,6 +8,7 @@ import java.util.Hashtable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Verifies the runtime theme-binding pass installed in
@@ -220,5 +221,22 @@ public class UIManagerThemeBindingsTest extends UITestBase {
         Button b = new Button();
         b.setUIID("Button");
         assertEquals(0x00aa66, b.getUnselectedStyle().getFgColor());
+    }
+
+    /// The defaults say how a pressed tab looks while no theme styles tabs; one layered over them
+    /// later has the last word.
+    @Test
+    public void aLayeredThemeStylesThePressedTab() {
+        UIManager.getInstance().setThemeProps(new Hashtable());
+        assertEquals(UIManager.getInstance().getComponentStyle("Tab").getMarginTop(),
+                UIManager.getInstance().getComponentCustomStyle("Tab", "press").getMarginTop());
+        Hashtable layer = new Hashtable();
+        layer.put("FlatTab.border", com.codename1.ui.plaf.Border.createEmpty());
+        layer.put("FlatTab.margin", "7,7,7,7");
+        layer.put("Tab.press#derive", "FlatTab");
+        UIManager.getInstance().addThemeProps(layer);
+        Style pressed = UIManager.getInstance().getComponentCustomStyle("Tab", "press");
+        assertEquals(7, pressed.getMarginTop());
+        assertTrue(pressed.getBorder() == layer.get("FlatTab.border"));
     }
 }

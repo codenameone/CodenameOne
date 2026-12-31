@@ -503,8 +503,9 @@ public final class HunspellDictionary {
         if (isForbidden(w) || isFormOfForbidden(w, null)) {
             return true;
         }
-        // a compound but for a part of it the list forbids; a word listed whole is no compound
-        return forbidden != null && !simple(w, null, false) && compound(w, true);
+        // a compound but for a part of it the list forbids; not a word that is listed whole, or that
+        // is made of allowed parts another way
+        return forbidden != null && !lookup(w) && compound(w, true);
     }
 
     // the forms simple() accepts, of a stem that has the flag `need` too, when there is one

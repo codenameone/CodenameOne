@@ -2902,6 +2902,10 @@ public class Dialog extends Form implements AbstractDialog {
                 cancelled = false;
             } else {
                 actionCommandImpl(back, ev);
+                if (ev.isConsumed() && !isDisposed()) {
+                    // a command listener took it, and the menu is still open for a choice
+                    cancelled = false;
+                }
             }
             return;
         }

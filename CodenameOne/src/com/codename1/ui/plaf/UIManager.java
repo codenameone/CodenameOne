@@ -1755,8 +1755,8 @@ public class UIManager {
         if (!styles(installedTheme, "Tab.")) {
             // The chosen tab is drawn pressed while the focus is hidden, and has to stand in line
             // with the tabs beside it. A theme that has tabs says itself what a pressed one is.
+            // Nothing but the derive, which a theme layered over this one later replaces.
             themeProps.put("Tab.press#derive", "Tab");
-            themeProps.put("Tab.press#border", Border.createLineBorder(1));
         }
 
         // deprecated so there is no need to referesh this....

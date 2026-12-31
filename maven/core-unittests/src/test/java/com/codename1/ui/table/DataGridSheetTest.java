@@ -751,4 +751,50 @@ class DataGridSheetTest extends UITestBase {
         h.setAccessible(true);
         return h.getInt(g);
     }
+
+    @FormTest
+    void aRowTallerThanTheViewStaysAtItsTop() {
+        DataGrid g = show(new DefaultTableModel(new String[]{"A"}, new Object[50][1], true), DataGrid.SelectionMode.CELL_RANGE);
+        g.setSmoothScrolling(false);
+        g.setRowHeightMM(20, 50000);
+        g.refreshLayout();
+        g.scrollToCell(20, 0);
+        int y = g.getOffsetY();
+        assertTrue(y > 0);
+        g.scrollToCell(20, 0);
+        assertEquals(y, g.getOffsetY(), "it jumped to the row's other end");
+    }
+
+    @FormTest
+    void theSelectionGoesWithAColumnThatIsDragged() throws Exception {
+        assertArrayEquals(new int[] {3, 3}, afterMove(1, 1, 1, 3), "one cell");
+        assertArrayEquals(new int[] {0, 0}, afterMove(1, 1, 0, 2), "another column went over it");
+        assertArrayEquals(new int[] {1, 2}, afterMove(1, 2, 1, 2), "both ends change places");
+        assertArrayEquals(new int[] {0, 3}, afterMove(0, 3, 1, 2), "inside the range");
+        assertArrayEquals(new int[] {2, 2}, afterMove(1, 3, 1, 4), "the keyboard's, when they are apart");
+        assertArrayEquals(new int[] {3, 3}, afterMove(1, 3, 0, 2), "a column from outside came between them");
+    }
+
+    // The columns selected once the column at `from` was dragged to `to`.
+    private int[] afterMove(int first, int last, int from, int to) throws Exception {
+        DataGrid g = show(new DefaultTableModel(new String[]{"A", "B", "C", "D", "E"}, new Object[3][5], true),
+                DataGrid.SelectionMode.CELL_RANGE);
+        g.selectCells(0, first, 1, last);
+        set(g, "gesture", DataGrid.class.getDeclaredField("GESTURE_MOVE"));
+        set(g, "dragColumn", from);
+        set(g, "moveTarget", to);
+        g.editEnded(true);
+        g.refreshLayout();
+        return g.getSelectedColumnRange();
+    }
+
+    private static void set(DataGrid g, String field, Object value) throws Exception {
+        if (value instanceof java.lang.reflect.Field) {
+            ((java.lang.reflect.Field) value).setAccessible(true);
+            value = ((java.lang.reflect.Field) value).get(null);
+        }
+        java.lang.reflect.Field f = DataGrid.class.getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(g, value);
+    }
 }
