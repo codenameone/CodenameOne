@@ -126,6 +126,7 @@ public class Label extends Component implements IconHolder, TextHolder {
     private Font staticIconFont;
     private char staticIcon;
     private float staticIconSize = -1;
+    private String staticIconUiid;
     private Image staticIconImage;
     private Image[] staticStateIcons;
     private boolean glyphRefresh;
@@ -563,7 +564,10 @@ public class Label extends Component implements IconHolder, TextHolder {
     /// remembered; any other `setIcon` call replaces it for good.
     private void reapplyGlyph() {
         if (materialIcon == 0 && fontIcon == 0) {
-            if (staticIcon != 0 && getIcon() == staticIconImage) { //NOPMD CompareObjectsWithEquals - still the icon the static helper made
+            // Only in the UIID it was drawn in: a static helper draws in the style of the moment,
+            // and a UIID given to the label afterwards never recoloured the icon.
+            if (staticIcon != 0 && getIcon() == staticIconImage //NOPMD CompareObjectsWithEquals - still the icon the static helper made
+                    && staticIconUiid != null && staticIconUiid.equals(getUIID())) {
                 // set through FontImage.setMaterialIcon(label, ...): the icon was drawn in the old
                 // theme's colour, so a light/dark switch left it dark on dark
                 // An image the application gave a button's state itself stays.
@@ -591,6 +595,7 @@ public class Label extends Component implements IconHolder, TextHolder {
         staticIconFont = f;
         staticIcon = c;
         staticIconSize = size;
+        staticIconUiid = getUIID();
         staticIconImage = getIcon();
         staticStateIcons = stateIcons();
     }

@@ -631,6 +631,23 @@ class LabelTest extends UITestBase {
     }
 
     @FormTest
+    void aUiidGivenAfterwardsDoesNotRecolourAStaticIcon() {
+        Label label = new Label("Details");
+        FontImage.setMaterialIcon(label, FontImage.MATERIAL_IMAGE, 3f);
+        Image drawn = label.getIcon();
+        label.setUIID("SheetTitleIcon");
+        assertSame(drawn, label.getIcon(), "the icon keeps the colour it was drawn in");
+        label.refreshTheme(false);
+        assertSame(drawn, label.getIcon());
+
+        Label same = new Label("Details");
+        FontImage.setMaterialIcon(same, FontImage.MATERIAL_IMAGE, 3f);
+        Image before = same.getIcon();
+        same.refreshTheme(false);
+        assertNotSame(before, same.getIcon(), "in its own UIID it follows the theme");
+    }
+
+    @FormTest
     void aThemeRefreshKeepsAStateImageOfTheApplications() {
         Button b = new Button("x");
         FontImage.setMaterialIcon(b, FontImage.MATERIAL_INFO, 4);
