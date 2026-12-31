@@ -200,4 +200,16 @@ class ProofingTest extends UITestBase {
                 SpellChecker.composed("A\u0300e\u0301i\u0302n\u0303u\u0308a\u030aC\u0327y\u0301y\u0308"));
         assertEquals("b\u0301 plain", SpellChecker.composed("b\u0301 plain"), "no such letter");
     }
+
+    @Test
+    void aCapitalOrACompoundDoesNotHideAForbiddenSpelling() throws Exception {
+        SpellChecker c = SpellChecker.create(HunspellDictionary.fromBytes(
+                ("SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyz\nFORBIDDENWORD !\nCOMPOUNDFLAG C\nCOMPOUNDMIN 3\n")
+                        .getBytes("UTF-8"),
+                "6\nCafe\nCaf\u00e9/!\ncafe/C\ncaf\u00e9/C!\nman/C\nnaive/C\n".getBytes("UTF-8")));
+        assertFalse(c.isCorrect("Caf\u00c9"));
+        assertTrue(c.isCorrect("cafeman"));
+        assertFalse(c.isCorrect("caf\u00e9man"));
+        assertTrue(c.isCorrect("na\u00efveman"), "no part of it is forbidden");
+    }
 }

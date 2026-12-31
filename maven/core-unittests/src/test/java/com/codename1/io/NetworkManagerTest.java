@@ -299,18 +299,22 @@ class NetworkManagerTest extends com.codename1.junit.UITestBase {
         manager.updateThreadCount(2);
         final CountDownLatch reading = new CountDownLatch(1);
         final CountDownLatch release = new CountDownLatch(1);
-        ConnectionRequest slow = slowRequest("http://example.com/slow-async", reading, release);
+        final ConnectionRequest slow = slowRequest("http://example.com/slow-async", reading, release);
         final AsyncResource<ConnectionRequest> res = manager.addToQueueAsync(slow);
         final AtomicReference<ConnectionRequest> failed = consumeNetworkErrors();
-        pumpUntil(() -> reading.getCount() == 0, "the slow request never started reading");
+        try {
+            pumpUntil(() -> reading.getCount() == 0, "the slow request never started reading");
 
-        final ConnectionRequest failing = failingRequest("http://example.com/fails-async");
-        manager.addToQueue(failing);
-        pumpUntil(() -> failed.get() == failing, "the failing request never reported");
-        assertFalse(res.isDone(), "another request's failure ended this one: " + describe(res));
-
-        release.countDown();
-        pumpUntil(res::isDone, "the slow request never finished");
+            final ConnectionRequest failing = failingRequest("http://example.com/fails-async");
+            manager.addToQueue(failing);
+            pumpUntil(() -> failed.get() == failing, "the failing request never reported");
+            assertFalse(res.isDone(), "another request's failure ended this one: " + describe(res));
+        } finally {
+            // also when it failed: a request still running reports to the next test's listeners
+            release.countDown();
+            pumpUntil(() -> slow.complete, "the slow request never finished");
+        }
+        pumpUntil(res::isDone, "the slow request was never reported");
         assertSame(slow, res.get());
     }
 
@@ -352,8 +356,9 @@ class NetworkManagerTest extends com.codename1.junit.UITestBase {
         });
         driver.start();
         manager.addToQueueAndWait(slow);
-        returned.set(true);
+        // before the driver is told, which then releases it
         boolean releasedFirst = release.getCount() == 0;
+        returned.set(true);
         driver.join(15000);
         assertSame(failing, reported.get().get(), "the failing request never reported");
         assertTrue(releasedFirst, "addToQueueAndWait() returned on another request's failure");

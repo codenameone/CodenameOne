@@ -779,7 +779,8 @@ public final class AccessibilityManager {
     private static void dropCaptions(List<BuildNode> nodes, List<Component> captions) {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             BuildNode n = nodes.get(i);
-            if (isPlainText(n.builder) && n.children.isEmpty() && isCaption(n.component, captions)) {
+            if (isPlainText(n.builder) && n.children.isEmpty() && isCaption(n.component, captions)
+                    && saysItsText(n)) {
                 nodes.remove(i);
             } else {
                 dropCaptions(n.children, captions);
@@ -794,6 +795,13 @@ public final class AccessibilityManager {
                 && (b.role == AccessibilityRole.STATIC_TEXT || b.role == AccessibilityRole.GENERIC)
                 && b.liveRegion == AccessibilityLiveRegion.OFF && isEmpty(b.hint) && isEmpty(b.description)
                 && isEmpty(b.validationError);
+    }
+
+    // The field is named by the caption's text. One an application gave words of its own, "Date of
+    // birth" for "DOB", says more than that and is still read.
+    private static boolean saysItsText(BuildNode n) {
+        return isEmpty(n.builder.value) && n.component instanceof Label
+                && (isEmpty(n.builder.label) || n.builder.label.equals(((Label) n.component).getText()));
     }
 
     private static boolean isCaption(Component c, List<Component> captions) {
@@ -945,7 +953,7 @@ public final class AccessibilityManager {
     // "Where" and nothing after it. The text is its value, read after the name.
     private static void applyLabelledText(Component component, AccessibilityNodeSnapshot.Builder builder) {
         Label named = component.getLabelForComponent();
-        if (builder.value != null || named == null || !(component instanceof TextHolder)) {
+        if (builder.value != null || Boolean.TRUE.equals(builder.obscured) || named == null || !(component instanceof TextHolder)) {
             return;
         }
         String own = ((TextHolder) component).getText();

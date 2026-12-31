@@ -24,7 +24,8 @@ def snippet(editor):
             if code[at] == '"':
                 quoted = not quoted
             elif not quoted and code[at] == "(":
-                calls.append(code[name_from(code, at):at])
+                name_end = len(code[:at].rstrip(" "))
+                calls.append(code[name_from(code, name_end):name_end])
             elif not quoted and code[at] == ")" and calls:
                 calls.pop()
         while calls and not calls[-1]:

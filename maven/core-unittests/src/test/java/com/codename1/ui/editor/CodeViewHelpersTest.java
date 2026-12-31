@@ -42,6 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CodeViewHelpersTest extends UITestBase {
     private final List<String> gutter = new ArrayList<String>();
     private int signature;
+    private int hovers;
+    private int hover;
 
     private final class Host implements EditorHost {
         public boolean isTextInputSupported() {
@@ -64,6 +66,9 @@ class CodeViewHelpersTest extends UITestBase {
         public void fireEditorEvent(String type, String value) {
             if ("gutter".equals(type)) {
                 gutter.add(value);
+            } else if ("hover".equals(type)) {
+                hovers++;
+                hover = Integer.parseInt(value.substring(0, value.indexOf(':')));
             } else if ("signature".equals(type)) {
                 signature = Integer.parseInt(value.substring(0, value.indexOf(':')));
             }
@@ -81,6 +86,9 @@ class CodeViewHelpersTest extends UITestBase {
     }
 
     private CodeView show(String text) {
+        // the tests of a class share its instance
+        gutter.clear();
+        hovers = 0;
         CodeView v = new CodeView(new Host());
         Form f = new Form("Code", new BorderLayout());
         f.add(BorderLayout.CENTER, v);
@@ -243,5 +251,56 @@ class CodeViewHelpersTest extends UITestBase {
         assertEquals(0, v.getSelectionEnd());
         v.revealOffset(b.length());
         assertEquals(x, scrollX(v), "in view already");
+    }
+
+    @FormTest
+    void hoverHelpIsAskedForOncePerWordAndGoesWithThePointer() {
+        CodeView v = show("identifier");
+        v.setHoverEnabled(true);
+        int x = v.getAbsoluteX() + v.getContentLeftInset() + 2;
+        int y = v.getAbsoluteY() + v.getStyle().getPaddingTop() + 2;
+        v.setHovered(true);
+        v.pointerHover(new int[] {x}, new int[] {y});
+        assertEquals(1, hovers);
+        v.showHover(hover, null);
+        v.pointerHover(new int[] {x + 3}, new int[] {y});
+        assertEquals(1, hovers, "nothing is known about it: not asked again for every move");
+        v.setHovered(false);
+        v.setHovered(true);
+        v.pointerHover(new int[] {x}, new int[] {y});
+        assertEquals(2, hovers);
+        int late = hover;
+        v.setHovered(false);
+        v.showHover(late, "help");
+        assertNull(v.getHoverText(), "the pointer is gone");
+        v.setHovered(true);
+        v.pointerHover(new int[] {x}, new int[] {y});
+        v.showHover(hover, "help");
+        assertEquals("help", v.getHoverText());
+        v.setHovered(false);
+        assertNull(v.getHoverText());
+    }
+
+    @FormTest
+    void theNumberOfALineWithADiagnosticIsStillPressed() {
+        CodeView v = show("one\ntwo\nthree\n");
+        v.setDiagnostics(java.util.Collections.singletonList(
+                new com.codename1.ui.CodeDiagnostic(1, 1, 1, 3, "bad")));
+        int y = v.getAbsoluteY() + v.getStyle().getPaddingTop() + 2;
+        int icon = v.getAbsoluteX() + v.getEditorFont().charWidth('0') / 2 + 2;
+        v.pointerPressed(icon, y);
+        v.pointerReleased(icon, y);
+        assertTrue(gutter.isEmpty(), "the icon shows its message");
+        int number = v.getAbsoluteX() + v.getContentLeftInset() - 2;
+        v.pointerPressed(number, y);
+        v.pointerReleased(number, y);
+        assertEquals("[1]", gutter.toString());
+    }
+
+    @FormTest
+    void aListOrAnObjectBelongsToTheCallAroundIt() {
+        assertEquals(0, CodeView.callArgumentIndex("f([1, 2", 7));
+        assertEquals(1, CodeView.callArgumentIndex("f(a, {b: 1, c", 13));
+        assertEquals(-1, CodeView.callArgumentIndex("x = {a, [b, ", 12));
     }
 }

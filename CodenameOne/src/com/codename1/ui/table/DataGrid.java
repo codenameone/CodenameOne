@@ -514,10 +514,17 @@ public class DataGrid extends ScrollSurface {
     // them: a cell event that comes with more rows is taken as rows inserted
     // at that row, and a row count that shrank with no position drops the
     // selection rather than leave it on whatever record slid into its rows.
+    // counts the times records came or went, which gives those after them other numbers
+    private int recordsMoved;
+
     private void modelChanged(int row, int column) {
         if (flat == null) {
             refresh();
             return;
+        }
+        int delta = flat.model().getRowCount() - flat.modelRowsBuilt();
+        if (delta != 0) {
+            recordsMoved++;
         }
         if (row == Integer.MIN_VALUE) {
             // A removal, or "everything changed". With fewer or more rows
@@ -530,7 +537,6 @@ public class DataGrid extends ScrollSurface {
             refresh();
             return;
         }
-        int delta = flat.model().getRowCount() - flat.modelRowsBuilt();
         if (delta == 0) {
             if (row >= 0 && !dependsOnValues(column)) {
                 // A value changed where nothing depends on its order.
@@ -2752,7 +2758,7 @@ public class DataGrid extends ScrollSurface {
         if (r < 0 || c < 0) {
             return;
         }
-        int[] m = mergeAt(r, c);
+        int[] m = selectsWholeRows() ? null : mergeAt(r, c);
         if (m != null) {
             r = m[0];
             c = m[1];
@@ -2863,8 +2869,9 @@ public class DataGrid extends ScrollSurface {
             setExpanded(row, !rows.isExpanded(row));
             return;
         }
-        // a tap anywhere on merged cells is a tap on the one that shows
-        int[] merged = mergeAt(row, col);
+        // a tap anywhere on merged cells is a tap on the one that shows; where rows are
+        // selected it is the row under it
+        int[] merged = selectsWholeRows() ? null : mergeAt(row, col);
         if (merged != null) {
             row = merged[0];
             col = merged[1];
@@ -3178,15 +3185,7 @@ public class DataGrid extends ScrollSurface {
             int col = leadColumn;
             boolean back = Display.getInstance().isShiftKeyDown();
             commitEdit();
-            if (editor == null && vis.length > 0) {
-                TopLevelContainer top = getTopLevelContainer();
-                if (consumesTab(back) || top == null) {
-                    moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (back ? -1 : 1))), false);
-                } else {
-                    // no cell that way: entered, and Tab leaves the grid as it does from there
-                    top.asContainer().keyPressed(keyCode);
-                }
-            }
+            tabFrom(row, col, back);
             return;
         }
         if (editor != null || rows.size() == 0) {
@@ -3590,6 +3589,35 @@ public class DataGrid extends ScrollSurface {
         showTyped(typedAhead);
     }
 
+    // Tab after an edit of a cell was entered.
+    private void tabFrom(int row, int col, boolean back) {
+        if (editor != null || vis.length == 0) {
+            return;
+        }
+        TopLevelContainer top = getTopLevelContainer();
+        if (consumesTab(back) || top == null) {
+            moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (back ? -1 : 1))), false);
+        } else {
+            // no cell that way: entered, and Tab leaves the grid as it does from there
+            top.asContainer().keyPressed(KEY_TAB);
+        }
+    }
+
+    // Tab in the native field of an editor never comes to keyPressed: the port that owns the
+    // field asks its component for this, once the text is in the component.
+    private void takeTabOf(Component ed, final int column) {
+        ed.putClientProperty("cn1$tab", new ActionListener() {
+            @Override
+            public void actionPerformed(ActionEvent evt) {
+                commitEdit();
+                if (lead >= 0) {
+                    requestFocus();
+                    tabFrom(lead, column, evt.getKeyEvent() < 0);
+                }
+            }
+        });
+    }
+
     // Empties the selected cells that may be edited; whether there was one to empty.
     private boolean clearSelectedCells() {
         // the rows that show selected, which after a sort are not the ones between the anchor
@@ -3617,7 +3645,10 @@ public class DataGrid extends ScrollSurface {
                 }
             }
         }
-        for (int i = 0; i < keys.size(); i++) {
+        int moved = recordsMoved;
+        // stops when a listener takes a record out or puts one in: the numbers of the records
+        // left to clear are then those of others
+        for (int i = 0; i < keys.size() && moved == recordsMoved; i++) {
             // asked again: a model may lock a cell by the value of one just cleared
             if (rows.isEditableOf(keys.get(i), cleared.get(i).getModelColumn())) {
                 rows.setValueOf(keys.get(i), cleared.get(i).getModelColumn(), null);
@@ -3826,6 +3857,7 @@ public class DataGrid extends ScrollSurface {
             zoomEditor(cmp);
         }
         leadColumn = column;
+        takeTabOf(cmp, column);
         final int col = column;
         final Component ed = cmp;
         Container layer = top.getFormLayeredPane(DataGrid.class, true);

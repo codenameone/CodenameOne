@@ -495,7 +495,22 @@ public final class HunspellDictionary {
     boolean rejects(String word) {
         String w = convert(iconv, word);
         String l = lower(w);
-        return isForbidden(w) || isForbidden(l) || isFormOfForbidden(w) || isFormOfForbidden(l);
+        String cap = l.equals(w) ? w : capitalize(l);
+        return rejectsAsWritten(w) || rejectsAsWritten(l) || rejectsAsWritten(cap);
+    }
+
+    private boolean rejectsAsWritten(String w) {
+        if (isForbidden(w) || isFormOfForbidden(w)) {
+            return true;
+        }
+        if (forbidden == null) {
+            return false;
+        }
+        // a compound but for a part of it the list forbids
+        forbiddenParts = true;
+        boolean out = compound(w, 0, 0);
+        forbiddenParts = false;
+        return out;
     }
 
     // the forms simple() accepts
@@ -630,11 +645,18 @@ public final class HunspellDictionary {
         return false;
     }
 
+    // set while rejects() asks what the word would be if forbidden parts counted
+    private boolean forbiddenParts;
+
     private boolean part(String p, int pos) {
-        if (p.length() < compoundMin || isForbidden(p)) {
+        if (p.length() < compoundMin) {
             return false;
         }
         String specific = pos == 0 ? compoundBegin : pos == 1 ? compoundMiddle : compoundEnd;
+        if (isForbidden(p)) {
+            return forbiddenParts && (compoundFlag != null && forbids(p, compoundFlag, null)
+                    || specific != null && forbids(p, specific, null));
+        }
         return compoundFlag != null && simple(p, compoundFlag, true)
                 || specific != null && simple(p, specific, true);
     }

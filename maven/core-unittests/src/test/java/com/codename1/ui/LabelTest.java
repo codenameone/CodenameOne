@@ -665,8 +665,10 @@ class LabelTest extends UITestBase {
         FontImage.setMaterialIcon(b, FontImage.MATERIAL_INFO, 4);
         assertNotNull(b.getPressedIcon());
         b.setPressedIcon(null);
+        Image disabled = b.getDisabledIcon();
         b.refreshTheme(true);
         assertNull(b.getPressedIcon());
-        assertNotNull(b.getDisabledIcon(), "the others are drawn again");
+        assertNotNull(b.getDisabledIcon());
+        assertNotSame(disabled, b.getDisabledIcon(), "the others are drawn again");
     }
 }

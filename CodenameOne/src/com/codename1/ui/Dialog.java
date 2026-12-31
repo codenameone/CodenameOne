@@ -4033,7 +4033,9 @@ public class Dialog extends Form implements AbstractDialog {
         // bound: on a first showing the body was never laid out at the card's width.
         // It costs one layout of the dialog's tree per show -- the same pass showing the
         // form makes anyway -- and nothing per frame.
-        contentPane.setWidth(prefWidth);
+        // Stretched along the top or the bottom it is shown as wide as its host.
+        boolean hostWide = stretch && (BorderLayout.NORTH.equals(position) || BorderLayout.SOUTH.equals(position));
+        contentPane.setWidth(hostWide ? width : prefWidth);
         contentPane.setHeight(height);
         layoutTree((Container) contentPane);
         contentPane.setShouldCalcPreferredSize(true);

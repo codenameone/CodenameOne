@@ -451,4 +451,68 @@ class DataGridSheetTest extends UITestBase {
         g.keyPressed(-35); // End
         assertEquals(2, g.getSelectedRow());
     }
+
+    @FormTest
+    void aRecordRemovedMidClearLeavesTheOthersAlone() {
+        final DefaultTableModel m = new DefaultTableModel(new String[]{"A"},
+                new Object[][]{{"a"}, {"b"}, {"c"}, {"not selected"}, {"nor this"}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        m.addDataChangeListener(new com.codename1.ui.events.DataChangedListener() {
+            @Override
+            public void dataChanged(int row, int column) {
+                if (row >= 0 && row < m.getRowCount() && m.getValueAt(row, 0) == null) {
+                    m.removeRow(row);
+                }
+            }
+        });
+        g.selectCells(0, 0, 2, 0);
+        g.keyPressed(8);
+        assertEquals("not selected", m.getValueAt(m.getRowCount() - 2, 0));
+        assertEquals("nor this", m.getValueAt(m.getRowCount() - 1, 0));
+    }
+
+    @FormTest
+    void aPressOnAMergeSelectsTheRowUnderIt() {
+        DataGrid g = show(numbers(), DataGrid.SelectionMode.MULTIPLE_ROWS);
+        g.setMergedCells(new int[][] {{1, 0, 3, 0}});
+        g.selectCells(2, 0, 3, 0);
+        int[] b = new int[4];
+        int[] one = new int[4];
+        g.getCellBounds(2, 1, b);
+        g.getCellBounds(1, 0, one);
+        int x = one[0] + one[2] / 2;
+        g.selectCellUnder(x, b[1] + b[3] / 2);
+        assertArrayEquals(new int[] {2, 3}, g.getSelectedRows(), "it was in the selection");
+        g.pointerPressed(g.getAbsoluteX() + x, g.getAbsoluteY() + b[1] + b[3] / 2);
+        g.pointerReleased(g.getAbsoluteX() + x, g.getAbsoluteY() + b[1] + b[3] / 2);
+        assertArrayEquals(new int[] {2}, g.getSelectedRows());
+    }
+
+    @FormTest
+    void tabInANativeFieldGoesToTheNextCell() {
+        DefaultTableModel m = numbers();
+        DataGrid g = show(m, DataGrid.SelectionMode.SINGLE_CELL);
+        g.setSelectedCell(1, 0);
+        assertTrue(g.editCellAt(1, 0));
+        com.codename1.ui.TextField field = editorIn(g.getComponentForm().getFormLayeredPane(DataGrid.class, true));
+        field.setText("77");
+        Object tab = field.getClientProperty("cn1$tab");
+        ((com.codename1.ui.events.ActionListener) tab).actionPerformed(
+                new com.codename1.ui.events.ActionEvent(field, 1));
+        assertEquals("77", String.valueOf(m.getValueAt(1, 0)));
+        assertEquals(1, g.getSelectedRow());
+        assertEquals(1, g.getSelectedColumn());
+    }
+
+    private static com.codename1.ui.TextField editorIn(com.codename1.ui.Container c) {
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            com.codename1.ui.Component k = c.getComponentAt(i);
+            com.codename1.ui.TextField f = k instanceof com.codename1.ui.TextField ? (com.codename1.ui.TextField) k
+                    : k instanceof com.codename1.ui.Container ? editorIn((com.codename1.ui.Container) k) : null;
+            if (f != null) {
+                return f;
+            }
+        }
+        return null;
+    }
 }

@@ -345,7 +345,7 @@ public class CodeView extends EditorView {
             int marker = gutterMarkerColor(ln);
             if (marker != -1) {
                 g.setColor(marker);
-                int dia = Math.max(6, lineHeight / 2);
+                int dia = diagnosticIconSize();
                 g.fillArc(getX() + pad / 2, ny + (lineHeight - dia) / 2, dia, dia, 0, 360);
             }
             g.setColor(palette.getGutterForeground());
@@ -944,7 +944,9 @@ public class CodeView extends EditorView {
         }
         hoverPending = -1;
         if (text == null || text.length() == 0) {
-            hideHover();
+            // the word is remembered: nothing is said about it, and it is not asked about again
+            // for every move of the pointer over it
+            hideTooltip();
             return;
         }
         hoverTooltip = text;
@@ -966,10 +968,24 @@ public class CodeView extends EditorView {
     private void hideHover() {
         hoverPending = -1;
         hoverWordStart = -1;
+        hideTooltip();
+    }
+
+    private void hideTooltip() {
         if (hoverTooltip != null) {
             hoverTooltip = null;
             docTooltip = false;
             repaint();
+        }
+    }
+
+    /// The help shown for what is under the pointer goes when the pointer leaves the editor.
+    @Override
+    public void setHovered(boolean hovered) {
+        boolean left = isHovered() && !hovered;
+        super.setHovered(hovered);
+        if (left) {
+            hideHover();
         }
     }
 
@@ -1123,13 +1139,11 @@ public class CodeView extends EditorView {
                 commas[depth - 1]++;
             }
         }
-        while (depth > 0 && opens[depth - 1] == 'g') {
+        // a list, an object or a grouping still open is part of an argument of the call around it
+        while (depth > 0 && opens[depth - 1] != '(') {
             depth--;
         }
-        if (depth == 0 || opens[depth - 1] != '(') {
-            return -1;
-        }
-        return commas[depth - 1];
+        return depth == 0 ? -1 : commas[depth - 1];
     }
 
     // The closing bracket of the generic type arguments that open at `at`, whose commas
@@ -1243,6 +1257,15 @@ public class CodeView extends EditorView {
             hoverTooltip = null;
             repaint();
         }
+    }
+
+    private int diagnosticIconSize() {
+        return Math.max(6, getLineHeight() / 2);
+    }
+
+    // where the icon of a diagnostic ends in the gutter; the line's number is right of it
+    private int diagnosticIconRight() {
+        return getEditorFont().charWidth('0') / 2 + diagnosticIconSize();
     }
 
     private String diagnosticMessageAt(int off, int localX) {
@@ -1457,7 +1480,7 @@ public class CodeView extends EditorView {
         // landed on a diagnostic icon, which keeps showing its message below
         if (showLineNumbers && !singleLine && lx >= 0 && lx < getStyle().getPaddingLeftNoRTL() + gutterWidth()) {
             int off = offsetAtPoint(x, y);
-            if (diagnostics == null || diagnosticMessageAt(off, lx) == null) {
+            if (diagnostics == null || lx >= diagnosticIconRight() || diagnosticMessageAt(off, lx) == null) {
                 // it acts when it is let go of where it went down: a finger that moves
                 // is scrolling
                 gutterLine = getDocument().lineOfOffset(off) + 1;

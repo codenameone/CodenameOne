@@ -379,7 +379,7 @@ public class SettingsPanel extends Container {
         int areaH = fitHeight > 0 ? fitHeight : d.getDisplayHeight();
         // a fifth of the height, and never less than 30mm, stays for the window's title
         // bar, footer and edges: on a short screen a fraction alone leaves too little
-        int maxH = areaH - Math.max(areaH / 5, d.convertToPixels(30));
+        int maxH = Math.max(0, areaH - Math.max(areaH / 5, d.convertToPixels(30)));
         Style ls = list.getStyle();
         int w = Math.max(tabBar.getOuterPreferredW(),
                 widestSection() + ls.getHorizontalPadding() + ls.getHorizontalMargins());

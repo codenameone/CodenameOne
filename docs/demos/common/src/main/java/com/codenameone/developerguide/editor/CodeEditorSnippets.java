@@ -81,17 +81,22 @@ public final class CodeEditorSnippets {
             // The names before the parentheses still open at the caret, "" for one that only groups.
             List<String> calls = new ArrayList<>();
             boolean quoted = false;
-            int line = code.lastIndexOf('\n', offset - 1) + 1;
-            int word = line;
-            for (int i = line; i < offset; i++) {
+            for (int i = code.lastIndexOf('\n', offset - 1) + 1; i < offset; i++) {
                 char c = code.charAt(i);
                 quoted ^= c == '"';
                 if (!quoted && c == '(') {
-                    calls.add(code.substring(word, i));
+                    int to = i;
+                    while (to > 0 && code.charAt(to - 1) == ' ') {
+                        to--;
+                    }
+                    int from = to;
+                    while (from > 0 && Character.isLetterOrDigit(code.charAt(from - 1))) {
+                        from--;
+                    }
+                    calls.add(code.substring(from, to));
                 } else if (!quoted && c == ')' && !calls.isEmpty()) {
                     calls.remove(calls.size() - 1);
                 }
-                word = Character.isLetterOrDigit(c) ? word : i + 1;
             }
             while (!calls.isEmpty() && calls.get(calls.size() - 1).isEmpty()) {
                 calls.remove(calls.size() - 1);

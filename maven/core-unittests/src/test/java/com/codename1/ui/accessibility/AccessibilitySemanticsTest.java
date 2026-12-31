@@ -563,8 +563,9 @@ class AccessibilitySemanticsTest extends UITestBase {
         Thread showThread = new Thread(() -> Dialog.show("Error", "That e-mail is taken.", "OK", null));
         showThread.start();
         CN.invokeAndBlock(() -> {
+            // until the thread is done, which it is once the dialog was closed, however late it came
             long deadline = System.currentTimeMillis() + 3000L;
-            while (System.currentTimeMillis() < deadline && !shown[0]) {
+            while (System.currentTimeMillis() < deadline && showThread.isAlive()) {
                 CN.callSeriallyAndWait(() -> {
                     if (CN.getCurrentForm() instanceof Dialog) {
                         shown[0] = true;
@@ -578,15 +579,13 @@ class AccessibilitySemanticsTest extends UITestBase {
                         ((Dialog) CN.getCurrentForm()).dispose();
                     }
                 });
-                if (!shown[0]) {
-                    try {
-                        Thread.sleep(20L);
-                    } catch (InterruptedException ignored) {
-                    }
+                try {
+                    showThread.join(20L);
+                } catch (InterruptedException ignored) {
                 }
             }
         });
-        showThread.join(1500L);
+        assertFalse(showThread.isAlive(), "the dialog was shown and closed");
         assertNotNull(message[0], "the message is in the tree");
         assertEquals(AccessibilityRole.STATIC_TEXT, message[0].getRole(), "and read as text");
         assertEquals("That e-mail is taken.", message[0].getLabel(), "by its words");
@@ -1051,5 +1050,25 @@ class AccessibilitySemanticsTest extends UITestBase {
         Container inner = place(outer, new Container(), 0, 50, 200, 200);
         inner.getSemantics().setModal(true).setLabel("Inner");
         assertNotNull(findOrNull(AccessibilityInspector.snapshot(form), outer));
+    }
+
+    @FormTest
+    void aCaptionWithWordsOfItsOwnIsStillRead() {
+        Form form = form();
+        Label caption = place(form, new Label("DOB"), 10, 10, 200, 35);
+        caption.setAccessibilityText("Date of birth");
+        TextField born = place(form, new TextField("1990"), 10, 50, 200, 35);
+        born.setLabelForComponent(caption);
+        assertEquals("Date of birth", find(AccessibilityInspector.snapshot(form), caption).getLabel());
+    }
+
+    @FormTest
+    void anObscuredTextIsNotPublishedAsAValue() {
+        Form form = form();
+        Label caption = place(form, new Label("Card"), 10, 10, 200, 35);
+        Button card = place(form, new Button("4242 4242"), 10, 50, 200, 35);
+        card.setLabelForComponent(caption);
+        card.getSemantics().setObscured(true);
+        assertNull(find(AccessibilityInspector.snapshot(form), card).getValue());
     }
 }

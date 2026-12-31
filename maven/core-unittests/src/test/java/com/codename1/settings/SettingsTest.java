@@ -601,4 +601,12 @@ class SettingsTest extends UITestBase {
             implementation.setDesktop(false);
         }
     }
+
+    @EdtTest
+    void aPanelInATinyAreaHasNoNegativeHeight() {
+        SettingsPanel panel = new SettingsPanel();
+        panel.setPresentation(SettingsPanel.TABS);
+        panel.setFitArea(200, 5);
+        assertTrue(panel.getPreferredH() >= 0, "" + panel.getPreferredH());
+    }
 }

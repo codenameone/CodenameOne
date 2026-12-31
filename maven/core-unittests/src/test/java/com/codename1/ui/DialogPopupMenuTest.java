@@ -231,4 +231,27 @@ class DialogPopupMenuTest extends UITestBase {
             implementation.setDesktop(false);
         }
     }
+
+    /// Stretched along an edge a dialog is as wide as its host, and so is its text: measured
+    /// narrower it was given lines it does not have.
+    @FormTest
+    void aStretchedDialogIsAsTallAsItsTextAtTheHostsWidth() {
+        new Form("Host").show();
+        Dialog d = new Dialog("", new com.codename1.ui.layouts.BorderLayout());
+        com.codename1.ui.TextArea text = new com.codename1.ui.TextArea(
+                "one two three four five six seven eight nine ten eleven twelve thirteen fourteen", 1, 8);
+        text.setGrowByContent(true);
+        text.setGrowLimit(-1);
+        d.add(com.codename1.ui.layouts.BorderLayout.CENTER, text);
+        d.showStretched(com.codename1.ui.layouts.BorderLayout.SOUTH, false);
+        try {
+            d.revalidate();
+            text.setShouldCalcPreferredSize(true);
+            int needed = text.getOuterPreferredH();
+            assertTrue(text.getHeight() + text.getStyle().getVerticalMargins() <= needed + 2,
+                    text.getHeight() + " given to text " + needed + " tall");
+        } finally {
+            d.dispose();
+        }
+    }
 }
