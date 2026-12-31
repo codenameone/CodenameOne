@@ -80,7 +80,41 @@ def body():
         return None
     if not isinstance(value, dict):
         raise Status(400, "That request body is not a JSON object")
+    if not _storable(value):
+        raise Status(400, "That request body is not JSON")
     return value
+
+
+def _storable(body):
+    """Whether the database can hold what a body says: Python reads ``NaN``,
+    numbers of any size and half a character, which JSON has no meaning for,
+    and PostgreSQL keeps no text with a NUL in it."""
+    # Not by recursion: a short body can be nested deeper than the stack.
+    left = [body]
+    while left:
+        value = left.pop()
+        if isinstance(value, dict):
+            left.extend(value.keys())
+            left.extend(value.values())
+        elif isinstance(value, list):
+            left.extend(value)
+        elif not _is_storable(value):
+            return False
+    return True
+
+
+def _is_storable(value):
+    if isinstance(value, str):
+        try:
+            value.encode("utf-8")
+        except UnicodeEncodeError:
+            return False
+        return "\0" not in value
+    if isinstance(value, float):
+        return abs(value) <= 1.7976931348623157e308
+    if isinstance(value, int):
+        return -(1 << 63) <= value < 1 << 63
+    return True
 
 
 def string(b, name):
@@ -102,6 +136,8 @@ def number(b, name):
         return 0
     if isinstance(v, bool) or not isinstance(v, (int, float)):
         raise Status(400, "%s is not a number" % name)
+    if not -(1 << 63) <= v < 1 << 63:
+        raise Status(400, "%s is out of range" % name)
     return int(v)
 
 

@@ -474,7 +474,9 @@ class FieldSyncTest {
         String diagnosis = "";
         for (int iter = 0; iter < 600 && diagnosis.length() == 0; iter++) {
             Thread.sleep(50);
-            diagnosis = (String) rows(ME, "JobPhoto").get("p-sync-1").get("diagnosis");
+            Map row = rows(ME, "JobPhoto").get("p-sync-1");
+            // A row that changes while an answer is made comes with the next one.
+            diagnosis = row == null ? "" : (String) row.get("diagnosis");
         }
         assertTrue(diagnosis.length() > 0);
         List after = Http.list(mvc, People.asTechnician(get("/api/jobs/" + id + "/photos"), ME));

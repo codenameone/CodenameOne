@@ -27,7 +27,6 @@ _MAP = "map"
 _UNASSIGNED_ROW = "unassigned"
 # The width of the inspector a wide board keeps beside the plan.
 _INSPECTOR_MM = 92.0
-_DAY = 24 * 3600000
 _LOCKED = ("COMPLETED", "ON_SITE", "EN_ROUTE", "AWAITING_PARTS", "BLOCKED")
 
 
@@ -37,27 +36,18 @@ class _Live(livechannel.Adapter):
         self._board = board
 
     def jobChanged(self, id, status):
-        self._reload()
+        self._board._news()
 
     def scheduleChanged(self, runId, summary):
-        self._reload()
+        self._board._news()
 
-    def _reload(self):
-        from fieldline.ui import nav
-        b = self._board
-        if nav.isHome(b._form) and not b._busy:
-            b.load()
+    def workChanged(self):
+        self._board._news()
 
     def technicianMoved(self, techId, lat, lng):
         b = self._board
-        m = b._people.get(techId)
-        if m is not None and b._map is not None and b._board is not None:
-            b._map.removeMarker(m)
-            t = b._tech(techId)
-            if t is not None:
-                b._people[techId] = b._person(t, lat, lng)
-            else:
-                b._people.pop(techId, None)
+        b._live[techId] = (lat, lng, b._asked)
+        b._place(techId, lat, lng)
 
 
 class _Inspector(Container):
@@ -128,10 +118,29 @@ class BoardForm:
         self._sheet = BottomSheet()
         self._view = _CREW
         self._board = None
+        # Counts the moves that were asked about: only the last one is shown.
+        self._moves = 0
+        # The job drawn where it was dragged to, not where it is.
+        self._proposed = None
+        # Counts what was shown in the panel, to tell whether it still is.
+        self._panels = 0
+        # Counts the requests for the board, and the one whose answer is
+        # shown: that of an earlier one is out of date.
+        self._asked = 0
+        self._answered = 0
+        # Where technicians said they are, and how many boards had been asked
+        # for by then.
+        self._live = {}
+        # What the view on the screen was made from, and whether to make it
+        # again even if that is the same.
+        self._drawn = None
+        self._redraw = False
         self._map = None
         self._people = {}
         self._open = []
         self._busy = False
+        # Whether news came while it was.
+        self._missed = False
         # Whether the inspector shows something picked, not the overview.
         self._shown = False
 
@@ -265,13 +274,80 @@ class BoardForm:
         self.load()
 
     def load(self):
+        self._redraw = True
+        self._fetch()
+
+    def _fetch(self):
+        self._asked += 1
+        mine = self._asked
+
         def got(b):
+            if mine < self._answered:
+                return
+            self._answered = mine
+            # One that came after the question may be newer than the answer.
+            older = [techId for techId in self._live if self._live[techId][2] < mine]
+            for techId in older:
+                del self._live[techId]
+            now = _drawn(b)
+            same = not self._redraw and now == self._drawn
+            self._redraw = False
+            self._drawn = now
+            old = self._board
             self._board = b
             self._fillKpis(b.kpis())
             self._fillBanners(b)
-            self._render()
+            if same:
+                self._catchUp(old, older)
+                ui.relayout(self._form, None)
+            else:
+                self._render()
 
         api.dispatch().board(0, 0, Net.to(got, ui.fail))
+
+    def _place(self, techId, lat, lng):
+        # Moves a technician on the map, when that is what is showing.
+        m = self._people.get(techId)
+        if m is not None and self._map is not None and self._board is not None:
+            self._map.removeMarker(m)
+            t = self._tech(techId)
+            if t is not None:
+                self._people[techId] = self._person(t, lat, lng)
+            else:
+                self._people.pop(techId, None)
+
+    def _catchUp(self, old, moved):
+        # A position that was sent while the channel was down came with the
+        # board. Those in moved were last drawn where the channel said, and not
+        # where old did.
+        were = {t.id(): (t.lat(), t.lng()) for t in old.technicians()}
+        for t in self._board.technicians():
+            if t.id() not in self._live and t.lat() != 0 and t.lng() != 0 \
+                    and (t.id() in moved or were.get(t.id()) != (t.lat(), t.lng())):
+                self._place(t.id(), t.lat(), t.lng())
+
+    def _news(self):
+        # Something changed in the field. Often it is nothing the board
+        # shows, such as an answer in a checklist, and then the dispatcher's
+        # place on it stays.
+        from fieldline.ui import nav
+        if self._busy:
+            self._missed = True
+        elif nav.isHome(self._form):
+            self._fetch()
+
+    def _applied(self):
+        # What the dispatcher asked for is done, and the board is loaded
+        # next. The news of it came before the answer.
+        self._busy = False
+        self._missed = False
+
+    def _done(self):
+        # An answer the dispatcher waited for is here, and changed nothing.
+        self._busy = False
+        if self._missed:
+            self._missed = False
+            self._news()
 
     def _fillKpis(self, k):
         self._kpis.removeAll()
@@ -299,6 +375,7 @@ class BoardForm:
     def _render(self):
         if self._board is None:
             return
+        self._proposed = None
         self._content.removeAll()
         if self._map is not None and self._view != _MAP:
             self._map = None
@@ -326,7 +403,7 @@ class BoardForm:
             end = j.plannedEnd() if j.plannedEnd() > 0 else j.windowEnd()
             if j.plannedStart() > 0 and end > now and (first is None or j.plannedStart() < first):
                 first = j.plannedStart()
-        if first is None or first < day + _DAY:
+        if first is None or first < self._board.dayEnd():
             return day
         return first
 
@@ -381,7 +458,6 @@ class BoardForm:
         scheduler.setEditable(True)
         scheduler.setDragEdits(True)
         scheduler.setOpenOnTap(True)
-        scheduler.setCurrentTime(System.currentTimeMillis())
         scheduler.setCompactToolbar(True)
         scheduler.addSchedulerListener(_CrewListener(self))
         return scheduler
@@ -441,7 +517,6 @@ class BoardForm:
         gantt.setLoadVisible(False)
         gantt.setTableVisible(layouts.wide())
         gantt.set24Hours(True)
-        gantt.setCurrentTime(System.currentTimeMillis())
         gantt.addGanttListener(_GanttListener(self))
         # Opens on the first morning with work, as the timeline does: on a
         # weekend "now" is an empty stretch of chart. scrollToDate puts the
@@ -475,11 +550,12 @@ class BoardForm:
         self._open = []
         every = []
         for t in board.technicians():
-            lat = t.lat() if t.lat() != 0 else t.homeLat()
-            lng = t.lng() if t.lng() != 0 else t.homeLng()
+            now = self._live.get(t.id())
+            lat = now[0] if now is not None else t.lat() if t.lat() != 0 else t.homeLat()
+            lng = now[1] if now is not None else t.lng() if t.lng() != 0 else t.homeLng()
             self._people[t.id()] = self._person(t, lat, lng)
             every.append(LatLng(lat, lng))
-        dayEnd = board.dayStart() + _DAY
+        dayEnd = board.dayEnd()
         for j in board.jobs():
             waiting = not j.techId()
             today = 0 < j.plannedStart() < dayEnd
@@ -546,17 +622,17 @@ class BoardForm:
 
         def absent(e):
             now = System.currentTimeMillis()
-            end = self._board.dayStart() + _DAY
+            end = self._board.dayEnd()
             self._busy = True
 
             def covered(run):
-                self._busy = False
+                self._applied()
                 telemetry.absenceCovered()
                 self._showRun(run)
                 self.load()
 
             def failed(status, message):
-                self._busy = False
+                self._done()
                 ui.fail(status, message)
 
             api.dispatch().absence(AbsenceDto(t.id(), now, end, "SICK"), Net.to(covered, failed))
@@ -567,12 +643,24 @@ class BoardForm:
     def _panel(self):
         # Where something picked is shown, emptied: the sheet's peek on a
         # phone, the inspector on a wide board.
+        self._panels += 1
+        self._putBack()
         if self._desk:
             self._inspector.removeAll()
             self._shown = True
             return self._inspector
         self._sheet.reset()
         return self._sheet.peek()
+
+    def _putBack(self):
+        # Draws a job that was dragged where it is, once nothing asks about
+        # it any more. Later: this may be an event of the view that goes.
+        def draw():
+            if self._proposed is not None:
+                self._render()
+
+        if self._proposed is not None:
+            CN.callSerially(draw)
 
     def _reveal(self):
         if self._desk:
@@ -583,6 +671,7 @@ class BoardForm:
         self._form.revalidate()
 
     def _closeSheet(self):
+        self._putBack()
         if self._desk:
             self._shown = False
             self._overview()
@@ -637,13 +726,28 @@ class BoardForm:
         # anything, then shown with its consequences for the dispatcher to
         # apply or put back.
         self._busy = True
+        # Another that was dragged before goes back with the sheet that asked
+        # about it, and takes this one along.
+        alone = self._proposed is None or self._proposed == j.id()
+        self._proposed = j.id()
+        self._moves += 1
+        mine = self._moves
 
         def checked(check):
-            self._busy = False
+            if mine != self._moves:
+                return
+            self._done()
+            there = self._proposed
+            if alone:
+                self._proposed = None
             self._moveSheet(j, techId, start, check)
+            if alone:
+                self._proposed = there
 
         def failed(status, message):
-            self._busy = False
+            if mine != self._moves:
+                return
+            self._done()
             ui.fail(status, message)
             self._render()
 
@@ -676,16 +780,26 @@ class BoardForm:
         if check.ok():
             def apply(e):
                 self._busy = True
+                mine = self._moves
+                asking = self._panels
 
                 def moved(done):
-                    self._busy = False
+                    # Another may have been dragged meanwhile, and is asked
+                    # about by now or is still being checked.
+                    other = None if mine == self._moves else self._proposed
+                    if mine == self._moves:
+                        self._applied()
                     telemetry.jobMoved(True)
-                    self._closeSheet()
+                    if asking == self._panels:
+                        self._proposed = None
+                        self._closeSheet()
+                    self._proposed = other
                     ui.say(lang.tr("{0} moved", j.title()))
                     self.load()
 
                 def failed(status, message):
-                    self._busy = False
+                    if mine == self._moves:
+                        self._done()
                     ui.fail(status, message)
 
                 api.dispatch().move(MoveDto(j.id(), techId, start, True), Net.to(moved, failed))
@@ -703,13 +817,13 @@ class BoardForm:
         self._reveal()
 
         def done(run):
-            self._busy = False
+            self._applied()
             telemetry.optimized()
             self._showRun(run)
             self.load()
 
         def failed(status, message):
-            self._busy = False
+            self._done()
             self._closeSheet()
             ui.fail(status, message)
 
@@ -747,6 +861,27 @@ class BoardForm:
             if t.id() == techId:
                 return t
         return None
+
+
+def _drawn(b):
+    # What the views draw of a board. Where a technician is moves by itself,
+    # see _catchUp.
+    out = [b.dayStart(), b.days()]
+    for t in b.technicians():
+        out += [t.id(), t.name(), t.color(), t.status(), ",".join(t.skills()), t.jobsToday(), t.utilizationPct()]
+    for j in b.jobs():
+        out += [j.id(), j.title(), j.kind(), j.status(), j.siteName(), j.techId(), j.territory(),
+                j.unassignedReason(), j.priority(), j.durationMinutes(), j.windowStart(), j.windowEnd(),
+                j.plannedStart(), j.plannedEnd(), j.travelBefore(), j.sequence(), j.actualStart(), j.actualEnd(),
+                j.dueAt()]
+    for t in b.timeOff():
+        out += [t.id(), t.techId(), t.techName(), t.start(), t.end(), t.reason(), t.status()]
+    for t in b.breaks() or []:
+        out += [t.techId(), t.start(), t.end()]
+    if b.lastRun() is not None:
+        # The bars of where the jobs were before it.
+        out += [b.lastRun().id(), b.lastRun().summary()]
+    return out
 
 
 def _kpi(value, caption, name, accent):

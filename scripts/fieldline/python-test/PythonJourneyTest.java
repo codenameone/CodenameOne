@@ -23,6 +23,7 @@ import com.codename1.testing.AbstractTest;
 import com.codename1.ui.Button;
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
@@ -91,13 +92,46 @@ public class PythonJourneyTest extends AbstractTest {
         until(() -> findByName("checklist") != null, 20000, "the job's checklist");
         waitFor(1000);
         shot("job");
-        // Drive there and arrive: the customer can sign once the job is on site.
-        for (int i = 0; i < 4 && !enabled("getSignature"); i++) {
-            click("jobAction");
-            waitFor(1500);
+        int lines = 0;
+        while (findByName("check-" + lines + "-PASS") != null) {
+            lines++;
         }
-        click("getSignature");
+        // What is typed while an answer is stored and the job read again stays.
+        CN.callSeriallyAndWait(() -> {
+            press("check-0-FAIL");
+            ((TextArea) findByName("notes")).setText("Typed while it was stored");
+        });
+        until(() -> findByName("checkNote-0") != null, 20000, "the note under the failed line");
+        waitFor(1500);
+        assertEqual("Typed while it was stored", ((TextArea) findByName("notes")).getText());
+        // Two taps are one step: they are not there yet.
+        assertEqual("Start driving", ((Button) findByName("jobAction")).getText());
+        CN.callSeriallyAndWait(() -> {
+            press("jobAction");
+            press("jobAction");
+        });
+        until(() -> findByName("jobAction") instanceof Button && enabled("jobAction"), 20000, "the next step");
+        waitFor(3000);
+        assertEqual("I've arrived", ((Button) findByName("jobAction")).getText());
+        // Arrive and answer the rest: the customer can sign then. The server answers
+        // the arrival when the plan is made again, after some of the lines are
+        // answered, and must not take them back.
+        click("jobAction");
+        until(() -> "Complete job".equals(((Button) findByName("jobAction")).getText()), 20000, "the work on site");
+        assertFalse(enabled("getSignature"));
+        for (int i = 1; i < lines; i++) {
+            click("check-" + i + "-PASS");
+        }
+        // A screen that is filled while it moves is without its lines for a moment.
+        until(() -> enabled("getSignature")
+                && !Display.getInstance().getCurrent().getAnimationManager().isAnimating(), 20000, "the customer's turn");
+        // An answer that changes while the record is stored is signed as it is then.
+        CN.callSeriallyAndWait(() -> {
+            press("getSignature");
+            press("check-1-FAIL");
+        });
         waitForForm("SignOff");
+        assertEqual(2, failures(Display.getInstance().getCurrent().getContentPane()));
         until(() -> findByName("signaturePad") != null, 20000, "the signature pad");
         waitFor(800);
         shot("signoff");
@@ -374,6 +408,26 @@ public class PythonJourneyTest extends AbstractTest {
             }
         });
         waitFor(300);
+    }
+
+    /// How many failed lines the summary of the sign-off names.
+    private static int failures(Container in) {
+        int out = 0;
+        for (int i = 0; i < in.getComponentCount(); i++) {
+            Component c = in.getComponentAt(i);
+            if (c instanceof TextArea && ((TextArea) c).getText().startsWith("\u2022 ")) {
+                out++;
+            } else if (c instanceof Container) {
+                out += failures((Container) c);
+            }
+        }
+        return out;
+    }
+
+    private void press(String name) {
+        Button b = (Button) findByName(name);
+        b.pressed();
+        b.released();
     }
 
     private void type(final String name, final String text) {
