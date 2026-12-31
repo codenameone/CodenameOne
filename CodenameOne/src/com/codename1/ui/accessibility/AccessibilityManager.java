@@ -1009,11 +1009,14 @@ public final class AccessibilityManager {
             if (!isEmpty(merged) && !merged.equals(node.builder.label)) {
                 node.builder.description = join(node.builder.description, merged);
             }
-        } else if (derived && named != null && !isEmpty(named.getText()) && node.builder.value == null) {
+        } else if (derived && named != null && !isEmpty(named.getText())) {
             // Named by a label beside it -- Where, beside a pop-up of folders. That is its
-            // name, and what it shows is its value, read after the name as a native pop-up's is.
+            // name, and what it shows is its value, read after the name as a native pop-up's is,
+            // unless the application gave it one.
             node.builder.label = named.getText();
-            node.builder.value = join(isEmpty(leadName) ? null : leadName, merged);
+            if (node.builder.value == null) {
+                node.builder.value = join(isEmpty(leadName) ? null : leadName, merged);
+            }
         } else if (!isEmpty(leadName)) {
             node.builder.label = leadName;
             if (!isEmpty(merged) && !merged.equals(leadName)) {
@@ -1446,12 +1449,20 @@ public final class AccessibilityManager {
         return null;
     }
 
+    // Whether the application gave a component its name, itself or with a label beside it. Without
+    // one a component is named by its text, but a name given can say the same as the text.
+    private static boolean isNamed(Component component) {
+        Label beside = component.getLabelForComponent();
+        return !isEmpty(component.getSemantics().getLabel()) || beside != null && !isEmpty(beside.getText());
+    }
+
     private void applyInferredTextStates(Component component, AccessibilityNodeSnapshot.Builder builder) {
         if (isDrawnField(component, builder)) {
             // read as a field is, by its name and then what is typed in it
             String content = ((TextHolder) component).getText();
             // a secret stays one: the value reaches every reader of the tree
-            if (builder.value == null && !Boolean.TRUE.equals(builder.obscured) && !isEmpty(content) && !content.equals(builder.label)) {
+            if (builder.value == null && !Boolean.TRUE.equals(builder.obscured) && !isEmpty(content)
+                    && (isNamed(component) || !content.equals(builder.label))) {
                 builder.value = content;
             }
             return;
@@ -1489,7 +1500,7 @@ public final class AccessibilityManager {
             // associated Label, or its hint -- is read by both, "Name, Logo", as a native field
             // is: the name is its label and the text its value. A field with no name is read by
             // its text alone, and a secret one never publishes it.
-            if (!content.equals(builder.label)) {
+            if (isNamed(component) || !content.equals(builder.label)) {
                 if (!isEmpty(builder.label)) {
                     builder.value = content;
                 }

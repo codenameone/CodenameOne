@@ -854,7 +854,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         int x = scrollX;
         if (at < scrollX) {
             x = at - side;
-        } else if (at > scrollX + contentWidth()) {
+        } else if (at + caretWidth(getEditorFont()) > scrollX + contentWidth()) {
             x = at - contentWidth() + side;
         }
         x = clampInt(x, 0, Math.max(maxScrollX(), scrollX));
@@ -1007,9 +1007,12 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         int cx = originX + lineContentOffsetX(cl) + measureColumnX(cl, line, col, f);
         int cy = originY + lineTopContent(cl);
-        int cw = Math.max(1, f.getHeight() / 16);
         g.setColor(fgColor);
-        g.fillRect(cx, cy, cw, lineHeightAt(cl));
+        g.fillRect(cx, cy, caretWidth(f), lineHeightAt(cl));
+    }
+
+    private static int caretWidth(Font f) {
+        return Math.max(1, f.getHeight() / 16);
     }
 
     private static int clampInt(int v, int lo, int hi) {
@@ -2263,6 +2266,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 host.editorChanged();
             }
             pushInputState();
+            accessibilityChanged(AccessibilityManager.CHANGE_VALUE | AccessibilityManager.CHANGE_CONTENT);
             repaint();
         }
     }

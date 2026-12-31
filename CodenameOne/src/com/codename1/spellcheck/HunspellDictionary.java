@@ -503,14 +503,8 @@ public final class HunspellDictionary {
         if (isForbidden(w) || isFormOfForbidden(w)) {
             return true;
         }
-        if (forbidden == null) {
-            return false;
-        }
         // a compound but for a part of it the list forbids
-        forbiddenParts = true;
-        boolean out = compound(w, 0, 0);
-        forbiddenParts = false;
-        return out;
+        return forbidden != null && compound(w, true);
     }
 
     // the forms simple() accepts
@@ -609,7 +603,7 @@ public final class HunspellDictionary {
         if (w.length() == 0 || isForbidden(w)) {
             return false;
         }
-        return simple(w, null, false) || compound(w, 0, 0);
+        return simple(w, null, false) || compound(w, false);
     }
 
     private boolean simple(String w, String need, boolean inCompound) {
@@ -645,35 +639,61 @@ public final class HunspellDictionary {
         return false;
     }
 
-    // set while rejects() asks what the word would be if forbidden parts counted
-    private boolean forbiddenParts;
-
-    private boolean part(String p, int pos) {
+    // Whether p can stand in a compound -- first (pos 0), between (1) or last (2) -- as a part
+    // the list allows, or as one it forbids.
+    private boolean part(String p, int pos, boolean asForbidden) {
         if (p.length() < compoundMin) {
             return false;
         }
         String specific = pos == 0 ? compoundBegin : pos == 1 ? compoundMiddle : compoundEnd;
         if (isForbidden(p)) {
-            return forbiddenParts && (compoundFlag != null && forbids(p, compoundFlag, null)
+            return asForbidden && (compoundFlag != null && forbids(p, compoundFlag, null)
                     || specific != null && forbids(p, specific, null));
         }
-        return compoundFlag != null && simple(p, compoundFlag, true)
-                || specific != null && simple(p, specific, true);
+        return !asForbidden && (compoundFlag != null && simple(p, compoundFlag, true)
+                || specific != null && simple(p, specific, true));
     }
 
-    private boolean compound(String w, int from, int count) {
-        if (compoundFlag == null && compoundBegin == null
-                || compoundWordMax > 0 && count >= compoundWordMax) {
+    // Whether w is a compound of allowed parts or, `withForbidden`, of parts of which the list
+    // forbids at least one. Every place a part can end is looked at once, with the fewest parts
+    // that reach it: trying each way there again took a second on a word of one repeated part.
+    private boolean compound(String w, boolean withForbidden) {
+        if (compoundFlag == null && compoundBegin == null) {
             return false;
         }
-        for (int i = from + compoundMin; i <= w.length() - compoundMin; i++) {
-            if (!part(w.substring(from, i), count == 0 ? 0 : 1)) {
-                continue;
+        int n = w.length();
+        // a place is where the next part starts, twice, plus 1 once a part was a forbidden one
+        boolean[] seen = null;
+        ArrayList<Integer> places = new ArrayList<Integer>();
+        places.add(Integer.valueOf(0));
+        for (int count = 0; !places.isEmpty() && (compoundWordMax <= 0 || count + 2 <= compoundWordMax); count++) {
+            ArrayList<Integer> next = new ArrayList<Integer>();
+            for (Integer place : places) {
+                int from = place.intValue() / 2;
+                boolean had = place.intValue() % 2 == 1;
+                for (int i = from + Math.max(1, compoundMin); i <= n - compoundMin; i++) {
+                    String p = w.substring(from, i);
+                    boolean bad = withForbidden && part(p, count == 0 ? 0 : 1, true);
+                    if (!bad && !part(p, count == 0 ? 0 : 1, false)) {
+                        continue;
+                    }
+                    bad |= had;
+                    int to = i * 2 + (bad ? 1 : 0);
+                    if (seen == null) {
+                        seen = new boolean[n * 2 + 2];
+                    }
+                    if (seen[to]) {
+                        continue;
+                    }
+                    seen[to] = true;
+                    String rest = w.substring(i);
+                    if ((bad || !withForbidden) && part(rest, 2, false) || withForbidden && part(rest, 2, true)) {
+                        return true;
+                    }
+                    next.add(Integer.valueOf(to));
+                }
             }
-            boolean lastOk = compoundWordMax == 0 || count + 2 <= compoundWordMax;
-            if (lastOk && part(w.substring(i), 2) || compound(w, i, count + 1)) {
-                return true;
-            }
+            places = next;
         }
         return false;
     }

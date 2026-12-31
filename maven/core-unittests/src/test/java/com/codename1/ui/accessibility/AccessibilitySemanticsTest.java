@@ -1071,4 +1071,30 @@ class AccessibilitySemanticsTest extends UITestBase {
         card.getSemantics().setObscured(true);
         assertNull(find(AccessibilityInspector.snapshot(form), card).getValue());
     }
+
+    @FormTest
+    void aNameGivenStaysWhenTheTextSaysTheSame() {
+        Form form = form();
+        TextField find = place(form, new TextField("Find"), 10, 10, 200, 35);
+        find.setHint("Search files");
+        find.getSemantics().setLabel("Find");
+        TextField bare = place(form, new TextField("Find"), 10, 50, 200, 35);
+        bare.setHint("Search files");
+        Label folderLabel = place(form, new Label("Where"), 10, 90, 200, 35);
+        Button folder = new Button("Documents");
+        folder.addActionListener(e -> { });
+        Container popup = new Container(new com.codename1.ui.layouts.BorderLayout());
+        popup.add(com.codename1.ui.layouts.BorderLayout.CENTER, folder);
+        popup.setLeadComponent(folder);
+        popup.setLabelForComponent(folderLabel);
+        popup.getSemantics().setValue("Documents");
+        place(form, popup, 10, 130, 200, 35);
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertEquals("Find", find(tree, find).getLabel(), "typing its name renamed the field");
+        assertEquals("Find", find(tree, find).getValue());
+        assertEquals("Search files", find(tree, bare).getLabel(), "without one the hint names it");
+        assertEquals("Where", find(tree, popup).getLabel(), "a value of its own took the name away");
+        assertEquals("Documents", find(tree, popup).getValue());
+    }
 }

@@ -3607,7 +3607,14 @@ public class Dialog extends Form implements AbstractDialog {
         Style ds = getDialogStyle();
         // the whole dialog: its padding, a title and the margins around the items
         Container body = super.getContentPane();
-        int w = body.getPreferredW();
+        int availW = hostWidth();
+        int availH = hostHeight();
+        int w = Math.min(body.getPreferredW(), availW);
+        // the height is that of the items at this width, which can wrap them (see showPackedImpl)
+        body.setWidth(w);
+        body.setHeight(availH);
+        layoutTree(body);
+        body.setShouldCalcPreferredSize(true);
         int h = body.getPreferredH();
         int above = h - ds.getVerticalPadding() - cp.getOuterPreferredH();
         if (body.getLayout() instanceof BorderLayout) {
@@ -3615,8 +3622,6 @@ public class Dialog extends Form implements AbstractDialog {
             Component bar = ((BorderLayout) body.getLayout()).getSouth();
             above -= bar == null ? 0 : bar.getOuterPreferredH();
         }
-        int availW = hostWidth();
-        int availH = hostHeight();
         int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds.getPaddingTop() + above));
         Command result = show(pos[1], availH - pos[3] - pos[1], pos[0], availW - pos[2] - pos[0], false, true);
         return result == popupBack ? null : result; //NOPMD CompareObjectsWithEquals

@@ -1011,6 +1011,8 @@ public class CodeView extends EditorView {
     // An answer on its way, or shown, is about the text as it was. The caret may stand at the
     // same offset after an edit, so its move alone does not say so.
     private void helpDocumentChanged() {
+        // the word under the pointer can be another now, so it is asked about again
+        hoverWordStart = -1;
         if (docTooltip || hoverPending >= 0) {
             hideHover();
         }

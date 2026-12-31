@@ -287,10 +287,24 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
         return super.handleTypedText(text);
     }
 
-    /// Whatever way the text arrives, a single-line field takes no line break.
+    // the text a cancelled composition replaced is going back
+    private boolean restoring;
+
+    /// Whatever way the text arrives, a single-line field takes no line break. Text it was set to
+    /// can have one, and has it back when the composition that replaced it is cancelled.
     @Override
     protected void replaceRange(int start, int end, String text, boolean record) {
-        super.replaceRange(start, end, singleLine && text != null ? stripLineBreaks(text) : text, record);
+        super.replaceRange(start, end, singleLine && !restoring && text != null ? stripLineBreaks(text) : text, record);
+    }
+
+    @Override
+    public void cancelComposing() {
+        restoring = true;
+        try {
+            super.cancelComposing();
+        } finally {
+            restoring = false;
+        }
     }
 
     private static String stripLineBreaks(String text) {

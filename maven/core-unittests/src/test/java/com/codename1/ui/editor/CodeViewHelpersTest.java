@@ -303,4 +303,38 @@ class CodeViewHelpersTest extends UITestBase {
         assertEquals(1, CodeView.callArgumentIndex("f(a, {b: 1, c", 13));
         assertEquals(-1, CodeView.callArgumentIndex("x = {a, [b, ", 12));
     }
+
+    @FormTest
+    void aWordThatChangedUnderThePointerIsAskedAboutAgain() {
+        CodeView v = show("foo");
+        v.setHoverEnabled(true);
+        int x = v.getAbsoluteX() + v.getContentLeftInset() + 2;
+        int y = v.getAbsoluteY() + v.getStyle().getPaddingTop() + 2;
+        v.setHovered(true);
+        v.pointerHover(new int[] {x}, new int[] {y});
+        v.showHover(hover, null);
+        v.setText("round");
+        v.pointerHover(new int[] {x}, new int[] {y});
+        assertEquals(2, hovers);
+    }
+
+    @FormTest
+    void aCaretJustPastTheRightEdgeIsRevealed() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 400; i++) {
+            b.append("w");
+        }
+        CodeView v = show(b.toString());
+        v.setShowLineNumbers(false);
+        com.codename1.ui.Font f = v.getEditorFont();
+        int w = f.charWidth('w');
+        // as wide as 20 letters, so the caret after them starts where the view ends
+        v.setWidth(v.getWidth() - v.contentWidth() + w * 20);
+        assertEquals(w * 20, v.contentWidth());
+        v.setSelectionRange(0, 0);
+        v.revealOffset(19);
+        assertEquals(0, scrollX(v), "in view");
+        v.revealOffset(20);
+        assertTrue(scrollX(v) > 0, "nothing of the caret showed");
+    }
 }

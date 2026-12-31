@@ -515,4 +515,60 @@ class DataGridSheetTest extends UITestBase {
         }
         return null;
     }
+
+    @FormTest
+    void anEditUnderAMergeIsOfTheCellThatShows() {
+        DefaultTableModel m = new DefaultTableModel(new String[]{"A", "B"}, new Object[][]{
+                {Boolean.TRUE, "a"}, {Boolean.FALSE, "b"}, {Boolean.FALSE, "c"}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.MULTIPLE_ROWS);
+        g.setMergedCells(new int[][] {{0, 0, 1, 0}, {0, 1, 1, 1}});
+        int[] b = new int[4];
+        g.getCellBounds(1, 0, b);
+        int x = g.getAbsoluteX() + b[0] + b[2] / 2;
+        int y = g.getAbsoluteY() + b[1] + b[3] / 2;
+        g.pointerPressed(x, y);
+        g.pointerReleased(x, y);
+        assertEquals(1, g.getSelectedRow(), "the row pressed is the one selected");
+        assertEquals(Boolean.FALSE, m.getValueAt(0, 0), "it showed true");
+        assertEquals(Boolean.FALSE, m.getValueAt(1, 0));
+        g.keyPressed(DataGrid.KEY_CODE_F2);
+        assertEquals(Boolean.TRUE, m.getValueAt(0, 0));
+        assertEquals(Boolean.FALSE, m.getValueAt(1, 0), "a row nobody sees changed");
+        g.setSelectedCell(1, 1);
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 1));
+        assertEquals("b", m.getValueAt(1, 1));
+        g.keyPressed(DataGrid.KEY_CODE_F2);
+        assertEquals(0, g.getEditingRow());
+        g.cancelEdit();
+    }
+
+    @FormTest
+    void aRangeWhoseKeyboardColumnIsHiddenIsStillCleared() {
+        DefaultTableModel m = numbers();
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.selectCells(0, 0, 0, 3);
+        g.getColumn(3).setVisible(false);
+        g.refreshColumns();
+        g.refreshLayout();
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 0));
+        assertNull(m.getValueAt(0, 2));
+        assertEquals("1", m.getValueAt(0, 3), "a hidden column is not cleared");
+    }
+
+    @FormTest
+    void tabGoesOnFromTheCellThatWasEdited() {
+        DefaultTableModel m = numbers();
+        DataGrid g = show(m, DataGrid.SelectionMode.SINGLE_CELL);
+        g.setSelectedCell(0, 0);
+        assertTrue(g.editCellAt(2, 0));
+        com.codename1.ui.TextField field = editorIn(g.getComponentForm().getFormLayeredPane(DataGrid.class, true));
+        field.setText("77");
+        ((com.codename1.ui.events.ActionListener) field.getClientProperty("cn1$tab")).actionPerformed(
+                new com.codename1.ui.events.ActionEvent(field, 1));
+        assertEquals("77", String.valueOf(m.getValueAt(2, 0)));
+        assertEquals(2, g.getSelectedRow());
+        assertEquals(1, g.getSelectedColumn());
+    }
 }

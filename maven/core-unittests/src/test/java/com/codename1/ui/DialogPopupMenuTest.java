@@ -183,7 +183,7 @@ class DialogPopupMenuTest extends UITestBase {
 
     private int topOfMenu(boolean bar) {
         Form f = new Form("F", BoxLayout.y());
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 40; i++) {
             f.add(new Button("Row " + i));
         }
         Button anchor = new Button("100%");
@@ -253,5 +253,39 @@ class DialogPopupMenuTest extends UITestBase {
         } finally {
             d.dispose();
         }
+    }
+
+    @FormTest
+    void aMenuWhoseItemsWrapIsAsHighAsTheyAre() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            words.append("word ");
+        }
+        // narrower than the window, in which it needed fewer lines
+        final TextArea item = new TextArea(words.toString());
+        item.setEditable(false);
+        item.setRows(2);
+        item.setColumns(10);
+        item.setGrowByContent(true);
+        menu.add(item);
+        final int[] got = new int[3];
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                got[0] = Display.getInstance().getDisplayHeight() - menu.getDialogStyle().getMarginTop()
+                        - menu.getDialogStyle().getMarginBottom() - menu.getDialogStyle().getVerticalPadding();
+                got[1] = menu.getTitleComponent().getOuterPreferredH() + menu.getContentPane().getOuterPreferredH();
+                got[2] = item.getLines();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(got[2] > 2, "it wraps: " + got[2]);
+        assertTrue(got[0] >= got[1], got[0] + " for " + got[1]);
     }
 }

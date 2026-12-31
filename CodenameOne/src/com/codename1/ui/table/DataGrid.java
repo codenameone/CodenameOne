@@ -2888,14 +2888,15 @@ public class DataGrid extends ScrollSurface {
             }
         }
         selectionListeners.fireSelectionEvent(old, lead);
-        if (col >= 0 && isCellEditable(row, col)) {
-            GridColumn c = vis[col];
-            if (c.resolveKind(rows.value(row, c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {
-                toggleBoolean(row, c);
+        int[] at = shownCell(row, col);
+        if (col >= 0 && isCellEditable(at[0], at[1])) {
+            GridColumn c = vis[at[1]];
+            if (c.resolveKind(rows.value(at[0], c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {
+                toggleBoolean(at[0], c);
                 return;
             }
             if (doubleTap) {
-                editCellAt(row, col);
+                editCellAt(at[0], at[1]);
                 return;
             }
         } else if (doubleTap) {
@@ -3267,12 +3268,13 @@ public class DataGrid extends ScrollSurface {
                 if (lead < 0) {
                     return;
                 }
-                if (isCellEditable(lead, col)) {
-                    GridColumn c = vis[col];
-                    if (c.resolveKind(rows.value(lead, c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {
-                        toggleBoolean(lead, c);
+                int[] at = shownCell(lead, col);
+                if (isCellEditable(at[0], at[1])) {
+                    GridColumn c = vis[at[1]];
+                    if (c.resolveKind(rows.value(at[0], c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {
+                        toggleBoolean(at[0], c);
                     } else {
-                        editCellAt(lead, col);
+                        editCellAt(at[0], at[1]);
                     }
                 } else if (rows.isExpandable(lead)) {
                     setExpanded(lead, !rows.isExpanded(lead));
@@ -3414,7 +3416,7 @@ public class DataGrid extends ScrollSurface {
     // starts an edit that replaces the content with that character, F2 edits in place, and
     // Delete or Backspace clears the selected cells. Enter reaches the same edit as FIRE.
     private boolean typeToEdit(int keyCode) {
-        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length) {
+        if (lead < 0 || leadColumn < 0) {
             return false;
         }
         Display d = Display.getInstance();
@@ -3423,12 +3425,13 @@ public class DataGrid extends ScrollSurface {
             return false;
         }
         boolean clear = keyCode == 127 || keyCode == 8;
-        if (!isCellEditable(lead, leadColumn)) {
-            // the keyboard's cell is read-only; others of the range may not be
+        int[] at = shownCell(lead, leadColumn);
+        if (!isCellEditable(at[0], at[1])) {
+            // the keyboard's cell is read-only, or its column is hidden; others of the range may not be
             return clear && clearSelectedCells();
         }
         if (keyCode == KEY_CODE_F2) {
-            editCellAt(lead, leadColumn);
+            editCellAt(at[0], at[1]);
             return true;
         }
         if (clear) {
@@ -3439,8 +3442,8 @@ public class DataGrid extends ScrollSurface {
             // space stays FIRE: it toggles a check box and opens the editor
             return false;
         }
-        GridColumn c = vis[leadColumn];
-        if (c.resolveKind(rows.value(lead, c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {
+        GridColumn c = vis[at[1]];
+        if (c.resolveKind(rows.value(at[0], c.getModelColumn())) == GridColumn.Kind.BOOLEAN) {
             return false;
         }
         // the edit starts on the release: started on the press, the release would reach the
@@ -3595,7 +3598,7 @@ public class DataGrid extends ScrollSurface {
             return;
         }
         TopLevelContainer top = getTopLevelContainer();
-        if (consumesTab(back) || top == null) {
+        if (tabStays(row, col, back) || top == null) {
             moveLead(row, Math.max(0, Math.min(vis.length - 1, col + (back ? -1 : 1))), false);
         } else {
             // no cell that way: entered, and Tab leaves the grid as it does from there
@@ -3609,10 +3612,17 @@ public class DataGrid extends ScrollSurface {
         ed.putClientProperty("cn1$tab", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
+                // from the record edited, which need not be the one selected, and where it is once
+                // the edit is entered: that can sort it elsewhere, or out of the view
+                Object key = editKey;
                 commitEdit();
-                if (lead >= 0) {
+                int row = key == null ? -1 : rows.find(key);
+                if (row < 0) {
+                    row = lead;
+                }
+                if (row >= 0) {
                     requestFocus();
-                    tabFrom(lead, column, evt.getKeyEvent() < 0);
+                    tabFrom(row, column, evt.getKeyEvent() < 0);
                 }
             }
         });
@@ -3627,6 +3637,11 @@ public class DataGrid extends ScrollSurface {
             sel = new int[] {lead};
         }
         int[] cols = getSelectedColumnRange();
+        if (selectsWholeRows()) {
+            int[] at = shownCell(lead, leadColumn);
+            sel = new int[] {at[0]};
+            cols = new int[] {at[1], at[1]};
+        }
         // the records and columns are taken first and written by record: clearing a value the
         // grid sorts or filters by moves the rows at once, or takes one out of the view
         // before its other cells were cleared
@@ -3636,7 +3651,7 @@ public class DataGrid extends ScrollSurface {
             if (r < 0 || r >= rows.size() || rows.isGroup(r)) {
                 continue;
             }
-            for (int i = cols[0]; i <= cols[1]; i++) {
+            for (int i = cols[0]; i <= cols[1] && i < vis.length; i++) {
                 GridColumn c = vis[i];
                 if (c.isEditable() && rows.isEditable(r, c.getModelColumn())
                         && rows.value(r, c.getModelColumn()) != null) {
@@ -3669,19 +3684,33 @@ public class DataGrid extends ScrollSurface {
         if (editor != null) {
             return typedAhead != null && lead >= 0;
         }
-        if (lead < 0 || leadColumn < 0 || leadColumn >= vis.length
-                || selectionMode != SelectionMode.SINGLE_CELL && selectionMode != SelectionMode.CELL_RANGE) {
+        return lead >= 0 && leadColumn >= 0 && leadColumn < vis.length && tabStays(lead, leadColumn, backwards);
+    }
+
+    // whether the row has a cell that way for Tab to go to from this one
+    private boolean tabStays(int row, int col, boolean backwards) {
+        if (selectionMode != SelectionMode.SINGLE_CELL && selectionMode != SelectionMode.CELL_RANGE) {
             return false;
         }
-        int[] m = mergeAt(lead, leadColumn);
-        return backwards ? leadColumn > 0 : (m == null ? leadColumn : m[3]) + 1 < vis.length;
+        int[] m = mergeAt(row, col);
+        return backwards ? col > 0 : (m == null ? col : m[3]) + 1 < vis.length;
     }
 
     // the selected cell takes letters as text, so the form must not read one as a soft key
     @Override
     protected boolean consumesRawTextInput() {
-        return editor == null && lead >= 0 && leadColumn >= 0 && leadColumn < vis.length
-                && isCellEditable(lead, leadColumn);
+        if (editor != null || lead < 0 || leadColumn < 0) {
+            return false;
+        }
+        int[] at = shownCell(lead, leadColumn);
+        return isCellEditable(at[0], at[1]);
+    }
+
+    // The cell whose value a cell shows: the top left one of a merge, else itself. Where whole
+    // rows are selected each row under a merge can be, and an edit there is of what it shows.
+    private int[] shownCell(int row, int col) {
+        int[] m = mergeAt(row, col);
+        return m == null ? new int[] {row, col} : new int[] {m[0], m[1]};
     }
 
     private boolean selectsWholeRows() {
@@ -3690,7 +3719,7 @@ public class DataGrid extends ScrollSurface {
 
     // Where the keyboard lands when it moves to a cell: on the top left cell of a merge,
     // the one that shows, and past the far side of a merge it is leaving. Where whole rows
-    // are selected a merge hides nothing, and each of its rows can be reached.
+    // are selected each row under a merge can be reached.
     private int[] landing(int row, int col) {
         int[] m = selectsWholeRows() ? null : mergeAt(row, col);
         if (m == null) {

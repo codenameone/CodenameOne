@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Hunspell dictionaries, the spell and grammar checkers, and proofing in `DocumentView`.
@@ -211,5 +212,38 @@ class ProofingTest extends UITestBase {
         assertTrue(c.isCorrect("cafeman"));
         assertFalse(c.isCorrect("caf\u00e9man"));
         assertTrue(c.isCorrect("na\u00efveman"), "no part of it is forbidden");
+    }
+
+    private static SpellChecker english(String words) throws Exception {
+        return SpellChecker.create(HunspellDictionary.fromBytes(
+                "SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyz\nFORBIDDENWORD !\nCOMPOUNDFLAG C\nCOMPOUNDMIN 3\n"
+                        .getBytes("UTF-8"), words.getBytes("UTF-8")));
+    }
+
+    @Test
+    void aCompoundIsForbiddenOnlyByAPartOfIt() throws Exception {
+        SpellChecker c = english("5\ncafe/C\ncaf\u00e9/C\nman/C\nbad/!\nold/C!\n");
+        assertTrue(c.isCorrect("caf\u00e9man"));
+        assertTrue(c.isCorrect("cafe\u0301man"), "the same word with the accent as a character of its own");
+        assertTrue(c.isCorrect("cafemanman"));
+        assertFalse(c.isCorrect("cafeold"));
+        assertFalse(c.isCorrect("oldmancafe"));
+    }
+
+    @Test
+    void aCompoundOfOneRepeatedPartIsLookedAtOnce() throws Exception {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            b.append("aaa");
+        }
+        // Each way to divide it was tried: 2^39 of them, so with that this never ends.
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(20), () -> {
+            SpellChecker allowed = english("2\naaa/C\naaaaaa/C\n");
+            assertFalse(allowed.isCorrect(b + "x"));
+            assertTrue(allowed.isCorrect(b.toString()));
+            SpellChecker forbidden = english("2\naaa/C!\naaaaaa/C!\n");
+            assertFalse(forbidden.isCorrect(b + "x"));
+            assertFalse(forbidden.isCorrect(b + "\u00e9"));
+        });
     }
 }
