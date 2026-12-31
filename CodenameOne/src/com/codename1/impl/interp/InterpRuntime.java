@@ -366,9 +366,13 @@ public final class InterpRuntime {
         }
         long paused = System.currentTimeMillis();
         boolean more;
+        // A host call like any other: what the hook runs while it holds the program, a modal
+        // loop's callbacks or an expression it evaluates, is a fresh entry with its own budget.
+        st.hostCallDepth++;
         try {
             more = hook.line(this, line);
         } finally {
+            st.hostCallDepth--;
             // A debugger holds the program here for as long as someone reads: that is not
             // the program running without yielding.
             if (st.hostCallDepth == 0 && st.runStartMs > 0) {

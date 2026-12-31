@@ -96,4 +96,18 @@ public class JavaSEPortAppPropertiesTest {
             }
         }
     }
+
+    /// The list itself can be a variable, as the builders read it.
+    @Test
+    public void theListIsFilledInToo() {
+        System.setProperty("codename1.arg.var.names", "a.first, orders.url");
+        System.setProperty("codename1.arg.orders.url", "https://example.test");
+        try {
+            assertEquals("https://example.test", JavaSEPort.appPropertyHint("orders.url", "${var.names}"));
+            assertNull(JavaSEPort.appPropertyHint("orders", "${var.names}"));
+        } finally {
+            System.clearProperty("codename1.arg.var.names");
+            System.clearProperty("codename1.arg.orders.url");
+        }
+    }
 }

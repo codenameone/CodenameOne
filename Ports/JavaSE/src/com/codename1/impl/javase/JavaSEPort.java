@@ -3728,7 +3728,7 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (list == null) {
             return null;
         }
-        for (String name : list.split(",")) {
+        for (String name : expandHintVariables(list, new ArrayList<String>()).split(",")) {
             if (name.trim().equals(key)) {
                 String value = buildHint(key);
                 value = value == null ? "" : expandHintVariables(value, new ArrayList<String>()).trim();

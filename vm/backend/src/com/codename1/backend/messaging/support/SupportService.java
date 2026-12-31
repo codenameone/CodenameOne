@@ -269,8 +269,9 @@ public final class SupportService {
     /// The visitor id an erased conversation is left with, followed by its own id.
     static final String FORGOTTEN_VISITOR = "forgotten:";
 
-    /// The visitor id of one being erased, followed by the account's.
-    static final String FORGETTING_VISITOR = FORGOTTEN_VISITOR + "account:";
+    /// The visitor id of one being erased, followed by the account's. No longer than
+    /// `ACCOUNT_VISITOR`, so that it fits the column for every account that signed in.
+    static final String FORGETTING_VISITOR = "forget:";
 
     /// How many conversations [#forgetAccount] loads at a time.
     private static final int FORGET_BATCH = 100;
@@ -284,7 +285,7 @@ public final class SupportService {
             Map<String, String> context, SupportUser user) {
         long now = System.currentTimeMillis();
         String vid = visitorId == null || visitorId.startsWith(ACCOUNT_VISITOR)
-                || visitorId.startsWith(FORGOTTEN_VISITOR) ? randomId()
+                || SupportConversation.forgotten(visitorId) ? randomId()
                 : clean(visitorId, 64);
         SupportConversation c = new SupportConversation(randomId(), vid, channel, now);
         c.setVisitorName(cleanLine(name, 80));
@@ -1728,6 +1729,11 @@ public final class SupportService {
             String text, String payload) {
         long now = System.currentTimeMillis();
         SupportMessage m = store.append(c.getId(), author, name, text, payload, now);
+        if (m.isErased()) {
+            // the store kept nothing of it, and the file it named goes too, before the save
+            // below can fail
+            deleteFileOf(payload);
+        }
         c.setUpdatedAt(now);
         if (author != SupportMessage.Author.NOTE && (payload == null
                 || !payload.startsWith("{\"type\":\"event\""))) {
@@ -1930,7 +1936,7 @@ public final class SupportService {
     private void eraseMessages(SupportConversation c) {
         for (SupportMessage m : store.messages(c.getId(), 0)) {
             // one its author deleted has the same payload, and still the name and the note
-            if (!ERASED.equals(m.getPayload()) || m.getGuardNote() != null
+            if (!m.isErased() || m.getGuardNote() != null
                     || m.getAuthor() == SupportMessage.Author.VISITOR && m.getAuthorName() != null
                     && m.getAuthorName().length() > 0) {
                 erase(m);
@@ -1938,26 +1944,9 @@ public final class SupportService {
         }
     }
 
-    private static final String ERASED = "{\"type\":\"deleted\",\"deleted\":true}";
-
     private void erase(SupportMessage m) {
-        if (isAttachment(m)) {
-            Object fid = null;
-            try {
-                fid = com.codename1.backend.Json.parseObject(m.getPayload()).get("id");
-            } catch (java.io.IOException e) {
-                // a damaged payload names no file
-            }
-            if (fid instanceof String) {
-                store.deleteFile((String) fid);
-            }
-        }
-        m.setText("");
-        m.setPayload(ERASED);
-        m.setGuardNote(null);
-        if (m.getAuthor() == SupportMessage.Author.VISITOR) {
-            m.clearAuthorName();
-        }
+        deleteFileOf(m.getPayload());
+        m.erase();
         store.update(m);
         // a client that has the conversation open replaces what it shows
         revised(m);
@@ -1974,27 +1963,35 @@ public final class SupportService {
         if (!mayChange(m, agent)) {
             return null;
         }
-        if (isAttachment(m)) {
-            Object fid = null;
-            try {
-                fid = com.codename1.backend.Json.parseObject(m.getPayload()).get("id");
-            } catch (java.io.IOException e) {
-                // a damaged payload names no file
-            }
-            if (fid instanceof String) {
-                store.deleteFile((String) fid);
-            }
-        }
+        deleteFileOf(m.getPayload());
         m.setText("");
-        m.setPayload(ERASED);
+        m.setPayload(SupportMessage.ERASED);
         update(c, m);
         revised(m);
         return m;
     }
 
     private static boolean isAttachment(SupportMessage m) {
-        String p = m.getPayload();
-        return p != null && p.startsWith("{\"type\":\"file\"");
+        return isFile(m.getPayload());
+    }
+
+    private static boolean isFile(String payload) {
+        return payload != null && payload.startsWith("{\"type\":\"file\"");
+    }
+
+    private void deleteFileOf(String payload) {
+        if (!isFile(payload)) {
+            return;
+        }
+        Object fid = null;
+        try {
+            fid = com.codename1.backend.Json.parseObject(payload).get("id");
+        } catch (java.io.IOException e) {
+            // a damaged payload names no file
+        }
+        if (fid instanceof String) {
+            store.deleteFile((String) fid);
+        }
     }
 
     private static String withKey(String payload, String key, Object value) {

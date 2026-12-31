@@ -189,7 +189,16 @@ class InterpDebugHookTest {
         } catch (InterpThrowable stopped) {
             // the request stands, and may stop the program again further on
         }
-        assertEquals(0, depth[0], "host calls counted around the line after the stopped callback");
+        // the hook that asks is one itself
+        assertEquals(1, depth[0], "host calls counted around the line after the stopped callback");
+    }
+
+    private static InterpMethod staticMethod(InterpRuntime r, String name, String desc)
+            throws ReflectiveOperationException {
+        java.lang.reflect.Method m = InterpRuntime.class.getDeclaredMethod("resolveStatic",
+                InterpClass.class, String.class, String.class);
+        m.setAccessible(true);
+        return (InterpMethod) m.invoke(null, r.getBundle().findClass("H"), name, desc);
     }
 
     private static int hostCallDepth(InterpRuntime r) {
@@ -245,5 +254,35 @@ class InterpDebugHookTest {
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /// A callback that runs while the debugger holds the program has a budget of its own.
+    @Test
+    void aCallbackDuringAPauseHasItsOwnBudget() throws Throwable {
+        final InterpRuntime rt = runtime("public class H {\n"
+                + "  static int n;\n"
+                + "  public static int called() { int k = 0; for (int i = 0; i < 9; i++) { k += i; } return k; }\n"
+                + "  public static void main(String[] a) {\n"
+                + "    n = 1;\n"
+                + "  }\n"
+                + "}\n");
+        rt.setEdtBudgetMs(100);
+        rt.setStepsPerCheck(1);
+        final Object[] got = new Object[1];
+        rt.setLineHook(new InterpRuntime.LineHook() {
+            public boolean line(InterpRuntime r, int line) {
+                if (line == 5) {
+                    try {
+                        Thread.sleep(250);
+                        got[0] = r.invoke(staticMethod(r, "called", "()I"), null, new Object[0]);
+                    } catch (Throwable t) {
+                        got[0] = t;
+                    }
+                }
+                return true;
+            }
+        });
+        rt.runMain(new String[0]);
+        assertEquals(Integer.valueOf(36), got[0]);
     }
 }

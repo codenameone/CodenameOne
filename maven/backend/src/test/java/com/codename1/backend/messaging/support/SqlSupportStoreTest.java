@@ -303,6 +303,8 @@ class SqlSupportStoreTest {
     @Test
     void anErasureThatFailedHalfWayIsFinishedByTheNext() throws Exception {
         SupportDeskTest.finishesAFailedErasure(new SqlSupportStore(DataSource.open(":memory:", 1)));
+        SupportDeskTest.keepsNoWordsOfAMessageThatRacesTheErasure(
+                new SqlSupportStore(DataSource.open(":memory:", 1)));
     }
 
     @Test

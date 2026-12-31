@@ -42,8 +42,17 @@ public class AppPropertyHintsTest {
     }
 
     private static String line(String name, String literalBody) {
-        return "        Display.getInstance().setProperty(\"" + name + "\", \""
+        return "        Display.getInstance().setProperty(\"" + escaped(name) + "\", \""
                 + literalBody.replace(".", BS + "u002e") + "\");\n";
+    }
+
+    // a name's dots and capitals, as the stub has them
+    private static String escaped(String name) {
+        StringBuilder sb = new StringBuilder();
+        for (char c : name.toCharArray()) {
+            sb.append(c == '.' || c >= 'A' && c <= 'Z' ? BS + "u00" + Integer.toHexString(c) : String.valueOf(c));
+        }
+        return sb.toString();
     }
 
     /// The Android builder renames classes, and looks for its own, in generated source as text.
@@ -111,7 +120,14 @@ public class AppPropertyHintsTest {
         assertEquals(line("a.url", "u"), early);
         String late = AppPropertyHints.stubProperties(r, false, true);
         assertEquals(line("platformHint.x", "p") + line("blockCopyPaste", "true")
-                + "        Display.getInstance().setProperty(\"AppArg\", \"q\");\n", late);
+                + line("AppArg", "q"), late);
         assertEquals(early + late, AppPropertyHints.stubProperties(r));
+    }
+
+    /// A name that spells a class the AndroidX migration renames is not a class name either.
+    @Test
+    public void aNameIsNotRewrittenAsSource() {
+        String name = "android.support.v4.content.FileProvider";
+        assertFalse(AppPropertyHints.stubProperties(request("appProperties", name, name, "x")).contains(name));
     }
 }

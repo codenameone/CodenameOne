@@ -258,8 +258,9 @@ public final class SupportConversation {
         return erasedRow || forgotten(visitorId);
     }
 
-    private static boolean forgotten(String visitor) {
-        return visitor != null && visitor.startsWith(SupportService.FORGOTTEN_VISITOR);
+    static boolean forgotten(String visitor) {
+        return visitor != null && (visitor.startsWith(SupportService.FORGOTTEN_VISITOR)
+                || visitor.startsWith(SupportService.FORGETTING_VISITOR));
     }
 
     // What this copy changed since it was loaded, so a store that keeps rows

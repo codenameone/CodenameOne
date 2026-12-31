@@ -1010,25 +1010,33 @@ public class DumpForm {
     /// names of the flows it runs (sameShot) before it starts any of them.
     private static final java.util.Set<String> SHOT = new java.util.HashSet<>();
 
+    /// What the `.error.txt` of each screen that could not be captured says, by its name in lower
+    /// case. Such a name is not taken: there is no picture under it.
+    private static final java.util.Map<String, String> FAILED = new java.util.HashMap<>();
+
     /// Why the application has not started, or null.
     private static String notStarted;
 
     /// Writes the current screen's picture and model, the model ending in `extra`, or an
     /// `.error.txt` saying why it has none, which is also returned.
     private static String shoot(Path dir, String name, int fw, int fh, String extra) throws java.io.IOException {
-        SHOT.add(name.toLowerCase(java.util.Locale.ROOT));
         String problem = notStarted == null ? "no form is showing" : notStarted;
         try {
             String model = capture(fw, fh, dir.resolve(name + ".png").toString());
             if (model != null) {
                 write(dir.resolve(name + ".tsv"), model + extra);
+                SHOT.add(name.toLowerCase(java.util.Locale.ROOT));
                 return null;
             }
         } catch (IllegalStateException ex) {
             problem = "the screen cannot be painted: " + ex.getMessage();
             ex.printStackTrace();
         }
-        write(dir.resolve(name + ".error.txt"), problem + "\n");
+        // A second failure whose name differs only in case can have the first one's file.
+        String told = FAILED.get(name.toLowerCase(java.util.Locale.ROOT));
+        String all = (told == null ? "" : told) + problem + "\n";
+        FAILED.put(name.toLowerCase(java.util.Locale.ROOT), all);
+        write(dir.resolve(name + ".error.txt"), all);
         return problem;
     }
 

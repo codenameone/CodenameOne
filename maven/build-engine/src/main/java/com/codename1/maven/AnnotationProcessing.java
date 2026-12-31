@@ -626,7 +626,8 @@ public final class AnnotationProcessing {
                 continue;
             }
             File copy = new File(sources, name + ".java");
-            if (!f.delete() || copy.isFile() && !copy.delete()) {
+            // the class last: while it is there, the next build comes back to both
+            if (copy.isFile() && !copy.delete() || !f.delete()) {
                 throw new BuildExecutionException("Could not delete " + f + ", which the annotation "
                         + "processors generated and no longer do; delete it, or build clean");
             }

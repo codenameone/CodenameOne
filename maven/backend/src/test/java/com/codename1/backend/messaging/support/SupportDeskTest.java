@@ -675,6 +675,49 @@ class SupportDeskTest {
         assertEquals(0, desk.forgetAccount("ada"));
     }
 
+    @Test
+    void aMessageThatRacesTheErasureKeepsNoWords() {
+        keepsNoWordsOfAMessageThatRacesTheErasure(new InMemorySupportStore());
+    }
+
+    /// The account is erased just before the message is stored, and then the conversation's save
+    /// fails: nothing after the append can still remove the words.
+    static void keepsNoWordsOfAMessageThatRacesTheErasure(SupportStore real) {
+        final SupportService[] desk = new SupportService[1];
+        final int[] step = new int[1];
+        SupportStore store = around(real, name -> {
+            if (step[0] == 1 && "append".equals(name)) {
+                step[0] = 0;
+                assertEquals(1, desk[0].forgetAccount("ada"));
+                step[0] = 2;
+            } else if (step[0] == 2 && "save".equals(name)) {
+                throw new IllegalStateException("the database went away");
+            }
+        });
+        desk[0] = new SupportService(store).setExecutor(DIRECT);
+        desk[0].setAssistantEnabled(false);
+        SupportConversation c = desk[0].start("v1", "Ada", null, "app");
+        desk[0].signIn(c, new SupportUser("ada", "Ada", null));
+        step[0] = 1;
+        assertThrows(IllegalStateException.class, () -> desk[0].visitorMessage(c, "call 555-0100"));
+        assertFalse(real.messages(c.getId(), 0).isEmpty());
+        for (SupportMessage m : real.messages(c.getId(), 0)) {
+            assertEquals("", m.getText());
+            assertFalse("Ada".equals(m.getAuthorName()));
+        }
+    }
+
+    /// The column that takes an account's marker takes the marker of its erasure.
+    @Test
+    void theErasuresMarkerIsNoLongerThanTheAccounts() {
+        assertTrue(SupportService.FORGETTING_VISITOR.length() <= SupportService.ACCOUNT_VISITOR.length());
+        SupportService desk = new SupportService(new InMemorySupportStore()).setExecutor(DIRECT);
+        SupportConversation c = desk.start(SupportService.FORGETTING_VISITOR + "ada", "Eve", null, "app");
+        assertFalse(c.isForgotten(), "a client cannot claim it");
+        c.setVisitorId(SupportService.FORGETTING_VISITOR + "ada");
+        assertTrue(c.isForgotten());
+    }
+
     /// A store that tells `before` the name of each call it is about to make.
     static SupportStore around(final SupportStore store, final java.util.function.Consumer<String> before) {
         return (SupportStore) java.lang.reflect.Proxy.newProxyInstance(SupportDeskTest.class.getClassLoader(),

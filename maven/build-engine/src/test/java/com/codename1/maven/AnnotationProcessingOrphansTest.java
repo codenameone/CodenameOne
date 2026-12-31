@@ -162,4 +162,29 @@ class AnnotationProcessingOrphansTest {
                 new HashSet<String>(), 1700000000000L, 1700000009000L, Arrays.asList(tmp.resolve("src").toString()));
         assertTrue(mine.exists());
     }
+
+    /// When the source cannot be deleted the class stays, so that the next build finds both.
+    @Test
+    void aSourceThatCannotBeDeletedIsTriedAgain(@TempDir Path tmp) throws Exception {
+        File classes = tmp.resolve("classes").toFile();
+        File f = compiled(new File(classes, "a/Old.class"), "a/Old", "Old.java");
+        File copy = new File(com.codename1.maven.annotations.JavaSourceCompiler.generatedSourcesDir(classes), "a/Old.java");
+        write(copy, 1700000000000L);
+        HashSet<String> last = new HashSet<String>(Arrays.asList("a/Old"));
+        // a directory that takes no change keeps the file; an administrator can delete it all the same
+        org.junit.jupiter.api.Assumptions.assumeTrue(copy.getParentFile().setWritable(false)
+                && !Files.isWritable(copy.getParentFile().toPath()));
+        try {
+            org.junit.jupiter.api.Assertions.assertThrows(com.codename1.build.BuildExecutionException.class,
+                    () -> AnnotationProcessing.removeOrphans(classes, last, new HashSet<String>(),
+                            1700000000000L, 1700000009000L, new java.util.ArrayList<String>()));
+            assertTrue(f.exists());
+        } finally {
+            copy.getParentFile().setWritable(true);
+        }
+        AnnotationProcessing.removeOrphans(classes, last, new HashSet<String>(),
+                1700000000000L, 1700000009000L, new java.util.ArrayList<String>());
+        assertFalse(f.exists());
+        assertFalse(copy.exists());
+    }
 }

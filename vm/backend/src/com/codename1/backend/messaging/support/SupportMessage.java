@@ -94,9 +94,22 @@ public final class SupportMessage {
         return authorName;
     }
 
-    // For erasing an account: the name was copied here when the message was written.
-    void clearAuthorName() {
-        authorName = "";
+    /// The payload of a message whose text and attachment were removed.
+    static final String ERASED = "{\"type\":\"deleted\",\"deleted\":true}";
+
+    // Leaves nothing of what a person wrote, nor a visitor's name, copied here when the
+    // message was written. In this copy: the store is not told, nor an attached file deleted.
+    void erase() {
+        text = "";
+        payload = ERASED;
+        guardNote = null;
+        if (author == Author.VISITOR) {
+            authorName = "";
+        }
+    }
+
+    boolean isErased() {
+        return ERASED.equals(payload);
     }
 
     /// The text.

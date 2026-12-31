@@ -95,7 +95,7 @@ final class AppPropertyHints {
             if (value == null || value.trim().length() == 0) {
                 continue;
             }
-            out.append("        Display.getInstance().setProperty(\"").append(name)
+            out.append("        Display.getInstance().setProperty(\"").append(opaque(name))
                     .append("\", \"").append(opaque(javaLiteral(value.trim()))).append("\");\n");
         }
         return out.toString();
