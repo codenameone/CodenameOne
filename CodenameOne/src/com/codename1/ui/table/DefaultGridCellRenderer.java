@@ -196,7 +196,7 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         }
         if (f.isTTFNativeFont()) {
             float px = f.getPixelSize();
-            return f.derive(px > 0 ? px : f.getHeight(), style);
+            return f.deriveNativeFace(px > 0 ? px : f.getHeight(), style);
         }
         return Font.createSystemFont(f.getFace(), style, f.getSize());
     }

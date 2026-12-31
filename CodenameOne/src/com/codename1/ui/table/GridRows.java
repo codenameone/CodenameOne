@@ -91,6 +91,9 @@ abstract class GridRows {
     /// key names no row and is ignored.
     abstract void setValueOf(Object key, int modelColumn, Object value);
 
+    /// Whether `setValueOf` may write to the row of a `key()`, asked of the model as it is now.
+    abstract boolean isEditableOf(Object key, int modelColumn);
+
     /// What identifies a row across a rebuild: a model row number, a node or
     /// a group's key.
     abstract Object key(int row);

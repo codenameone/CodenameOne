@@ -818,10 +818,14 @@ public final class AccessibilityManager {
 
     private void resolveComponent(Component component, List<BuildNode> destination) {
         int start = destination.size();
+        List<BuildNode> before = modalLayer;
         resolveComponentInto(component, destination);
         // the last one met is the one on top: a layer paints over the components before it.
+        // A layer met inside this one is over it, and stays, unless this one's node took its place.
         // Asked only of what produced nodes, so a hidden component is not given semantics.
-        if (destination.size() > start && component != buildingRoot //NOPMD CompareObjectsWithEquals
+        if (destination.size() > start && (modalLayer == before //NOPMD CompareObjectsWithEquals
+                || component.getSemantics().getGrouping() == AccessibilityGrouping.MERGE_DESCENDANTS)
+                && component != buildingRoot //NOPMD CompareObjectsWithEquals
                 && component.getSemantics().isModal()) {
             modalLayer = new ArrayList<BuildNode>(destination.subList(start, destination.size()));
         }
@@ -1845,7 +1849,8 @@ public final class AccessibilityManager {
 
         @Override
         public boolean perform(Component source, Object argument) {
-            if (!(argument instanceof String)) {
+            // asked again: the field may have become read-only since the action was offered
+            if (!(argument instanceof String) || !text.isEditable()) {
                 return false;
             }
             text.setText((String) argument);
@@ -1862,7 +1867,7 @@ public final class AccessibilityManager {
 
         @Override
         public boolean perform(Component source, Object argument) {
-            if (!(argument instanceof String)) {
+            if (!(argument instanceof String) || Boolean.TRUE.equals(source.getSemantics().getReadOnly())) {
                 return false;
             }
             text.setText((String) argument);

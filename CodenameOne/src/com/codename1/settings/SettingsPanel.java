@@ -133,7 +133,7 @@ public class SettingsPanel extends Container {
         } else if (p == NAVIGATION) {
             section = null;
         }
-        rebuild();
+        rebuildRows();
         if (p != oldPresentation || !(section == null ? oldSection == null : section.equals(oldSection))) {
             fireSection();
         }
@@ -157,7 +157,7 @@ public class SettingsPanel extends Container {
     /// - `name`: the section's name, or null for the list of sections in `NAVIGATION`
     public void setSection(String name) {
         section = name;
-        rebuild();
+        rebuildRows();
         fireSection();
     }
 
@@ -239,6 +239,18 @@ public class SettingsPanel extends Container {
     /// Rebuilds the panel from the registry, for after settings were added or the unlock
     /// state changed.
     public final void rebuild() {
+        String before = section;
+        if (presentation == NAVIGATION && section != null && !sections().contains(section)) {
+            section = null; // nothing is left in it: back to the list
+        }
+        rebuildRows();
+        // the section shown may be gone, or the first one have arrived
+        if (!(before == null ? section == null : before.equals(section))) {
+            fireSection();
+        }
+    }
+
+    private void rebuildRows() {
         widest = -1;
         list.removeAll();
         boolean searching = filter.length() > 0;
@@ -852,7 +864,8 @@ public class SettingsPanel extends Container {
             });
             return p;
         }
-        return new EditValue(s, TextArea.NUMERIC);
+        // a number pad has no minus sign, and a numeric field refuses one typed
+        return new EditValue(s, s.getMin() < 0 ? TextArea.ANY : TextArea.NUMERIC);
     }
 
     /// A desktop number: a field to type it in and arrows beside it that step it by the
@@ -873,7 +886,12 @@ public class SettingsPanel extends Container {
             super(new BorderLayout());
             setting = s;
             setName("settingsStepper." + s.getKey());
-            field = new TextField(String.valueOf(s.get()), "", 4, TextArea.NUMERIC);
+            field = new TextField(String.valueOf(s.get()), "", 4, TextArea.NUMERIC) {
+                @Override
+                public boolean validChar(String c) {
+                    return c.charAt(0) == '-' && setting.getMin() < 0 || super.validChar(c);
+                }
+            };
             field.setName("settingsStepper." + s.getKey() + ".field");
             field.setUIID(uiid("SettingsStepperField", "TextField"));
             field.setAlignment(Component.RIGHT);

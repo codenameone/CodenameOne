@@ -78,18 +78,25 @@ public final class CodeEditorSnippets {
             result.onSucess(onRound ? "round(number, digits)\nRounds to a number of decimals." : null);
         });
         editor.setSignatureHelpProvider((ed, code, offset, argument, result) -> {
-            // The parenthesis the caret is inside, past the calls that already closed.
-            int open = offset - 1;
-            int closed = 0;
-            while (open > 0 && (code.charAt(open) != '(' || closed > 0)) {
-                char c = code.charAt(open--);
-                closed += c == ')' ? 1 : c == '(' ? -1 : 0;
+            // The names before the parentheses still open at the caret, "" for one that only groups.
+            List<String> calls = new ArrayList<>();
+            boolean quoted = false;
+            int line = code.lastIndexOf('\n', offset - 1) + 1;
+            int word = line;
+            for (int i = line; i < offset; i++) {
+                char c = code.charAt(i);
+                quoted ^= c == '"';
+                if (!quoted && c == '(') {
+                    calls.add(code.substring(word, i));
+                } else if (!quoted && c == ')' && !calls.isEmpty()) {
+                    calls.remove(calls.size() - 1);
+                }
+                word = Character.isLetterOrDigit(c) ? word : i + 1;
             }
-            int from = open;
-            while (from > 0 && Character.isLetterOrDigit(code.charAt(from - 1))) {
-                from--;
+            while (!calls.isEmpty() && calls.get(calls.size() - 1).isEmpty()) {
+                calls.remove(calls.size() - 1);
             }
-            boolean inRound = open > 0 && "round".equals(code.substring(from, open));
+            boolean inRound = !calls.isEmpty() && "round".equals(calls.get(calls.size() - 1));
             result.onSucess(!inRound ? null : argument == 0 ? "round(NUMBER, digits)" : "round(number, DIGITS)");
         });
         // end::code-editor-help[]

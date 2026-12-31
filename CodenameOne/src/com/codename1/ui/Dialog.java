@@ -643,13 +643,7 @@ public class Dialog extends Form implements AbstractDialog {
                 text = (String) o;
             }
         }
-        TextArea t = new TextArea(text, 3, 30);
-        t.setUIID("DialogBody");
-        t.setEditable(false);
-        // On a desktop the first button takes the focus and the wheel scrolls a long message;
-        // elsewhere the message keeps the focus, which is how arrow keys scroll it.
-        t.setFocusable(!Display.getInstance().isDesktop());
-        t.getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.STATIC_TEXT);
+        TextArea t = messageText(text);
         return show(title, t, defaultCommand, cmds, type, icon, timeout, transition);
     }
 
@@ -708,13 +702,7 @@ public class Dialog extends Form implements AbstractDialog {
     ///
     /// the command pressed by the user
     public static Command show(String title, String body, Command... cmds) {
-        TextArea t = new TextArea(body, 3, 30);
-        t.setUIID("DialogBody");
-        t.setEditable(false);
-        // On a desktop the first button takes the focus and the wheel scrolls a long message;
-        // elsewhere the message keeps the focus, which is how arrow keys scroll it.
-        t.setFocusable(!Display.getInstance().isDesktop());
-        t.getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.STATIC_TEXT);
+        TextArea t = messageText(body);
         return show(title, t, cmds);
     }
 
@@ -1836,6 +1824,31 @@ public class Dialog extends Form implements AbstractDialog {
     protected void autoAdjust(int w, int h) {
         if (autoAdjustDialogSize) {
             growOrShrinkImpl(w, h);
+        }
+    }
+
+    // The message of a dialog. On a desktop the first button takes the focus, unless the message is
+    // too long to show (MessageText); elsewhere it keeps the focus, which is how arrow keys scroll it.
+    static TextArea messageText(String text) {
+        TextArea t = new MessageText(text);
+        t.setUIID("DialogBody");
+        t.setEditable(false);
+        t.setFocusable(!Display.getInstance().isDesktop());
+        t.getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.STATIC_TEXT);
+        return t;
+    }
+
+    // The words of a message dialog. One too long for its window can always take the focus: a text
+    // area that cannot is not scrolled, by the wheel either.
+    private static final class MessageText extends TextArea {
+        MessageText(String text) {
+            super(text, 3, 30);
+        }
+
+        @Override
+        public boolean isFocusable() {
+            return super.isFocusable() || isEnabled() && isVisible() && getHeight() > 0
+                    && getScrollDimension().getHeight() > getHeight();
         }
     }
 
@@ -3597,6 +3610,11 @@ public class Dialog extends Form implements AbstractDialog {
         int w = body.getPreferredW();
         int h = body.getPreferredH();
         int above = h - ds.getVerticalPadding() - cp.getOuterPreferredH();
+        if (body.getLayout() instanceof BorderLayout) {
+            // a command bar is part of the height, but lies below the items
+            Component bar = ((BorderLayout) body.getLayout()).getSouth();
+            above -= bar == null ? 0 : bar.getOuterPreferredH();
+        }
         int availW = hostWidth();
         int availH = hostHeight();
         int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds.getPaddingTop() + above));

@@ -571,9 +571,10 @@ public class Label extends Component implements IconHolder, TextHolder {
                 // set through FontImage.setMaterialIcon(label, ...): the icon was drawn in the old
                 // theme's colour, so a light/dark switch left it dark on dark
                 // An image the application gave a button's state itself stays.
-                Image[] own = ownStateIcons();
+                Image[] now = stateIcons();
+                Image[] drawn = staticStateIcons;
                 FontImage.setFontIcon(this, staticIconFont, staticIcon, staticIconSize);
-                restoreStateIcons(own);
+                restoreStateIcons(now, drawn);
             }
             return;
         }
@@ -609,35 +610,24 @@ public class Label extends Component implements IconHolder, TextHolder {
         return new Image[] {b.getRolloverIcon(), b.getPressedIcon(), b.getRolloverPressedIcon(), b.getDisabledIcon()};
     }
 
-    // The state images the static helper did not draw, null in place of those it did.
-    private Image[] ownStateIcons() {
-        Image[] now = stateIcons();
-        if (now != null && staticStateIcons != null) {
-            for (int i = 0; i < now.length; i++) {
-                if (now[i] == staticStateIcons[i]) { //NOPMD CompareObjectsWithEquals - the very image it drew
-                    now[i] = null;
-                }
-            }
-        }
-        return now;
-    }
-
-    private void restoreStateIcons(Image[] own) {
-        if (own == null) {
+    // Puts back the state images that are not the ones the static helper drew: the application
+    // gave the button its own, or took the state's image away.
+    private void restoreStateIcons(Image[] now, Image[] drawn) {
+        if (now == null || drawn == null) {
             return;
         }
         SelectableIconHolder b = (SelectableIconHolder) this;
-        if (own[0] != null) {
-            b.setRolloverIcon(own[0]);
+        if (now[0] != drawn[0]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setRolloverIcon(now[0]);
         }
-        if (own[1] != null) {
-            b.setPressedIcon(own[1]);
+        if (now[1] != drawn[1]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setPressedIcon(now[1]);
         }
-        if (own[2] != null) {
-            b.setRolloverPressedIcon(own[2]);
+        if (now[2] != drawn[2]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setRolloverPressedIcon(now[2]);
         }
-        if (own[3] != null) {
-            b.setDisabledIcon(own[3]);
+        if (now[3] != drawn[3]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setDisabledIcon(now[3]);
         }
     }
 

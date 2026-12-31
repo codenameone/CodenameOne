@@ -425,4 +425,30 @@ class DataGridSheetTest extends UITestBase {
         assertEquals(2, DefaultGridCellRenderer.wrap("a\nb", com.codename1.ui.Font.getDefaultFont(), 500, 9).length);
         assertNotNull(g);
     }
+
+    @FormTest
+    void aCellTheModelLocksMidClearKeepsItsValue() {
+        final DefaultTableModel m = new DefaultTableModel(new String[]{"A", "B"},
+                new Object[][]{{"open", "kept"}, {"x", "y"}}, true) {
+            @Override
+            public boolean isCellEditable(int row, int column) {
+                return column == 0 || getValueAt(row, 0) != null;
+            }
+        };
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.selectCells(0, 0, 0, 1);
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 0));
+        assertEquals("kept", m.getValueAt(0, 1));
+    }
+
+    @FormTest
+    void aRowNamedUnderAMergeIsTheRowSelected() {
+        DataGrid g = show(numbers(), DataGrid.SelectionMode.MULTIPLE_ROWS);
+        g.setMergedCells(new int[][] {{1, 0, 3, 3}});
+        g.setSelectedCell(2, 0);
+        assertEquals(2, g.getSelectedRow());
+        g.keyPressed(-35); // End
+        assertEquals(2, g.getSelectedRow());
+    }
 }

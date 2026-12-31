@@ -551,4 +551,54 @@ class SettingsTest extends UITestBase {
         }
         return b.toString();
     }
+
+    @EdtTest
+    void aSectionThatGoesOrArrivesIsAnnounced() {
+        final SettingsPanel panel = new SettingsPanel();
+        panel.setPresentation(SettingsPanel.TABS);
+        final int[] fired = new int[1];
+        panel.addSectionListener(new com.codename1.ui.events.ActionListener<com.codename1.ui.events.ActionEvent>() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
+                fired[0]++;
+            }
+        });
+        IntSetting size = new IntSetting("size", "Size", 5, 0, 100);
+        size.setGroup("Looks");
+        Settings.add(size);
+        panel.rebuild();
+        assertEquals("Looks", panel.getSection());
+        assertEquals(1, fired[0], "the first section arrived");
+        panel.rebuild();
+        assertEquals(1, fired[0], "nothing changed");
+        panel.setPresentation(SettingsPanel.LIST);
+        fired[0] = 0;
+        panel.setPresentation(SettingsPanel.TABS);
+        assertEquals(1, fired[0], "announced once");
+        panel.setPresentation(SettingsPanel.NAVIGATION);
+        panel.setSection("Looks");
+        fired[0] = 0;
+        Settings.remove("size");
+        panel.rebuild();
+        assertNull(panel.getSection(), "back to the list");
+        assertEquals(1, fired[0]);
+    }
+
+    @EdtTest
+    void aStepperTakesAMinusOnlyBelowZero() {
+        implementation.setDesktop(true);
+        try {
+            Settings.add(new IntSetting("offset", "Offset", 0, -10, 10));
+            Settings.add(new IntSetting("size", "Size", 5, 0, 10));
+            SettingsPanel panel = new SettingsPanel();
+            com.codename1.ui.TextField offset = (com.codename1.ui.TextField) named(panel, "settingsStepper.offset.field");
+            com.codename1.ui.TextField size = (com.codename1.ui.TextField) named(panel, "settingsStepper.size.field");
+            assertTrue(offset.validChar("-"));
+            assertTrue(offset.validChar("7"));
+            assertFalse(offset.validChar("x"));
+            assertFalse(size.validChar("-"));
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
 }

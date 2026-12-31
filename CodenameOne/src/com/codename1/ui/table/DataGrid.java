@@ -3618,7 +3618,10 @@ public class DataGrid extends ScrollSurface {
             }
         }
         for (int i = 0; i < keys.size(); i++) {
-            rows.setValueOf(keys.get(i), cleared.get(i).getModelColumn(), null);
+            // asked again: a model may lock a cell by the value of one just cleared
+            if (rows.isEditableOf(keys.get(i), cleared.get(i).getModelColumn())) {
+                rows.setValueOf(keys.get(i), cleared.get(i).getModelColumn(), null);
+            }
         }
         repaint();
         return !keys.isEmpty();
@@ -3674,9 +3677,10 @@ public class DataGrid extends ScrollSurface {
     }
 
     // To a cell that was named, rather than one step on from here: under a merge that is
-    // the merge itself, also when the keyboard is on it already.
+    // the merge itself, also when the keyboard is on it already. Where whole rows are
+    // selected it is the row that was named, as in landing().
     private void moveLeadTo(int row, int col, boolean extend) {
-        int[] m = mergeAt(row, col);
+        int[] m = selectsWholeRows() ? null : mergeAt(row, col);
         moveLead(m == null ? row : m[0], m == null ? col : m[1], extend);
     }
 

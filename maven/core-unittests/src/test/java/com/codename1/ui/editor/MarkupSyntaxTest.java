@@ -107,7 +107,9 @@ class MarkupSyntaxTest {
 
     @Test
     void latexCodeIsReadAsWritten() {
-        assertTrue(LatexSyntax.validate("\\verb|{| and \\verb*+}+", null).isEmpty());
+        // each by itself: together the two braces would balance
+        assertTrue(LatexSyntax.validate("\\verb|{|", null).isEmpty());
+        assertTrue(LatexSyntax.validate("\\verb*+}+", null).isEmpty());
         LatexSyntax.register();
         SyntaxHighlighter tex = highlighter(LatexSyntax.LATEX);
         assertEquals(0, stateAfter(tex, "\\verb|$|"));

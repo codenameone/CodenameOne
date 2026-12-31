@@ -301,7 +301,7 @@ public abstract class SpellChecker {
             // "caf\u00e9" in English: an accented spelling of a word the list holds plain is a
             // correct variant, in a language whose own letters carry no accents -- unless the
             // list names the accented spelling itself, to forbid it
-            String plain = dictionary.isPlainLatin() && !dictionary.rejects(word) ? withoutAccents(word) : null;
+            String plain = dictionary.isPlainLatin() && !dictionary.rejects(composed(word)) ? withoutAccents(word) : null;
             return plain != null && dictionary.check(plain);
         }
 
@@ -373,6 +373,46 @@ public abstract class SpellChecker {
 
     // the Latin-1 letters U+00C0..U+00FF without their accents; '?' for one with no plain form
     private static final String LATIN1_PLAIN = "AAAAAA?CEEEEIIII?NOOOOO?OUUUUY??aaaaaa?ceeeeiiii?nooooo?ouuuuy?y";
+
+    // The combining accent of each of those letters, in the same order.
+    private static final String LATIN1_ACCENTS = "`'^~:o?,`'^:`'^:?~`'^~:?/`'^:'??`'^~:o?,`'^:`'^:?~`'^~:?/`'^:'?:";
+
+    /// The word with each Latin letter and the combining accent after it as one character, the
+    /// way a word list spells them.
+    static String composed(String word) {
+        StringBuilder sb = new StringBuilder(word.length());
+        for (int i = 0; i < word.length(); i++) {
+            char c = word.charAt(i);
+            int last = sb.length() - 1;
+            char accent = last < 0 ? 0 : accent(c);
+            int at = -1;
+            if (accent != 0) {
+                do {
+                    at = LATIN1_PLAIN.indexOf(sb.charAt(last), at + 1);
+                } while (at >= 0 && LATIN1_ACCENTS.charAt(at) != accent);
+            }
+            if (at >= 0) {
+                sb.setCharAt(last, (char) (0xc0 + at));
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    // how LATIN1_ACCENTS writes a combining accent; 0 for any other character
+    private static char accent(char c) {
+        switch (c) {
+            case 0x300: return '`';
+            case 0x301: return '\'';
+            case 0x302: return '^';
+            case 0x303: return '~';
+            case 0x308: return ':';
+            case 0x30a: return 'o';
+            case 0x327: return ',';
+            default: return 0;
+        }
+    }
 
     /// The word with the accents of its Latin letters removed, combining ones too, or null
     /// when it has none or has a letter with no plain form.

@@ -186,6 +186,48 @@ public class Font extends CN {
         return result;
     }
 
+    /// The loaded `native:` faces #deriveNativeFace(float, int) picks, by name.
+    private static final HashMap<String, Font> nativeFaces = new HashMap<String, Font>();
+
+    /// Internal hook of the editors and the data grid: this font in bold, italic or both. iOS and
+    /// the web draw a `native:` face in its own weight whatever `#derive(float, int)` asks, so the
+    /// face that has the style is taken; any other font is derived.
+    public Font deriveNativeFace(float sizePixels, int style) {
+        String name = nativeFaceName(fontUniqueId, style);
+        if (name == null) {
+            return derive(sizePixels, style);
+        }
+        Font face = nativeFaces.get(name);
+        if (face == null) {
+            face = createTrueTypeFont(name, name);
+            if (face == null) {
+                return derive(sizePixels, style);
+            }
+            nativeFaces.put(name, face);
+        }
+        return face.derive(sizePixels, style);
+    }
+
+    /// The native face with a style added to it, or null when it is not a native face or the
+    /// style adds nothing. One with letter spacing is null too: only `derive` keeps the spacing.
+    private static String nativeFaceName(String id, int style) {
+        if (id == null || !id.startsWith("native:") || id.indexOf("_ls") >= 0 || (style & (STYLE_BOLD | STYLE_ITALIC)) == 0) {
+            return null;
+        }
+        boolean italic = (style & STYLE_ITALIC) != 0 || id.startsWith("native:Italic");
+        if (id.indexOf("Black") >= 0) {
+            return italic ? "native:ItalicBlack" : "native:MainBlack";
+        }
+        if ((style & STYLE_BOLD) != 0 || id.indexOf("Bold") >= 0) {
+            return italic ? "native:ItalicBold" : "native:MainBold";
+        }
+        // italic alone keeps the weight
+        if (id.indexOf("Thin") >= 0) {
+            return "native:ItalicThin";
+        }
+        return id.indexOf("Light") >= 0 ? "native:ItalicLight" : "native:ItalicRegular";
+    }
+
     /// Clears the cache of derived TrueType fonts. Called when the theme changes so
     /// that fonts whose platform rendering depends on theme constants (e.g. a native
     /// theme's text letter spacing) are re-derived against the freshly-installed
@@ -193,6 +235,7 @@ public class Font extends CN {
     public static void clearDerivedFontCache() {
         derivedFontCache.clear();
         derivedBySize.clear();
+        nativeFaces.clear();
     }
     private static Font defaultFont = new Font(null);
     private static boolean enableBitmapFont = true;

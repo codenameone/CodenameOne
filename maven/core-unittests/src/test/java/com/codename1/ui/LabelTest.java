@@ -658,4 +658,15 @@ class LabelTest extends UITestBase {
         assertNotSame(before, b.getIcon(), "the glyph is drawn again");
         assertSame(own, b.getPressedIcon());
     }
+
+    @FormTest
+    void aStateImageTakenAwayStaysAway() {
+        Button b = new Button("x");
+        FontImage.setMaterialIcon(b, FontImage.MATERIAL_INFO, 4);
+        assertNotNull(b.getPressedIcon());
+        b.setPressedIcon(null);
+        b.refreshTheme(true);
+        assertNull(b.getPressedIcon());
+        assertNotNull(b.getDisabledIcon(), "the others are drawn again");
+    }
 }

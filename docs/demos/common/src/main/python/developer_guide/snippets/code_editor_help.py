@@ -17,13 +17,19 @@ def snippet(editor):
         result.onSucess("round(number, digits)\nRounds to a number of decimals." if on_round else None)
 
     def on_signature(ed, code, offset, argument, result):
-        # The parenthesis the caret is inside, past the calls that already closed.
-        at = offset - 1
-        closed = 0
-        while at > 0 and (code[at] != "(" or closed > 0):
-            closed += 1 if code[at] == ")" else -1 if code[at] == "(" else 0
-            at -= 1
-        if at <= 0 or code[name_from(code, at):at] != "round":
+        # The names before the parentheses still open at the caret, "" for one that only groups.
+        calls = []
+        quoted = False
+        for at in range(code.rfind("\n", 0, offset) + 1, offset):
+            if code[at] == '"':
+                quoted = not quoted
+            elif not quoted and code[at] == "(":
+                calls.append(code[name_from(code, at):at])
+            elif not quoted and code[at] == ")" and calls:
+                calls.pop()
+        while calls and not calls[-1]:
+            calls.pop()
+        if not calls or calls[-1] != "round":
             result.onSucess(None)
         else:
             result.onSucess("round(NUMBER, digits)" if argument == 0 else "round(number, DIGITS)")

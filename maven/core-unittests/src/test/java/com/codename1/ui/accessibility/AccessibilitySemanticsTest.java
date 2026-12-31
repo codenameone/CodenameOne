@@ -994,4 +994,62 @@ class AccessibilitySemanticsTest extends UITestBase {
         assertEquals("hunter2", find(tree, open).getValue());
         assertNull(find(tree, secret).getValue());
     }
+
+    @FormTest
+    void aModalInsideAModalStaysTheOneOnTop() {
+        Form form = form();
+        Container outer = place(form, new Container(), 0, 0, 300, 300);
+        outer.getSemantics().setModal(true).setLabel("Outer");
+        Button under = place(outer, new Button("Under"), 0, 0, 100, 40);
+        Container inner = place(outer, new Container(), 0, 50, 200, 200);
+        inner.getSemantics().setModal(true).setLabel("Inner");
+        Button over = place(inner, new Button("Over"), 0, 0, 100, 40);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertNotNull(findOrNull(tree, over));
+        assertNull(findOrNull(tree, under), "covered by the inner one");
+        Container later = place(form, new Container(), 0, 310, 200, 100);
+        later.getSemantics().setModal(true).setLabel("Later");
+        Button last = place(later, new Button("Last"), 0, 0, 100, 40);
+        tree = AccessibilityInspector.snapshot(form);
+        assertNotNull(findOrNull(tree, last));
+        assertNull(findOrNull(tree, over), "a later one is over both");
+    }
+
+    @FormTest
+    void textIsNotSetInAFieldThatBecameReadOnly() {
+        class Drawn extends Component implements com.codename1.ui.TextHolder {
+            private String text = "before";
+
+            public String getText() {
+                return text;
+            }
+
+            public void setText(String text) {
+                this.text = text;
+            }
+        }
+        Form form = form();
+        Drawn drawn = place(form, new Drawn(), 0, 0, 200, 40);
+        drawn.getSemantics().setRole(AccessibilityRole.TEXT_FIELD).setLabel("Name");
+        TextArea area = place(form, new TextArea("before"), 0, 50, 200, 40);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityAction setDrawn = find(tree, drawn).getAction(AccessibilityAction.SET_TEXT);
+        AccessibilityAction setArea = find(tree, area).getAction(AccessibilityAction.SET_TEXT);
+        drawn.getSemantics().setReadOnly(Boolean.TRUE);
+        area.setEditable(false);
+        assertFalse(setDrawn.perform(drawn, "after"));
+        assertFalse(setArea.perform(area, "after"));
+        assertEquals("before", drawn.getText());
+        assertEquals("before", area.getText());
+    }
+
+    @FormTest
+    void aModalThatMergesItsContentsIsTheNodeThatStays() {
+        Form form = form();
+        Container outer = place(form, new Container(), 0, 0, 300, 300);
+        outer.getSemantics().setModal(true).setLabel("Outer").setGrouping(AccessibilityGrouping.MERGE_DESCENDANTS);
+        Container inner = place(outer, new Container(), 0, 50, 200, 200);
+        inner.getSemantics().setModal(true).setLabel("Inner");
+        assertNotNull(findOrNull(AccessibilityInspector.snapshot(form), outer));
+    }
 }

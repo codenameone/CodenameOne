@@ -20819,8 +20819,10 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
         }
         long long escapeNode = 0;
         for (CN1AccessibilityElement *element in elements) {
-            if (element.accessibilityViewIsModal && CN1AccessibilityActionId(element.cn1Actions, @"dismiss") != nil) {
-                escapeNode = element.cn1NodeId;
+            // The last modal one is the one on top. While it cannot be dismissed the escape
+            // gesture does nothing: it must not reach the dialog underneath.
+            if (element.accessibilityViewIsModal) {
+                escapeNode = CN1AccessibilityActionId(element.cn1Actions, @"dismiss") != nil ? element.cn1NodeId : 0;
             }
         }
         for (CN1AccessibilityElement *element in elements) {

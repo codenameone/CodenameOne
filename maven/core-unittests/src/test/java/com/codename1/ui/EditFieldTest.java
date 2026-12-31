@@ -159,4 +159,22 @@ class EditFieldTest extends UITestBase {
         assertEquals(12, f.getColumns());
         assertEquals(TextArea.EMAILADDR, f.getConstraint());
     }
+
+    @FormTest
+    void aSingleLineFieldTakesNoLineBreakFromAScreenReader() {
+        Form form = new Form("F", new com.codename1.ui.layouts.BorderLayout());
+        EditField field = new EditField("x");
+        form.add(com.codename1.ui.layouts.BorderLayout.NORTH, field);
+        form.show();
+        com.codename1.ui.accessibility.AccessibilityAction set = null;
+        for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n
+                : com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form).getNodes().values()) {
+            if (n.getComponent() == field) {
+                set = n.getAction(com.codename1.ui.accessibility.AccessibilityAction.SET_TEXT);
+            }
+        }
+        assertNotNull(set);
+        assertTrue(set.perform(field, "a\nb"));
+        assertEquals("ab", field.getText());
+    }
 }

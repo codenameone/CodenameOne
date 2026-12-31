@@ -174,6 +174,30 @@ class ProofingTest extends UITestBase {
                 "SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyz\nFORBIDDENWORD !\n".getBytes("UTF-8"),
                 "3\ncafe\ncaf\u00e9/!\nnaive\n".getBytes("UTF-8")));
         assertFalse(c.isCorrect("caf\u00e9"));
+        assertFalse(c.isCorrect("cafe\u0301"), "nor with the accent as a character of its own");
+        assertTrue(c.isCorrect("nai\u0308ve"));
         assertTrue(c.isCorrect("na\u00efve"), "one it does not list is a variant");
+    }
+
+    @Test
+    void aFormOfAForbiddenSpellingIsWrongToo() throws Exception {
+        SpellChecker c = SpellChecker.create(HunspellDictionary.fromBytes(
+                ("SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyz\nFORBIDDENWORD !\nPFX R Y 1\nPFX R 0 re .\n"
+                        + "SFX S Y 1\nSFX S 0 s/T .\nSFX T Y 1\nSFX T 0 x .\n").getBytes("UTF-8"),
+                "3\ncafe/RS\ncaf\u00e9/RS!\nnaive/S\n".getBytes("UTF-8")));
+        assertTrue(c.isCorrect("cafes"));
+        assertFalse(c.isCorrect("caf\u00e9s"));
+        assertFalse(c.isCorrect("recaf\u00e9"));
+        assertFalse(c.isCorrect("recaf\u00e9s"));
+        assertTrue(c.isCorrect("cafesx"));
+        assertFalse(c.isCorrect("caf\u00e9sx"), "nor with a suffix on the suffix");
+        assertTrue(c.isCorrect("na\u00efves"));
+    }
+
+    @Test
+    void anAccentAfterItsLetterIsComposed() {
+        assertEquals("\u00c0\u00e9\u00ee\u00f1\u00fc\u00e5\u00c7\u00fd\u00ff",
+                SpellChecker.composed("A\u0300e\u0301i\u0302n\u0303u\u0308a\u030aC\u0327y\u0301y\u0308"));
+        assertEquals("b\u0301 plain", SpellChecker.composed("b\u0301 plain"), "no such letter");
     }
 }

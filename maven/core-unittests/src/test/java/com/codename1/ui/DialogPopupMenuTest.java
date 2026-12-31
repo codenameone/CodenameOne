@@ -175,4 +175,60 @@ class DialogPopupMenuTest extends UITestBase {
         menu.showPopupMenu(anchor, null);
         assertTrue(got[1] > 0 && got[0] >= got[1], "room for " + got[1] + ", got " + got[0]);
     }
+
+    @FormTest
+    void aCommandBarBelowTheItemsDoesNotMoveThem() {
+        assertEquals(topOfMenu(false), topOfMenu(true), "the item lies over the button either way");
+    }
+
+    private int topOfMenu(boolean bar) {
+        Form f = new Form("F", BoxLayout.y());
+        for (int i = 0; i < 12; i++) {
+            f.add(new Button("Row " + i));
+        }
+        Button anchor = new Button("100%");
+        f.add(anchor);
+        f.show();
+        final int[] shownAt = {-1};
+        Dialog menu = new Dialog(BoxLayout.y()) {
+            @Override
+            public Command show(int top, int bottom, int left, int right, boolean includeTitle, boolean modal) {
+                shownAt[0] = top;
+                return null;
+            }
+        };
+        Button item = new Button(new Command("200%"));
+        menu.add(new Button("50%")).add(item);
+        if (bar) {
+            menu.placeButtonCommands(new Command[] {new Command("Cancel")});
+        }
+        menu.showPopupMenu(anchor, item);
+        assertTrue(shownAt[0] > 0 && shownAt[0] < anchor.getAbsoluteY(), "over the button, at " + shownAt[0]);
+        return shownAt[0];
+    }
+
+    /// A desktop message leaves the focus to the buttons, but one too long for its window can take
+    /// it: a text area that cannot does not scroll.
+    @FormTest
+    void aLongDesktopMessageScrolls() {
+        implementation.setDesktop(true);
+        try {
+            StringBuilder words = new StringBuilder();
+            for (int i = 0; i < 4000; i++) {
+                words.append("word ").append(i).append('\n');
+            }
+            TextArea t = Dialog.messageText(words.toString());
+            assertTrue(!t.isFocusable(), "nor before it is laid out");
+            Form f = new Form("F", new BorderLayout());
+            f.add(BorderLayout.CENTER, t);
+            f.show();
+            f.revalidate();
+            assertTrue(t.isScrollableY());
+            t.setText("Short");
+            f.revalidate();
+            assertTrue(!t.isScrollableY() && !t.isFocusable());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
 }

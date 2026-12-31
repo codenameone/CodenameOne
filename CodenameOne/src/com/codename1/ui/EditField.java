@@ -287,6 +287,12 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
         return super.handleTypedText(text);
     }
 
+    /// Whatever way the text arrives, a single-line field takes no line break.
+    @Override
+    protected void replaceRange(int start, int end, String text, boolean record) {
+        super.replaceRange(start, end, singleLine && text != null ? stripLineBreaks(text) : text, record);
+    }
+
     private static String stripLineBreaks(String text) {
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {

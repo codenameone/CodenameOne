@@ -42,6 +42,7 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.WheelEvent;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.accessibility.AccessibilityRole;
 
@@ -113,6 +114,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         // The text is drawn, so a screen reader is told this is a field to type into; what it
         // holds is its value (getText). Without it an editor had no node at all.
         getSemantics().setRole(AccessibilityRole.TEXT_FIELD);
+        getSemantics().addAction(new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextAsUser()));
         // own the arrow / enter / tab keys so the form's focus traversal does not steal them
         setHandlesInput(true);
         // handle the mouse wheel / trackpad (shift = horizontal) ourselves so scrolling works without a
@@ -260,6 +262,58 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         onDocumentChanged();
     }
 
+    // A screen reader's or voice control's replacement of the text is the user's edit, not the
+    // application's setText: it can be undone, and changes nothing that may not be edited.
+    private static final class SetTextAsUser implements AccessibilityAction.Handler {
+        @Override
+        public boolean perform(Component source, Object argument) {
+            return argument instanceof String && source instanceof EditorView
+                    && ((EditorView) source).replaceAllAsUser((String) argument);
+        }
+    }
+
+    private boolean replaceAllAsUser(String text) {
+        if (!isEditableState()) {
+            return false;
+        }
+        finishComposing();
+        String now = getText();
+        String value = EditorDocument.normalizeText(text);
+        // only what differs, so that text around it that is locked is no obstacle
+        int max = Math.min(now.length(), value.length());
+        int start = 0;
+        while (start < max && now.charAt(start) == value.charAt(start)) {
+            start++;
+        }
+        int tail = 0;
+        while (tail < max - start && now.charAt(now.length() - 1 - tail) == value.charAt(value.length() - 1 - tail)) {
+            tail++;
+        }
+        int end = now.length() - tail;
+        int stop = value.length() - tail;
+        if (start == end && start == stop) {
+            return true;
+        }
+        // The same change can often be made a little earlier: a line added above a locked region is
+        // a break at the end of the line before it as well as one at the region's start.
+        while (!mayEdit(start, end) && start > 0 && now.charAt(start - 1) == now.charAt(end - 1)
+                && value.charAt(start - 1) == value.charAt(stop - 1)) {
+            start--;
+            end--;
+            stop--;
+        }
+        if (!isEditAllowed(start, end)) {
+            return false;
+        }
+        replaceRange(start, end, value.substring(start, stop), true);
+        return true;
+    }
+
+    // What isEditAllowed answers, asked without the host being told of a refusal.
+    boolean mayEdit(int start, int end) {
+        return true;
+    }
+
     /// Returns the whole document text.
     @Override
     public String getText() {
@@ -273,6 +327,11 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         this.editable = editable;
         getSemantics().setReadOnly(editable ? null : Boolean.TRUE);
+        if (editable) {
+            getSemantics().addAction(new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextAsUser()));
+        } else {
+            getSemantics().removeAction(AccessibilityAction.SET_TEXT);
+        }
         // keep the platform session in step: a read-only editor must not hold the soft
         // keyboard open, and re-enabling while focused should bring it back
         if (!editable) {

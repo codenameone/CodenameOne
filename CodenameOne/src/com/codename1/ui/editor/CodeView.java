@@ -182,6 +182,11 @@ public class CodeView extends EditorView {
         return false;
     }
 
+    @Override
+    boolean mayEdit(int start, int end) {
+        return !isProtectedEdit(start, end);
+    }
+
     /// Finds a marker that stands alone on its line.
     ///
     /// The documented contract is that a protected region is delimited by marker *lines*. Matching
@@ -1130,7 +1135,9 @@ public class CodeView extends EditorView {
     // The closing bracket of the generic type arguments that open at `at`, whose commas
     // separate no arguments; `at` itself for a comparison. Type arguments stand right after a
     // name with a capital, or a dot, hold nothing but types, and are followed by what may
-    // follow a type.
+    // follow a type. `f(A < B, C > (d), ` is read as type arguments on purpose: with capitals
+    // that is a constructor call in Kotlin, C++, Swift and Dart (`Pair<A, B>(d)`), which take no
+    // `new`, and far likelier in any language than two constants compared and a parenthesis.
     private static int pastTypeArguments(String text, int lineStart, int at, int end) {
         int s = at;
         while (s > lineStart && Character.isJavaIdentifierPart(text.charAt(s - 1))) {

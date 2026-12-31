@@ -490,10 +490,66 @@ public final class HunspellDictionary {
         return false;
     }
 
-    /// Whether the dictionary lists a word, or its lower case, in order to forbid it.
+    /// Whether the dictionary lists a word, or its lower case, in order to forbid it, or forbids
+    /// the word it is formed from.
     boolean rejects(String word) {
         String w = convert(iconv, word);
-        return isForbidden(w) || isForbidden(lower(w));
+        String l = lower(w);
+        return isForbidden(w) || isForbidden(l) || isFormOfForbidden(w) || isFormOfForbidden(l);
+    }
+
+    // the forms simple() accepts
+    private boolean isFormOfForbidden(String w) {
+        for (Affix s : suffixes) {
+            if (forbidsWith(unSuffix(s, w), s.flag)) {
+                return true;
+            }
+        }
+        for (Affix p : prefixes) {
+            String rest = unPrefix(p, w);
+            if (rest == null) {
+                continue;
+            }
+            if (forbidsWith(rest, p.flag)) {
+                return true;
+            }
+            for (Affix s : suffixes) {
+                if (p.cross && s.cross && forbids(unSuffix(s, rest), p.flag, s.flag)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // whether a forbidden stem takes the affix, itself or through a suffix that takes it
+    private boolean forbidsWith(String stem, String flag) {
+        if (stem == null) {
+            return false;
+        }
+        if (forbids(stem, flag, null)) {
+            return true;
+        }
+        for (Affix s : suffixes) {
+            if (has(s.cont, flag) && forbids(unSuffix(s, stem), s.flag, null)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // whether a stem is listed as forbidden, with the affixes a form of it takes
+    private boolean forbids(String stem, String flagA, String flagB) {
+        List<String[]> list = stem == null || forbidden == null ? null : roots.get(stem);
+        if (list == null) {
+            return false;
+        }
+        for (String[] fl : list) {
+            if (has(fl, forbidden) && has(fl, flagA) && (flagB == null || has(fl, flagB))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isForbidden(String w) {
