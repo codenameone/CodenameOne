@@ -1738,7 +1738,9 @@ final class Gen {
         }
         int declared = code.localVariables.size();
         genOpenStat(t);
-        // An if or a while is not here: a pattern it matches can stay in scope after it.
+        // An if or a while is not here: a pattern it matches can stay in scope after it. Its
+        // variable is therefore listed in the else branch too, as null: only the debugger's
+        // list reads these ranges, and it shows a name too many rather than one too few.
         if (t instanceof Tree.Block || t instanceof Tree.ForLoop || t instanceof Tree.ForEach
                 || t instanceof Tree.Switch || t instanceof Tree.Try || t instanceof Tree.Synchronized) {
             code.endVariables(declared);

@@ -364,7 +364,18 @@ public final class InterpRuntime {
         if (st.hookStopped) {
             return;
         }
-        if (!hook.line(this, line)) {
+        long paused = System.currentTimeMillis();
+        boolean more;
+        try {
+            more = hook.line(this, line);
+        } finally {
+            // A debugger holds the program here for as long as someone reads: that is not
+            // the program running without yielding.
+            if (st.hostCallDepth == 0 && st.runStartMs > 0) {
+                st.runStartMs += System.currentTimeMillis() - paused;
+            }
+        }
+        if (!more) {
             st.hookStopped = true;
             throw new InterpThrowable(new InterpCancelled("stopped by the debugger"), snapshotStack());
         }
@@ -843,7 +854,21 @@ public final class InterpRuntime {
         // decrement per call and a real check once every fuelPerCheck of them.
         st.fuel--;
         if (st.fuel <= 0) {
-            checkpoint(st);
+            boolean checked = false;
+            try {
+                checkpoint(st);
+                checked = true;
+            } finally {
+                // stopped before the run below, whose finally puts these back
+                if (!checked && freshEntry) {
+                    st.hostCallDepth = enclosingHostCalls;
+                    st.runStartMs = enclosingRunStart;
+                    st.fuel = enclosingFuel;
+                    st.steps = enclosingSteps;
+                    st.cancelCaughtOnce = enclosingCancelCaughtOnce;
+                    st.hookStopped = enclosingHookStopped;
+                }
+            }
         }
         st.depth++;
         if (st.depth > maxDepth) {

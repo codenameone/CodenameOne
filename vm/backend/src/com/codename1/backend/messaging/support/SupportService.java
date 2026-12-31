@@ -269,6 +269,9 @@ public final class SupportService {
     /// The visitor id an erased conversation is left with, followed by its own id.
     static final String FORGOTTEN_VISITOR = "forgotten:";
 
+    /// The visitor id of one being erased, followed by the account's.
+    static final String FORGETTING_VISITOR = FORGOTTEN_VISITOR + "account:";
+
     /// How many conversations [#forgetAccount] loads at a time.
     private static final int FORGET_BATCH = 100;
 
@@ -394,7 +397,9 @@ public final class SupportService {
         GuardResult g = inputGuard.check(body, GuardSource.USER);
         if (!g.getFindings().isEmpty()) {
             m.setGuardNote(g.describe());
-            store.update(m);
+            if (!update(c, m)) {
+                return m;
+            }
         }
         if (!assistantAnswers(c)) {
             c.setHumanMode(true);
@@ -454,10 +459,14 @@ public final class SupportService {
         }
         if (r.getGuardLog() != null) {
             answer.setGuardNote(r.getGuardLog());
-            store.update(answer);
+            if (!update(c, answer)) {
+                return;
+            }
             if (question.getGuardNote() == null) {
                 question.setGuardNote(r.getGuardLog());
-                store.update(question);
+                if (!update(c, question)) {
+                    return;
+                }
             }
         }
         if (r.isHandoff()) {
@@ -1832,15 +1841,24 @@ public final class SupportService {
             GuardResult g = inputGuard.check(t, GuardSource.USER);
             m.setGuardNote(g.getFindings().isEmpty() ? null : g.describe());
         }
-        store.update(m);
-        SupportConversation now = store.get(c.getId());
-        if (now != null && now.isForgotten()) {
-            // erased since the message was read: the new text goes the same way
-            erase(m);
+        if (!update(c, m)) {
             return null;
         }
         revised(m);
         return m;
+    }
+
+    // Writes a message read earlier, whole. When the account was erased since, that brought back
+    // its author and words: they go again, and the answer is false. An erasure that starts after
+    // the check finds the message as it is written here, in its own last pass.
+    private boolean update(SupportConversation c, SupportMessage m) {
+        store.update(m);
+        SupportConversation now = store.get(c.getId());
+        if (now != null && now.isForgotten()) {
+            erase(m);
+            return false;
+        }
+        return true;
     }
 
     /// Erases what an account told the desk, for when the account itself is
@@ -1861,20 +1879,25 @@ public final class SupportService {
         if (accountId == null || accountId.length() == 0) {
             return 0;
         }
+        // the second are those an earlier call was stopped in the middle of
+        return forgetAll(ACCOUNT_VISITOR + accountId, accountId) + forgetAll(FORGETTING_VISITOR + accountId, accountId);
+    }
+
+    private int forgetAll(String visitorId, String accountId) {
         int n = 0;
-        List<SupportConversation> batch = store.byVisitor(ACCOUNT_VISITOR + accountId, FORGET_BATCH);
+        List<SupportConversation> batch = store.byVisitor(visitorId, FORGET_BATCH);
         while (!batch.isEmpty()) {
             for (SupportConversation c : batch) {
-                forget(c);
+                forget(c, accountId);
                 n++;
             }
             // each one erased left the account, so what is found now is the rest
-            batch = store.byVisitor(ACCOUNT_VISITOR + accountId, FORGET_BATCH);
+            batch = store.byVisitor(visitorId, FORGET_BATCH);
         }
         return n;
     }
 
-    private void forget(SupportConversation c) {
+    private void forget(SupportConversation c, String accountId) {
         eraseMessages(c);
         for (String key : new ArrayList<String>(c.getContext().keySet())) {
             c.putContext(key, null);
@@ -1888,13 +1911,17 @@ public final class SupportService {
         c.setRating(0, null);
         c.setLastPreview("");
         c.setAccount(null);
-        c.setVisitorId(FORGOTTEN_VISITOR + c.getId());
+        // Erased, and still found by the account until the last message is: a failure below would
+        // otherwise leave one that no later call reaches.
+        c.setVisitorId(FORGETTING_VISITOR + accountId);
         c.setStatus(SupportConversation.Status.CLOSED);
         c.setUpdatedAt(System.currentTimeMillis());
         store.save(c);
         // A message stored while the first pass ran is still there. One stored from here on
         // is erased by the request that stores it: its save finds the row erased (post).
         eraseMessages(c);
+        c.setVisitorId(FORGOTTEN_VISITOR + c.getId());
+        store.save(c);
         synchronized (visitorTyping) {
             visitorTyping.remove(c.getId());
         }
@@ -1902,7 +1929,10 @@ public final class SupportService {
 
     private void eraseMessages(SupportConversation c) {
         for (SupportMessage m : store.messages(c.getId(), 0)) {
-            if (!ERASED.equals(m.getPayload())) {
+            // one its author deleted has the same payload, and still the name and the note
+            if (!ERASED.equals(m.getPayload()) || m.getGuardNote() != null
+                    || m.getAuthor() == SupportMessage.Author.VISITOR && m.getAuthorName() != null
+                    && m.getAuthorName().length() > 0) {
                 erase(m);
             }
         }
@@ -1956,8 +1986,8 @@ public final class SupportService {
             }
         }
         m.setText("");
-        m.setPayload("{\"type\":\"deleted\",\"deleted\":true}");
-        store.update(m);
+        m.setPayload(ERASED);
+        update(c, m);
         revised(m);
         return m;
     }

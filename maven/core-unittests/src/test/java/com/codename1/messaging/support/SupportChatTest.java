@@ -708,7 +708,21 @@ class SupportChatTest extends UITestBase {
             cfg.authToken("session-2");
         };
         SupportAccount after = new SupportAccount(cfg);
-        after.connect().get();
+        final List<Object> states = new ArrayList<Object>();
+        after.addListener(new com.codename1.messaging.MessagingListener() {
+            public void messagingEvent(com.codename1.messaging.MessagingEvent e) {
+                if (e.getState() != null) {
+                    states.add(e.getState());
+                }
+            }
+        });
+        try {
+            after.connect().get();
+            fail("reported as connected");
+        } catch (com.codename1.util.AsyncResource.AsyncExecutionException signedOut) {
+            assertTrue(String.valueOf(signedOut.getCause()).contains("signed out"), String.valueOf(signedOut));
+        }
+        assertFalse(states.contains(com.codename1.messaging.MessagingEvent.State.CONNECTED), states.toString());
         for (String r : d.requests) {
             assertFalse(r.contains("/account"), d.requests.toString());
         }

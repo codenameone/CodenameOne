@@ -65,4 +65,35 @@ public class JavaSEPortAppPropertiesTest {
             }
         }
     }
+
+    /// A long chain, one that comes back to itself, and one set to nothing.
+    @Test
+    public void variablesResolveAsTheBuildersResolveThem() {
+        java.util.Map<String, String> set = new java.util.HashMap<String, String>();
+        for (int i = 0; i < 20; i++) {
+            set.put("var.v" + i, "${var.v" + (i + 1) + "}");
+        }
+        set.put("var.v20", "resolved");
+        set.put("var.loop", "a${var.back}");
+        set.put("var.back", "b${var.loop}");
+        set.put("var.prefix", "");
+        set.put("a.chain", "${var.v0}");
+        set.put("a.twice", "${var.v19}${var.v19}");
+        set.put("a.loop", "${var.loop}");
+        set.put("a.empty", "${var.prefix:fallback}/v1");
+        for (java.util.Map.Entry<String, String> e : set.entrySet()) {
+            System.setProperty("codename1.arg." + e.getKey(), e.getValue());
+        }
+        try {
+            String list = "a.chain,a.twice,a.loop,a.empty";
+            assertEquals("resolved", JavaSEPort.appPropertyHint("a.chain", list));
+            assertEquals("resolvedresolved", JavaSEPort.appPropertyHint("a.twice", list));
+            assertEquals("ab${var.loop}", JavaSEPort.appPropertyHint("a.loop", list));
+            assertEquals("/v1", JavaSEPort.appPropertyHint("a.empty", list));
+        } finally {
+            for (String k : set.keySet()) {
+                System.clearProperty("codename1.arg." + k);
+            }
+        }
+    }
 }

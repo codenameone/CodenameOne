@@ -102,6 +102,11 @@ class InterpHostScopeTest {
           + "        private int helper(int x) { return x * 11; }\n"
           + "        public int get(int y) { return base + y; }\n"
           + "    }\n"
+          + "    public static final class Flags {\n"
+          + "        private Flags() { }\n"
+          + "        public static int value = seed(3);\n"
+          + "        private static int seed(int x) { return x * 11; }\n"
+          + "    }\n"
           + "    public static class Cell {\n"
           + "    }\n"
           + "    public static void main(String[] a) {\n"
@@ -225,6 +230,8 @@ class InterpHostScopeTest {
         // declaration (or an abstract class's constructor); compare concrete classes.
         r.rowCountByClass.keySet().removeIf(k -> k.equals("Main_Op") || k.equals("Main_Shape") || k.equals("Main_BaseOp"));
         r.thunkCountByClass.keySet().removeIf(k -> k.equals("Main_Op") || k.equals("Main_Shape") || k.equals("Main_BaseOp"));
+        // Flags has a static initializer: a debugger's stack names it, and nothing calls it.
+        assertTrue(r.rowCountByClass.remove("Main_Flags") == r.thunkCountByClass.remove("Main_Flags") + 1);
         assertEquals(r.rowCountByClass, r.thunkCountByClass);
     }
 
@@ -414,5 +421,13 @@ class InterpHostScopeTest {
         Result r = translate("Main$Facade");
         assertTrue(r.registered.contains("2_Main_Cell"), r.registered.toString());
         assertTrue(r.registered.contains("1_Main_Cell"), r.registered.toString());
+    }
+
+    /// Nothing creates Flags, and only the interpreter reads its field: the initializer that
+    /// sets it stays.
+    @Test
+    void theStaticsOfAListedClassAreInitialized() throws Exception {
+        Result r = translate("Main$Flags");
+        assertTrue(r.emitted.contains("Main_Flags_seed___int_R_int"), r.emitted.toString());
     }
 }

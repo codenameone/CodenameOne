@@ -1377,7 +1377,9 @@ JAVA_OBJECT java_lang_Throwable_getStack___R_java_lang_String(CODENAME_ONE_THREA
     // named Log.logThrowable and Display.mainEDTLoop instead of the method that threw. The
     // live stack is used only for a throwable that was never thrown (nothing recorded).
     // Copied out before the appends: they allocate, and another thread rendering the same
-    // throwable clears the field when it is done.
+    // throwable clears the field when it is done. An append that runs out of memory leaves
+    // by longjmp and leaks this copy, some hundreds of bytes: not worth a handler around
+    // every trace.
     JAVA_OBJECT recorded = get_field_java_lang_Throwable_frames(me);
     int recordedCount = recorded == JAVA_NULL ? -1 : ((JAVA_ARRAY)recorded)->length / 3;
     JAVA_ARRAY_INT* recordedFrames = 0;

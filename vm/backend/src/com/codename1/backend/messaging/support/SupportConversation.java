@@ -321,6 +321,10 @@ public final class SupportConversation {
             rejected = (d & (D_ACCOUNT | D_RATING)) != 0;
             d &= ~(D_ACCOUNT | D_VISITOR_ID | D_NAME | D_EMAIL | D_PREVIEW | D_CONTEXT | D_TAGS
                     | D_RATING | D_PUSH | D_STATUS);
+            if (target.visitorId.startsWith(SupportService.FORGETTING_VISITOR) && forgotten(visitorId)) {
+                // the erasure's own last step, which lets go of the account
+                d |= dirty & D_VISITOR_ID;
+            }
         }
         boolean erasing = !wholeCopy && !erasedRow && (d & D_VISITOR_ID) != 0 && forgotten(visitorId);
         if (erasing) {

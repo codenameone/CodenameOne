@@ -193,7 +193,7 @@ public class SupportAccount extends MessagingAccount {
         if (session != currentSession()) {
             // signed out while the GET was in flight: the conversation is the last user's,
             // neither to be shown to the next one nor bound to their account
-            return;
+            throw signedOut();
         }
         if (c != null && token != null && !SupportJson.bool(c, "signedIn")) {
             // Started before the user signed in to the app, and reopened with
@@ -226,12 +226,12 @@ public class SupportAccount extends MessagingAccount {
             if (session != currentSession()) {
                 // signed out while the POST was in flight: saving the id would
                 // hand this conversation to whoever opens the chat next
-                return;
+                throw signedOut();
             }
             Preferences.set(key, SupportJson.str(c, "id"));
         }
         if (session != currentSession()) {
-            return;
+            throw signedOut();
         }
         synchronized (this) {
             serverId = SupportJson.str(c, "id");
@@ -249,6 +249,11 @@ public class SupportAccount extends MessagingAccount {
             }
         }, "support-poll");
         t.start();
+    }
+
+    // connect() reports whatever returns as connected
+    private static java.io.IOException signedOut() {
+        return new java.io.IOException("signed out while connecting");
     }
 
     @Override

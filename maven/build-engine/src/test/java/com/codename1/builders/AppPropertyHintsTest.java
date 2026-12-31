@@ -101,4 +101,17 @@ public class AppPropertyHintsTest {
         assertEquals(line("k", "caf" + BS + "u00e9"), AppPropertyHints.stubProperties(
                 request("appProperties", "k", "k", "caf" + (char) 0xe9)));
     }
+
+    /// An extension's background never has a display, and these names are handed to it at once.
+    @Test
+    public void whatNeedsTheDisplayCanBeWrittenApartFromTheRest() {
+        BuildRequest r = request("appProperties", "a.url, platformHint.x,blockCopyPaste ,AppArg",
+                "a.url", "u", "platformHint.x", "p", "blockCopyPaste", "true", "AppArg", "q");
+        String early = AppPropertyHints.stubProperties(r, true, false);
+        assertEquals(line("a.url", "u"), early);
+        String late = AppPropertyHints.stubProperties(r, false, true);
+        assertEquals(line("platformHint.x", "p") + line("blockCopyPaste", "true")
+                + "        Display.getInstance().setProperty(\"AppArg\", \"q\");\n", late);
+        assertEquals(early + late, AppPropertyHints.stubProperties(r));
+    }
 }

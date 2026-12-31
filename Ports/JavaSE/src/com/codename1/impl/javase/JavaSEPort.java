@@ -3706,6 +3706,16 @@ public class JavaSEPort extends CodenameOneImplementation {
         return null;
     }
 
+    // the hint as it was written, empty included, or null when there is none
+    private static String hintAsSet(String name) {
+        String v = System.getProperty("codename1.arg." + name);
+        if (v == null) {
+            Properties cnop = loadCodenameOneSettings();
+            v = cnop == null ? null : cnop.getProperty("codename1.arg." + name);
+        }
+        return v;
+    }
+
     /**
      * The value of a build hint the project lists in {@code appProperties}, or null. A builder
      * copies each of them into the application's properties; nothing does for the simulator, so
@@ -3721,7 +3731,7 @@ public class JavaSEPort extends CodenameOneImplementation {
         for (String name : list.split(",")) {
             if (name.trim().equals(key)) {
                 String value = buildHint(key);
-                value = value == null ? "" : expandHintVariables(value, 0).trim();
+                value = value == null ? "" : expandHintVariables(value, new ArrayList<String>()).trim();
                 return value.length() == 0 ? null : value;
             }
         }
@@ -3729,21 +3739,28 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     // ${var.name} and ${var.name:default}, as the builders read them (BuildRequest.getArg)
-    private static String expandHintVariables(String value, int depth) {
+    // -- one that names itself, directly or through others, is left as it is written
+    private static String expandHintVariables(String value, java.util.List<String> within) {
         StringBuilder out = new StringBuilder();
         int at = 0;
         while (true) {
             int open = value.indexOf("${var.", at);
             int close = open < 0 ? -1 : value.indexOf('}', open);
-            if (close < 0 || depth > 8) {
+            if (close < 0) {
                 return out.append(value.substring(at)).toString();
             }
             String name = value.substring(open + 2, close);
             int colon = name.indexOf(':');
-            String set = buildHint(colon < 0 ? name : name.substring(0, colon));
+            String key = colon < 0 ? name : name.substring(0, colon);
+            // an empty one is set: only a missing one takes the default
+            String set = hintAsSet(key);
             out.append(value, at, open);
-            if (set != null) {
-                out.append(expandHintVariables(set, depth + 1));
+            if (within.contains(key)) {
+                out.append(value, open, close + 1);
+            } else if (set != null) {
+                within.add(key);
+                out.append(expandHintVariables(set, within));
+                within.remove(key);
             } else {
                 out.append(colon < 0 ? value.substring(open, close + 1) : name.substring(colon + 1));
             }

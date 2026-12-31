@@ -51,6 +51,20 @@ final class AppPropertyHints {
      * @throws IllegalArgumentException when a listed name is not a property name
      */
     static String stubProperties(BuildRequest request) {
+        return stubProperties(request, true, true);
+    }
+
+    /**
+     * The lines for the listed hints of either kind: the ones {@code Display.setProperty} can
+     * take before {@code Display.init}, and the ones it hands to the platform at once, which
+     * does not exist until then.
+     *
+     * @param request the build request
+     * @param early include the names that can be set before the display is up
+     * @param late include the names that cannot
+     * @return zero or more {@code setProperty} lines, each newline terminated
+     */
+    static String stubProperties(BuildRequest request, boolean early, boolean late) {
         String list = request.getArg(LIST, "");
         StringBuilder out = new StringBuilder();
         if (list == null) {
@@ -74,6 +88,9 @@ final class AppPropertyHints {
             if (LIST.equals(name)) {
                 continue;
             }
+            if (!(needsDisplay(name) ? late : early)) {
+                continue;
+            }
             String value = request.getArg(name, null);
             if (value == null || value.trim().length() == 0) {
                 continue;
@@ -82,6 +99,11 @@ final class AppPropertyHints {
                     .append("\", \"").append(opaque(javaLiteral(value.trim()))).append("\");\n");
         }
         return out.toString();
+    }
+
+    /** Whether Display.setProperty passes the name straight to the platform. */
+    private static boolean needsDisplay(String name) {
+        return "AppArg".equals(name) || "blockCopyPaste".equals(name) || name.startsWith("platformHint.");
     }
 
     /**

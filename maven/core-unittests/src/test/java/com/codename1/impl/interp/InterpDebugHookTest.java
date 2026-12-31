@@ -157,4 +157,93 @@ class InterpDebugHookTest {
             System.clearProperty("cn1.hook.cleanup");
         }
     }
+
+    /// A callback stopped at its very entry leaves the entry around it as it found it.
+    @Test
+    void aCallbackStoppedAsItStartsLeavesTheOuterEntryAsItWas() throws Throwable {
+        final InterpRuntime rt = runtime("public class H implements Runnable {\n"
+                + "  public void run() { }\n"
+                + "  public static void main(String[] a) {\n"
+                + "    Thread t = new Thread(new H());\n"
+                + "    try {\n"
+                + "      t.run();\n"
+                + "    } catch (Throwable stop) {\n"
+                + "      a = null;\n"
+                + "    }\n"
+                + "  }\n"
+                + "}\n");
+        rt.setStepsPerCheck(1);
+        final int[] depth = {99};
+        rt.setLineHook(new InterpRuntime.LineHook() {
+            public boolean line(InterpRuntime r, int line) {
+                if (line == 6) {
+                    r.requestCancel();
+                } else if (line == 8) {
+                    depth[0] = hostCallDepth(r);
+                }
+                return true;
+            }
+        });
+        try {
+            rt.runMain(new String[0]);
+        } catch (InterpThrowable stopped) {
+            // the request stands, and may stop the program again further on
+        }
+        assertEquals(0, depth[0], "host calls counted around the line after the stopped callback");
+    }
+
+    private static int hostCallDepth(InterpRuntime r) {
+        try {
+            java.lang.reflect.Method m = InterpRuntime.class.getDeclaredMethod("state");
+            m.setAccessible(true);
+            Object st = m.invoke(r);
+            java.lang.reflect.Field f = st.getClass().getDeclaredField("hostCallDepth");
+            f.setAccessible(true);
+            return f.getInt(st);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /// Time spent looking at a stopped program is not time it ran.
+    @Test
+    void timeInTheDebuggerIsNotTheProgramsOwn() throws Throwable {
+        InterpRuntime rt = runtime("public class H {\n"
+                + "  public static void main(String[] a) {\n"
+                + "    a = null;\n"
+                + "    a = null;\n"
+                + "  }\n"
+                + "}\n");
+        final long[] start = new long[2];
+        rt.setLineHook(new InterpRuntime.LineHook() {
+            public boolean line(InterpRuntime r, int line) {
+                if (line == 3) {
+                    start[0] = runStart(r);
+                    try {
+                        Thread.sleep(300);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                } else if (line == 4) {
+                    start[1] = runStart(r);
+                }
+                return true;
+            }
+        });
+        rt.runMain(new String[0]);
+        assertTrue(start[1] - start[0] >= 290, "the clock moved on by the pause: " + (start[1] - start[0]));
+    }
+
+    private static long runStart(InterpRuntime r) {
+        try {
+            java.lang.reflect.Method m = InterpRuntime.class.getDeclaredMethod("state");
+            m.setAccessible(true);
+            Object st = m.invoke(r);
+            java.lang.reflect.Field f = st.getClass().getDeclaredField("runStartMs");
+            f.setAccessible(true);
+            return f.getLong(st);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
 }

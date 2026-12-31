@@ -172,7 +172,12 @@ public class BytecodeMethod implements SignatureSet {
     /// interp host binds a few classes for its interpreter and has no debugger, so
     /// it keeps the class-level tables (thunks, sidecar) without paying this in
     /// every method of the application.
-    static boolean methodDebugInfo;
+    private static boolean methodDebugInfo() {
+        return onDeviceDebug && !scopedHostOnly;
+    }
+
+    /// Whether onDeviceDebug is on for a scoped interp host alone.
+    private static boolean scopedHostOnly;
 
     /**
      * When true the translator is building the CN1 device runtime host app --
@@ -219,8 +224,8 @@ public class BytecodeMethod implements SignatureSet {
                 optimizerOn = false;
             }
         }
-        methodDebugInfo = onDeviceDebug && (!InterpHostScope.isScoped()
-                || "true".equalsIgnoreCase(Util.getProperty("cn1.onDeviceDebug", "false")));
+        scopedHostOnly = InterpHostScope.isScoped()
+                && !"true".equalsIgnoreCase(Util.getProperty("cn1.onDeviceDebug", "false"));
     }
 
     public static boolean isOnDeviceDebug() {
@@ -750,7 +755,7 @@ public class BytecodeMethod implements SignatureSet {
         if (!FRAMELESS_ENABLED) {
             return false;
         }
-        if (nativeMethod || abstractMethod || eliminated || synchronizedMethod || methodDebugInfo) {
+        if (nativeMethod || abstractMethod || eliminated || synchronizedMethod || methodDebugInfo()) {
             return false;
         }
         // PHASE 3b: object args/return/locals are allowed only when object-frameless is on
@@ -2059,7 +2064,7 @@ public class BytecodeMethod implements SignatureSet {
         if(nativeMethod) {
             return;
         }
-        if (methodDebugInfo && !eliminated && !bodyCulled) {
+        if (methodDebugInfo() && !eliminated && !bodyCulled) {
             appendFrameInfoStruct(b);
         }
         appendCMethodPrefix(b, "");
@@ -2171,7 +2176,7 @@ public class BytecodeMethod implements SignatureSet {
             // decision for both is the point -- decided apart, only the locals
             // got it, and SP stayed undefined behaviour that gcc on musl
             // eventually refused to compile at all.
-            boolean volatileLocals = FORCE_VOLATILE_LOCALS || methodDebugInfo
+            boolean volatileLocals = FORCE_VOLATILE_LOCALS || methodDebugInfo()
                     || synchronizedMethod;
             framelessHasTryCatch = false;
             for (Instruction tcScan : instructions) {
@@ -2395,7 +2400,7 @@ public class BytecodeMethod implements SignatureSet {
                     localsOffset++;
                 }
             }
-            if (methodDebugInfo && !barebone) {
+            if (methodDebugInfo() && !barebone) {
                 appendLocalsAddressTable(b);
             }
         } else {
@@ -2490,7 +2495,7 @@ public class BytecodeMethod implements SignatureSet {
         // a try/catch in its body ran correctly at -O0, where the variables happen to live
         // in memory, and segfaulted at -O1, where they live in registers that the longjmp
         // leaves stale -- the loop resumed with a garbage cursor and a garbage mode flag.
-        boolean feVolatile = FORCE_VOLATILE_LOCALS || methodDebugInfo || synchronizedMethod;
+        boolean feVolatile = FORCE_VOLATILE_LOCALS || methodDebugInfo() || synchronizedMethod;
         if (!feVolatile) {
             for (Instruction tcScan : instructions) {
                 if (tcScan instanceof TryCatch) {

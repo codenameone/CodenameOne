@@ -621,7 +621,7 @@ public final class AnnotationProcessing {
                 undecided.add(name);
                 continue;
             }
-            if (hasSource(sourceRoots, sources, name)) {
+            if (hasSource(sourceRoots, sources, name, f)) {
                 // the project's own by now, compiled in the second the list was written
                 continue;
             }
@@ -634,10 +634,31 @@ public final class AnnotationProcessing {
         return undecided;
     }
 
-    // whether a source root other than the processors' own has the class's source
-    private static boolean hasSource(List<String> roots, File generated, String name) {
+    // Whether a source root other than the processors' own has the class's source. The class
+    // file says what it was compiled from; a '$' in its name does not say it is nested: the
+    // mapper of a nested type is a class of its own, Outer$InnerCn1Mapper.
+    private static boolean hasSource(List<String> roots, File generated, String name, File compiled) {
+        final String[] source = new String[1];
+        try {
+            new org.objectweb.asm.ClassReader(java.nio.file.Files.readAllBytes(compiled.toPath())).accept(
+                    new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public void visitSource(String file, String debug) {
+                            source[0] = file;
+                        }
+                    }, org.objectweb.asm.ClassReader.SKIP_CODE);
+        } catch (IOException unreadable) {
+            source[0] = null;
+        } catch (RuntimeException notAClass) {
+            source[0] = null;
+        }
+        if (source[0] != null && source[0].endsWith(".kt")) {
+            // the processors write Java alone, and a Kotlin file need not lie in its package's directory
+            return true;
+        }
         int nested = name.indexOf('$', name.lastIndexOf('/') + 2);
-        String file = (nested < 0 ? name : name.substring(0, nested)) + ".java";
+        String file = source[0] != null ? name.substring(0, name.lastIndexOf('/') + 1) + source[0]
+                : (nested < 0 ? name : name.substring(0, nested)) + ".java";
         if (roots != null) {
             for (String root : roots) {
                 File dir = new File(root);

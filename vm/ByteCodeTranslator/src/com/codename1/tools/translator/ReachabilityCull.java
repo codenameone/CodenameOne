@@ -839,6 +839,10 @@ final class ReachabilityCull {
                     if (c.isEliminated()) {
                         continue;
                     }
+                    if (InterpHostScope.classInScope(c)) {
+                        // its statics are read and written with no code here that says so
+                        touch(c);
+                    }
                     for (BytecodeMethod m : c.getMethods()) {
                         if (m.isConstructor() && !m.isEliminated() && InterpHostScope.isBoundRoot(c, m)) {
                             allocate(c.getClsName());

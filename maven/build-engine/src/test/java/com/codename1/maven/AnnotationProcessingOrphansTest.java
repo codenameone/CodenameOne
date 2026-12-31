@@ -123,4 +123,43 @@ class AnnotationProcessingOrphansTest {
         assertTrue(mine.exists() && inner.exists());
         assertFalse(gone.exists() || copy.exists(), "the processors' own copy is no source of the project");
     }
+
+    private static File compiled(File f, String name, String source) throws Exception {
+        org.objectweb.asm.ClassWriter cw = new org.objectweb.asm.ClassWriter(0);
+        cw.visit(org.objectweb.asm.Opcodes.V1_8, org.objectweb.asm.Opcodes.ACC_PUBLIC, name, null,
+                "java/lang/Object", null);
+        cw.visitSource(source, null);
+        cw.visitEnd();
+        Files.createDirectories(f.getParentFile().toPath());
+        Files.write(f.toPath(), cw.toByteArray());
+        assertTrue(f.setLastModified(1700000000000L));
+        return f;
+    }
+
+    /// The mapper of a nested type has its owner's name in front and a source of its own: the
+    /// owner's being there does not make the mapper the project's.
+    @Test
+    void theMapperOfANestedTypeIsNotItsOwners(@TempDir Path tmp) throws Exception {
+        File classes = tmp.resolve("classes").toFile();
+        File root = tmp.resolve("src").toFile();
+        write(new File(root, "a/Outer.java"), 1700000000000L);
+        File mapper = compiled(new File(classes, "a/Outer$InnerCn1Mapper.class"), "a/Outer$InnerCn1Mapper",
+                "Outer$InnerCn1Mapper.java");
+        File nested = compiled(new File(classes, "a/Outer$Kept.class"), "a/Outer$Kept", "Outer.java");
+        AnnotationProcessing.removeOrphans(classes,
+                new HashSet<String>(Arrays.asList("a/Outer$InnerCn1Mapper", "a/Outer$Kept")), new HashSet<String>(),
+                1700000000000L, 1700000009000L, Arrays.asList(root.getPath()));
+        assertFalse(mapper.exists());
+        assertTrue(nested.exists());
+    }
+
+    /// The project took the name over with a Kotlin class, whose file can lie anywhere.
+    @Test
+    void aClassCompiledFromKotlinIsTheProjects(@TempDir Path tmp) throws Exception {
+        File classes = tmp.resolve("classes").toFile();
+        File mine = compiled(new File(classes, "a/Mapper.class"), "a/Mapper", "Mappers.kt");
+        AnnotationProcessing.removeOrphans(classes, new HashSet<String>(Arrays.asList("a/Mapper")),
+                new HashSet<String>(), 1700000000000L, 1700000009000L, Arrays.asList(tmp.resolve("src").toString()));
+        assertTrue(mine.exists());
+    }
 }

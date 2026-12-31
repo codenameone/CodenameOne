@@ -419,7 +419,7 @@ public class DumpForm {
                 continue;
             }
             String n = String.valueOf(next[0]).replaceAll("[^A-Za-z0-9_.-]", "_");
-            if (SHOT.contains(n)) {
+            if (SHOT.contains(n.toLowerCase(java.util.Locale.ROOT))) {
                 String why = "the name " + next[0] + " is taken: another screen is in " + n + ".png";
                 System.err.println("[DumpForm] SKIPPED " + at + ": " + why);
                 write(dir.resolve(at + ".error.txt"), why + "\n");
@@ -1005,7 +1005,9 @@ public class DumpForm {
         } catch (java.io.IOException ignore) { }
     }
 
-    /// The names captured so far, each a file name, so no screen replaces another's.
+    /// The names captured so far, each a file name, so no screen replaces another's -- in lower
+    /// case, as a file system can take `cart` for `Cart`. This process's alone: UiShots checks the
+    /// names of the flows it runs (sameShot) before it starts any of them.
     private static final java.util.Set<String> SHOT = new java.util.HashSet<>();
 
     /// Why the application has not started, or null.
@@ -1014,7 +1016,7 @@ public class DumpForm {
     /// Writes the current screen's picture and model, the model ending in `extra`, or an
     /// `.error.txt` saying why it has none, which is also returned.
     private static String shoot(Path dir, String name, int fw, int fh, String extra) throws java.io.IOException {
-        SHOT.add(name);
+        SHOT.add(name.toLowerCase(java.util.Locale.ROOT));
         String problem = notStarted == null ? "no form is showing" : notStarted;
         try {
             String model = capture(fw, fh, dir.resolve(name + ".png").toString());

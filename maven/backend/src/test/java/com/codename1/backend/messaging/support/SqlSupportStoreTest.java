@@ -299,4 +299,14 @@ class SqlSupportStoreTest {
     void aLaterPreviewIsForgottenWithTheConversation() throws Exception {
         SupportDeskTest.forgetsALaterPreview(new SqlSupportStore(DataSource.open(":memory:", 1)));
     }
+
+    @Test
+    void anErasureThatFailedHalfWayIsFinishedByTheNext() throws Exception {
+        SupportDeskTest.finishesAFailedErasure(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
+
+    @Test
+    void aGuardNoteWrittenLateDoesNotBringTheVisitorBack() throws Exception {
+        SupportDeskTest.forgetsWhileTheGuardNoteIsWritten(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
 }
