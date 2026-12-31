@@ -1,0 +1,211 @@
+/*
+ * Copyright (c) 2026, Codename One and/or its affiliates. All rights reserved.
+ * DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.
+ * This code is free software; you can redistribute it and/or modify it
+ * under the terms of the GNU General Public License version 2 only, as
+ * published by the Free Software Foundation.  Codename One designates this
+ * particular file as subject to the "Classpath" exception as provided
+ * by Oracle in the LICENSE file that accompanied this code.
+ *
+ * This code is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+ * version 2 for more details (a copy is included in the LICENSE file that
+ * accompanied this code).
+ *
+ * You should have received a copy of the GNU General Public License version
+ * 2 along with this work; if not, write to the Free Software Foundation,
+ * Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.
+ *
+ * Please contact Codename One through http://www.codenameone.com/ if you
+ * need additional information or have any questions.
+ */
+package com.codename1.ui;
+
+import com.codename1.io.rest.Response;
+import com.codename1.io.rest.Rest;
+import com.codename1.junit.FormTest;
+import com.codename1.junit.UITestBase;
+import com.codename1.testing.TestUtils;
+import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.Layout;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/// What the `modernDefaults` build hint changes, and that nothing changes without it.
+class ModernDefaultsTest extends UITestBase {
+    private static final String URL = "https://example.com/entry";
+
+    @AfterEach
+    void turnOff() {
+        Display.getInstance().setProperty("modernDefaults", null);
+    }
+
+    private static void modern() {
+        Display.getInstance().setProperty("modernDefaults", "true");
+    }
+
+    private static Form shown(String title) {
+        Form f = new Form(title, BoxLayout.y());
+        f.setTransitionInAnimator(null);
+        f.setTransitionOutAnimator(null);
+        f.show();
+        TestUtils.waitFor(20);
+        return f;
+    }
+
+    private static Form current() {
+        TestUtils.waitFor(20);
+        return Display.getInstance().getCurrent();
+    }
+
+    /// The height of an empty label after it is given a text and nothing else is called.
+    private static int heightOfLateText() {
+        Form f = new Form("Late", BoxLayout.y());
+        Label message = new Label("");
+        f.add(message).add(new Label("below"));
+        f.show();
+        TestUtils.waitFor(20);
+        assertEquals(0, message.getHeight(), "an empty label takes no room");
+        message.setText("Enter a name");
+        TestUtils.waitFor(20);
+        return message.getHeight();
+    }
+
+    @FormTest
+    void aTextThatIsSetLaterIsLaidOut() {
+        modern();
+        assertTrue(heightOfLateText() > 0);
+    }
+
+    @FormTest
+    void withoutTheHintALaterTextWaitsForRevalidate() {
+        assertEquals(0, heightOfLateText());
+    }
+
+    @FormTest
+    void whatIsAddedOrHiddenIsLaidOut() {
+        modern();
+        Form f = shown("Rows");
+        Label a = new Label("a");
+        Label b = new Label("b");
+        f.add(a).add(b);
+        TestUtils.waitFor(20);
+        assertTrue(b.getHeight() > 0 && b.getY() >= a.getY() + a.getHeight());
+        int before = b.getY();
+        a.setHidden(true);
+        TestUtils.waitFor(20);
+        assertTrue(b.getY() < before);
+    }
+
+    @FormTest
+    void aLayoutThatAsksForAnotherDoesNotRepeatForever() {
+        modern();
+        final int[] count = new int[1];
+        Form f = new Form("Restless", new Layout() {
+            @Override
+            public void layoutContainer(Container parent) {
+                count[0]++;
+                parent.setShouldCalcPreferredSize(true);
+            }
+
+            @Override
+            public Dimension getPreferredSize(Container parent) {
+                return new Dimension(10, 10);
+            }
+        });
+        f.show();
+        TestUtils.waitFor(50);
+        count[0] = 0;
+        for (int i = 0; i < 20; i++) {
+            Display.getInstance().callSerially(() -> { });
+            TestUtils.waitFor(5);
+        }
+        assertTrue(count[0] <= 2, "laid out " + count[0] + " times with nothing changed");
+    }
+
+    @FormTest
+    void showBackOnTheShowingFormGoesBack() {
+        modern();
+        Form first = shown("First");
+        Form second = shown("Second");
+        Form third = shown("Third");
+        third.showBack();
+        assertSame(second, current());
+        second.showBack();
+        assertSame(first, current());
+    }
+
+    @FormTest
+    void showBackOnAFormThatWasNotOpenedFromAnotherStays() {
+        Form first = shown("First");
+        modern();
+        first.showBack();
+        assertSame(first, current());
+    }
+
+    @FormTest
+    void showBackOnAnotherFormShowsThatOne() {
+        modern();
+        Form first = shown("First");
+        shown("Second");
+        shown("Third");
+        first.showBack();
+        assertSame(first, current());
+    }
+
+    @FormTest
+    void returningWithShowKeepsTheWayBack() {
+        modern();
+        Form first = shown("First");
+        Form second = shown("Second");
+        shown("Third");
+        second.show();
+        assertSame(second, current());
+        second.showBack();
+        assertSame(first, current());
+    }
+
+    @FormTest
+    void withoutTheHintShowBackShowsTheSameForm() {
+        shown("First");
+        Form second = shown("Second");
+        second.showBack();
+        assertSame(second, current());
+    }
+
+    @FormTest
+    void anErrorStatusReachesTheCallback() {
+        modern();
+        Form f = shown("Search");
+        implementation.addNetworkMockResponse(URL, 404, "Not Found", "nothing".getBytes());
+        List<Response<String>> answers = new ArrayList<Response<String>>();
+        Rest.get(URL).fetchAsString(answers::add);
+        for (int i = 0; i < 100 && answers.isEmpty(); i++) {
+            TestUtils.waitFor(20);
+        }
+        assertEquals(1, answers.size());
+        assertEquals(404, answers.get(0).getResponseCode());
+        assertEquals("nothing", answers.get(0).getResponseData());
+        assertSame(f, Display.getInstance().getCurrent());
+    }
+
+    @FormTest
+    void withoutTheHintAnErrorStatusShowsTheDialog() {
+        shown("Search");
+        implementation.addNetworkMockResponse(URL, 404, "Not Found", "nothing".getBytes());
+        Rest.get(URL).fetchAsString(r -> { });
+        for (int i = 0; i < 100 && !(Display.getInstance().getCurrent() instanceof Dialog); i++) {
+            TestUtils.waitFor(20);
+        }
+        assertTrue(Display.getInstance().getCurrent() instanceof Dialog);
+        ((Dialog) Display.getInstance().getCurrent()).dispose();
+        TestUtils.waitFor(50);
+    }
+}

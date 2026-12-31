@@ -119,6 +119,12 @@ public class Form extends Container implements TopLevelContainer {
     /// Used in `Container#revalidate()`.
     boolean revalidateFromRoot = "true".equals(CN.getProperty("Form.revalidateFromRoot", "true"));
 
+    /// The `modernDefaults` build hint, read once for each form as it is asked for before every paint.
+    private final boolean modernDefaults = isModernDefaults();
+
+    /// The form that was showing when this one was shown, with the `modernDefaults` build hint.
+    private Form cameFrom;
+
     /// {@inheritDoc}
     @Override
     boolean isRevalidateFromRoot() {
@@ -459,6 +465,9 @@ public class Form extends Container implements TopLevelContainer {
             }
             revalidateQueue.clear();
 
+        }
+        if (modernDefaults) {
+            layoutIfPending();
         }
     }
 
@@ -2950,8 +2959,45 @@ public class Form extends Container implements TopLevelContainer {
 
     /// Displays the current form on the screen, this version of the method is
     /// useful for "back" navigation since it reverses the direction of the transition.
+    ///
+    /// Call it on the form to go back to. With the `modernDefaults` build hint, which new projects
+    /// have, a call on the form that is showing already goes back to the one it was opened from;
+    /// without the hint, or when there is no such form, that call only shows the same form again.
     public void showBack() {
-        show(true);
+        Form target = this;
+        if (modernDefaults && cameFrom != null && getParent() == null
+                && Display.getInstance().getCurrentUpcoming() == this) { //NOPMD CompareObjectsWithEquals
+            target = cameFrom;
+        }
+        target.show(true);
+    }
+
+    /// Remembers which form this one is opened from, for `#showBack()`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `from`: the form that is showing, or null
+    void openedFrom(Form from) {
+        if (!modernDefaults || from == null || this instanceof Dialog) {
+            return;
+        }
+        Form f = from;
+        while (f instanceof Dialog) {
+            f = f.getPreviousForm();
+        }
+        // A form that is on the way back already was returned to with show(), and keeps its own origin.
+        int depth = 0;
+        for (Form p = f; p != null; p = p.cameFrom) {
+            if (p == this) { //NOPMD CompareObjectsWithEquals
+                return;
+            }
+            depth++;
+            if (depth >= 50) {
+                // An application that only ever opens new forms must not keep all of them alive.
+                p.cameFrom = null;
+            }
+        }
+        cameFrom = f;
     }
 
     /// Displays the current form on the screen

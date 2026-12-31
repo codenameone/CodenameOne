@@ -386,6 +386,18 @@ final class BuildHintsGeneral {
                         + "IPhoneBuilder.java:947). Both names configure one setting, so "
                         + "declaring this alongside @Build(nativeTheme) is a conflict."));
 
+        h.add(new Hint("modernDefaults")
+                .group(HintGroup.GENERAL)
+                .type(HintType.BOOLEAN)
+                .def("false")
+                .platform("general")
+                .doc("Defaults that would change how an existing application behaves. A change "
+                        + "to a component is laid out before the next paint without a call to "
+                        + "revalidate(), showBack() on the form that is showing goes back to "
+                        + "the form it was opened from, and an error status reaches the callback "
+                        + "of Rest.fetchAsString() and fetchAsBytes() instead of a dialog. New "
+                        + "projects set it to true."));
+
         h.add(new Hint("db.legacy")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)

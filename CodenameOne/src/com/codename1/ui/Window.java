@@ -132,6 +132,9 @@ public class Window extends Container implements TopLevelContainer {
     private final boolean revalidateFromRoot =
             "true".equals(CN.getProperty("Form.revalidateFromRoot", "true"));
 
+    /// The `modernDefaults` build hint, as in Form.
+    private final boolean modernDefaults = isModernDefaults();
+
     /// Held while a caller owns the right to start an animation; see
     /// `#grabAnimationLock()`.
     private boolean animationLock;
@@ -887,6 +890,13 @@ public class Window extends Container implements TopLevelContainer {
     /// {@inheritDoc}
     @Override
     void flushRevalidateQueue() {
+        flushQueued();
+        if (modernDefaults) {
+            layoutIfPending();
+        }
+    }
+
+    private void flushQueued() {
         synchronized (pendingRevalidateQueue) {
             if (pendingRevalidateQueue.isEmpty()) {
                 return;

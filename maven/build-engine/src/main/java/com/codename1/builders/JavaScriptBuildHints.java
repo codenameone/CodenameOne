@@ -66,7 +66,8 @@ public final class JavaScriptBuildHints {
         "javascript.native.theme",
         "javascript.desktopTheme",
         "javascript.titleBar",
-        "javascript.textSelection"
+        "javascript.textSelection",
+        "modernDefaults"
     };
 
     /// Every native theme the port bundle can carry in `assets/`, by resource name.

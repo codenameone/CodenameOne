@@ -18383,6 +18383,11 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
             return defaultValue;
         }
+        if ("modernDefaults".equals(key)) {
+            // As above: the simulator has no builder to pass the hint on.
+            String modern = buildHint("modernDefaults");
+            return modern == null ? defaultValue : modern.trim();
+        }
         if ("commerce.cloud.enabled".equals(key) || "commerce.cloud.endpoint".equals(key)
                 || "commerce.cloud.publicKey".equals(key)) {
             // A builder stamps these into the device stub; nothing does for the simulator, so

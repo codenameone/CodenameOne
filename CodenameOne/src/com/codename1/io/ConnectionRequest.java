@@ -2577,6 +2577,11 @@ public class ConnectionRequest implements IOProgressListener {
             }
         }
 
+        if (isErrorCodeInResponse()) {
+            failureErrorCode = code;
+            return;
+        }
+
         Log.p("Unhandled error code: " + code + " for " + url);
         if (Display.isInitialized() && !Display.getInstance().isMinimized() &&
                 Dialog.show("Error", code + ": " + message, "Retry", "Cancel")) {
@@ -2587,6 +2592,17 @@ public class ConnectionRequest implements IOProgressListener {
                 killed = true;
             }
         }
+    }
+
+    /// Whether the code that receives the response also receives its status, so that an error status
+    /// nobody handles needs no dialog. Asked after the response code listeners and the global error
+    /// handler.
+    ///
+    /// #### Returns
+    ///
+    /// false, unless a subclass passes the status on
+    protected boolean isErrorCodeInResponse() {
+        return false;
     }
 
     /// Retry the current operation in case of an exception. One that was killed is not

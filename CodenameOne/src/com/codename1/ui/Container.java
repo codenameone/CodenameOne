@@ -2044,6 +2044,30 @@ public class Container extends Component implements Iterable<Component> {
     void flushRevalidateQueue() {
     }
 
+    /// Whether the application runs with the `modernDefaults` build hint, which new projects have.
+    ///
+    /// #### Returns
+    ///
+    /// true when it is on
+    static boolean isModernDefaults() {
+        return "true".equals(CN.getProperty("modernDefaults", "false"));
+    }
+
+    /// Lays this top level out when something in it still waits for that, as a label does whose
+    /// text was changed. Called before a paint with the `modernDefaults` build hint.
+    void layoutIfPending() {
+        if (!shouldLayout) {
+            return;
+        }
+        revalidateWithAnimationSafetyInternal(false);
+        AnimationManager mgr = getAnimationManager();
+        if (mgr == null || !mgr.isAnimating()) {
+            // A layout that asks for another one while it runs would otherwise be laid out,
+            // and painted, on every cycle of the EDT from here on.
+            shouldLayout = false;
+        }
+    }
+
     /// Returns the token identifying the current pointer press, used to stop a drag
     /// from outliving the press that started it.
     ///

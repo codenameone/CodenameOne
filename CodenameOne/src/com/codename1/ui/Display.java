@@ -2484,6 +2484,9 @@ public final class Display extends CN1Constants {
         // edited. Recording it any earlier would queue a direction that no arrival takes, and a
         // later navigation to the same form would take that stale one instead of its own.
         newForm.setShownWithReverse(reverse);
+        if (!reverse) {
+            newForm.openedFrom(getCurrentUpcoming());
+        }
 
         if (current != null) {
             if (current.isInitialized()) {

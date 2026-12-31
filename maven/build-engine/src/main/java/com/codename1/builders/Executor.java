@@ -588,6 +588,22 @@ public abstract class Executor {
         return "        Display.getInstance().setProperty(\"db.legacy\", \"true\");\n";
     }
 
+    /// The `modernDefaults` build hint, as a line of the generated application stub.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: the build request
+    ///
+    /// #### Returns
+    ///
+    /// the source line to insert, or an empty string when the hint is not on
+    protected static String modernDefaultsStubProperty(BuildRequest request) {
+        if (!"true".equalsIgnoreCase(request.getArg("modernDefaults", "false").trim())) {
+            return "";
+        }
+        return "        Display.getInstance().setProperty(\"modernDefaults\", \"true\");\n";
+    }
+
     /// The `desktop.width` and `desktop.height` build hints, as a call the generated stub makes
     /// before `Display.init` on the native Linux and Windows ports.
     ///

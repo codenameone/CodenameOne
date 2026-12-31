@@ -21,6 +21,17 @@ NOTE: Smart layout reflow logic can alleviate some pains of the automatic layout
 
 That's why, when you add components to a form that's already showing, you should invoke `revalidate()` or animate the layout appropriately. This also enables the layout animation behavior explained below.
 
+[[modern-defaults]]
+==== Defaults of new projects
+
+New projects have the build hint `codename1.arg.modernDefaults=true` in `codenameone_settings.properties`. It turns on defaults that could change how an existing application behaves, so a project that lacks the hint keeps working as it did:
+
+* A component that changes is laid out before the next paint. This covers a new text, a component that was added, removed or hidden, and a changed icon. Several changes in one event cause one layout. You can still call `revalidate()` when you need the sizes at once, or `animateLayout()` to animate the change.
+* `showBack()` on the form that's showing goes back to the form it was opened from. Without the hint it shows the same form again, and you must call it on the form to go back to. That call works the same way with the hint.
+* An HTTP error status such as 404 or 500 reaches the callback of `Rest` when you use `fetchAsString()` or `fetchAsBytes()`. Read it with `getResponseCode()`. Without the hint, an error dialog shows first unless the request has an `onErrorCode...` handler. A connection that fails still shows a dialog unless you handle it with `onError()`.
+
+The hint applies to the simulator and to every target. To opt an existing project in, add the line and check the screens that change while they're showing.
+
 [[layout-animations]]
 === Layout animations
 To understand animations you need to understand a couple of things about Codename One components. When you add a component to a container, it's added but not positioned anywhere. A novice might notice the `setX`/`setY`/`setWidth`/`setHeight` methods on a component and try to position it.

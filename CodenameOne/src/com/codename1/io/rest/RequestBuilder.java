@@ -1573,6 +1573,12 @@ public class RequestBuilder {
             }
         }
 
+        /// The callbacks of `fetchAsString` and `fetchAsBytes` get the body as it is and its status with it.
+        @Override
+        protected boolean isErrorCodeInResponse() {
+            return !parseJSON && "true".equals(CN.getProperty("modernDefaults", "false"));
+        }
+
         @Override
         protected void readUnzipedResponse(InputStream input) throws IOException {
             if (errorCode) {

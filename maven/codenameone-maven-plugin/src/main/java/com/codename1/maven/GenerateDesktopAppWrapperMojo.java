@@ -289,6 +289,8 @@ public class GenerateDesktopAppWrapperMojo extends AbstractCN1Mojo {
         // the hint is only carried through when it was set explicitly.
         result = result.replace("__DB_LEGACY__", sanitizeBoolean(
                 properties.getProperty("codename1.arg.db.legacy"), false));
+        result = result.replace("__MODERN_DEFAULTS__", sanitizeBoolean(
+                properties.getProperty("codename1.arg.modernDefaults"), false));
         return result;
     }
 
