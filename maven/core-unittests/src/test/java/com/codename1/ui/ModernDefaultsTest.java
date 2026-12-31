@@ -30,6 +30,8 @@ import com.codename1.testing.TestUtils;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.layouts.Layout;
+import com.codename1.ui.validation.LengthConstraint;
+import com.codename1.ui.validation.Validator;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -207,5 +209,33 @@ class ModernDefaultsTest extends UITestBase {
         assertTrue(Display.getInstance().getCurrent() instanceof Dialog);
         ((Dialog) Display.getInstance().getCurrent()).dispose();
         TestUtils.waitFor(50);
+    }
+
+    private static TextComponent invalid() {
+        TextComponent guide = new TextComponent().label("Guide");
+        guide.onTopMode(false);
+        new Validator().addConstraint(guide, new LengthConstraint(3, "Give the whole name of who leads the group"));
+        Form f = shown("Group");
+        f.add(guide);
+        f.revalidate();
+        guide.text("Al");
+        guide.getField().fireActionEvent();
+        return guide;
+    }
+
+    @FormTest
+    void aMessageStaysUnderTheFieldUntilItIsRight() {
+        modern();
+        TextComponent guide = invalid();
+        assertEquals("Give the whole name of who leads the group", ((Label) guide.getErrorMessage()).getText());
+        assertEquals("Guide", guide.getField().getLabelForComponent().getText());
+        guide.text("Alma");
+        guide.getField().fireActionEvent();
+        assertEquals("", ((Label) guide.getErrorMessage()).getText());
+    }
+
+    @FormTest
+    void withoutTheHintAMessageDoesNotStayUnderTheField() {
+        assertEquals("", ((Label) invalid().getErrorMessage()).getText());
     }
 }

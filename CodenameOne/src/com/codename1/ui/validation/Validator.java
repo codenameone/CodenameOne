@@ -24,6 +24,7 @@ package com.codename1.ui.validation;
 
 import com.codename1.components.InteractionDialog;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.CheckBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -393,7 +394,7 @@ public class Validator {
         // Show validation error on iPhone
         if (UIManager.getInstance().isThemeConstant("showValidationErrorsIfNotOnTopMode", true) && cmp instanceof InputComponent) {
             final InputComponent inputComponent = (InputComponent) cmp;
-            if (!inputComponent.isOnTopMode()) {
+            if (!inputComponent.isOnTopMode() && !isMessageKept()) {
                 Label labelForComponent = null;
                 if (inputComponent instanceof TextComponent) {
                     labelForComponent = ((TextComponent) inputComponent).getField().getLabelForComponent();
@@ -718,6 +719,13 @@ public class Validator {
         return constraintList.get(cmp).getDefaultFailMessage();
     }
 
+    /// Whether the message stays under a field whose label is beside it, as it does where the label
+    /// is on top. Without the `modernDefaults` build hint it takes the place of the label for two
+    /// seconds, cut to the width of the label.
+    private static boolean isMessageKept() {
+        return "true".equals(CN.getProperty("modernDefaults", "false"));
+    }
+
     void setValid(Component cmp, boolean v) {
         Boolean b = (Boolean) cmp.getClientProperty(VALID_MARKER);
         if (b != null && b.booleanValue() == v) {
@@ -739,7 +747,7 @@ public class Validator {
             }
         }
 
-        if (cmp instanceof InputComponent && ((InputComponent) cmp).isOnTopMode()) {
+        if (cmp instanceof InputComponent && (((InputComponent) cmp).isOnTopMode() || isMessageKept())) {
             InputComponent tc = (InputComponent) cmp;
             if (v) {
                 tc.errorMessage(null);
