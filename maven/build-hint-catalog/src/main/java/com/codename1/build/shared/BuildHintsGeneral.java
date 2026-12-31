@@ -393,7 +393,7 @@ final class BuildHintsGeneral {
                 .platform("general")
                 .doc("Defaults that would change how an existing application behaves. A change "
                         + "to a component is laid out before the next paint without a call to "
-                        + "revalidate(), showBack() on the form that is showing goes back to "
+                        + "revalidate(), showBack() on the form that's showing goes back to "
                         + "the form it was opened from, and an error status reaches the callback "
                         + "of Rest.fetchAsString() and fetchAsBytes() instead of a dialog. New "
                         + "projects set it to true."));
