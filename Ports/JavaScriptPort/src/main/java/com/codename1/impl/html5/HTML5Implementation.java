@@ -76,6 +76,8 @@ import com.codename1.html5.js.browser.MediaQueryList;
 import com.codename1.teavm.jso.util.JSDateFormat;
 import com.codename1.teavm.jso.util.JSNumberFormat;
 import com.codename1.ui.Accessor;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
 import com.codename1.ui.AccessibilityColorVisionDeficiency;
 import com.codename1.ui.BrowserComponent;
 import com.codename1.ui.BrowserWindow;
@@ -3374,15 +3376,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (touchDecision.shouldCancelMouseTracking()) {
                     debugLog("[touchStart] mouseIsDown");
                     pointerState.setMouseDown(false);
-                    pointerState.setTouchDown(false);
                 }
-                // Cancelled while this handler was suspended above: the touchcancel handler has
-                // already ended the touch, and setting touchDown again would leave it stuck.
                 if (press != null && press.cancelled) {
                     completePressInFlight(press);
                     return;
                 }
-                pointerState.setTouchDown(true);
+                // touchDown is not set again here. The touchend of a quick tap has run while this
+                // handler was suspended above, and nothing would clear it: the next tap would be
+                // taken for a second finger, and every other tap was lost.
                 
                 
                 pointerState.setTouches(x, y);
@@ -3393,12 +3394,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
                 if (touchDecision.shouldFirePointerPressed()) {
                     installBacksideHooksInUserInteraction();
-                    applyTouchMetadata();
                     dispatchPress(sessionAtPress, press, new Runnable() {
 
                         @Override
                         public void run() {
                             try {
+                                // Right before the press, or a mouse that moves meanwhile gives it its own.
+                                applyTouchMetadata();
                                 // Cancelled after it was queued: the finger is gone and no
                                 // release will follow, so the press is dropped too.
                                 if (press == null || !press.cancelled) {
@@ -3940,6 +3942,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     @Override
                     public void keyPressed(int code) {
                         HTML5Implementation.this.keyPressed(code);
+                        if (kevt.getKeyCode() == 9 && semanticOverlay != null) {
+                            // At once, behind the key: the next Tab may come before the tree
+                            // of the screen is brought up to date.
+                            Display.getInstance().callSerially(tabOrderRefresh);
+                        }
                     }
 
                     @Override
@@ -5525,6 +5532,19 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         @Override
                         public void performAction(long nodeId, String actionId, Object argument) {
                             performAccessibilityAction(nodeId, actionId, argument);
+                            if (AccessibilityAction.FOCUS.equals(actionId) && isDesktop()) {
+                                // The action waits for its turn, so this has to wait behind it.
+                                Display.getInstance().callSerially(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        Form shown = Display.getInstance().getCurrent();
+                                        if (shown != null) {
+                                            Accessor.focusedByKeyboard(shown);
+                                            publishTabOrder();
+                                        }
+                                    }
+                                });
+                            }
                         }
                     });
         }
@@ -5535,8 +5555,44 @@ public class HTML5Implementation extends CodenameOneImplementation {
         if (deferSemanticsWhileAnimating()) {
             return;
         }
-        semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+        updateSemantics();
     }
+
+    private void updateSemantics() {
+        semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+        publishTabOrder();
+    }
+
+    private String tabOrder;
+
+    /**
+     * Tells the page where in the order of Tab the focus is. The form moves the focus on Tab, and
+     * the bridge keeps the browser from moving it too, except at the ends: there the browser
+     * takes over, or nobody could leave the application with a keyboard.
+     *
+     * <p>Worked out anew every time: enabling a component changes the order and nothing else.</p>
+     */
+    private void publishTabOrder() {
+        if (accessibilityContainer == null || !isDesktop()) {
+            return;
+        }
+        Form form = Display.getInstance().getCurrent();
+        boolean first = form == null || Accessor.isAtTabEnd(form, true);
+        boolean last = form == null || Accessor.isAtTabEnd(form, false);
+        String order = first ? last ? "only" : "first" : last ? "last" : "inside";
+        if (!order.equals(tabOrder)) {
+            tabOrder = order;
+            accessibilityContainer.setAttribute("data-cn1-tab-order", order);
+        }
+    }
+
+    // One for every key, not a new one for each.
+    private final Runnable tabOrderRefresh = new Runnable() {
+        @Override
+        public void run() {
+            publishTabOrder();
+        }
+    };
 
     /**
      * Holds the semantic tree still while an animation runs.
@@ -5580,7 +5636,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 }
                 semanticRefreshPending = false;
                 if (semanticOverlay != null && accessibilityContainer != null) {
-                    semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+                    updateSemantics();
                 }
             }
         });
@@ -7550,14 +7606,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private native static void _fieldSwitched(HTMLInputElement editor);
 
     /**
-     * The component Tab moves to from a field that was edited. After the last field that is,
-     * on a desktop, the next component of any kind, and then the first one again.
+     * The component Tab moves to from a field that was edited. On a desktop that is the next
+     * component of any kind, as it is from a button. On a phone it is the next field: the
+     * keyboard on the screen has a key for that.
      */
     private Component tabFrom(Form form, Component field, boolean backwards) {
-        Component next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
-        if (next == null && isDesktop()) {
+        Component next;
+        if (isDesktop()) {
             Accessor.moveFocusByTab(form, backwards);
             next = form.getFocused();
+        } else {
+            next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
         }
         return next == field ? null : next;
     }
@@ -8273,6 +8332,24 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     
                 });
                 
+                // Tab left the application from here. The text is kept, and the focus stays where
+                // the browser takes it.
+                inputEl.addEventListener("cn1-leave", new EventListener() {
+                    @Override
+                    public void handleEvent(Event evt) {
+                        callSerially(new Runnable() {
+                            @Override
+                            public void run() {
+                                doneEventFired = true;
+                                if (currentEditingField != null) {
+                                    pendingTextChanges = currentEditingField.getText();
+                                }
+                                finishTextEditing();
+                            }
+                        });
+                    }
+                });
+
                 if (isIOS()) {
                     // The keyboard of a phone comes and goes with the focus of its editor.
                     inputEl.addEventListener("focus", new EventListener() {

@@ -26,11 +26,13 @@ import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
+import com.codename1.ui.events.PointerEvent;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.plaf.UIManager;
 
 import java.lang.reflect.Field;
+
 import java.util.Hashtable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -77,6 +79,129 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         DisplayTest.flushEdt();
 
         assertSame(button(f, 1), f.getFocused(), "Tab must advance focus to the next component");
+    }
+
+    /// A touch shows the focus only while it lasts. After a click of the mouse or a key it stays,
+    /// since Enter triggers what has it.
+    @FormTest
+    void aTouchHidesTheFocusAndAMouseAndTheKeyboardKeepIt() {
+        implementation.setDesktop(true);
+        Display d = Display.getInstance();
+        assertTrue(d.isPureTouch(), "this is the default");
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        Button one = button(f, 0);
+        Button two = button(f, 1);
+        try {
+            press(f, one, PointerEvent.TYPE_TOUCH, true);
+            assertFalse(shown(f, one), "after a touch");
+            press(f, one, PointerEvent.TYPE_MOUSE, true);
+            assertTrue(shown(f, one), "after a click");
+            press(f, two, PointerEvent.TYPE_STYLUS, true);
+            assertFalse(shown(f, two), "after a tap with a pen");
+
+            d.keyPressed(KEY_TAB);
+            d.keyReleased(KEY_TAB);
+            DisplayTest.flushEdt();
+            assertSame(button(f, 2), f.getFocused());
+            assertTrue(shown(f, f.getFocused()), "after Tab");
+
+            press(f, one, PointerEvent.TYPE_TOUCH, false);
+            assertTrue(d.shouldRenderSelection(one), "during the touch");
+            assertFalse(d.shouldRenderSelection(two), "but only under it");
+            release(one);
+            assertFalse(shown(f, one), "a touch hides it after a key as well");
+            d.focusedByKeyboard();
+            assertTrue(shown(f, one), "after a Tab of the platform's own");
+
+            press(f, one, PointerEvent.TYPE_TOUCH, true);
+            d.setPureTouch(false);
+            assertTrue(shown(f, one), "a theme may always show it");
+            d.setPureTouch(true);
+            d.setTouchScreenDevice(false);
+            assertTrue(shown(f, one), "nothing else says where one is without a touch screen");
+        } finally {
+            d.setPureTouch(true);
+            d.setTouchScreenDevice(true);
+            implementation.resetPointerEventMetadata();
+        }
+    }
+
+    /// A press is judged by what made it, not by what the port reported last.
+    @FormTest
+    void eachPressIsJudgedByItsOwnPointer() {
+        implementation.setDesktop(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        Button one = button(f, 0);
+        try {
+            int x = one.getAbsoluteX() + one.getWidth() / 2;
+            int y = one.getAbsoluteY() + one.getHeight() / 2;
+            implementation.setPointerType(PointerEvent.TYPE_MOUSE);
+            Display.getInstance().pointerPressed(new int[] {x}, new int[] {y});
+            Display.getInstance().pointerReleased(new int[] {x}, new int[] {y});
+            implementation.setPointerType(PointerEvent.TYPE_TOUCH);
+            DisplayTest.flushEdt();
+            assertTrue(shown(f, one), "it was a click, though a finger is on its way");
+        } finally {
+            implementation.resetPointerEventMetadata();
+        }
+    }
+
+    /// Whether a component that has the focus is painted that way.
+    private boolean shown(Form f, Component c) {
+        f.setFocused(c);
+        assertSame(Display.getInstance().shouldRenderSelection(c) ? c.getSelectedStyle() : c.getUnselectedStyle(), c.getStyle());
+        return c.getStyle() == c.getSelectedStyle();
+    }
+
+    private void press(Form f, Component c, int pointer, boolean release) {
+        implementation.setPointerType(pointer);
+        Display.getInstance().pointerPressed(new int[] {c.getAbsoluteX() + c.getWidth() / 2}, new int[] {c.getAbsoluteY() + c.getHeight() / 2});
+        DisplayTest.flushEdt();
+        if (release) {
+            release(c);
+        }
+    }
+
+    private void release(Component c) {
+        Display.getInstance().pointerReleased(new int[] {c.getAbsoluteX() + c.getWidth() / 2}, new int[] {c.getAbsoluteY() + c.getHeight() / 2});
+        DisplayTest.flushEdt();
+    }
+
+    @FormTest
+    void theOrderOfTabKnowsItsEnds() {
+        implementation.setDesktop(true);
+        Form f = threeButtonForm();
+        f.show();
+        DisplayTest.flushEdt();
+        f.setFocused(button(f, 0));
+        assertTrue(f.isAtTabEnd(true));
+        assertFalse(f.isAtTabEnd(false));
+        f.setFocused(button(f, 1));
+        assertFalse(f.isAtTabEnd(true) || f.isAtTabEnd(false));
+        button(f, 2).setEnabled(false);
+        assertTrue(f.isAtTabEnd(false), "Tab does not go to what is disabled");
+        button(f, 2).setEnabled(true);
+        assertFalse(f.isAtTabEnd(false));
+        f.setFocused(button(f, 2));
+        assertTrue(f.isAtTabEnd(false));
+        button(f, 2).setNextFocusRight(button(f, 1));
+        assertFalse(f.isAtTabEnd(false), "the last one names the next itself");
+
+        Form alone = new Form("Alone", new BoxLayout(BoxLayout.Y_AXIS));
+        Button ok = new Button("OK");
+        alone.add(ok);
+        alone.show();
+        DisplayTest.flushEdt();
+        alone.setFocused(ok);
+        assertTrue(alone.isAtTabEnd(true) && alone.isAtTabEnd(false));
+        Display.getInstance().keyPressed(KEY_TAB);
+        Display.getInstance().keyReleased(KEY_TAB);
+        DisplayTest.flushEdt();
+        assertSame(ok.getSelectedStyle(), ok.getStyle(), "the only one keeps the focus and shows it");
     }
 
     @FormTest

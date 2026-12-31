@@ -9,6 +9,10 @@
 #   plain-English task phrasing. Add one whenever an agent missed something.
 # purpose: only for an entry whose source has no doc comment.
 
+# ---- UI: focus -----------------------------------------------------------------
+com.codename1.ui.Component#getSelectedStyle | focus ring, focus outline, focus indicator, :focus, :focus-visible, focused state, focus style, state_focused, keyboard focus, FocusRing | references/css.md
+com.codename1.ui.Display#setPureTouch | touch mode, isInTouchMode, focus after click, hide focus, pureTouchBool | references/css.md
+
 # ---- UI: feedback, dialogs, overlays -------------------------------------------
 com.codename1.components.ToastBar | toast, snackbar, Toast.makeText, status message, notification bar, flash message, alert banner, in-app notification | references/ui-components.md
 com.codename1.ui.Dialog | alert, AlertDialog, UIAlertController, modal, popup, confirm dialog, message box, JOptionPane, showDialog, prompt | references/ui-components.md

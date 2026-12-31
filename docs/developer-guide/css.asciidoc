@@ -78,7 +78,7 @@ Since Codename One stylesheets are meant to be used with Codename One component 
 . All selectors (with some specific exceptions discussed below) are interpreted as UIIDs.
 . Only 4 predefined CSS classes are supported:
  * `.pressed`: Targets the component when in "Pressed" state.
- * `.selected`: Targets the component when in "Selected" state.
+ * `.selected`: Targets the component when in "Selected" state, which means that it has the focus. It's the equivalent of `:focus` in a browser: see <<focus-and-selected-style>>.
  * `.unselected`: Targets the component when in "Unselected" state.
  * `.disabled`: Targets the component when in "Disabled" state.
 +
@@ -105,6 +105,42 @@ The following example defines a custom Button style named "MyButton" that inheri
 ----
 include::../demos/common/src/main/css/guide-snippets-theme.css[tag=css-css-002,indent=0]
 ----
+
+[[focus-and-selected-style]]
+=== Focus and the selected style
+
+Codename One has no separate focus outline. A component that has the focus is painted with its *selected* style: `UIID.selected` in CSS, or `getSelectedStyle()` in Java. To make the focus visible, for example to someone who moves through a form with Tab, style that state:
+
+[source,css]
+----
+include::../demos/common/src/main/css/guide-snippets-theme.css[tag=css-focus-selected-style,indent=0]
+----
+
+Keep the width of the border, the padding and the margin the same in both rules, or the layout moves when the focus does. A UIID without a `.selected` rule looks the same with and without the focus.
+
+What the user did last decides whether the focus shows:
+
+[cols="1,2"]
+|===
+|The user |The focused component is painted with its selected style
+
+|Touches the screen with a finger or a pen
+|During the touch itself, and only the component under it
+
+|Clicks with a mouse
+|From then on, because Enter triggers the component that was clicked last
+
+|Presses a key, such as Tab or an arrow
+|From then on, until the next touch
+|===
+
+That's called pure touch, and it's the default on every platform. A phone shows no leftover focus after a tap, and the same app shows the focus when it's used with a mouse or a keyboard. Two cases always show it: a text component while it's being edited, and a device without a touch screen, such as a TV.
+
+NOTE: The simulator is operated with a mouse, but with the skin of a phone or a tablet a click stands for a touch.
+
+To show the focus after a touch as well, set the theme constant `pureTouchBool` to `false` or call `Display.setPureTouch(false)`. A custom component can ask `Display.shouldRenderSelection(Component)` whether to paint its focus now.
+
+NOTE: "Selected" here means "has the focus," not "switched on." A toggle button that's switched on and doesn't have the focus is painted with its *pressed* style.
 
 === Special selectors
 

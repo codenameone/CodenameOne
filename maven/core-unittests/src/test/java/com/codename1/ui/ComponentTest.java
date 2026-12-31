@@ -158,7 +158,8 @@ class ComponentTest extends UITestBase {
 
     @Test
     void testGetStyleReturnsStateSpecificStyles() {
-        Display.getInstance().setPureTouch(false);
+        // A key was pressed, so the focus shows.
+        Display.getInstance().focusedByKeyboard();
         StyleLifecycleComponent component = new StyleLifecycleComponent();
 
         Style unselected = component.getStyle();

@@ -640,13 +640,9 @@ public final class JavaScriptSemanticOverlay {
         entry.element.addEventListener("focus", new EventListener() {
             @Override
             public void handleEvent(Event event) {
-                if (focusedNodeId == nodeId) {
-                    // The framework already has focus here -- either it reported this node as
-                    // focused and this overlay mirrored it, or the user focused a node the
-                    // framework was already on. Either way, telling the framework about it
-                    // would be asking it to act on its own state.
-                    return;
-                }
+                // Also when the framework has the focus here already: the bridge keeps the events
+                // of the overlay's own focus() to itself, so a keyboard came back to this node,
+                // and the framework has to show it.
                 focusedNodeId = nodeId;
                 dispatcher.performAction(nodeId, AccessibilityAction.FOCUS, null);
             }
