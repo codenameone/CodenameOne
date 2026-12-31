@@ -2014,6 +2014,9 @@
       var keyTarget = evt.target;
       out.cn1TakesText = keyTarget.tagName === 'TEXTAREA' || keyTarget.tagName === 'INPUT'
           || keyTarget.tagName === 'SELECT' || keyTarget.isContentEditable === true;
+      // Text for the editor of a field, which has it by now.
+      out.cn1TypedInField = isFieldEditor(keyTarget) && !isCommandKey(evt)
+          && (String(evt.key).length === 1 || evt.key === 'Backspace' || evt.key === 'Delete');
     }
     if (evt.currentTarget && typeof storeHostRef === 'function') {
       out.currentTarget = storeHostRef(evt.currentTarget);

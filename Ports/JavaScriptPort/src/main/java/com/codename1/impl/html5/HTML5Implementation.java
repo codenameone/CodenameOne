@@ -1597,6 +1597,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
     @JSBody(params={"evt"}, script="return evt.cn1TakesText === true;")
     private static native boolean aimsAtTextEntry(KeyEvent evt);
 
+    /// Whether a key was typed into the editor of a field, which has it already. The framework must not
+    /// hear of the press: it looks at the key later, and when the field was left in between it takes
+    /// the letter for the start of a new edit and types it a second time.
+    @JSBody(params={"evt"}, script="return evt.cn1TypedInField === true;")
+    private static native boolean isTypedInField(KeyEvent evt);
+
     /// Whether `c` is the editor a text input session is bound to, or holds it, or is held by it:
     /// a `CodeEditor` is announced as one node while the `EditorView` inside it takes the keys.
     /// Such an editor owns the keyboard through the session's hidden field, so nothing else may
@@ -4072,6 +4078,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     }
                     return;
                 }
+                if (isTypedInField(kevt)) {
+                    return;
+                }
                 if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
                     // The Enter that ends an edit. Its keyup is dropped below, so the framework took
                     // the key for one that is held down and repeated it: a DataGrid, which has the
@@ -4277,6 +4286,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return;
                 }
                 final KeyEvent kevt = (KeyEvent) evt;
+                if (isTypedInField(kevt)) {
+                    return;
+                }
                 final int press = keysPressedOutsideText.pressOf(kevt.getCharCode());
                 JavaScriptKeyboardInteractionAdapter.handleKeyPress(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override
