@@ -137,10 +137,16 @@ public class HeldKeysTest {
         KeyEvent(int action, int code) { this.action = action; this.code = code; }
         int getAction() { return action; }
         int getKeyCode() { return code; }
+        boolean dispatch(View receiver, Object state, Object target) {
+            log.append(" app").append(this);
+            return true;
+        }
         public String toString() { return (action == ACTION_DOWN ? "+" : "-") + (char) code; }
     }
     static class View {
-        void dispatchKeyEvent(KeyEvent e) { log.append(" app").append(e); }
+        Object getKeyDispatcherState() { return null; }
+        // As Android's while the application's view does not hold the focus: the key is dropped.
+        void dispatchKeyEvent(KeyEvent e) { log.append(" dropped").append(e); }
     }
     static class EditView extends View {
         HeldKeysTest owner;

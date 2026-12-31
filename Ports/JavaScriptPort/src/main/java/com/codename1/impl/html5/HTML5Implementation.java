@@ -4270,6 +4270,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return;
                 }
                 final KeyEvent kevt = (KeyEvent) evt;
+                final int press = keysPressedOutsideText.pressOf(kevt.getCharCode());
                 JavaScriptKeyboardInteractionAdapter.handleKeyPress(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override
                     public boolean isEditing() {
@@ -4373,7 +4374,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                     return;
                                 }
                                 if (ta.isEditable() && ta.isEnabled()) {
-                                    Display.getInstance().editString(cmp, ta.getMaxSize(), ta.getConstraint(), ta.getText(), charCode);
+                                    openingPress = press;
+                                    try {
+                                        Display.getInstance().editString(cmp, ta.getMaxSize(), ta.getConstraint(), ta.getText(), charCode);
+                                    } finally {
+                                        openingPress = 0;
+                                    }
                                 }
                                 
                             } 
@@ -8171,6 +8177,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // Where the next late key of this edit goes, or -1 outside an edit; see insertLateKey.
     private int lateKeyAt = -1;
 
+    // The press whose character is opening an edit, by its number in keysPressedOutsideText, or 0.
+    private int openingPress;
+
     // A key that went down on the page and came up with an edit open. The click that opens an
     // edit focuses its input a moment later, so a key typed straight after it goes to the page,
     // and the field opens its edit on that key's release -- but the click had opened the edit
@@ -8665,9 +8674,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
             boolean valid = isEditingInitiatingCharacter(initiatingKeycode);
             if (valid) {
-                // Typed into the field below. When its press is what opened the edit the key is
-                // still down, and its release is no late key: it would be typed a second time.
-                keysPressedOutsideText.forgetCode(initiatingKeycode);
+                // Typed into the field below. When its press is what opened the edit the key can
+                // still be down, and its release is no late key: it would be typed a second time.
+                // An edit that a release opened has no such press: one down now is the next letter.
+                keysPressedOutsideText.forgetPress(openingPress);
             }
 
             switch (initiatingKeycode) {

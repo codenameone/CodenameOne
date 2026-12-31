@@ -156,14 +156,9 @@ public final class JavaScriptKeyboardInteractionAdapter {
         private final int[] keyCodes = new int[SIZE];
         private final int[] codes = new int[SIZE];
         private int count;
-        // whether a key is down again right after a press with the same code came up
-        private final boolean[] again = new boolean[SIZE];
-        private int upCode = -1;
-        private long upAt;
-
-        /// How long after a key came up a press with the same code counts as the second of two,
-        /// in milliseconds: longer than an edit takes to open.
-        private static final int AGAIN_WITHIN = 1000;
+        // which press each is, counted from 1
+        private final int[] presses = new int[SIZE];
+        private int lastPress;
 
         /// Remembers `code` as the code `keyCode` went down with, and returns it.
         int pressed(int keyCode, int code) {
@@ -177,12 +172,13 @@ public final class JavaScriptKeyboardInteractionAdapter {
             if (n == SIZE) {
                 System.arraycopy(keyCodes, 1, keyCodes, 0, n - 1);
                 System.arraycopy(codes, 1, codes, 0, n - 1);
-                System.arraycopy(again, 1, again, 0, n - 1);
+                System.arraycopy(presses, 1, presses, 0, n - 1);
                 n--;
             }
             keyCodes[n] = keyCode;
             codes[n] = code;
-            again[n] = code == upCode && System.currentTimeMillis() - upAt < AGAIN_WITHIN;
+            lastPress++;
+            presses[n] = lastPress;
             count = n + 1;
             return code;
         }
@@ -197,23 +193,26 @@ public final class JavaScriptKeyboardInteractionAdapter {
             return false;
         }
 
-        /// Forgets the press with `code` that opened an edit. Answers whether there was one.
-        ///
-        /// The press may be up already and the key down again -- `aa` typed before the edit was
-        /// open. The one that is down is then the second letter, still to be typed on release.
-        boolean forgetCode(int code) {
-            for (int i = count - 1; i >= 0; i--) {
-                if (codes[i] == code) {
-                    if (again[i]) {
-                        again[i] = false;
-                    } else {
-                        released(keyCodes[i], 0);
-                    }
-                    upCode = -1;
-                    return true;
+        /// The number of the latest press with `code` that has not come up, or 0.
+        int pressOf(int code) {
+            int press = 0;
+            for (int i = 0; i < count; i++) {
+                if (codes[i] == code && presses[i] > press) {
+                    press = presses[i];
                 }
             }
-            return false;
+            return press;
+        }
+
+        /// Forgets a press by its number, if it has not come up. By number, as the same key can
+        /// be down again: the second letter of `aa`, still to be typed on its release.
+        void forgetPress(int press) {
+            for (int i = 0; i < count; i++) {
+                if (presses[i] == press) {
+                    released(keyCodes[i], 0);
+                    return;
+                }
+            }
         }
 
         /// The code `keyCode` went down with, forgotten now that it is up, or `code` when
@@ -225,9 +224,7 @@ public final class JavaScriptKeyboardInteractionAdapter {
                     int pressedCode = codes[i];
                     System.arraycopy(keyCodes, i + 1, keyCodes, i, n - i - 1);
                     System.arraycopy(codes, i + 1, codes, i, n - i - 1);
-                    System.arraycopy(again, i + 1, again, i, n - i - 1);
-                    upCode = pressedCode;
-                    upAt = System.currentTimeMillis();
+                    System.arraycopy(presses, i + 1, presses, i, n - i - 1);
                     count = n - 1;
                     return pressedCode;
                 }

@@ -800,28 +800,39 @@ class JavaScriptRuntimeFacadeTest {
 
         // a key whose press opened an edit was typed into the field as the edit's first
         // character: its release is no late key, and typed the letter a second time
-        Method forget = pressedType.getDeclaredMethod("forgetCode", int.class);
+        Method forget = pressedType.getDeclaredMethod("forgetPress", int.class);
         forget.setAccessible(true);
+        Method pressOf = pressedType.getDeclaredMethod("pressOf", int.class);
+        pressOf.setAccessible(true);
         press.invoke(pressed, 65, (int) 'a');
         press.invoke(pressed, 66, (int) 'b');
-        assertEquals(Boolean.TRUE, forget.invoke(pressed, (int) 'a'));
-        assertEquals(Boolean.FALSE, down.invoke(pressed, 65));
+        Object opener = pressOf.invoke(pressed, (int) 'a');
+        forget.invoke(pressed, opener);
+        assertEquals(Boolean.FALSE, down.invoke(pressed, 65), "the press that opened an edit is typed by it");
         assertEquals(Boolean.TRUE, down.invoke(pressed, 66), "another key held stays a late key");
-        assertEquals(Boolean.FALSE, forget.invoke(pressed, (int) 'a'), "a key that is up already is not there");
         release.invoke(pressed, 66, 0);
+        assertEquals(0, pressOf.invoke(pressed, (int) 'a'), "a key that is up already is not there");
         // "aa" before the edit is open: the press that opened it is up, and the second is kept
         press.invoke(pressed, 65, (int) 'a');
+        opener = pressOf.invoke(pressed, (int) 'a');
+        press.invoke(pressed, 65, (int) 'a');
+        assertEquals(opener, pressOf.invoke(pressed, (int) 'a'), "the browser repeating a held key is no new press");
         release.invoke(pressed, 65, 0);
         press.invoke(pressed, 65, (int) 'a');
-        forget.invoke(pressed, (int) 'a');
+        forget.invoke(pressed, opener);
+        forget.invoke(pressed, 0);
         assertEquals(Boolean.TRUE, down.invoke(pressed, 65), "the second letter is still to come");
-        release.invoke(pressed, 65, 0);
+        // and that second press opening one, however soon after the first, is typed only once
+        forget.invoke(pressed, pressOf.invoke(pressed, (int) 'a'));
+        assertEquals(Boolean.FALSE, down.invoke(pressed, 65), "its release is not a letter of its own");
 
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         assertTrue(html5.contains("if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {"),
                 "a session drops only the releases of keys it saw go down");
         int starts = html5.indexOf("boolean valid = isEditingInitiatingCharacter(initiatingKeycode);");
-        assertTrue(html5.indexOf("keysPressedOutsideText.forgetCode(initiatingKeycode);", starts) > starts,
+        assertTrue(html5.contains("final int press = keysPressedOutsideText.pressOf(kevt.getCharCode());"),
+                "the press is known by the time its character opens an edit");
+        assertTrue(html5.indexOf("keysPressedOutsideText.forgetPress(openingPress);", starts) > starts,
                 "the character an edit starts with is not inserted again on its release");
         assertTrue(html5.contains("public boolean isNativeKeyRepeat() {\n        return true;"),
                 "the browser repeats a held key itself, so the framework must not repeat it again");
