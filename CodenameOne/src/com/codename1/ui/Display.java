@@ -8602,7 +8602,12 @@ public final class Display extends CN1Constants {
     ///
     /// - `IOException`: where the platform has no in-memory databases
     public Database openInMemoryDatabase() throws IOException {
-        return impl.openInMemoryDB();
+        CodenameOneImplementation port = impl;
+        if (port == null) {
+            // It needs no window, storage or EDT: a plain unit test of a class that keeps its data in one runs without the app.
+            port = (CodenameOneImplementation) ImplementationFactory.getInstance().createImplementation();
+        }
+        return port.openInMemoryDB();
     }
 
     /// Opens an encrypted database or creates one if it does not exist.

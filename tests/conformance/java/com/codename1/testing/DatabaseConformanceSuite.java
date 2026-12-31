@@ -27,6 +27,7 @@ import com.codename1.db.Database;
 import com.codename1.db.DatabaseConfig;
 import com.codename1.db.DatabaseEncryptionException;
 import com.codename1.db.Row;
+import com.codename1.db.RowMapper;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.ui.Display;
 
@@ -1147,6 +1148,67 @@ public final class DatabaseConformanceSuite {
 
     // ------------------------------------------------------------------ transactions
 
+    /// Checks `Database.transaction` and `Database.query`, which are written over the
+    /// calls checked elsewhere: what is kept, what is undone, and that a unit of work
+    /// inside of another one is a part of it.
+    private static void runTransactionWork(final Database db, Reporter r) throws IOException {
+        db.execute("DROP TABLE IF EXISTS work");
+        db.execute("CREATE TABLE work (id INTEGER PRIMARY KEY, name TEXT)");
+        db.transaction(new Database.Work() {
+            public void run() throws IOException {
+                db.execute("INSERT INTO work (name) VALUES (?)", new Object[]{"a"});
+                db.transaction(new Database.Work() {
+                    public void run() throws IOException {
+                        db.execute("INSERT INTO work (name) VALUES (?)", new Object[]{"b"});
+                    }
+                });
+            }
+        });
+        r.check(!db.isInTransaction(), "transaction() ends its transaction");
+        r.check("[a, b]".equals(names(db)), "transaction() keeps the changes: " + names(db));
+        String thrown = null;
+        try {
+            db.transaction(new Database.Work() {
+                public void run() throws IOException {
+                    db.execute("DELETE FROM work WHERE name = ?", new Object[]{"a"});
+                    db.execute("INSERT INTO nosuchtable (name) VALUES ('c')");
+                }
+            });
+        } catch (IOException expected) {
+            thrown = String.valueOf(expected.getMessage());
+        }
+        r.check(thrown != null, "transaction() reports a statement that fails");
+        r.check(!db.isInTransaction() && "[a, b]".equals(names(db)),
+                "transaction() undoes the changes before it: " + names(db));
+        try {
+            db.transaction(new Database.Work() {
+                public void run() throws IOException {
+                    db.execute("DELETE FROM work");
+                    throw new IllegalStateException("undo");
+                }
+            });
+            thrown = null;
+        } catch (IllegalStateException expected) {
+            thrown = expected.getMessage();
+        }
+        r.check("undo".equals(thrown) && "[a, b]".equals(names(db)),
+                "transaction() undoes the changes before an unchecked exception: " + names(db));
+        r.check(db.query("SELECT name FROM work WHERE id > ?", new RowMapper<String>() {
+            public String map(Row row) throws IOException {
+                return row.getString(0);
+            }
+        }, Long.valueOf(99)).isEmpty(), "query() without rows is an empty list");
+        db.execute("DROP TABLE work");
+    }
+
+    private static String names(Database db) throws IOException {
+        return db.query("SELECT name FROM work ORDER BY id", new RowMapper<String>() {
+            public String map(Row row) throws IOException {
+                return row.getString(0);
+            }
+        }).toString();
+    }
+
     /// Checks commit, rollback and the flat transaction rules.
     ///
     /// #### Parameters
@@ -1235,6 +1297,8 @@ public final class DatabaseConformanceSuite {
         }
 
         // ---- commit persists
+        runTransactionWork(db, r);
+
         db.beginTransaction();
         db.execute("INSERT INTO conf_tx (id) VALUES (1)");
         db.commitTransaction();

@@ -289,6 +289,34 @@ database by name:
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/IoJava200Snippet.java[tag=io-java-200,indent=0]
 ----
 
+==== Rows as objects
+
+`Database.query` runs a `SELECT` and makes an object of each row. It returns a list, which is empty
+when no row matches, and closes the cursor:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DatabaseQuerySnippet.java[tag=database-query,indent=0]
+----
+
+Columns count from zero. The row is valid only during the call, so read from it what you need. For a
+result that's too large for a list, `executeQuery` returns a `Cursor`. `Database` and `Cursor` both
+work in a try-with-resources statement.
+
+==== Databases in memory
+
+`Display.openInMemoryDatabase` opens a database that has no file and is gone when you close it. It
+suits a cache for one session, and tests, which can open one without starting the app:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DatabaseQuerySnippet.java[tag=database-in-memory,indent=0]
+----
+
+Android, iOS, the native Windows and Linux builds, and the simulator have it.
+`Display.isInMemoryDatabaseSupported` tells you before you ask for one.
+
+==== A ready made database
 
 Some SQLite apps ship with a "ready made" database. You allow you to replace the DB file by using the code:
 
@@ -427,6 +455,16 @@ HMAC-SHA512. This is the SQLCipher 4 format, so standard tools such as the `sqlc
 client can open these files too.
 
 ==== Transactions
+
+`Database.transaction` keeps all the changes of a block, or none of them when it throws:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DatabaseQuerySnippet.java[tag=database-transaction,indent=0]
+----
+
+A block inside another one becomes part of the outer transaction. For control over each step there
+are `beginTransaction()`, `commitTransaction()` and `rollbackTransaction()`.
 
 Transactions are flat, because that's the only model all the underlying engines can express. A
 `beginTransaction()` while one is already open throws, and so does a `commitTransaction()` or

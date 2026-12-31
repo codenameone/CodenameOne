@@ -22144,6 +22144,30 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     @Override
+    public boolean isInMemoryDatabaseSupported() {
+        return true;
+    }
+
+    @Override
+    public Database openInMemoryDB() throws IOException {
+        java.sql.Connection conn = null;
+        try {
+            SQLiteConfig plain = new SQLiteConfig();
+            plain.enableLoadExtension(true);
+            conn = DriverManager.getConnection("jdbc:sqlite::memory:", plain.toProperties());
+            disableForeignKeyEnforcement(conn);
+            // This constructor sees that no file is behind the connection and registers none.
+            Database result = new SEDatabase(conn);
+            conn = null;
+            return result;
+        } catch (SQLException ex) {
+            throw new IOException(ex.getMessage(), ex);
+        } finally {
+            closeQuietly(conn);
+        }
+    }
+
+    @Override
     public Database openOrCreateDB(String databaseName, DatabaseConfig config) throws IOException {
         try {
             // Load the sqlite database Engine JDBC driver

@@ -27,10 +27,13 @@ import java.util.function.Function;
 import com.codename1.impl.CodenameOneImplementation;
 import com.codename1.impl.SQLStatementSplitter;
 import com.codename1.io.FileSystemStorage;
+import com.codename1.io.Log;
 import com.codename1.ui.Display;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /// Allows access to SQLite specifically connecting to a database and executing sql queries on the data.
 /// There is more thorough coverage of the `Database API here`.
@@ -45,35 +48,26 @@ import java.io.InputStream;
 ///
 /// #### Example
 ///
-/// ```java
-/// Database db = null;
-/// Cursor cur = null;
-/// try {
-///     db = Database.openOrCreate("MyDB.db");
+/// ```java {class="cn1-no-try"}
+/// try (Database db = Database.openOrCreate("MyDB.db")) {
 ///     db.execute("CREATE TABLE IF NOT EXISTS people (id INTEGER PRIMARY KEY, name TEXT)");
-///     db.execute("INSERT INTO people (name) VALUES (?)", new Object[] {"Alice"});
-///
-///     cur = db.executeQuery("SELECT id, name FROM people ORDER BY id");
-///     while (cur.next()) {
-///         Row row = cur.getRow();
-///         System.out.println(row.getInteger(0) + " " + row.getString(1));
-///     }
-/// } finally {
-///     if (cur != null) {
-///         cur.close();
-///     }
-///     if (db != null) {
-///         db.close();
-///     }
+///     db.transaction(() -> {
+///         db.execute("INSERT INTO people (name) VALUES (?)", "Alice");
+///         db.execute("INSERT INTO people (name) VALUES (?)", "Bob");
+///     });
+///     List<String> names = db.query("SELECT name FROM people WHERE id > ? ORDER BY name",
+///             row -> row.getString(0), 0);
 /// }
 /// ```
+///
+/// `#executeQuery(java.lang.String)` returns a `Cursor` for a result that is too large for a list.
 ///
 /// #### Encryption
 ///
 /// Pass a `DatabaseConfig` to `#openOrCreate(java.lang.String, com.codename1.db.DatabaseConfig)`
 /// to encrypt the database at rest. Check `#isEncryptionSupported()` first, and read the security
 /// notes on `DatabaseConfig` before choosing how to key it.
-public abstract class Database {
+public abstract class Database implements AutoCloseable {
 
     /// The first 16 bytes of every unencrypted SQLite database file.
     private static final byte[] PLAINTEXT_HEADER = {
@@ -2907,8 +2901,6 @@ public abstract class Database {
 
     /// Commits current transaction
     ///
-    /// **NOTE:** Not supported in Javascript port.   This method will do nothing when running in Javascript.
-    ///
     /// #### Throws
     ///
     /// - `IOException`: if database is not opened or transaction was not started
@@ -2916,18 +2908,69 @@ public abstract class Database {
 
     /// Rolls back current transaction
     ///
-    /// **NOTE:** Not supported in Javascript port.   This method will do nothing when running in Javascript.
-    ///
     /// #### Throws
     ///
     /// - `IOException`: if database is not opened or transaction was not started
     public abstract void rollbackTransaction() throws IOException;
+
+    /// Runs `work` in a transaction: its changes are kept together when it returns,
+    /// and none of them when it throws. Within a transaction that has begun already,
+    /// the work becomes a part of that one.
+    ///
+    /// ```java {class="cn1-no-try"}
+    /// db.transaction(() -> {
+    ///     db.execute("UPDATE account SET cents = cents - ? WHERE id = ?", cents, from);
+    ///     db.execute("UPDATE account SET cents = cents + ? WHERE id = ?", cents, to);
+    /// });
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `work`: the statements to run
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when a statement or the commit fails
+    public void transaction(Work work) throws IOException {
+        if (isInTransaction()) {
+            work.run();
+            return;
+        }
+        beginTransaction();
+        boolean committed = false;
+        try {
+            work.run();
+            commitTransaction();
+            committed = true;
+        } finally {
+            if (!committed && isInTransaction()) {
+                try {
+                    rollbackTransaction();
+                } catch (IOException err) {
+                    // What went wrong first is what the caller has to see.
+                    Log.e(err);
+                }
+            }
+        }
+    }
+
+    /// The statements of a `#transaction(com.codename1.db.Database.Work)`.
+    public interface Work {
+
+        /// Runs the statements.
+        ///
+        /// #### Throws
+        ///
+        /// - `IOException`: to undo them
+        void run() throws IOException;
+    }
 
     /// Closes the database
     ///
     /// #### Throws
     ///
     /// - `IOException`
+    @Override
     public abstract void close() throws IOException;
 
     /// Execute an update query.
@@ -3121,6 +3164,42 @@ public abstract class Database {
             return executeQuery(sql);
         }
         return executeQuery(sql, coerceToText(params, "executeQuery"));
+    }
+
+    /// Runs a SELECT and makes an object of each row.
+    ///
+    /// ```java {class="cn1-no-try"}
+    /// List<Trail> steep = db.query("SELECT name, km FROM trail WHERE climb > ?",
+    ///         row -> new Trail(row.getString(0), row.getDouble(1)), 800);
+    /// int total = db.query("SELECT COUNT(*) FROM trail", row -> row.getInteger(0)).get(0);
+    /// ```
+    ///
+    /// #### Parameters
+    ///
+    /// - `sql`: the SELECT, with a `?` for each value
+    ///
+    /// - `mapper`: makes the object; the columns of the row count from zero
+    ///
+    /// - `params`: the values
+    ///
+    /// #### Returns
+    ///
+    /// the objects in the order of the rows, an empty list when there are none
+    ///
+    /// #### Throws
+    ///
+    /// - `IOException`: when the query fails
+    public <T> List<T> query(String sql, RowMapper<T> mapper, Object... params) throws IOException {
+        List<T> found = new ArrayList<T>();
+        Cursor cursor = executeQuery(sql, params);
+        try {
+            while (cursor.next()) {
+                found.add(mapper.map(cursor.getRow()));
+            }
+        } finally {
+            cursor.close();
+        }
+        return found;
     }
 
     /// This method should be called with SELECT type statements that return

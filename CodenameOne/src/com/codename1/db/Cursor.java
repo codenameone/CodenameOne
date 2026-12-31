@@ -29,15 +29,12 @@ import java.io.IOException;
 /// Positions are counted from zero and a new cursor sits before the first row, so the usual loop
 /// is simply:
 ///
-/// ```java
-/// Cursor cur = db.executeQuery("SELECT id, body FROM notes ORDER BY id");
-/// try {
+/// ```java {class="cn1-no-try"}
+/// try (Cursor cur = db.executeQuery("SELECT id, body FROM notes ORDER BY id")) {
 ///     while (cur.next()) {
 ///         Row row = cur.getRow();
 ///         System.out.println(row.getInteger(0) + ": " + row.getString(1));
 ///     }
-/// } finally {
-///     cur.close();
 /// }
 /// ```
 ///
@@ -48,7 +45,7 @@ import java.io.IOException;
 ///
 /// Because a backward seek re-runs the statement, a cursor is a repeatable read only inside a
 /// transaction. See the `com.codename1.db` package documentation for the full contract.
-public interface Cursor {
+public interface Cursor extends AutoCloseable {
 
     /// Moves the cursor onto the first row.
     ///
@@ -183,6 +180,7 @@ public interface Cursor {
     /// #### Throws
     ///
     /// - `IOException`: if the underlying statement cannot be released
+    @Override
     void close() throws IOException;
 
     /// Returns the current row.

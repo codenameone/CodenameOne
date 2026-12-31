@@ -594,7 +594,7 @@ public final class SQLMap {
             }
         }
 
-        Cursor c = null;
+        Cursor c = null; //NOPMD CloseResource - closed after the last row and in the catch below
         try {
             ArrayList<PropertyBusinessObject> response = new ArrayList<PropertyBusinessObject>();
             c = executeQuery(createStatement.toString(), params);
