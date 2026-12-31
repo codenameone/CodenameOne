@@ -277,8 +277,10 @@ public final class Annotation {
         String t = LabelLayout.ellipsize(f, label, ctx.getPlotWidth() / 2);
         int tw = f.stringWidth(t);
         int fh = f.getHeight();
-        int left = ctx.getPlotX();
-        int right = left + ctx.getPlotWidth() - tw;
+        // the patch behind the text is wider than the text and must not cover another label
+        int pad = labelPad(ctx);
+        int left = ctx.getPlotX() + pad;
+        int right = ctx.getPlotX() + ctx.getPlotWidth() - tw - pad;
         int centered = Math.max(left, Math.min(right, at[0] - tw / 2));
         int[][] candidates = {
             {centered, at[1] - gap - fh}, {at[0] + gap, at[1] - fh / 2}, {at[0] - gap - tw, at[1] - fh / 2},
@@ -287,13 +289,17 @@ public final class Annotation {
         for (int[] c : candidates) {
             boolean inPlot = c[0] >= left && c[0] <= right && c[1] >= ctx.getPlotY()
                     && c[1] + fh <= ctx.getPlotY() + ctx.getPlotHeight();
-            if (inPlot && ctx.getLabels().placeAt(c[0], c[1], tw, fh)) {
+            if (inPlot && ctx.getLabels().placeAt(c[0] - pad, c[1], tw + 2 * pad, fh)) {
                 labelText = t;
                 labelX = c[0];
                 labelY = c[1];
                 return;
             }
         }
+    }
+
+    private static int labelPad(ChartContext ctx) {
+        return Math.max(1, ctx.mm(0.4f));
     }
 
     private void paintPoint(ChartContext ctx) {
@@ -310,7 +316,7 @@ public final class Annotation {
         g.setColor(c);
         g.fillArc(at[0] - d / 2, at[1] - d / 2, d, d, 0, 360);
         if (labelText != null) {
-            int pad = Math.max(1, ctx.mm(0.4f));
+            int pad = labelPad(ctx);
             Font f = ctx.getFont();
             g.setColor(background);
             g.fillRect(labelX - pad, labelY, f.stringWidth(labelText) + 2 * pad, f.getHeight());

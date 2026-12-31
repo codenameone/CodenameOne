@@ -24,6 +24,7 @@ package com.codename1.ui.chart;
 
 import com.codename1.ui.CN;
 import com.codename1.ui.Component;
+import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Font;
 import com.codename1.ui.Form;
@@ -284,6 +285,7 @@ public class Chart extends Component {
         beginChange();
         series.remove(s);
         s.chart = null;
+        s.styleChanged();
         s.detached();
         // the removed series no longer gets the finished transition's cleanup; drop its
         // snapshot now so a re-add does not replay it
@@ -306,6 +308,7 @@ public class Chart extends Component {
         beginChange();
         for (Series s : series) {
             s.chart = null;
+            s.styleChanged();
             s.transitionEnded();
             s.detached();
         }
@@ -622,7 +625,7 @@ public class Chart extends Component {
     ///
     /// `SELECT_COLUMN` is for a chart that always has one selected day or hour. A tap takes the whole
     /// column, so a low bar and a steep line are as easy to hit as any other point, a drag along the
-    /// axis moves the selection, and nothing clears it but `setSelection(null, 0)`. Selection listeners
+    /// axis moves the selection (up and down on a rotated chart, unless a parent scrolls that way), and nothing clears it but `setSelection(null, 0)`. Selection listeners
     /// hear of every change, by tap, drag or arrow key, also with `TOOLTIP_SHARED`. Bars that are not
     /// selected are paler, which shows the selection without a tooltip (`TOOLTIP_NONE`).
     public Chart setSelectionMode(int mode) {
@@ -647,7 +650,7 @@ public class Chart extends Component {
             pendingSelection = null;
             selected = null;
             if (selectionMode == SELECT_COLUMN) {
-                sharedX = Double.NaN;
+                moveCrosshair(Double.NaN);
             }
             repaint();
             return this;
@@ -690,7 +693,7 @@ public class Chart extends Component {
         }
         selected = p;
         if (selectionMode == SELECT_COLUMN && tooltipMode == TOOLTIP_SHARED) {
-            sharedX = p.getX();
+            moveCrosshair(p.getX());
         }
         announceForAccessibility(describe(s, p));
         return true;
@@ -710,12 +713,19 @@ public class Chart extends Component {
         if (tooltipMode != TOOLTIP_SHARED) {
             return this;
         }
-        if (!sameX(x, sharedX)) {
-            sharedX = x;
-            fireCrosshair();
-        }
+        moveCrosshair(x);
         repaint();
         return this;
+    }
+
+    // every change goes through here, or the crosshair of a linked chart stays where it was
+    private boolean moveCrosshair(double x) {
+        if (sameX(x, sharedX)) {
+            return false;
+        }
+        sharedX = x;
+        fireCrosshair();
+        return true;
     }
 
     /// The data x the shared tooltip shows, or NaN when it shows none.
@@ -874,7 +884,12 @@ public class Chart extends Component {
         } else if (i >= s.getPointCount()) {
             return null;
         }
-        return ctx == null ? p : s.getPoint(ctx, i);
+        if (ctx != null) {
+            return s.getPoint(ctx, i);
+        }
+        // there is no frame yet to say where it is drawn now, but its index is known already
+        return i == p.getIndex() ? p
+                : new ChartPoint(s, i, p.getX(), ((XYSeries) s).getY(i), p.getScreenX(), p.getScreenY(), p.getLabel());
     }
 
     void seriesDataChanged(Series s) {
@@ -1328,6 +1343,12 @@ public class Chart extends Component {
         int[] clip = g.getClip();
         if (cartesian) {
             g.clipRect(plotX, plotY - above, plotW, plotH + above);
+        }
+        // before the series paint, which show what is selected; one whose layout makes its points
+        // has none yet and is asked again below
+        if (pendingSelection != null && pendingSelection.isVisible() && pendingSelection.visibility > 0
+                && !pendingSelection.isPointCountFromLayout() && selectQuietly(pendingSelection, pendingSelectionIndex)) {
+            pendingSelection = null;
         }
         for (Series s : series) {
             if (s.visibility > 0) {
@@ -2168,9 +2189,7 @@ public class Chart extends Component {
         int ry = y - getY();
         if (tooltipMode == TOOLTIP_SHARED && insidePlot(x, y)) {
             double sx = nearestSharedX(rx, ry);
-            if (!sameX(sx, sharedX)) {
-                sharedX = sx;
-                fireCrosshair();
+            if (moveCrosshair(sx)) {
                 repaint();
             }
             return;
@@ -2299,7 +2318,8 @@ public class Chart extends Component {
                 brushMoved = false;
             } else if (zoomEnabled && zoomed && hasCartesian()) {
                 dragMode = DRAG_PAN;
-            } else if (horizontalIntent && hasCartesian() && usesPoints() && insidePlot(pressX, pressY)) {
+            } else if ((horizontalIntent ? !rotated || selectionMode != SELECT_COLUMN : scrubsUpAndDown())
+                    && hasCartesian() && usesPoints() && insidePlot(pressX, pressY)) {
                 dragMode = DRAG_SCRUB;
             } else {
                 dragMode = DRAG_PASS;
@@ -2327,6 +2347,20 @@ public class Chart extends Component {
         }
         lastX = px;
         lastY = py;
+    }
+
+    // the columns of a rotated chart are under one another; in a page that scrolls the same way the
+    // drag stays the page's, or a finger on the chart could not scroll it
+    private boolean scrubsUpAndDown() {
+        if (!rotated || selectionMode != SELECT_COLUMN) {
+            return false;
+        }
+        for (Container c = getParent(); c != null; c = c.getParent()) {
+            if (c.isScrollableY()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private boolean usesPoints() {
@@ -2627,8 +2661,11 @@ public class Chart extends Component {
             }
             return;
         }
-        if (selectionMode == SELECT_COLUMN && insideColumns(x, y)) {
-            selectColumn(columnPoint(rx, ry));
+        if (selectionMode == SELECT_COLUMN && hasCartesian()) {
+            // beside the columns, on the title or the value axis, the selection stays
+            if (insideColumns(x, y)) {
+                selectColumn(columnPoint(rx, ry));
+            }
             return;
         }
         if (tooltipMode == TOOLTIP_SHARED && insidePlot(x, y)) {
@@ -2883,7 +2920,7 @@ public class Chart extends Component {
         super.pointerHoverReleased(x, y);
         if (hover != null || sharedX == sharedX) {
             hover = null;
-            sharedX = selectionMode == SELECT_COLUMN && selected != null ? selected.getX() : Double.NaN;
+            moveCrosshair(selectionMode == SELECT_COLUMN && selected != null ? selected.getX() : Double.NaN);
             repaint();
         }
     }

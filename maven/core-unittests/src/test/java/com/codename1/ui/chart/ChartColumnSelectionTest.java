@@ -32,9 +32,11 @@ import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.series.BarSeries;
 import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.layouts.BorderLayout;
+import com.codename1.ui.plaf.UIManager;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Hashtable;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -143,6 +145,89 @@ public class ChartColumnSelectionTest extends UITestBase {
     }
 
     @FormTest
+    public void aLinkedChartFollowsEveryMoveOfTheCrosshair() {
+        LineSeries use = new LineSeries("Use");
+        use.setValues(5, 100, 3);
+        LineSeries other = new LineSeries("Other");
+        other.setValues(1, 2, 3);
+        Chart c = columns(new Chart().addSeries(use).setTooltipMode(Chart.TOOLTIP_SHARED));
+        Chart linked = new Chart().addSeries(other).setTooltipMode(Chart.TOOLTIP_SHARED);
+        c.syncWith(linked);
+        ChartContext ctx = paint(c);
+        c.setSelection(use, 1);
+        assertEquals(1, linked.getTooltipX());
+        c.pointerHover(new int[] {Math.round(ctx.screenX(use, 2, 0))}, new int[] {ctx.getPlotY() + 9});
+        assertEquals(2, linked.getTooltipX());
+        c.pointerHoverReleased(new int[] {0}, new int[] {0});
+        assertEquals(1, linked.getTooltipX());
+        c.setSelection(null, 0);
+        assertTrue(Double.isNaN(linked.getTooltipX()));
+    }
+
+    @FormTest
+    public void aTapBesideTheColumnsKeepsTheSelection() {
+        BarSeries bars = new BarSeries("Use");
+        bars.setValues(100, 1, 50);
+        Chart c = columns(new Chart().addSeries(bars).setTitle("Week"));
+        paint(c);
+        c.setSelection(bars, 1);
+        tap(c, 2, 2);
+        assertEquals(1, c.getSelection().getIndex());
+        assertTrue(selections.isEmpty());
+    }
+
+    @FormTest
+    public void aDragAlongTheRowsOfARotatedChartMovesTheSelection() {
+        BarSeries bars = new BarSeries("Use");
+        bars.setValues(100, 60, 50);
+        Chart c = columns(new Chart().addSeries(bars));
+        c.setRotated(true);
+        c.setTooltipMode(Chart.TOOLTIP_NONE);
+        ChartContext ctx = paint(c);
+        int x = ctx.getPlotX() + 20;
+        int first = Math.round(ctx.screenY(bars, 0, 0));
+        int last = Math.round(ctx.screenY(bars, 2, 0));
+        c.pointerPressed(x, first);
+        c.pointerDragged(new int[] {x}, new int[] {(first + last) / 2});
+        c.pointerDragged(new int[] {x}, new int[] {last});
+        c.pointerReleased(x, last);
+        assertEquals(Arrays.asList(1, 2), selections);
+    }
+
+    @FormTest
+    public void theSelectionKeepsItsValueWhenTheDataMovesOn() {
+        LineSeries line = new LineSeries("Use");
+        line.setData(new double[] {10, 11, 12}, new double[] {1, 2, 3});
+        Chart c = columns(new Chart().setXAxis(new NumberAxis(Axis.BOTTOM)).addSeries(line));
+        c.setTooltipMode(Chart.TOOLTIP_NONE);
+        paint(c);
+        c.setSelection(line, 1);
+        line.setData(new double[] {11, 12, 13}, new double[] {2, 3, 4});
+        assertEquals(11, c.getSelection().getX());
+        assertEquals(0, c.getSelection().getIndex());
+        ChartContext ctx = paint(c);
+        tap(c, Math.round(ctx.screenX(line, 12, 0)), ctx.getPlotY() + 5);
+        assertEquals(12, c.getSelection().getX(), "the point that has the old index of the selected one");
+    }
+
+    @FormTest
+    public void aSelectionMadeBeforeTheFirstPaintIsInThatPaint() {
+        final List<Integer> seen = new ArrayList<Integer>();
+        BarSeries bars = new BarSeries("Use") {
+            @Override
+            public void paint(ChartContext ctx) {
+                seen.add(getChart().getSelection() == null ? -1 : getChart().getSelection().getIndex());
+                super.paint(ctx);
+            }
+        };
+        bars.setValues(100, 60, 50);
+        Chart c = columns(new Chart().addSeries(bars));
+        c.setSelection(bars, 1);
+        paint(c);
+        assertEquals(Arrays.asList(1), seen);
+    }
+
+    @FormTest
     public void ticksEndWhereTheAxisDoes() {
         NumberAxis axis = new NumberAxis(Axis.LEFT);
         axis.setRange(0.0, 500.0).setDataBounds(0, 500);
@@ -160,6 +245,12 @@ public class ChartColumnSelectionTest extends UITestBase {
         axis.setTickStep(3);
         axis.setRange(-0.5, 23.5).setDataBounds(0, 23);
         assertArrayEquals(new double[] {0, 12}, axis.ticks(3), 1e-9);
+        NumberAxis huge = new NumberAxis(Axis.LEFT);
+        huge.setRange(0.0, Double.MAX_VALUE).setDataBounds(0, 1);
+        huge.setTickStep(Math.nextUp(Double.MAX_VALUE / 2));
+        for (double tick : huge.ticks(3)) {
+            assertTrue(tick <= Double.MAX_VALUE);
+        }
         axis.setVisibleRange(4, 5);
         assertTrue(axis.ticks(5).length > 1, "between two steps they are automatic");
         axis.setVisibleRange(4, 7);
@@ -189,6 +280,23 @@ public class ChartColumnSelectionTest extends UITestBase {
         assertEquals(c.getUIManager().getComponentStyle("EnergyUse").getFgColor(), line.getColor());
         line.setColor(0x123456);
         assertEquals(0x123456, line.getColor());
+
+        Hashtable theme = new Hashtable();
+        theme.put("EnergyUse.fgColor", "abcdef");
+        final UIManager own = UIManager.createInstance();
+        own.setThemeProps(theme);
+        LineSeries moved = new LineSeries("Moved");
+        moved.setUIID("EnergyUse");
+        Chart themed = new Chart() {
+            @Override
+            public UIManager getUIManager() {
+                return own;
+            }
+        };
+        themed.addSeries(moved);
+        assertEquals(0xabcdef, moved.getColor());
+        themed.removeSeries(moved);
+        assertEquals(UIManager.getInstance().getComponentStyle("EnergyUse").getFgColor(), moved.getColor());
     }
 
     @FormTest
@@ -219,5 +327,9 @@ public class ChartColumnSelectionTest extends UITestBase {
         c.getAllStyles().setBgTransparency(255);
         c.getAllStyles().setBgColor(0x654321);
         assertEquals(0x654321, paint(c).getBackgroundColor());
+        parent.getAllStyles().setBgColor(0xffffff);
+        c.getAllStyles().setBgTransparency(51);
+        c.getAllStyles().setBgColor(0);
+        assertEquals(0xcccccc, paint(c).getBackgroundColor(), "a fifth of black over white");
     }
 }

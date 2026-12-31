@@ -3069,7 +3069,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/charts/Mod
 .A log axis
 image::img/generated/chart-log-axis.png["A rising line on an axis marked 100, 1K, 10K, 100K and 1M at equal steps",scaledwidth=40%]
 
-`NumberAxis.setTickStep` puts the ticks at multiples of a number, such as 3 for the hours of a day. Without it they're at round values, and an axis whose end you set with `setRange` has a tick at that end when a round step leads there.
+`NumberAxis.setTickStep` puts the ticks at multiples of a number, such as 3 for the hours of a day. Where they don't all fit, the step doubles. The axis picks the ticks itself when fewer than two multiples are in view, or when doubling would leave out an end that you set with `setRange` and that's a multiple. Without a step they're at round values, and an axis whose end you set with `setRange` has a tick at that end when a round step leads there.
 
 A series can use a secondary Y axis on the right: give the chart one with `Chart.setSecondaryYAxis`, then call `setSecondaryAxis(true)` on each series that should use it:
 

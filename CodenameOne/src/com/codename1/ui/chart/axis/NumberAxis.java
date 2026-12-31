@@ -37,7 +37,9 @@ public class NumberAxis extends Axis {
 
     /// Puts the ticks at multiples of a step, such as 3 for the hours of a day, in place of steps of
     /// 1, 2, 2.5 and 5. Where they do not all fit the step doubles until they do. Where
-    /// fewer than two of them are in the visible range, as when zoomed in, the ticks are automatic.
+    /// fewer than two of them are in the visible range, as when zoomed in, the ticks are automatic. They
+    /// are also automatic where doubling would leave out a high end that was set with `setRange` and
+    /// is a multiple of the step: 0, 5000 and 10000 when there is no room for every 2000.
     ///
     /// #### Parameters
     ///
@@ -112,7 +114,8 @@ public class NumberAxis extends Axis {
         }
         double[] out = new double[(int) count];
         for (int i = 0; i < out.length; i++) {
-            out[i] = (first + i) * step + 0.0;
+            // rounding can put the outer ones past the range, and at the end of the double range past that
+            out[i] = Math.max(min, Math.min(max, (first + i) * step)) + 0.0;
         }
         return out;
     }
