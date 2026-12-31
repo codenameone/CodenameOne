@@ -26,23 +26,28 @@ import com.codename1.impl.pdf.FontState;
 import com.codename1.impl.pdf.StandardFont;
 import com.codename1.impl.pdf.TrueTypeFont;
 import java.io.IOException;
+import java.text.Normalizer;
 
 /// A font text is drawn and measured with.
 ///
 /// The 14 standard PDF fonts ([#HELVETICA], [#TIMES_ROMAN], [#COURIER] and
 /// their styles, plus [#SYMBOL] and [#ZAPF_DINGBATS]) are built into every
-/// reader and add nothing to the file, but they cover only the Western
-/// European characters of WinAnsiEncoding; any other character is drawn as
-/// `?`. For any other script, load a TrueType font with
+/// reader. They write every language in Latin letters, from Sami and Livonian
+/// to Vietnamese, and Greek and Cyrillic: the letters that the readers' fonts
+/// lack, such as the first one of the city of Lodz in Polish, are embedded in
+/// the file. A letter and an accent that is a character of its own, as in text
+/// from a Mac, are drawn as the one letter. There is no font to add for any of
+/// them. A character of another script is drawn as `?`, and
+/// [#canDisplay(char)] tells. For those, load a TrueType font with
 /// [#loadTrueType(byte[])]: only the glyphs a document uses are embedded.
 ///
 /// ```java
 /// PdfDocument doc = new PdfDocument();
 /// PdfCanvas canvas = doc.addPage(PdfPageSize.A4).getCanvas();
-/// PdfFont body = PdfFont.loadTrueType(Util.readInputStream(
-///         CN.getResourceAsStream("/NotoSans-Regular.ttf")));
-/// canvas.setFont(body, 12);
-/// canvas.drawText("Grusse, Jalapeno", 72, 72);
+/// canvas.setFont(PdfFont.HELVETICA, 12).drawText("Total", 72, 72);
+/// PdfFont japanese = PdfFont.loadTrueType(Util.readInputStream(
+///         CN.getResourceAsStream("/NotoSansJP-Regular.ttf")));
+/// canvas.setFont(japanese, 12).drawText("\u5408\u8a08", 72, 90);
 /// ```
 ///
 /// A font object holds no per-document state and may be shared by any
@@ -113,6 +118,25 @@ public abstract class PdfFont {
 
     /// True when the font can draw `c` with a glyph of its own.
     public abstract boolean canDisplay(char c);
+
+    /// `text` with each letter and the accents after it as one character, where
+    /// this font has it.
+    final String composed(String text) {
+        boolean accents = false;
+        for (int i = 0; i < text.length() && !accents; i++) {
+            accents = text.charAt(i) >= 0x300 && text.charAt(i) < 0x370;
+        }
+        if (!accents) {
+            return text;
+        }
+        String one = Normalizer.normalize(text, Normalizer.Form.NFC);
+        for (int i = 0; i < one.length(); i++) {
+            if (text.indexOf(one.charAt(i)) < 0 && !canDisplay(one.charAt(i))) {
+                return text;
+            }
+        }
+        return one;
+    }
 
     /// Creates the per-document state that tracks which glyphs a document
     /// uses and writes the font objects. Internal.

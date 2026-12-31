@@ -126,23 +126,7 @@ final class CidToUnicode {
         if (loaded) {
             return data;
         }
-        byte[] packed = new byte[CidToUnicodeData.LENGTH];
-        int o = 0;
-        int acc = 0;
-        int bits = 0;
-        for (String c : CidToUnicodeData.chunks()) {
-            int len = c.length();
-            for (int k = 0; k < len && o < packed.length; k++) {
-                acc = (acc << 7) | (c.charAt(k) & 0x7f);
-                bits += 7;
-                if (bits >= 8) {
-                    bits -= 8;
-                    packed[o++] = (byte) (acc >> bits);
-                    acc &= (1 << bits) - 1;
-                }
-            }
-        }
-        data = PdfFilters.inflate(packed);
+        data = PackedData.unpack(CidToUnicodeData.chunks(), CidToUnicodeData.LENGTH);
         loaded = true;
         return data;
     }

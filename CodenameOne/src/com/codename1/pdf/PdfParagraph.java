@@ -164,12 +164,55 @@ public final class PdfParagraph {
         final String uri;
 
         Run(String text, PdfFont font, float size, int rgb, String uri) {
-            this.text = text == null ? "" : text;
+            this.text = text == null ? "" : font.composed(printable(text));
             this.font = font;
             this.size = size;
             this.rgb = rgb;
             this.uri = uri;
         }
+    }
+
+    /// `text` with `\n` for every end of a line and a space for any other control character,
+    /// which has no glyph.
+    private static String printable(String text) {
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean control = c < ' ' && c != '\n' || c == 0x7f;
+            if (control && out == null) {
+                out = new StringBuilder(text.length()).append(text, 0, i);
+            }
+            if (out == null) {
+                continue;
+            }
+            if (c == '\r') {
+                if (i + 1 == text.length() || text.charAt(i + 1) != '\n') {
+                    out.append('\n');
+                }
+            } else {
+                out.append(control ? ' ' : c);
+            }
+        }
+        return out == null ? text : out.toString();
+    }
+
+    /// The width that the paragraph needs to break only where its text does.
+    float longestLine() {
+        float longest = 0;
+        for (Line line : lines(1e6f)) {
+            longest = Math.max(longest, line.offset + line.width);
+        }
+        // More than the rounding of the sums that place a column.
+        return longest + 0.1f;
+    }
+
+    /// The height of the lines at `width`.
+    float height(float width) {
+        float height = 0;
+        for (Line line : lines(width)) {
+            height += line.height;
+        }
+        return height;
     }
 
     /// A piece of one run on one line.

@@ -24,6 +24,7 @@ package com.codename1.pdf;
 
 import com.codename1.util.Bidi;
 import com.codename1.impl.pdf.FontState;
+import com.codename1.impl.pdf.StandardFont;
 import com.codename1.impl.pdf.PdfFormat;
 
 /// Draws the content of one [PdfPage].
@@ -436,6 +437,7 @@ public final class PdfCanvas {
         if (font == null) {
             setFont(PdfFont.HELVETICA, 12);
         }
+        text = font.composed(text);
         boolean rtl = direction == PdfParagraph.DIRECTION_RTL
                 || direction == PdfParagraph.DIRECTION_AUTO && Bidi.direction(text) == Bidi.RTL;
         if (Bidi.isLeftToRight(text, rtl)) {
@@ -478,14 +480,50 @@ public final class PdfCanvas {
 
     /// Draws one directional run, `text` in logical order.
     void drawRun(String text, float x, float y, boolean rtl) {
-        page.useFont(fontState);
-        content.append("BT /").append(fontState.resourceName).append(' ');
+        if (font instanceof StandardFont) {
+            StandardFont standard = (StandardFont) font;
+            int len = text.length();
+            for (int i = 0; i < len; i++) {
+                if (standard.needsMore(text.charAt(i))) {
+                    drawMixed(standard, rtl ? FontState.reversed(text) : text, x, y);
+                    return;
+                }
+            }
+        }
+        drawIn(fontState, 0, text, x, y, rtl);
+    }
+
+    /// Draws `text`, from left to right, partly in the font that has the letters
+    /// `standard` lacks.
+    private void drawMixed(StandardFont standard, String text, float x, float y) {
+        FontState more = page.document().fontState(standard.more());
+        int len = text.length();
+        float cx = x;
+        int start = 0;
+        while (start < len) {
+            boolean lacking = standard.needsMore(text.charAt(start));
+            int end = start + 1;
+            while (end < len && standard.needsMore(text.charAt(end)) == lacking) {
+                end++;
+            }
+            String piece = text.substring(start, end);
+            drawIn(lacking ? more : fontState, lacking ? standard.getSlant() : 0, piece, cx, y, false);
+            cx += standard.getStringWidth(piece, fontSize);
+            start = end;
+        }
+    }
+
+    private void drawIn(FontState state, float slant, String text, float x, float y, boolean rtl) {
+        page.useFont(state);
+        content.append("BT /").append(state.resourceName).append(' ');
         n(fontSize);
-        content.append("Tf 1 0 0 -1 ");
+        content.append("Tf 1 0 ");
+        n(slant);
+        content.append("-1 ");
         n(x);
         n(y);
         content.append("Tm ");
-        fontState.showText(content, text, rtl);
+        state.showText(content, text, rtl);
         op(" Tj ET");
     }
 
