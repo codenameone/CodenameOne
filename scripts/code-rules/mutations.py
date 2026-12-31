@@ -63,7 +63,7 @@ MUTATIONS = [
      "        c.setRequestProperty(\"X-Api-Key\", apiKey);\n    }"),
     ("LateCallback", C + "calendar/OidcCalendarTokenProvider.java", "tokens == current;", "fresh != null;"),
     ("LateCallback", "scripts/pulse/common/src/main/java/com/codenameone/examples/pulse/health/Workouts.java",
-     "if (recordingClass != session) {", "if (session == null) {"),
+     "if (recordingClass == null || mine != starts) {", "if (session == null) {"),
     ("LateCallback", "scripts/bazaar/common/src/main/java/com/codenameone/examples/bazaar/merchant/PipelinePane.java",
      "if (mine != asked) {", "if (cols == null) {"),
     ("LateCallback", "scripts/bazaar/common/src/main/java/com/codenameone/examples/bazaar/merchant/RtcMedia.java",
@@ -77,7 +77,7 @@ MUTATIONS = [
     ("LateCallback", "scripts/app-advisor/common/src/main/java/com/codename1/appadvisor/AppAdvisor.java",
      "if (mine < shown) {", "if (answer == null) {"),
     ("LateCallback", "scripts/db-studio/common/src/main/java/com/codename1/dbstudio/DbStudio.java",
-     "if (mine < shown) {", "if (answer == null) {"),
+     "if (mine < answered) {", "if (answer == null) {"),
     ("CloseSkipped", "Ports/iOSPort/src/com/codename1/impl/ios/IOSImplementation.java",
      "                    try {\n                        fos.flush();\n                    } finally {\n"
      "                        fos.close();\n                    }\n",
