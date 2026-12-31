@@ -17,7 +17,7 @@
 #
 """``Crew``: technicians, their weekly windows, time off and reported
 positions."""
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from fieldline import clock, ids
 from fieldline.domain import LabourRate, Technician, TimeOff, WorkWindow
@@ -109,12 +109,9 @@ def change(s, wanted):
     if len(skills) == 0:
         raise Status(400, "A technician needs at least one skill")
     drive = number(wanted, "maxDriveMinutes")
-    if drive < 15 or drive > 8 * 60:
-        raise Status(400, "Keep the driving a day between 15 minutes and 8 hours")
     most = number(wanted, "maxMinutesPerWeek")
     regular = number(wanted, "regularMinutesPerWeek")
-    if most < 60 or most > 70 * 60 or regular < 60 or regular > most:
-        raise Status(400, "Regular hours must be at least one and no more than the most, which is at most 70")
+    _check_limits(drive, regular, most)
     jobs_cap = tech.max_jobs_per_day if number(wanted, "maxJobsPerDay") == 0 else number(wanted, "maxJobsPerDay")
     day_cap = tech.max_minutes_per_day if number(wanted, "maxMinutesPerDay") == 0 \
         else number(wanted, "maxMinutesPerDay")
@@ -122,7 +119,7 @@ def change(s, wanted):
         raise Status(400, "Keep the jobs a day between 1 and 20")
     if day_cap < 4 * 60 or day_cap > 14 * 60:
         raise Status(400, "Keep the longest day between 4 and 14 hours")
-    certs = []
+    certs = {}
     wanted_certs = _strings(wanted.get("certifications"), "certifications")
     for item in catalog.split(tech.certifications) if wanted_certs is None else wanted_certs:
         at = item.find("=")
@@ -136,12 +133,14 @@ def change(s, wanted):
             except ValueError:
                 raise Status(400, "Write the expiry of " + catalog.label(code)
                              + " as year-month-day, like 2027-03-31")
-        certs.append(code if len(date) == 0 else code + "=" + date)
+        cert = code if len(date) == 0 else code + "=" + date
+        if certs.setdefault(code, cert) != cert:
+            raise Status(400, catalog.label(code) + " is there twice")
     wanted_zones = _strings(wanted.get("territories"), "territories")
     zones = catalog.known(catalog.TERRITORIES,
                           catalog.split(tech.territories) if wanted_zones is None else wanted_zones)
     tech.skills = skills
-    tech.certifications = ",".join(certs)
+    tech.certifications = ",".join(certs.values())
     tech.territories = ",".join(zones)
     tech.max_jobs_per_day = jobs_cap
     tech.max_minutes_per_day = day_cap
@@ -185,6 +184,21 @@ def availability_of(s, tech):
             "regularHoursPerWeek": tech.regular_minutes_per_week // 60}
 
 
+def _minutes(hours, stored):
+    return stored if hours == stored // 60 else hours * 60
+
+
+def _check_limits(drive, regular, most):
+    """The same for the technician and for the office, or what one of them saves
+    would keep the other from saving anything."""
+    if drive < 15 or drive > 8 * 60:
+        raise Status(400, "Keep the driving a day between 15 minutes and 8 hours")
+    # Regular hours above the most only mean that there is no overtime. They are
+    # the office's to set, and the technician who lowers the most cannot.
+    if regular < 60 or regular > 70 * 60 or most < 60 or most > 70 * 60:
+        raise Status(400, "Regular hours and the most a week are between 1 and 70")
+
+
 def save_availability(s, username, wanted):
     if wanted is None or not isinstance(wanted.get("week"), list):
         raise Status(400, "Nothing to save")
@@ -194,31 +208,31 @@ def save_availability(s, username, wanted):
         if not isinstance(w, dict):
             raise Status(400, "Each window is a weekday and at least half an hour inside it")
         week.append((number(w, "day"), number(w, "start"), number(w, "end")))
-    if len(week) > 21:
-        raise Status(400, "At most three windows a day")
     for a in range(len(week)):
         day, start, end = week[a]
         if day < 1 or day > 7 or start < 0 or end > 24 * 60 or end - start < 30:
             raise Status(400, "Each window is a weekday and at least half an hour inside it")
+        if sum(1 for w in week[:a + 1] if w[0] == day) > 3:
+            raise Status(400, "At most three windows a day")
         for b in range(a + 1, len(week)):
             o = week[b]
             if o[0] == day and o[1] < end and start < o[2]:
                 raise Status(400, "Two windows overlap")
-    regular = number(wanted, "regularHoursPerWeek")
-    most = number(wanted, "maxHoursPerWeek")
-    if regular < 1 or regular > 60 or most < regular or most > 72:
-        raise Status(400, "Regular hours are 1 to 60 a week, and the maximum is between them and 72")
+    # Whole hours here, and minutes in the office: what was not changed keeps them.
+    most = _minutes(number(wanted, "maxHoursPerWeek"), tech.max_minutes_per_week)
     drive = number(wanted, "maxDriveMinutes")
-    if drive < 30 or drive > 600:
-        raise Status(400, "A drive limit is 30 to 600 minutes a day")
+    # The regular hours are not the technician's to change: overtime is paid by them.
+    _check_limits(drive, tech.regular_minutes_per_week, most)
+    # First, since this holds the technician until the end: of two saves at once
+    # the second then sees, and replaces, the week of the first.
+    s.execute(update(Technician).where(Technician.id == tech.id)
+              .values(max_drive_minutes=drive, max_minutes_per_week=most))
     s.execute(delete(WorkWindow).where(WorkWindow.tech_id == tech.id))
     s.flush()
     for day, start, end in week:
         add_window(s, tech.id, day, start, end)
-    tech.max_drive_minutes = drive
-    tech.regular_minutes_per_week = regular * 60
-    tech.max_minutes_per_week = most * 60
     s.flush()
+    s.refresh(tech)
     return availability_of(s, tech)
 
 

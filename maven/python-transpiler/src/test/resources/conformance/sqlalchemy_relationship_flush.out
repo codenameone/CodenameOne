@@ -1,0 +1,252 @@
+refreshed
+row 2 list [1, 2]
+  stored [(1, 2), (2, 1)] key 2
+refreshed_and_changed
+row 2 list [1, 2]
+  stored [(1, 2), (2, 1)] key 2
+refreshed_and_added
+row 2 list [1, 2]
+  stored [(1, 2), (2, 1), (9, 1)] key 2
+key_list_loaded
+  stored [(1, 2), (2, 1)] key 2
+key_both_loaded
+box 1
+  stored [(1, 2), (2, 1)] key 2
+key_none
+box 1
+  stored [(1, None), (2, 1)] key None
+object_set
+list [2]
+  stored [(1, 2), (2, 1)] key 2
+object_none
+box 1
+  stored [(1, None), (2, 1)] key None
+removed
+  stored [(1, None), (2, 1)] key None
+appended
+from [2] to [1]
+  stored [(1, 2), (2, 1)] key 2
+replaced
+  stored [(1, None), (2, None), (9, 1)] key None
+new_box
+  stored [(1, 9), (2, 1)] key 9
+new_box_with
+  stored [(1, 9), (2, 1)] key 9
+twice
+flushed [(1, 2), (2, 1)]
+back [(1, 1), (2, 1)]
+  stored [(1, None), (2, 1)] key None
+flushed_then_key
+  stored [(1, 1), (2, 1)] key 1
+rolled_back
+after 1 1 [1, 2]
+  stored [(1, 1), (2, 1)] key 1
+expired_then_appended
+to [1]
+  stored [(1, 2), (2, 1)] key 2
+set_again
+box 1
+  stored [(1, 1), (2, 1)] key 1
+added_again
+  stored [(1, 1), (2, 1), (9, 9)] key 1
+refreshed
+row 2 list [1, 2]
+  stored [(1, 2), (2, 1)] key 2
+refreshed_and_changed
+row 2 list [1, 2]
+  stored [(1, 2), (2, 1)] key 2
+refreshed_and_added
+row 2 list [1, 2]
+  stored [(1, 2), (2, 1), (9, 1)] key 2
+key_list_loaded
+  stored [(1, 2), (2, 1)] key 2
+key_both_loaded
+box 1
+  stored [(1, 2), (2, 1)] key 2
+key_none
+box 1
+  stored [(1, None), (2, 1)] key None
+object_set
+list [2]
+  stored [(1, 2), (2, 1)] key 2
+object_none
+box 1
+  stored [(1, None), (2, 1)] key None
+removed
+  stored [(1, None), (2, 1)] key None
+appended
+from [2] to [1]
+  stored [(1, 2), (2, 1)] key 2
+replaced
+  stored [(1, None), (2, None), (9, 1)] key None
+new_box
+  stored [(1, 9), (2, 1)] key 9
+new_box_with
+  stored [(1, 9), (2, 1)] key 9
+twice
+flushed [(1, 2), (2, 1)]
+back [(1, 1), (2, 1)]
+  stored [(1, None), (2, 1)] key None
+flushed_then_key
+  stored [(1, 1), (2, 1)] key 1
+rolled_back
+after 1 1 [1, 2]
+  stored [(1, 1), (2, 1)] key 1
+expired_then_appended
+to [1]
+  stored [(1, 2), (2, 1)] key 2
+set_again
+box 1
+  stored [(1, 1), (2, 1)] key 1
+added_again
+  stored [(1, 1), (2, 1), (9, 9)] key 1
+taken off [(1, None), (2, 1), (3, 1)]
+moved [(1, None), (2, 2), (3, 1)]
+replaced [(1, 1), (2, 2), (3, None)]
+by key [(1, 1), (2, 2), (3, 1)] [1]
+read again [1, 3] [2]
+without a shelf [(1, None), (2, 2), (3, None)]
+list [1, 2]
+list only_read
+  renamed 3 [(1, 1), (2, 1)]
+  stored 3 [(1, 1), (2, 1)]
+list [1, 2]
+list with_a_new_one
+  renamed 3 [(1, 1), (2, 1), (9, 3)]
+  stored 3 [(1, 1), (2, 1), (9, 3)]
+list [1, 2]
+list and_changed
+  renamed 3 [(1, 3), (2, 1)]
+  stored 3 [(1, 3), (2, 1)]
+list [1, 2]
+list and_moved
+  renamed 2 [(1, 2), (2, 1)]
+  stored 2 [(1, 2), (2, 1)]
+list [1, 2]
+list and_moved_by_key
+  renamed 3 [(1, 3), (2, 1)]
+  stored 3 [(1, 3), (2, 1)]
+list [1, 2]
+list and_taken_out
+  renamed None [(1, None), (2, 1)]
+  stored None [(1, None), (2, 1)]
+list [1, 2]
+list and_deleted
+  renamed 1 [(2, 1)]
+  stored 1 [(2, 1)]
+list [1, 2]
+list changed_later
+  flushed 3 [(1, 1), (2, 1)]
+  renamed 3 [(1, 1), (2, 1)]
+  stored 3 [(1, 1), (2, 1)]
+box 1
+object only_read
+  renamed 1 [(1, 1), (2, 1)]
+  stored 1 [(1, 1), (2, 1)]
+box 1
+object with_a_new_one
+  renamed 3 [(1, 1), (2, 1), (9, 3)]
+  stored 3 [(1, 1), (2, 1), (9, 3)]
+box 1
+object and_changed
+  renamed 1 [(1, 1), (2, 1)]
+  stored 1 [(1, 1), (2, 1)]
+box 1
+object and_moved
+  renamed 2 [(1, 2), (2, 1)]
+  stored 2 [(1, 2), (2, 1)]
+box 1
+object and_moved_by_key
+  renamed 2 [(1, 2), (2, 1)]
+  stored 2 [(1, 2), (2, 1)]
+box 1
+object and_taken_out
+  renamed None [(1, None), (2, 1)]
+  stored None [(1, None), (2, 1)]
+box 1
+object and_deleted
+  renamed 1 [(2, 1)]
+  stored 1 [(2, 1)]
+box 1
+object changed_later
+  flushed 1 [(1, 1), (2, 1)]
+  renamed 1 [(1, 1), (2, 1)]
+  stored 1 [(1, 1), (2, 1)]
+list [1, 2]
+box 1
+both only_read
+  renamed 3 [(1, 1), (2, 1)]
+  stored 3 [(1, 1), (2, 1)]
+list [1, 2]
+box 1
+both with_a_new_one
+  renamed 3 [(1, 1), (2, 1), (9, 3)]
+  stored 3 [(1, 1), (2, 1), (9, 3)]
+list [1, 2]
+box 1
+both and_changed
+  renamed 3 [(1, 3), (2, 1)]
+  stored 3 [(1, 3), (2, 1)]
+list [1, 2]
+box 1
+both and_moved
+  renamed 2 [(1, 2), (2, 1)]
+  stored 2 [(1, 2), (2, 1)]
+list [1, 2]
+box 1
+both and_moved_by_key
+  renamed 3 [(1, 3), (2, 1)]
+  stored 3 [(1, 3), (2, 1)]
+list [1, 2]
+box 1
+both and_taken_out
+  renamed None [(1, None), (2, 1)]
+  stored None [(1, None), (2, 1)]
+list [1, 2]
+box 1
+both and_deleted
+  renamed 1 [(2, 1)]
+  stored 1 [(2, 1)]
+list [1, 2]
+box 1
+both changed_later
+  flushed 3 [(1, 1), (2, 1)]
+  renamed 3 [(1, 1), (2, 1)]
+  stored 3 [(1, 1), (2, 1)]
+list [1, 2] deleted
+  flushed [(2, 1)] 0
+  stored [(2, 1)]
+  again [(2, 1)] False
+list [1, 2] deleted_and_flushed
+  flushed [(2, 1), (9, 1)] 0
+  stored [(2, 1), (9, 1)]
+  again [(2, 1), (9, 1)] False
+list [1, 2] deleted_and_rolled_back
+  flushed [(1, 1), (2, 1)] 0
+  stored [(1, 1), (2, 1)]
+  again [(1, 1), (2, 1)] True
+list [1, 2] parent_deleted
+  flushed [(1, None), (2, None)] 0
+  stored [(1, None), (2, None)]
+  again [(1, None), (2, None)] True
+list [1, 2] deleted
+  flushed [(2, 1)] 0
+  stored [(2, 1)]
+  again [(2, 1)] False
+list [1, 2] deleted_and_flushed
+  flushed [(2, 1), (9, 1)] 0
+  stored [(2, 1), (9, 1)]
+  again [(2, 1), (9, 1)] False
+list [1, 2] deleted_and_rolled_back
+  flushed [(1, 1), (2, 1)] 0
+  stored [(1, 1), (2, 1)]
+  again [(1, 1), (2, 1)] True
+list [1, 2] parent_deleted
+  flushed [(1, None), (2, None)] 0
+  stored [(1, None), (2, None)]
+  again [(1, None), (2, None)] True
+checks 1
+2 1
+followed ([(1, 5, 3), (2, 0, 3)], [(3, 6)]) 3
+taken
+after it failed ([(1, 5, 2), (2, 0, 3)], [(3, 6)])

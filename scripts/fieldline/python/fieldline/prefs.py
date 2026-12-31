@@ -17,7 +17,14 @@ CALENDAR_SYNC = "calendarSync"
 AI_ASSIST = "aiAssist"
 # The ids of the events this device put in the calendar, by job.
 CALENDAR_EVENTS = "calendarEvents"
+# The events whose jobs are over, which stay in the calendar until the account goes.
+_CALENDAR_PAST = "calendarPast"
+# The events still to be taken out of the calendar. They are nobody's settings,
+# so they outlast the account they are of.
+_CALENDAR_LEFT = "calendarLeft"
 _OWNER = "owner"
+# Set once the server gave the values of the account they belong to.
+_ACCOUNT_SEEN = "accountSeen"
 
 THEME_SYSTEM = "system"
 THEME_LIGHT = "light"
@@ -25,7 +32,8 @@ THEME_DARK = "dark"
 
 _PREFIX = "fieldline.pref."
 # The plain values that are a copy of the account's; see ownedBy.
-_ACCOUNT_OWNED = (NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE, CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS)
+_ACCOUNT_OWNED = (NOTIFY_ASSIGNMENTS, NOTIFY_SCHEDULE, CALENDAR_SYNC, AI_ASSIST, CALENDAR_EVENTS,
+                  _CALENDAR_PAST, _ACCOUNT_SEEN)
 
 _listener = None
 
@@ -108,6 +116,24 @@ def setCalendarEvents(lines):
     Preferences.set(_PREFIX + CALENDAR_EVENTS, lines or "")
 
 
+def calendarPast():
+    """The events of jobs that are over, a line each."""
+    return _text(_CALENDAR_PAST, "")
+
+
+def setCalendarPast(lines):
+    Preferences.set(_PREFIX + _CALENDAR_PAST, lines)
+
+
+def calendarLeft():
+    """The events that are to go and have not been deleted yet, a line each."""
+    return _text(_CALENDAR_LEFT, "")
+
+
+def setCalendarLeft(lines):
+    Preferences.set(_PREFIX + _CALENDAR_LEFT, lines)
+
+
 def ownedBy(account):
     """Says whose device this is now; empty for nobody. When the account
     changes, the copy of the last account's settings is dropped, so the next
@@ -115,9 +141,22 @@ def ownedBy(account):
     owner = account or ""
     if owner == _text(_OWNER, ""):
         return
+    # The events themselves, while it is known which they are.
+    from fieldline.field import calendarsync
+    calendarsync.clear()
     for name in _ACCOUNT_OWNED:
         Preferences.delete(_PREFIX + name)
     Preferences.set(_PREFIX + _OWNER, owner)
+
+
+def isAccountSeen():
+    """Whether the values here are the account's own, with what was changed
+    since, and not only the defaults a new sign-in starts with."""
+    return _flag(_ACCOUNT_SEEN, False)
+
+
+def setAccountSeen():
+    Preferences.set(_PREFIX + _ACCOUNT_SEEN, True)
 
 
 # ------------------------------------------------------------- the store

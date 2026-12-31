@@ -19,9 +19,13 @@
 clock and the timesheets it fills, and the board's planned breaks."""
 from api import ADMIN, DEMO_PASSWORD, DISPATCHER, get, ok, post, technician, token
 
+from sqlalchemy import select
+
 from fieldline import clock, db
 from fieldline.domain import TimeEntry
-from fieldline.field import crew, timekeeping
+from fieldline.field import crew, planner, timekeeping
+
+HOUR = 3600000
 
 
 def _admin(client):
@@ -109,6 +113,80 @@ def test_clocking_in_and_out_fills_the_timesheet(client):
     row = _row(sheet, _tech_id(username))
     assert row is not None
     assert row["entries"][0]["kind"] == "SHIFT"
+
+
+def _entry(tech, name, kind, start):
+    return TimeEntry(id="te" + name, tech_id=tech, kind=kind, job_id="", start_at=start, end_at=0)
+
+
+def _ends(client, username, tech):
+    """The start of the open shift, and when each entry ended. Asking for the
+    first also ends what was forgotten."""
+    at = ok(get(client, "/api/my/day", username))["clockedInAt"]
+    return at, _stored_ends(tech)
+
+
+def _stored_ends(tech):
+    s = db.session()
+    try:
+        return {e.id[2:]: e.end_at for e in s.scalars(select(TimeEntry).where(TimeEntry.tech_id == tech)).all()}
+    finally:
+        s.close()
+
+
+def _limit():
+    s = db.session()
+    try:
+        return planner.policy(s).auto_clock_out_hours * HOUR
+    finally:
+        s.close()
+
+
+def test_work_ends_with_the_shift_it_began_in(client):
+    username = technician("longday")
+    tech = _tech_id(username)
+    limit = _limit()
+    first = clock.wall() - limit - HOUR
+    second = first + limit - 2 * HOUR
+    _insert([_entry(tech, "a", "SHIFT", first), _entry(tech, "b", "JOB", first + HOUR),
+             _entry(tech, "c", "SHIFT", second), _entry(tech, "d", "JOB", second + HOUR // 2)])
+    assert _ends(client, username, tech) == (second, {"a": first + limit, "b": first + limit, "c": 0, "d": 0})
+
+
+def test_forgotten_shifts_end_their_own_work(client):
+    username = technician("forgetful")
+    tech = _tech_id(username)
+    limit = _limit()
+    first = clock.wall() - 64 * HOUR
+    second = first + limit - 2 * HOUR
+    _insert([_entry(tech, "a", "SHIFT", first), _entry(tech, "b", "JOB", first + HOUR),
+             _entry(tech, "c", "SHIFT", second), _entry(tech, "d", "JOB", second + HOUR // 2)])
+    assert _ends(client, username, tech) == (0, {"a": first + limit, "b": first + limit, "c": second + limit,
+                                                 "d": second + limit})
+
+
+def test_a_job_finished_long_afterwards_ends_with_its_shift(client):
+    username = technician("afterwards")
+    tech = _tech_id(username)
+    start = clock.wall() - 64 * HOUR
+    _insert([_entry(tech, "a", "SHIFT", start), _entry(tech, "b", "JOB", start)])
+    s = db.session()
+    try:
+        timekeeping.job_status(s, tech, "j", "COMPLETED")
+        s.commit()
+    finally:
+        s.close()
+    ends = {"a": start + _limit(), "b": start + _limit()}
+    assert _stored_ends(tech) == ends
+    assert _ends(client, username, tech) == (0, ends)
+
+
+def test_of_two_shifts_of_one_minute_the_same_stays(client):
+    username = technician("sameminute")
+    tech = _tech_id(username)
+    start = clock.wall() - HOUR
+    _insert([_entry(tech, "z", "SHIFT", start), _entry(tech, "a", "SHIFT", start)])
+    assert _ends(client, username, tech) == (start, {"a": 0, "z": start})
 
 
 def test_two_shifts_opened_together_are_counted_once(client):
