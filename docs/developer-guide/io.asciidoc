@@ -463,7 +463,8 @@ client can open these files too.
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DatabaseQuerySnippet.java[tag=database-transaction,indent=0]
 ----
 
-A block inside another one becomes part of the outer transaction. For control over each step there
+A block inside another one becomes part of the outer transaction. When the inner block throws and the outer one catches
+that, the changes of the inner block stay: only an exception that leaves the outer block rolls back. For control over each step there
 are `beginTransaction()`, `commitTransaction()` and `rollbackTransaction()`.
 
 Transactions are flat, because that's the only model all the underlying engines can express. A

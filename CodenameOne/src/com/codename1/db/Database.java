@@ -2915,7 +2915,8 @@ public abstract class Database implements AutoCloseable {
 
     /// Runs `work` in a transaction: its changes are kept together when it returns,
     /// and none of them when it throws. Within a transaction that has begun already,
-    /// the work becomes a part of that one.
+    /// the work becomes a part of that one: what it changed is undone only when the exception
+    /// also leaves the block that began the transaction. Caught in between, the changes stay.
     ///
     /// ```java {class="cn1-no-try"}
     /// db.transaction(() -> {
@@ -3192,12 +3193,22 @@ public abstract class Database implements AutoCloseable {
     public <T> List<T> query(String sql, RowMapper<T> mapper, Object... params) throws IOException {
         List<T> found = new ArrayList<T>();
         Cursor cursor = executeQuery(sql, params);
+        boolean read = false;
         try {
             while (cursor.next()) {
                 found.add(mapper.map(cursor.getRow()));
             }
+            read = true;
         } finally {
-            cursor.close();
+            try {
+                cursor.close();
+            } catch (IOException err) {
+                if (read) {
+                    throw err;
+                }
+                // What went wrong first is what the caller has to see.
+                Log.e(err);
+            }
         }
         return found;
     }

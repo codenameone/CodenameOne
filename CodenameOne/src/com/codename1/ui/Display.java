@@ -8608,12 +8608,21 @@ public final class Display extends CN1Constants {
     // An in-memory database needs no window, storage or EDT: a plain unit test of a class that
     // keeps its data in one runs without the app.
     private CodenameOneImplementation databasePort() {
-        CodenameOneImplementation port = impl;
-        if (port == null) {
-            port = (CodenameOneImplementation) ImplementationFactory.getInstance().createImplementation();
+        if (impl != null) {
+            return impl;
         }
-        return port;
+        synchronized (DATABASE_PORT_LOCK) {
+            if (databasePort == null) {
+                databasePort = (CodenameOneImplementation) ImplementationFactory.getInstance().createImplementation();
+            }
+            return databasePort;
+        }
     }
+
+    private static final Object DATABASE_PORT_LOCK = new Object();
+
+    /// The port that opens in-memory databases while there is no application.
+    private CodenameOneImplementation databasePort;
 
     /// Opens an encrypted database or creates one if it does not exist.
     ///

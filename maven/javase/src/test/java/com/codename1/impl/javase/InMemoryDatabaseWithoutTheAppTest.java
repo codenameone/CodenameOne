@@ -24,25 +24,51 @@ package com.codename1.impl.javase;
 
 import com.codename1.db.Database;
 import com.codename1.ui.Display;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.InputStream;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** A plain unit test, with no `@CodenameOneTest`, of a class that keeps its data in memory. */
+/**
+ * A plain unit test, with no `@CodenameOneTest`, of a class that keeps its data in memory. It runs in a
+ * JVM of its own: in this one a test before it may have started the app, which then never ends.
+ */
 public class InMemoryDatabaseWithoutTheAppTest {
     @Test
     public void itOpensAndEachIsItsOwn() throws Exception {
-        JavaSEPort before = JavaSEPort.instance;
-        assertTrue(Database.isInMemorySupported());
-        try (Database first = Database.openInMemory(); Database second = Database.openInMemory()) {
-            first.execute("CREATE TABLE trail (title TEXT)");
-            first.execute("INSERT INTO trail VALUES ('Ridge')");
-            assertEquals(1, first.query("SELECT title FROM trail", row -> row.getString(0)).size());
-            assertEquals(0, second.query("SELECT name FROM sqlite_master", row -> row.getString(0)).size());
-        } finally {
-            if (!Display.isInitialized()) {
-                JavaSEPort.instance = before;
+        Process p = new ProcessBuilder(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java",
+                "-Djava.awt.headless=true", "-cp", System.getProperty("java.class.path"), WithoutTheApp.class.getName())
+                .redirectErrorStream(true).start();
+        ByteArrayOutputStream said = new ByteArrayOutputStream();
+        byte[] part = new byte[4096];
+        try (InputStream in = p.getInputStream()) {
+            for (int n = in.read(part); n >= 0; n = in.read(part)) {
+                said.write(part, 0, n);
+            }
+        }
+        assertEquals(0, p.waitFor(), said.toString("UTF-8"));
+    }
+
+    /** What the other JVM runs. */
+    public static class WithoutTheApp {
+        public static void main(String[] args) throws Exception {
+            check(!Display.isInitialized(), "no app yet");
+            check(Database.isInMemorySupported(), "supported");
+            try (Database first = Database.openInMemory(); Database second = Database.openInMemory()) {
+                first.execute("CREATE TABLE trail (title TEXT)");
+                first.execute("INSERT INTO trail VALUES ('Ridge')");
+                check(first.query("SELECT title FROM trail", row -> row.getString(0)).size() == 1, "one row");
+                check(second.query("SELECT name FROM sqlite_master", row -> row.getString(0)).isEmpty(), "its own");
+            }
+            check(!Display.isInitialized(), "no app after it either");
+            System.exit(0);
+        }
+
+        private static void check(boolean ok, String what) {
+            if (!ok) {
+                throw new IllegalStateException(what);
             }
         }
     }
