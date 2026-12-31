@@ -36,7 +36,8 @@ public class NumberAxis extends Axis {
     }
 
     /// Puts the ticks at multiples of a step, such as 3 for the hours of a day, in place of steps of
-    /// 1, 2, 2.5 and 5. Where they do not all fit the step doubles until they do.
+    /// 1, 2, 2.5 and 5. Where they do not all fit the step doubles until they do. Where
+    /// fewer than two of them are in the visible range, as when zoomed in, the ticks are automatic.
     ///
     /// #### Parameters
     ///
@@ -105,8 +106,8 @@ public class NumberAxis extends Axis {
             }
             step *= 2;
         }
-        if (!(count >= 1)) { //NOPMD LogicInversion - also rejects NaN
-            // zoomed in between two of them
+        if (!(count >= 2)) { //NOPMD LogicInversion - also rejects NaN
+            // zoomed in between two of them, or at only one: an axis has two labels or more
             return null;
         }
         double[] out = new double[(int) count];

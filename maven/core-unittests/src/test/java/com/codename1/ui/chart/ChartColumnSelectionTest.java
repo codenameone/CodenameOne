@@ -162,6 +162,8 @@ public class ChartColumnSelectionTest extends UITestBase {
         assertArrayEquals(new double[] {0, 12}, axis.ticks(3), 1e-9);
         axis.setVisibleRange(4, 5);
         assertTrue(axis.ticks(5).length > 1, "between two steps they are automatic");
+        axis.setVisibleRange(4, 7);
+        assertTrue(axis.ticks(5).length > 1, "and where only one step is in view");
     }
 
     @FormTest
