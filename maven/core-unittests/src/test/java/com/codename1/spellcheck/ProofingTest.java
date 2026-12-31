@@ -244,6 +244,10 @@ class ProofingTest extends UITestBase {
             SpellChecker forbidden = english("2\naaa/C!\naaaaaa/C!\n");
             assertFalse(forbidden.isCorrect(b + "x"));
             assertFalse(forbidden.isCorrect(b + "\u00e9"));
+            // the plain spelling is a word here, so the accented one is looked at for a forbidden part
+            SpellChecker mixed = english("3\naaa/C!\naaaaaa/C\neaa/C\n");
+            assertTrue(mixed.isCorrect(b + "eaa"));
+            assertTrue(mixed.isCorrect(b + "\u00e9aa"));
         });
     }
 
