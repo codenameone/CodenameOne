@@ -832,6 +832,9 @@ class JavaScriptRuntimeFacadeTest {
         int starts = html5.indexOf("boolean valid = isEditingInitiatingCharacter(initiatingKeycode);");
         assertTrue(html5.contains("final int press = keysPressedOutsideText.pressOf(kevt.getCharCode());"),
                 "the press is known by the time its character opens an edit");
+        assertTrue(html5.replaceAll("\\s+", " ").contains("openingPress = press; try { Display.getInstance().editString("
+                        + "cmp, ta.getMaxSize(), ta.getConstraint(), ta.getText(), charCode); } finally { openingPress = 0; }"),
+                "and it is handed to that edit, and to no later one");
         assertTrue(html5.indexOf("keysPressedOutsideText.forgetPress(openingPress);", starts) > starts,
                 "the character an edit starts with is not inserted again on its release");
         assertTrue(html5.contains("public boolean isNativeKeyRepeat() {\n        return true;"),
