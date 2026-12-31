@@ -173,7 +173,7 @@ final class OdpReader {
 
     private XmlScanner scanner(String part) throws IOException {
         byte[] b = parts.get(part);
-        return b == null ? null : new XmlScanner(new ByteArrayInputStream(b), budget);
+        return b == null ? null : new XmlScanner(new ByteArrayInputStream(b), budget).allowAnyDepth();
     }
 
     private static float len(String v, float fallback) {

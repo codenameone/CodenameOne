@@ -842,6 +842,9 @@ public class RequestAuthorizerTest extends UITestBase {
                         } else if (c.getUrl().equals(API + "/same")) {
                             c.setHeader("location", API + "/pets");
                             c.respond(302, "Found", utf8(""));
+                        } else if (c.getUrl().equals("http://api.example.com/up")) {
+                            c.setHeader("location", API + "/pets");
+                            c.respond(302, "Found", utf8(""));
                         } else {
                             c.respond(200, "OK", utf8("arrived"));
                         }
@@ -855,5 +858,13 @@ public class RequestAuthorizerTest extends UITestBase {
         }
         assertEquals(Arrays.asList(API + "/away Bearer mine 7", ELSEWHERE + "/landing null 7",
                 API + "/same Bearer mine 7", API + "/pets Bearer mine 7"), hops);
+
+        // The same host over HTTPS is the same service, better protected.
+        hops.clear();
+        Probe up = new Probe("http://api.example.com/up");
+        up.addRequestHeader("Authorization", "Bearer mine");
+        up.addRequestHeader("X-Trace", "7");
+        send(up);
+        assertEquals(Arrays.asList("http://api.example.com/up Bearer mine 7", API + "/pets Bearer mine 7"), hops);
     }
 }

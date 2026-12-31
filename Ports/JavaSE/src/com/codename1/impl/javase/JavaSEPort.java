@@ -6442,7 +6442,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 if (pendingSizeChangeQueued) {
                     return;
                 }
-                pendingSizeChangeQueued = true; // NOPMD LateCallback - recomputed from the window as it is now
+                pendingSizeChangeQueued = true; // NOPMD LateCallback - a queue flag, and the work reads the window as it is then
             }
             Display.getInstance().callSerially(new Runnable() {
                 public void run() {
@@ -6459,10 +6459,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                         doForceRevalidate = pendingForceRevalidateAfterSizeChange;
                         doResetGraphics = pendingResetGraphicsAfterSizeChange;
                         doDelayedWindowRepaint = pendingDelayedWindowRepaint;
-                        pendingRevalidateAfterSizeChange = false; // NOPMD LateCallback - recomputed from the window as it is now
-                        pendingForceRevalidateAfterSizeChange = false; // NOPMD LateCallback - recomputed from the window as it is now
-                        pendingResetGraphicsAfterSizeChange = false; // NOPMD LateCallback - recomputed from the window as it is now
-                        pendingDelayedWindowRepaint = false; // NOPMD LateCallback - recomputed from the window as it is now
+                        pendingRevalidateAfterSizeChange = false; // NOPMD LateCallback - a queue flag, and the work reads the window as it is then
+                        pendingForceRevalidateAfterSizeChange = false; // NOPMD LateCallback - a queue flag, and the work reads the window as it is then
+                        pendingResetGraphicsAfterSizeChange = false; // NOPMD LateCallback - a queue flag, and the work reads the window as it is then
+                        pendingDelayedWindowRepaint = false; // NOPMD LateCallback - a queue flag, and the work reads the window as it is then
                         pendingSizeChangeQueued = false;
                     }
 
@@ -7478,7 +7478,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 public void run() {
                     if (nativeThemeFinalData != null) {
                         try {
-                            nativeThemeRes = Resources.open(new ByteArrayInputStream(nativeThemeFinalData)); // NOPMD LateCallback - recomputed from the window as it is now
+                            nativeThemeRes = Resources.open(new ByteArrayInputStream(nativeThemeFinalData)); // NOPMD LateCallback - the theme of the skin this call loads
                         } catch (IOException ex) {
                             ex.printStackTrace();
                         }
@@ -8124,7 +8124,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                 ex.printStackTrace();
                                 System.exit(1);
                             } finally {
-                                zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
+                                zoomLevel = zoom; // NOPMD LateCallback - puts back what this screenshot changed; the next resize computes it again
                                 try {
                                     out.close();
                                 } catch (Throwable ex) {
@@ -8196,7 +8196,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                 ex.printStackTrace();
                                 System.exit(1);
                             } finally {
-                                zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
+                                zoomLevel = zoom; // NOPMD LateCallback - puts back what this screenshot changed; the next resize computes it again
                                 try {
                                     out.close();
                                 } catch (Throwable ex) {
@@ -8814,7 +8814,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                     ex.printStackTrace();
                                     System.exit(1);
                                 } finally {
-                                    zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
+                                    zoomLevel = zoom; // NOPMD LateCallback - puts back what this screenshot changed; the next resize computes it again
                                     try {
                                         out.close();
                                     } catch (Throwable ex) {
@@ -8890,7 +8890,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                                     ex.printStackTrace();
                                     System.exit(1);
                                 } finally {
-                                    zoomLevel = zoom; // NOPMD LateCallback - recomputed from the window as it is now
+                                    zoomLevel = zoom; // NOPMD LateCallback - puts back what this screenshot changed; the next resize computes it again
                                     try {
                                         out.close();
                                     } catch (Throwable ex) {

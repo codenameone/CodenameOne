@@ -104,6 +104,8 @@ public class MediaPlayer extends Container {
     private boolean userSetIcons = false;
     private Media video;
     private String dataSource;
+    /// Counts the sources that were set: one opens on a thread of its own, and a later one may be there first.
+    private final java.util.concurrent.atomic.AtomicInteger sources = new java.util.concurrent.atomic.AtomicInteger();
 
     private String pendingDataURI;
     private boolean autoplay;
@@ -336,9 +338,17 @@ public class MediaPlayer extends Container {
     ///
     /// - `IOException`: if creation of media from the given URI has failed
     public void setDataSource(String uri, Runnable onCompletion) throws IOException {
+        open(uri, onCompletion, sources.incrementAndGet());
+    }
+
+    /// `mine` was counted when the source was asked for, not when its thread came to run.
+    private void open(String uri, Runnable onCompletion, int mine) throws IOException {
+        if (mine != sources.get()) {
+            return;
+        }
         dataSource = uri;
         Media created = MediaManager.createMedia(uri, true, onCompletion);
-        if (uri != null && !uri.equals(dataSource)) {
+        if (mine != sources.get()) {
             // setDataSource(String) loads on a thread of its own, and another source was set
             // while this one opened.
             if (created != null) {
@@ -346,7 +356,7 @@ public class MediaPlayer extends Container {
             }
             return;
         }
-        video = created;
+        video = created; // NOPMD LateCallback - compared above with the number it was asked under
         updateLoopOnCompletionHandler();
         if (isInitialized()) {
             initUI();
@@ -376,11 +386,12 @@ public class MediaPlayer extends Container {
             return;
         }
         if (dataSource == null || !dataSource.equals(uri)) {
+            final int mine = sources.incrementAndGet();
             Display.getInstance().startThread(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        setDataSource(uri, null);
+                        open(uri, null, mine);
                     } catch (Throwable t) {
                         Log.e(t);
                     }
@@ -402,7 +413,15 @@ public class MediaPlayer extends Container {
     /// - `java.io.IOException`: if the creation of the Media has failed
     public void setDataSource(InputStream is, String mimeType, Runnable onCompletion) throws IOException {
 
-        video = MediaManager.createMedia(is, mimeType, onCompletion);
+        final int mine = sources.incrementAndGet();
+        Media created = MediaManager.createMedia(is, mimeType, onCompletion);
+        if (mine != sources.get()) {
+            if (created != null) {
+                created.cleanup();
+            }
+            return;
+        }
+        video = created;
 
         updateLoopOnCompletionHandler();
         if (isInitialized()) {

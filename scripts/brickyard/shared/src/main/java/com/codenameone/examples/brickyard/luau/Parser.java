@@ -32,7 +32,7 @@ final class Parser {
     private final ArrayList<Lexer.Token> toks;
     private final String chunk;
     private int p;
-    /// How deep statements, expressions and types are nested here. Luau has the same limit.
+    /// How deep statements, expressions and types are nested here. Each operand of a chain of ".." is one level.
     private int depth;
     private static final int MAX_DEPTH = 200;
 

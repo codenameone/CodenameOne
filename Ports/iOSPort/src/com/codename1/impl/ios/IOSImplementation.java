@@ -16106,7 +16106,7 @@ public class IOSImplementation extends CodenameOneImplementation {
             public void run() {
                 // Let go first: the callback may start the next scan.
                 ScanResult told = instance.scannerInstance.callback;
-                instance.scannerInstance.callback = null; // NOPMD LateCallback - the edit counter the native side sent with it
+                instance.scannerInstance.callback = null; // NOPMD LateCallback - the scanner natives are empty, so nothing calls this
                 told.scanCompleted(contents, formatName, null);
                 Display.getInstance().getCurrent().revalidate();
                 Display.getInstance().getCurrent().repaint();
@@ -16120,7 +16120,7 @@ public class IOSImplementation extends CodenameOneImplementation {
             public void run() {
                 // Let go first: the callback may start the next scan.
                 ScanResult told = instance.scannerInstance.callback;
-                instance.scannerInstance.callback = null; // NOPMD LateCallback - the edit counter the native side sent with it
+                instance.scannerInstance.callback = null; // NOPMD LateCallback - the scanner natives are empty, so nothing calls this
                 told.scanError(errorCode, message);
                 Display.getInstance().getCurrent().revalidate();
                 Display.getInstance().getCurrent().repaint();
@@ -16134,7 +16134,7 @@ public class IOSImplementation extends CodenameOneImplementation {
             public void run() {
                 // Let go first: the callback may start the next scan.
                 ScanResult told = instance.scannerInstance.callback;
-                instance.scannerInstance.callback = null; // NOPMD LateCallback - the edit counter the native side sent with it
+                instance.scannerInstance.callback = null; // NOPMD LateCallback - the scanner natives are empty, so nothing calls this
                 told.scanCanceled();
                 Display.getInstance().getCurrent().revalidate();
                 Display.getInstance().getCurrent().repaint();

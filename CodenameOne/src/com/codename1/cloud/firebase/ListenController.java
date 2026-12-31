@@ -402,7 +402,7 @@ final class ListenController implements ListenerRegistration {
         retryTimer = scheduler.schedule(new Runnable() {
             @Override
             public void run() {
-                retryTimer = null; // NOPMD LateCallback - the scheduler cancels the one before it
+                retryTimer = null; // NOPMD LateCallback - openChannel() starts a generation, which drops the one before
                 openChannel();
             }
         }, delay);
@@ -472,7 +472,7 @@ final class ListenController implements ListenerRegistration {
         pollTimer = scheduler.schedule(new Runnable() {
             @Override
             public void run() {
-                pollTimer = null; // NOPMD LateCallback - the scheduler cancels the one before it
+                pollTimer = null; // NOPMD LateCallback - one that comes too late polls once more, and no harm
                 poll();
             }
         }, pollInterval);

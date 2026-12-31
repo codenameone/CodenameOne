@@ -89,6 +89,8 @@ public final class Workouts {
 
     private static WorkoutSession recording;
     private static SessionDto recordingClass;
+    /// Counts the starts, so that an answer knows whether it is for the last one.
+    private static int starts;
     private static SensorScan scan;
     private static SensorSession strap;
     // What measured the class being recorded: the strap, the watch, or
@@ -239,6 +241,7 @@ public final class Workouts {
         if (recordingClass != null) {
             return;
         }
+        final int mine = ++starts;
         recordingClass = session;
         progress = listener;
         shared = share;
@@ -261,8 +264,12 @@ public final class Workouts {
                             .addCollectedType(HealthDataType.HEART_RATE);
                     Health.getInstance().getWorkouts().startSession(config)
                             .onResult((workout, failed) -> {
-                                if (recordingClass != session) { // NOPMD CompareObjectsWithEquals - this start or a later one
-                                    // The class was stopped before the session was there. It has not started.
+                                if (recordingClass == null || mine != starts) {
+                                    // The class was stopped before the session was there. The store counts it as
+                                    // under way, and would refuse the next one.
+                                    if (workout != null) {
+                                        workout.discard();
+                                    }
                                     return;
                                 }
                                 if (failed != null || workout == null) {

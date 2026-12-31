@@ -49,6 +49,7 @@ public final class XmlScanner {
     public static final int MAX_DEPTH = 500;
     private final long[] budget;
     private int depth;
+    private boolean anyDepth;
     private final Reader in;
     private final char[] buffer = new char[4096];
     private int pos;
@@ -75,6 +76,13 @@ public final class XmlScanner {
     public XmlScanner(InputStream stream, long[] budget) throws IOException {
         in = new InputStreamReader(stream, "UTF-8");
         this.budget = budget;
+    }
+
+    /// For a reader that limits its own nesting and leaves out what is deeper, so that the rest of
+    /// the file still opens: elements may nest to any depth.
+    public XmlScanner allowAnyDepth() {
+        anyDepth = true;
+        return this;
     }
 
     private int read() throws IOException {
@@ -159,7 +167,7 @@ public final class XmlScanner {
             name = readName(c);
             readAttributes();
             depth++;
-            if (depth > MAX_DEPTH) {
+            if (depth > MAX_DEPTH && !anyDepth) {
                 throw new IOException("The file nests deeper than " + MAX_DEPTH + " elements");
             }
             return START; //NOPMD AvoidBranchingStatementAsLastInLoop - the loop only repeats past comments and declarations

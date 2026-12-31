@@ -996,6 +996,16 @@ public class ConnectionRequest implements IOProgressListener {
         return NetworkManager.originOf(url);
     }
 
+    /// Whether a redirect keeps to the service the request was made to: the same origin, or its
+    /// host moving from plain HTTP to HTTPS on the standard ports, which only protects more.
+    private static boolean staysWithService(String from, String to) {
+        if (from == null || to == null) {
+            return false;
+        }
+        return from.equals(to) || from.startsWith("http://") && from.endsWith(":80")
+                && to.equals("https://" + from.substring(7, from.length() - 3) + ":443");
+    }
+
     /// Forgets what an earlier run of this request went through with its authorizer. Called
     /// when the request is queued afresh, which is a new request as far as renewing goes.
     void resetAuthorization() {
@@ -1876,7 +1886,7 @@ public class ConnectionRequest implements IOProgressListener {
                     } else {
                         url = uri;
                     }
-                    if (from == null || !from.equals(originOf(url))) {
+                    if (!staysWithService(from, originOf(url))) {
                         // The credentials of one service are not for another. Before
                         // onRedirect(), which is where an application adds those of the target.
                         removeRequestHeader("Authorization");

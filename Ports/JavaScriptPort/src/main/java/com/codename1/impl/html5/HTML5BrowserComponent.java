@@ -602,6 +602,7 @@ public class HTML5BrowserComponent extends HTML5Peer {
                 }
             });
         } else {
+            dropPendingProxyLoad();
             iframe.setAttribute("src", url);
             // An iframe with a "srcdoc" ignores its "src"; see setPage().
             iframe.removeAttribute("srcdoc");
@@ -691,10 +692,18 @@ public class HTML5BrowserComponent extends HTML5Peer {
     
     
     
+    /// Another page is shown from now on: one that the proxy is still fetching must not replace it.
+    private void dropPendingProxyLoad() {
+        if (proxy != null) {
+            proxy.loads++;
+        }
+    }
+
     public void setPage(String content, String baseUrl){
         if (iframe == null) {
             return;
         }
+        dropPendingProxyLoad();
         page = content;
         pageBaseUrl = baseUrl;
         if (pageLost) {

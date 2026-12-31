@@ -8722,19 +8722,22 @@ public class Component implements Animation, StyleListener, Editable {
                         if (snapToGrid) {
                             boolean tVal = tensileDragEnabled;
                             tensileDragEnabled = true;
-                            int dest = getGridPosY();
-                            int scroll = getScrollY();
-                            if (Math.abs(dest - scroll) == 1) {
-                                // Fixes issue with exponential decay where it never actually reaches destination
-                                // so it creates infinite loop
-                                setScrollY(dest);
-                                draggedMotionY = null;
-                            } else if (dest != scroll) {
-                                startTensile(scroll, dest, true);
-                            } else {
-                                draggedMotionY = null;
+                            try {
+                                int dest = getGridPosY();
+                                int scroll = getScrollY();
+                                if (Math.abs(dest - scroll) == 1) {
+                                    // Fixes issue with exponential decay where it never actually reaches destination
+                                    // so it creates infinite loop
+                                    setScrollY(dest);
+                                    draggedMotionY = null;
+                                } else if (dest != scroll) {
+                                    startTensile(scroll, dest, true);
+                                } else {
+                                    draggedMotionY = null;
+                                }
+                            } finally {
+                                tensileDragEnabled = tVal;
                             }
-                            tensileDragEnabled = tVal; // NOPMD RestoreOutsideFinally - nothing in between runs foreign code
                         } else {
                             draggedMotionY = null;
                         }
