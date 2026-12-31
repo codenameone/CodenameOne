@@ -120,16 +120,17 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
             if (state >= CODE) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.STRING));
-                boolean closes = isListingFence(t) && fenceState(t.charAt(0), t.length()) == state;
+                boolean closes = (isListingFence(t) || "```".equals(t)) && fenceState(t.charAt(0), t.length()) == state;
                 return new SyntaxHighlightResult(out, closes ? NORMAL : state);
             }
             if ("////".equals(t)) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.COMMENT));
                 return new SyntaxHighlightResult(out, COMMENT_BLOCK);
             }
-            if (isListingFence(t)) {
+            String listing = listingEnd(t);
+            if (listing != null) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.STRING));
-                return new SyntaxHighlightResult(out, fenceState(t.charAt(0), t.length()));
+                return new SyntaxHighlightResult(out, fenceState(listing.charAt(0), listing.length()));
             }
             if (t.startsWith("//")) {
                 out.add(new SyntaxToken(0, line.length(), SyntaxToken.COMMENT));
@@ -178,6 +179,25 @@ public final class MarkupSyntax implements SyntaxHighlighter {
 
     private static boolean isListingFence(String t) {
         return t.length() >= 4 && (allOf(t, '-') || allOf(t, '.') || allOf(t, '+'));
+    }
+
+    // The line that closes the AsciiDoc listing this one opens, or null when it opens none. One
+    // fenced by three backticks can name its language after them.
+    private static String listingEnd(String t) {
+        if (isListingFence(t)) {
+            return t;
+        }
+        return t.startsWith("```") && t.indexOf('`', 3) < 0 ? "```" : null;
+    }
+
+    // Whether the << at `at` can start a cross reference: its target follows at once. `a << b`
+    // is a shift, and <<< a page break.
+    private static boolean opensXref(String t, int at) {
+        if (at + 2 >= t.length()) {
+            return false;
+        }
+        char c = t.charAt(at + 2);
+        return Character.isLetterOrDigit(c) || "_#/.:{".indexOf(c) >= 0;
     }
 
     private static boolean isDelimiter(String t) {
@@ -272,7 +292,7 @@ public final class MarkupSyntax implements SyntaxHighlighter {
                     out.add(new SyntaxToken(i, e - i + 1, SyntaxToken.PROPERTY));
                     i = e;
                 }
-            } else if (asciidoc && moreXrefs && c == '<' && line.startsWith("<<", i)) {
+            } else if (asciidoc && moreXrefs && c == '<' && line.startsWith("<<", i) && opensXref(line, i)) {
                 int e = line.indexOf(">>", i + 2);
                 moreXrefs = e >= 0;
                 if (e > i) {
@@ -365,7 +385,8 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             t = withoutCode(t);
             if (unbalanced(t, "`")) {
                 out.add(diag(i, l, CodeDiagnostic.WARNING, "Unclosed code span: the rest of the line is shown as code"));
-            } else if (unbalanced(t, "**")) {
+            } else if (!allOf(t, '*') && unbalanced(t, "**")) {
+                // a line of asterisks alone is a rule
                 out.add(diag(i, l, CodeDiagnostic.WARNING, "Unclosed bold marker '**'"));
             }
             int link = t.indexOf("](");
@@ -473,8 +494,8 @@ public final class MarkupSyntax implements SyntaxHighlighter {
                 }
                 continue;
             }
-            if (isListingFence(t) || "////".equals(t)) {
-                skipped = t;
+            if (listingEnd(t) != null || "////".equals(t)) {
+                skipped = listingEnd(t) == null ? t : listingEnd(t);
                 continue;
             }
             if (t.startsWith("//")) {
@@ -523,8 +544,9 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             if (t.startsWith("//") && !"////".equals(t)) {
                 continue;
             }
-            if ("|===".equals(t) || isListingFence(t) || isDelimiter(t) || "////".equals(t)) {
-                open = t;
+            String listing = listingEnd(t);
+            if ("|===".equals(t) || listing != null || isDelimiter(t) || "////".equals(t)) {
+                open = listing == null ? t : listing;
                 openLine = i;
                 tableCols = i > 0 && lines.get(i - 1).indexOf("cols=") >= 0 ? 0 : -1;
                 continue;
@@ -559,6 +581,10 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
             int x = t.indexOf("<<");
             while (x >= 0) {
+                if (!opensXref(t, x)) {
+                    x = t.indexOf("<<", x + 1);
+                    continue;
+                }
                 e = t.indexOf(">>", x);
                 if (e < 0) {
                     out.add(diag(i, l, CodeDiagnostic.ERROR, "Cross reference is missing its closing '>>'"));

@@ -2461,6 +2461,8 @@ public class DataGrid extends ScrollSurface {
         int oh = g.getClipHeight();
         g.clipRect(x0, ry, w, h);
         fillCell(r, c, st);
+        // as it is painted: a merge is selected by any of its columns, not by its first alone
+        cell.shownSelected = sel;
         // the fill is the cell's own; text that runs over its neighbours
         // leaves their fills to them
         paintFill(g, r, i, x0, ry, w, h, sel);
@@ -3182,11 +3184,7 @@ public class DataGrid extends ScrollSurface {
             // Tab before the editor took the focus: what was typed is entered and the next
             // cell selected, as Tab in the editor does -- the grid dropped it, and the letter
             // was lost with the edit
-            int row = lead;
-            int col = leadColumn;
-            boolean back = Display.getInstance().isShiftKeyDown();
-            commitEdit();
-            tabFrom(row, col, back);
+            enterAndTab(leadColumn, Display.getInstance().isShiftKeyDown());
             return;
         }
         if (editor != null || rows.size() == 0) {
@@ -3592,6 +3590,25 @@ public class DataGrid extends ScrollSurface {
         showTyped(typedAhead);
     }
 
+    // Enters the edit and goes on by Tab from the record edited, which need not be the one
+    // selected, and where it is once the edit is entered: that can sort it elsewhere, or take it
+    // out of the view.
+    private void enterAndTab(int col, boolean back) {
+        Object key = editKey;
+        commitEdit();
+        int row = key == null ? -1 : rows.find(key);
+        if (row < 0) {
+            row = lead;
+        }
+        requestFocus();
+        if (row >= 0) {
+            tabFrom(row, col, back);
+        } else if (editor == null && getTopLevelContainer() != null) {
+            // no row is left to go on from, so Tab leaves the grid
+            getTopLevelContainer().asContainer().keyPressed(KEY_TAB);
+        }
+    }
+
     // Tab after an edit of a cell was entered.
     private void tabFrom(int row, int col, boolean back) {
         if (editor != null || vis.length == 0) {
@@ -3612,18 +3629,7 @@ public class DataGrid extends ScrollSurface {
         ed.putClientProperty("cn1$tab", new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                // from the record edited, which need not be the one selected, and where it is once
-                // the edit is entered: that can sort it elsewhere, or out of the view
-                Object key = editKey;
-                commitEdit();
-                int row = key == null ? -1 : rows.find(key);
-                if (row < 0) {
-                    row = lead;
-                }
-                if (row >= 0) {
-                    requestFocus();
-                    tabFrom(row, column, evt.getKeyEvent() < 0);
-                }
+                enterAndTab(column, evt.getKeyEvent() < 0);
             }
         });
     }
@@ -3661,9 +3667,10 @@ public class DataGrid extends ScrollSurface {
             }
         }
         int moved = recordsMoved;
-        // stops when a listener takes a record out or puts one in: the numbers of the records
-        // left to clear are then those of others
-        for (int i = 0; i < keys.size() && moved == recordsMoved; i++) {
+        GridRows owner = rows;
+        // stops when a listener takes a record out or puts one in, or shows another model: the
+        // numbers of the records left to clear are then those of others
+        for (int i = 0; i < keys.size() && moved == recordsMoved && owner == rows; i++) { //NOPMD CompareObjectsWithEquals
             // asked again: a model may lock a cell by the value of one just cleared
             if (rows.isEditableOf(keys.get(i), cleared.get(i).getModelColumn())) {
                 rows.setValueOf(keys.get(i), cleared.get(i).getModelColumn(), null);

@@ -1893,17 +1893,21 @@ public class Dialog extends Form implements AbstractDialog {
         }
         // the default command can be set more than once: the button accented for the
         // last one goes back to the style it had, or two buttons read as the default
-        if (accentedButton != null) {
+        boolean restored = accentedButton != null;
+        if (restored) {
             accentedButton.setUIID(accentedOldUiid);
             accentedButton = null;
             accentedOldUiid = null;
         }
         Command def = getDefaultCommand();
-        if (def == null) {
-            return;
-        }
         Container area = findButtonArea();
         if (area == null) {
+            return;
+        }
+        if (def == null) {
+            if (restored) {
+                evenButtonWidths(area);
+            }
             return;
         }
         String uiid = getUIManager().isThemeStyleDefined("DialogDefaultButton") ? "DialogDefaultButton"
@@ -1921,6 +1925,10 @@ public class Dialog extends Form implements AbstractDialog {
                 restyled = true;
             }
         }
+        evenButtonWidths(area);
+    }
+
+    private void evenButtonWidths(Container area) {
         // The buttons were given one width, measured in the plain button style. The default
         // style is often bolder and more padded, so a lone "OK" kept the narrower width and
         // painted as "O": measure them again in the styles they now have, from the floor
@@ -3623,6 +3631,8 @@ public class Dialog extends Form implements AbstractDialog {
             above -= bar == null ? 0 : bar.getOuterPreferredH();
         }
         int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds.getPaddingTop() + above));
+        // a form shown with no margins at all keeps those of its last showing
+        applyDialogMargins(0, 0, 0, 0, false);
         Command result = show(pos[1], availH - pos[3] - pos[1], pos[0], availW - pos[2] - pos[0], false, true);
         return result == popupBack ? null : result; //NOPMD CompareObjectsWithEquals
     }

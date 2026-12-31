@@ -288,4 +288,29 @@ class DialogPopupMenuTest extends UITestBase {
         assertTrue(got[2] > 2, "it wraps: " + got[2]);
         assertTrue(got[0] >= got[1], got[0] + " for " + got[1]);
     }
+
+    @FormTest
+    void aMenuThatGrewToFillTheWindowKeepsNoMargins() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        menu.add(new Button("One"));
+        final int[] margins = new int[1];
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                margins[0] = menu.getDialogStyle().getVerticalMargins() + menu.getDialogStyle().getHorizontalMargins();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(margins[0] > 0);
+        Label big = new Label("Big");
+        big.setPreferredSize(new com.codename1.ui.geom.Dimension(5000, 5000));
+        menu.add(big);
+        menu.showPopupMenu(anchor, null);
+        assertEquals(0, margins[0], "inset by where the small one stood");
+    }
 }

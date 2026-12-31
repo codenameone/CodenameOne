@@ -112,7 +112,10 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         int lineH = Math.max(1, f.getHeight());
         String[] lines;
         if ((bits & GridCellStyler.WRAP) != 0) {
-            lines = wrap(text, f, avail, Math.max(1, height / lineH));
+            // text at the top or the bottom starts at the padding there, which leaves less room
+            int room = height - (valign == Component.TOP ? st.getPaddingTop()
+                    : valign == Component.BOTTOM ? st.getPaddingBottom() : 0);
+            lines = wrap(text, f, avail, Math.max(1, room / lineH));
         } else {
             lines = new String[] {GridLook.fit(text, f, avail)};
         }

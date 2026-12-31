@@ -1097,4 +1097,22 @@ class AccessibilitySemanticsTest extends UITestBase {
         assertEquals("Where", find(tree, popup).getLabel(), "a value of its own took the name away");
         assertEquals("Documents", find(tree, popup).getValue());
     }
+
+    @FormTest
+    void aCaptionInAModalOfAFieldBehindItIsStillRead() {
+        Form form = form();
+        TextField behind = place(form, new TextField("Main"), 0, 0, 200, 40);
+        Container modal = place(form, new Container(), 0, 100, 300, 300);
+        modal.getSemantics().setModal(true).setLabel("Layer");
+        Label account = place(modal, new Label("Account"), 0, 0, 200, 40);
+        behind.setLabelForComponent(account);
+        Label name = place(modal, new Label("Name"), 0, 50, 200, 40);
+        TextField field = place(modal, new TextField("Ann"), 0, 100, 200, 40);
+        field.setLabelForComponent(name);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertNull(findOrNull(tree, behind));
+        assertNotNull(findOrNull(tree, account), "nothing else says it");
+        assertNull(findOrNull(tree, name), "said as the name of its field");
+        assertEquals("Name", find(tree, field).getLabel());
+    }
 }

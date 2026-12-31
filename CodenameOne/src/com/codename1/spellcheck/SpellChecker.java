@@ -300,9 +300,10 @@ public abstract class SpellChecker {
             }
             // "caf\u00e9" in English: an accented spelling of a word the list holds plain is a
             // correct variant, in a language whose own letters carry no accents -- unless the
-            // list names the accented spelling itself, to forbid it
+            // list names the accented spelling itself, to forbid it, as typed or composed
             String plain = dictionary.isPlainLatin() ? withoutAccents(word) : null;
-            return plain != null && dictionary.check(plain) && !dictionary.rejects(composed(word));
+            return plain != null && dictionary.check(plain) && !dictionary.rejects(word)
+                    && !dictionary.rejects(composed(word));
         }
 
         @Override

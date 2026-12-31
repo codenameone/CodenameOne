@@ -67,11 +67,12 @@ public final class CodeEditorSnippets {
         // tag::code-editor-help[]
         editor.setHoverProvider((ed, code, offset, result) -> {
             int from = offset;
-            while (from > 0 && Character.isLetterOrDigit(code.charAt(from - 1))) {
+            while (from > 0 && (Character.isLetterOrDigit(code.charAt(from - 1))
+                    || code.charAt(from - 1) == '_')) {
                 from--;
             }
             int to = offset;
-            while (to < code.length() && Character.isLetterOrDigit(code.charAt(to))) {
+            while (to < code.length() && (Character.isLetterOrDigit(code.charAt(to)) || code.charAt(to) == '_')) {
                 to++;
             }
             boolean onRound = "round".equals(code.substring(from, to));
@@ -90,7 +91,8 @@ public final class CodeEditorSnippets {
                         to--;
                     }
                     int from = to;
-                    while (from > 0 && Character.isLetterOrDigit(code.charAt(from - 1))) {
+                    while (from > 0 && (Character.isLetterOrDigit(code.charAt(from - 1))
+                            || code.charAt(from - 1) == '_')) {
                         from--;
                     }
                     calls.add(code.substring(from, to));

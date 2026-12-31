@@ -1805,6 +1805,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             loupeOffset = caret;
             resetBlink();
             scrollCaretVisible();
+            reportCaret();
             repaint();
             return;
         }
@@ -1814,6 +1815,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             loupeOffset = caret;
             resetBlink();
             scrollCaretVisible();
+            reportCaret();
             repaint();
             return;
         }
@@ -1825,6 +1827,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 touchScrolling = true;
                 caret = pointerPressCaret;
                 anchor = pointerPressAnchor;
+                reportCaret();
                 scrollX = clampInt(pointerPressScrollX - dx, 0, maxScrollX());
                 scrollY = clampInt(pointerPressScrollY - dy, 0, maxScroll());
                 clickCount = 0;
@@ -1839,6 +1842,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         caret = offsetAtPoint(x, y);
         resetBlink();
         scrollCaretVisible();
+        reportCaret();
         repaint();
     }
 

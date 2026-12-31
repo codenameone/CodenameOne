@@ -142,4 +142,33 @@ class MarkupSyntaxTest {
         }
         return state;
     }
+
+    @Test
+    void validSourcesThatLookBrokenAreNot() {
+        assertEquals("", messages(MarkupSyntax.validate("a\n\n***\n\nb", MarkupSyntax.MARKDOWN)));
+        assertEquals("", messages(MarkupSyntax.validate("```java\nint a = {nope};\n```\n", MarkupSyntax.ASCIIDOC)));
+        assertEquals("", messages(MarkupSyntax.validate("Shift `a << b` here.\n\n<<<\n", MarkupSyntax.ASCIIDOC)));
+        assertEquals("", messages(LatexSyntax.validate("\\url{https://example.com/a%20b}", null)));
+        assertEquals("", messages(LatexSyntax.validate("\\href{https://example.com/a%20b}{text}", null)));
+        // and what is broken still says so
+        assertTrue(messages(MarkupSyntax.validate("a ** b", MarkupSyntax.MARKDOWN)).contains("Unclosed bold"));
+        assertTrue(messages(MarkupSyntax.validate("```java\nint a;", MarkupSyntax.ASCIIDOC)).contains("never closed"));
+        assertTrue(messages(MarkupSyntax.validate("see <<top", MarkupSyntax.ASCIIDOC)).contains("Cross reference"));
+        assertEquals(1, LatexSyntax.validate("\\url{a%20b", null).size());
+    }
+
+    @Test
+    void theHighlightersReadThemTheSameWay() {
+        MarkupSyntax.register();
+        SyntaxHighlighter h = com.codename1.ui.CodeEditor.getRegisteredSyntaxHighlighter(MarkupSyntax.ASCIIDOC);
+        SyntaxHighlightResult open = h.tokenize("```java", 0);
+        assertTrue(open.endState != 0);
+        assertEquals(open.endState, h.tokenize("----", open.endState).endState, "another fence is code in it");
+        assertEquals(0, h.tokenize("```", open.endState).endState);
+        LatexSyntax.register();
+        h = com.codename1.ui.CodeEditor.getRegisteredSyntaxHighlighter(LatexSyntax.LATEX);
+        for (SyntaxToken t : h.tokenize("\\url{a%20b} text", 0).tokens) {
+            assertTrue(t.kind != SyntaxToken.COMMENT);
+        }
+    }
 }

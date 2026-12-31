@@ -106,6 +106,9 @@ public class SettingsPanel extends Container {
     private int fitHeight;
     private int widest = -1;
     private boolean measuring;
+    // the rows with a control, which goes beside or under the title by the width there is
+    private final List<Container> controlRows = new ArrayList<Container>();
+    private final List<Component> controls = new ArrayList<Component>();
 
     /// Creates the panel in the `LIST` presentation.
     public SettingsPanel() {
@@ -252,6 +255,8 @@ public class SettingsPanel extends Container {
 
     private void rebuildRows() {
         widest = -1;
+        controlRows.clear();
+        controls.clear();
         list.removeAll();
         boolean searching = filter.length() > 0;
         boolean sectioned = presentation != LIST && !searching;
@@ -364,6 +369,8 @@ public class SettingsPanel extends Container {
     public void setFitArea(int width, int height) {
         fitWidth = width;
         fitHeight = height;
+        widest = -1;
+        placeControls();
         setShouldCalcPreferredSize(true);
     }
 
@@ -616,20 +623,17 @@ public class SettingsPanel extends Container {
             space(row, 2, 2, ROW_SIDE, ROW_SIDE);
         }
         row.add(BorderLayout.CENTER, text);
-        if (control != null && wide(control)) {
-            // a control too wide to sit beside the title (a segmented control on a phone)
-            // goes under it: beside it, the title and description were left a few
-            // characters wide and wrapped one letter to a line
-            Container under = FlowLayout.encloseIn(control);
-            space(under, 1, 0, 0, 0);
-            row.add(BorderLayout.SOUTH, under);
-            if (control instanceof Button) {
-                row.setLeadComponent(control);
-            }
-        } else if (control != null) {
+        if (control != null) {
             Container east = FlowLayout.encloseRightMiddle(control);
             space(east, 0, 0, 2, 0);
             row.add(BorderLayout.EAST, east);
+            if (wide(control)) {
+                place(row, east, true);
+            }
+            if (!measuring) {
+                controlRows.add(row);
+                controls.add(control);
+            }
             if (control instanceof Button) {
                 // The value buttons answer a tap anywhere on the row.
                 row.setLeadComponent(control);
@@ -642,9 +646,47 @@ public class SettingsPanel extends Container {
         return row;
     }
 
-    // wider than two fifths of the screen
-    private static boolean wide(Component control) {
-        return control.getPreferredW() * 5 > Display.getInstance().getDisplayWidth() * 2;
+    // A control too wide to sit beside the title (a segmented control on a phone, or in a narrow
+    // pane) goes under it: beside it, the title and description were left a few characters wide
+    // and wrapped one letter to a line. Only its box's place in the row's layout changes, so an
+    // edit in the control goes on.
+    private static void place(Container row, Container box, boolean under) {
+        BorderLayout l = (BorderLayout) row.getLayout();
+        l.removeLayoutComponent(box);
+        l.addLayoutComponent(under ? BorderLayout.SOUTH : BorderLayout.EAST, box, row);
+        box.setLayout(under ? new FlowLayout() : new FlowLayout(RIGHT, CENTER));
+        space(box, under ? 1 : 0, 0, under ? 0 : 2, 0);
+        box.setShouldCalcPreferredSize(true);
+        row.setShouldCalcPreferredSize(true);
+    }
+
+    // Places the controls again for the width there is now.
+    private void placeControls() {
+        for (int i = 0; i < controls.size(); i++) {
+            Component control = controls.get(i);
+            Container row = controlRows.get(i);
+            boolean under = wide(control);
+            if (under != (((BorderLayout) row.getLayout()).getSouth() != null)) {
+                place(row, control.getParent(), under);
+            }
+        }
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public void layoutContainer() {
+        placeControls();
+        super.layoutContainer();
+    }
+
+    // Wider than two fifths of the rows. Tabs size themselves to their rows, so theirs is the
+    // width they may take; the other presentations fill what they are given.
+    private boolean wide(Component control) {
+        int w = getWidth();
+        if (w <= 0 || presentation == TABS && filter.length() == 0) {
+            w = fitWidth > 0 ? fitWidth * 9 / 10 : Display.getInstance().getDisplayWidth();
+        }
+        return control.getPreferredW() * 5 > w * 2;
     }
 
     /// The row for one setting. Private because the constructor builds the

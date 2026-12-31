@@ -906,6 +906,8 @@ public class CodeView extends EditorView {
     private int signatureSeq;
     private int signaturePending = -1;
     private String signatureText;
+    // the call it is of: where its parenthesis stands, and the line up to there
+    private String signatureCall;
     // what the last request was about: the caret then, and whether the text changed since
     private int signatureAskedAt = -1;
     private boolean signatureEdited;
@@ -1048,6 +1050,13 @@ public class CodeView extends EditorView {
             hideSignature();
             return;
         }
+        int open = callStart(getText(), caret);
+        String call = open + ":" + getText().substring(getText().lastIndexOf('\n', open) + 1, open);
+        if (!call.equals(signatureCall)) {
+            // another call: the help of the last one is not shown at it until the answer comes
+            hideSignature();
+            signatureCall = call;
+        }
         signatureSeq++;
         signaturePending = signatureSeq;
         if (host() != null) {
@@ -1101,14 +1110,27 @@ public class CodeView extends EditorView {
     ///
     /// the argument index, or -1 outside a call
     public static int callArgumentIndex(String text, int caret) {
+        int[] call = enclosingCall(text, caret);
+        return call == null ? -1 : call[1];
+    }
+
+    // where the parenthesis of the call the caret is in stands, or -1
+    private static int callStart(String text, int caret) {
+        int[] call = enclosingCall(text, caret);
+        return call == null ? -1 : call[0];
+    }
+
+    // the offset of the call's parenthesis and the index of the argument, or null outside a call
+    private static int[] enclosingCall(String text, int caret) {
         if (text == null) {
-            return -1;
+            return null;
         }
         int end = Math.min(caret, text.length());
         int lineStart = text.lastIndexOf('\n', end - 1) + 1;
         // the open brackets of the line before the caret, innermost last, each with its comma count
         int[] opens = new int[16];
         int[] commas = new int[16];
+        int[] at = new int[16];
         int depth = 0;
         char quote = 0;
         for (int i = lineStart; i < end; i++) {
@@ -1127,8 +1149,9 @@ public class CodeView extends EditorView {
                 i = pastTypeArguments(text, lineStart, i, end);
             } else if (ch == '(' || ch == '[' || ch == '{') {
                 if (depth == opens.length) {
-                    return -1;
+                    return null;
                 }
+                at[depth] = i;
                 // a parenthesis with no name or closing bracket before it only groups
                 opens[depth] = ch == '(' && !followsName(text, lineStart, i) ? 'g' : ch;
                 commas[depth] = 0;
@@ -1145,7 +1168,7 @@ public class CodeView extends EditorView {
         while (depth > 0 && opens[depth - 1] != '(') {
             depth--;
         }
-        return depth == 0 ? -1 : commas[depth - 1];
+        return depth == 0 ? null : new int[] {at[depth - 1], commas[depth - 1]};
     }
 
     // The closing bracket of the generic type arguments that open at `at`, whose commas

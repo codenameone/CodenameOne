@@ -131,6 +131,16 @@ public final class LatexSyntax implements SyntaxHighlighter {
                     i = verb;
                     continue;
                 }
+                int address = addressEnd(line, i);
+                if (address > 0) {
+                    // the address is shown as written: a % in it starts no comment
+                    int open = line.indexOf('{', i);
+                    out.add(new SyntaxToken(i, open - i, SyntaxToken.KEYWORD));
+                    out.add(new SyntaxToken(open, 1, SyntaxToken.PROPERTY));
+                    out.add(new SyntaxToken(address - 1, 1, SyntaxToken.PROPERTY));
+                    i = address;
+                    continue;
+                }
                 int code = -1;
                 for (int k = 0; k < CODE_ENVIRONMENTS.length; k++) {
                     if (line.startsWith("\\begin{" + CODE_ENVIRONMENTS[k] + "}", i)) {
@@ -188,6 +198,31 @@ public final class LatexSyntax implements SyntaxHighlighter {
         for (i++; i < n && text.charAt(i) != '\n'; i++) {
             if (text.charAt(i) == delimiter) {
                 return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    // Past the braced address of a url or href command at `at`, or -1 when there is none there or
+    // it is not closed on its line.
+    private static int addressEnd(String text, int at) {
+        int i = text.startsWith("\\url", at) ? at + 4 : text.startsWith("\\href", at) ? at + 5 : -1;
+        int n = text.length();
+        if (i < 0 || i >= n || text.charAt(i) != '{') {
+            return -1;
+        }
+        int depth = 0;
+        for (; i < n && text.charAt(i) != '\n'; i++) {
+            char c = text.charAt(i);
+            if (c == '\\') {
+                i++;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i + 1;
+                }
             }
         }
         return -1;
@@ -322,7 +357,7 @@ public final class LatexSyntax implements SyntaxHighlighter {
                     i += i + 1 < n && text.charAt(i + 1) != '\n' ? 2 : 1;
                     continue;
                 }
-                int verb = verbEnd(text, i);
+                int verb = Math.max(verbEnd(text, i), addressEnd(text, i));
                 if (verb > 0) {
                     i = verb;
                     continue;

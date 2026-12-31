@@ -5,13 +5,13 @@ def snippet(editor):
     # tag::code-editor-help[]
     def name_from(code, end):
         start = end
-        while start > 0 and code[start - 1].isalnum():
+        while start > 0 and (code[start - 1].isalnum() or code[start - 1] == "_"):
             start -= 1
         return start
 
     def on_hover(ed, code, offset, result):
         end = offset
-        while end < len(code) and code[end].isalnum():
+        while end < len(code) and (code[end].isalnum() or code[end] == "_"):
             end += 1
         on_round = code[name_from(code, offset):end] == "round"
         result.onSucess("round(number, digits)\nRounds to a number of decimals." if on_round else None)

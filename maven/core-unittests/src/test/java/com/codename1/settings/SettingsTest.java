@@ -609,4 +609,32 @@ class SettingsTest extends UITestBase {
         panel.setFitArea(200, 5);
         assertTrue(panel.getPreferredH() >= 0, "" + panel.getPreferredH());
     }
+
+    @EdtTest
+    void aWideControlGoesUnderItsTitleByTheWidthOfThePanel() {
+        ChoiceSetting theme = new ChoiceSetting("theme", "Theme", "auto",
+                new String[] {"light", "dark", "auto"}, new String[] {"Light", "Dark", "Automatic"});
+        theme.setPresentation(ChoiceSetting.SEGMENTED);
+        Settings.add(theme);
+        SettingsPanel panel = new SettingsPanel();
+        com.codename1.ui.Component track = find(panel, "Dark").getParent();
+        com.codename1.ui.Container box = track.getParent();
+        com.codename1.ui.layouts.BorderLayout row = (com.codename1.ui.layouts.BorderLayout) box.getParent().getLayout();
+        int w = track.getPreferredW();
+        panel.setHeight(400);
+        panel.setWidth(w * 4);
+        panel.layoutContainer();
+        assertSame(box, row.getEast(), "room for it beside the title");
+        panel.setWidth(w * 2);
+        panel.layoutContainer();
+        assertSame(box, row.getSouth());
+        assertNull(row.getEast());
+        assertSame(track, find(panel, "Dark").getParent(), "the control itself did not move");
+        panel.setPresentation(SettingsPanel.TABS);
+        panel.setFitArea(w * 4, 400);
+        row = (com.codename1.ui.layouts.BorderLayout) find(panel, "Dark").getParent().getParent().getParent().getLayout();
+        assertNotNull(row.getEast());
+        panel.setFitArea(w * 2, 400);
+        assertNotNull(row.getSouth(), "the area it fits in is narrower now");
+    }
 }

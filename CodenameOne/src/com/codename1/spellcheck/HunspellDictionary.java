@@ -500,17 +500,17 @@ public final class HunspellDictionary {
     }
 
     private boolean rejectsAsWritten(String w) {
-        if (isForbidden(w) || isFormOfForbidden(w)) {
+        if (isForbidden(w) || isFormOfForbidden(w, null)) {
             return true;
         }
         // a compound but for a part of it the list forbids
         return forbidden != null && compound(w, true);
     }
 
-    // the forms simple() accepts
-    private boolean isFormOfForbidden(String w) {
+    // the forms simple() accepts, of a stem that has the flag `need` too, when there is one
+    private boolean isFormOfForbidden(String w, String need) {
         for (Affix s : suffixes) {
-            if (forbidsWith(unSuffix(s, w), s.flag)) {
+            if (forbidsWith(unSuffix(s, w), s.flag, need)) {
                 return true;
             }
         }
@@ -519,11 +519,11 @@ public final class HunspellDictionary {
             if (rest == null) {
                 continue;
             }
-            if (forbidsWith(rest, p.flag)) {
+            if (forbidsWith(rest, p.flag, need)) {
                 return true;
             }
             for (Affix s : suffixes) {
-                if (p.cross && s.cross && forbids(unSuffix(s, rest), p.flag, s.flag)) {
+                if (p.cross && s.cross && forbids(unSuffix(s, rest), p.flag, s.flag, need)) {
                     return true;
                 }
             }
@@ -532,15 +532,15 @@ public final class HunspellDictionary {
     }
 
     // whether a forbidden stem takes the affix, itself or through a suffix that takes it
-    private boolean forbidsWith(String stem, String flag) {
+    private boolean forbidsWith(String stem, String flag, String need) {
         if (stem == null) {
             return false;
         }
-        if (forbids(stem, flag, null)) {
+        if (forbids(stem, flag, null, need)) {
             return true;
         }
         for (Affix s : suffixes) {
-            if (has(s.cont, flag) && forbids(unSuffix(s, stem), s.flag, null)) {
+            if (has(s.cont, flag) && forbids(unSuffix(s, stem), s.flag, null, need)) {
                 return true;
             }
         }
@@ -548,13 +548,14 @@ public final class HunspellDictionary {
     }
 
     // whether a stem is listed as forbidden, with the affixes a form of it takes
-    private boolean forbids(String stem, String flagA, String flagB) {
+    private boolean forbids(String stem, String flagA, String flagB, String need) {
         List<String[]> list = stem == null || forbidden == null ? null : roots.get(stem);
         if (list == null) {
             return false;
         }
         for (String[] fl : list) {
-            if (has(fl, forbidden) && has(fl, flagA) && (flagB == null || has(fl, flagB))) {
+            if (has(fl, forbidden) && has(fl, flagA) && (flagB == null || has(fl, flagB))
+                    && (need == null || has(fl, need))) {
                 return true;
             }
         }
@@ -647,11 +648,17 @@ public final class HunspellDictionary {
         }
         String specific = pos == 0 ? compoundBegin : pos == 1 ? compoundMiddle : compoundEnd;
         if (isForbidden(p)) {
-            return asForbidden && (compoundFlag != null && forbids(p, compoundFlag, null)
-                    || specific != null && forbids(p, specific, null));
+            return asForbidden && (compoundFlag != null && forbids(p, compoundFlag, null, null)
+                    || specific != null && forbids(p, specific, null, null));
         }
-        return !asForbidden && (compoundFlag != null && simple(p, compoundFlag, true)
-                || specific != null && simple(p, specific, true));
+        boolean allowed = compoundFlag != null && simple(p, compoundFlag, true)
+                || specific != null && simple(p, specific, true);
+        if (!asForbidden || allowed) {
+            return allowed && !asForbidden;
+        }
+        // or a form of a word it forbids
+        return compoundFlag != null && isFormOfForbidden(p, compoundFlag)
+                || specific != null && isFormOfForbidden(p, specific);
     }
 
     // Whether w is a compound of allowed parts or, `withForbidden`, of parts of which the list

@@ -91,7 +91,8 @@ public final class AccessibilityManager {
     /// The labels the walk found naming another node -- "Opacity" over its slider. The control
     /// says the name, so the label's own node is dropped: every labelled control of a form was
     /// read twice, "Opacity", then "Opacity, 100 percent".
-    private List<Component> captions;
+    // the labels that name something, each with what it names
+    private List<Component[]> captions;
     private int pendingChanges = CHANGE_ALL;
     /// The root the cached snapshot describes. A `Container` rather than a `Form`,
     /// because a `com.codename1.ui.Window` is a root in its own right.
@@ -526,7 +527,7 @@ public final class AccessibilityManager {
         // outer walk back an unguarded state for the rest of its own run.
         Container outerRoot = buildingRoot;
         List<BuildNode> outerModal = modalLayer;
-        List<Component> outerCaptions = captions;
+        List<Component[]> outerCaptions = captions;
         buildingRoot = form;
         modalLayer = null;
         captions = null;
@@ -534,6 +535,12 @@ public final class AccessibilityManager {
             resolveComponent(form, roots);
             if (modalLayer != null) {
                 keepModalLayer(form, roots, modalLayer);
+                for (int i = captions == null ? -1 : captions.size() - 1; i >= 0; i--) {
+                    if (!isShown(roots, captions.get(i)[1])) {
+                        // what it names is behind the layer, so nothing else says its text
+                        captions.remove(i);
+                    }
+                }
             }
             if (captions != null) {
                 dropCaptions(roots, captions);
@@ -770,13 +777,13 @@ public final class AccessibilityManager {
             return;
         }
         if (captions == null) {
-            captions = new ArrayList<Component>();
+            captions = new ArrayList<Component[]>();
         }
-        captions.add(named);
+        captions.add(new Component[] {named, component});
     }
 
     // Only a caption that is text and nothing else: one that can be pressed keeps its node.
-    private static void dropCaptions(List<BuildNode> nodes, List<Component> captions) {
+    private static void dropCaptions(List<BuildNode> nodes, List<Component[]> captions) {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             BuildNode n = nodes.get(i);
             if (isPlainText(n.builder) && n.children.isEmpty() && isCaption(n.component, captions)
@@ -804,9 +811,28 @@ public final class AccessibilityManager {
                 && (isEmpty(n.builder.label) || n.builder.label.equals(((Label) n.component).getText()));
     }
 
-    private static boolean isCaption(Component c, List<Component> captions) {
-        for (Component caption : captions) {
-            if (caption == c) { //NOPMD CompareObjectsWithEquals
+    private static boolean isCaption(Component c, List<Component[]> captions) {
+        for (Component[] caption : captions) {
+            if (caption[0] == c) { //NOPMD CompareObjectsWithEquals
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // whether a component has a node in the tree, itself or as part of one that merges it
+    private boolean isShown(List<BuildNode> nodes, Component component) {
+        for (Component c = component; c != null && c != buildingRoot; c = c.getParent()) { //NOPMD CompareObjectsWithEquals
+            if (hasNode(nodes, c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasNode(List<BuildNode> nodes, Component c) {
+        for (BuildNode n : nodes) {
+            if (n.component == c || hasNode(n.children, c)) { //NOPMD CompareObjectsWithEquals
                 return true;
             }
         }

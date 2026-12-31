@@ -337,4 +337,47 @@ class CodeViewHelpersTest extends UITestBase {
         v.revealOffset(20);
         assertTrue(scrollX(v) > 0, "nothing of the caret showed");
     }
+
+    @FormTest
+    void theHelpOfOneCallIsNotShownAtAnother() {
+        CodeView v = show("foo(x) bar(y, z)");
+        v.setSignatureHelpEnabled(true);
+        v.setSelectionRange(4, 4);
+        v.requestSignatureHelp();
+        v.showSignature(signature, "foo(a)");
+        v.setSelectionRange(5, 5);
+        flushSerialCalls();
+        assertEquals("foo(a)", v.getSignatureText(), "the same call: it stays until the answer comes");
+        v.showSignature(signature, "foo(a)");
+        v.setSelectionRange(11, 11);
+        flushSerialCalls();
+        assertNull(v.getSignatureText());
+        v.showSignature(signature, "bar(b, c)");
+        v.setSelectionRange(14, 14);
+        flushSerialCalls();
+        assertEquals("bar(b, c)", v.getSignatureText());
+    }
+
+    @FormTest
+    void theHelpGoesWhileADragLeavesItsCall() {
+        CodeView v = show("foo(x)\nplain\n");
+        v.setSignatureHelpEnabled(true);
+        v.setSelectionRange(4, 4);
+        v.requestSignatureHelp();
+        v.showSignature(signature, "foo(a)");
+        int x = v.getAbsoluteX() + v.getContentLeftInset() + v.getEditorFont().charWidth('w') * 5;
+        int y = v.getAbsoluteY() + v.getStyle().getPaddingTop() + 2;
+        implementation.setDesktop(true);
+        try {
+            v.pointerPressed(x, y);
+            assertEquals(5, v.getCaretOffset());
+            v.showSignature(signature, "foo(a)");
+            v.pointerDragged(x, y + v.getEditorFont().getHeight() * 2);
+            assertTrue(v.getCaretOffset() > 6);
+            assertNull(v.getSignatureText(), "before the button is let go");
+            v.pointerReleased(x, y + v.getEditorFont().getHeight() * 2);
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
 }

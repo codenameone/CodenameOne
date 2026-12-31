@@ -571,4 +571,126 @@ class DataGridSheetTest extends UITestBase {
         assertEquals(2, g.getSelectedRow());
         assertEquals(1, g.getSelectedColumn());
     }
+
+    @FormTest
+    void aMergeIsPaintedSelectedByAnyOfItsColumns() {
+        DataGrid g = show(numbers(), DataGrid.SelectionMode.CELL_RANGE);
+        final boolean[] selected = new boolean[1];
+        g.getColumn(0).setRenderer(new DefaultGridCellRenderer() {
+            @Override
+            public void paint(com.codename1.ui.Graphics gr, GridCell cell, int x, int y, int w, int h) {
+                if (cell.getRow() == 0) {
+                    selected[0] = cell.shownSelected;
+                }
+            }
+        });
+        g.setMergedCells(new int[][] {{0, 0, 0, 2}});
+        g.refreshLayout();
+        g.selectCells(1, 1, 0, 3);
+        Image out = Image.createImage(g.getWidth(), g.getHeight(), 0);
+        g.paintComponent(out.getGraphics(), true);
+        assertTrue(selected[0], "its text is drawn for a cell that is not selected");
+        g.selectCells(1, 3, 0, 3);
+        g.paintComponent(out.getGraphics(), true);
+        assertFalse(selected[0]);
+    }
+
+    @FormTest
+    void tabLeavesAGridWhoseLastRowWentWithTheEdit() {
+        DefaultTableModel m = new DefaultTableModel(new String[]{"A", "B"}, new Object[][]{{"keep", "b"}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.SINGLE_CELL);
+        g.setFilter(new GridFilter() {
+            @Override
+            public boolean accept(GridRow row) {
+                return "keep".equals(m.getValueAt(0, 0));
+            }
+        });
+        g.refreshLayout();
+        g.setSelectedCell(0, 0);
+        assertTrue(g.editCellAt(0, 0));
+        com.codename1.ui.TextField field = editorIn(g.getComponentForm().getFormLayeredPane(DataGrid.class, true));
+        field.setText("gone");
+        implementation.setDesktop(true);
+        try {
+            ((com.codename1.ui.events.ActionListener) field.getClientProperty("cn1$tab")).actionPerformed(
+                    new com.codename1.ui.events.ActionEvent(field, 1));
+            flushSerialCalls();
+            assertEquals("gone", m.getValueAt(0, 0));
+            assertFalse(g.hasFocus(), "a second Tab was needed");
+            assertTrue(after.hasFocus());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    @FormTest
+    void aClearStopsWhenAListenerShowsAnotherModel() {
+        DefaultTableModel m = numbers();
+        final DefaultTableModel other = numbers();
+        final DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.selectCells(0, 0, 1, 0);
+        m.addDataChangeListener(new com.codename1.ui.events.DataChangedListener() {
+            @Override
+            public void dataChanged(int type, int index) {
+                g.setModel(other);
+            }
+        });
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 0));
+        assertEquals("4", other.getValueAt(0, 0));
+        assertEquals("3", other.getValueAt(1, 0), "a cell nobody selected was cleared");
+    }
+
+    @FormTest
+    void wrappedTextStaysInsideTheCellAtTheTop() {
+        DefaultTableModel m = new DefaultTableModel(new String[] {"T"}, new Object[][] {{"one\ntwo\nthree"}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.NONE);
+        final int[] align = {com.codename1.ui.Component.TOP};
+        g.getColumn(0).setStyler(new GridCellStyler() {
+            @Override
+            public int getAlignment(DataGrid grid, int row, GridColumn c) {
+                return com.codename1.ui.Component.LEFT;
+            }
+
+            @Override
+            public int getTextStyle(DataGrid grid, int row, GridColumn c) {
+                return WRAP;
+            }
+
+            @Override
+            public int getTextColor(DataGrid grid, int row, GridColumn c) {
+                return -1;
+            }
+
+            @Override
+            public int getFillColor(DataGrid grid, int row, GridColumn c) {
+                return -1;
+            }
+
+            @Override
+            public int getVerticalAlignment(DataGrid grid, int row, GridColumn c) {
+                return align[0];
+            }
+        });
+        final int[] bottom = new int[2];
+        g.getColumn(0).setRenderer(new DefaultGridCellRenderer() {
+            @Override
+            public void paint(com.codename1.ui.Graphics gr, GridCell cell, int x, int y, int w, int h) {
+                cell.getStyle().setPaddingUnit(com.codename1.ui.plaf.Style.UNIT_TYPE_PIXELS);
+                cell.getStyle().setPadding(4, 4, 0, 0);
+                int line = cell.getStyle().getFont().getHeight();
+                implementation.setRecordDrawnStrings(true);
+                super.paint(gr, cell, 0, 0, w, line * 2);
+                bottom[0] = implementation.getDrawnStrings().size();
+                implementation.setRecordDrawnStrings(false);
+            }
+        });
+        g.refreshLayout();
+        Image out = Image.createImage(g.getWidth(), g.getHeight(), 0);
+        g.paintComponent(out.getGraphics(), true);
+        assertEquals(1, bottom[0], "the second line was cut off by the bottom edge");
+        align[0] = com.codename1.ui.Component.CENTER;
+        g.paintComponent(out.getGraphics(), true);
+        assertEquals(2, bottom[0], "centred, both show in full");
+    }
 }
