@@ -20,8 +20,8 @@
 #
 # Please contact Codename One through http://www.codenameone.com/ if you
 # need additional information or have any questions.
-"""Builds java/text/NormalizerData.java of vm/JavaAPI and Ports/CLDC11, the tables of
-java.text.Normalizer, from the Unicode data that Python has. Usage:
+"""Builds java/text/NormalizerData.java of vm/JavaAPI, the tables of java.text.Normalizer,
+from the Unicode data that Python has. Ports/CLDC11 has the API alone, as a stub. Usage:
 
     scripts/unicode/build-normalizer.py
 
@@ -36,8 +36,7 @@ import unicodedata as u
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
-OUT = [os.path.join(ROOT, tree, "src", "java", "text", "NormalizerData.java")
-       for tree in ("vm/JavaAPI", "Ports/CLDC11")]
+OUT = os.path.join(ROOT, "vm", "JavaAPI", "src", "java", "text", "NormalizerData.java")
 HANGUL = range(0xAC00, 0xD7A4)  # by rule, not by table
 WIDTH = 100
 
@@ -102,9 +101,8 @@ def main():
         *constant("COMPATIBLE", compatible), "",
         *constant("CLASSES", classes), "",
         "    private NormalizerData() {", "    }", "}", ""]
-    for path in OUT:
-        with open(path, "w") as f:
-            f.write("\n".join(lines))
+    with open(OUT, "w") as f:
+        f.write("\n".join(lines))
     print("Unicode", u.unidata_version, [len(t) for t in (canonical, compatible, classes)])
 
 
