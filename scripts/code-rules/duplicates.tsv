@@ -1366,6 +1366,11 @@ exact	713f1ab03fd9	Ports/CLDC11/src/java/util/TreeMap.java::fixup/1
 exact	713f1ab03fd9	vm/JavaAPI/src/java/util/TreeMap.java::fixup/1		
 exact	71fe1638fc3e	Ports/LinuxPort/nativeSources/cn1_linux_simd.c::com_codename1_impl_linux_LinuxSimd_and___int_1ARRAY_int_1ARRAY_int_1ARRAY_int_int/7		
 exact	71fe1638fc3e	Ports/WindowsPort/nativeSources/cn1_windows_simd.c::com_codename1_impl_windows_WindowsSimd_and___int_1ARRAY_int_1ARRAY_int_1ARRAY_int_int/7		
+exact	7213fbfc654a	scripts/bastion/backend/src/main/java/com/codenameone/examples/bastion/SecurityConfig.java::sameOrigin/1		
+exact	7213fbfc654a	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::sameOrigin/1		
+exact	7213fbfc654a	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::sameOrigin/1		
+exact	7213fbfc654a	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::sameOrigin/1		
+exact	7213fbfc654a	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::sameOrigin/1		
 exact	7220796ba7d8	Ports/CLDC11/src/java/util/concurrent/CopyOnWriteArrayList.java::add/2		
 exact	7220796ba7d8	vm/JavaAPI/src/java/util/concurrent/CopyOnWriteArrayList.java::add/2		
 exact	72528d209b87	scripts/dash/shared/src/main/java/com/codenameone/examples/dash/rules/Json.java::number/0		
@@ -1974,6 +1979,10 @@ exact	a6184fe511e3	Ports/CLDC11/src/java/util/TreeMap.java::headMap/2
 exact	a6184fe511e3	vm/JavaAPI/src/java/util/TreeMap.java::headMap/2		
 exact	a6414bf17656	scripts/dash/common/src/main/java/com/codenameone/examples/dash/admin/PromoteTab.java::broadcastComposer/0		
 exact	a6414bf17656	scripts/skirmish/common/src/main/java/com/codenameone/examples/skirmish/admin/PromoteTab.java::broadcastComposer/0		
+exact	a64777560d1e	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::signIn/3		
+exact	a64777560d1e	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::signIn/3		
+exact	a64777560d1e	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::signIn/3		
+exact	a64777560d1e	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::signIn/3		
 exact	a6649729d764	Ports/CLDC11/src/java/util/Hashtable.java::equals/1		
 exact	a6649729d764	vm/JavaAPI/src/java/util/Hashtable.java::equals/1		
 exact	a682bb8a7051	scripts/dash/common/src/main/java/com/codenameone/examples/dash/run/Voice.java::connect/0		
@@ -2689,6 +2698,11 @@ exact	d45e8e882043	scripts/savor/common/src/main/java/com/codenameone/examples/s
 exact	d45e8e882043	scripts/wayline/common/src/main/java/com/codenameone/examples/wayline/map/Routes.java::routesFound/1		
 exact	d48035acc2a4	Ports/CLDC11/src/java/text/LegacyDoubleDigits.java::LegacyDoubleDigits/1		
 exact	d48035acc2a4	vm/JavaAPI/src/java/text/LegacyDoubleDigits.java::LegacyDoubleDigits/1		
+exact	d4ba49756295	scripts/bastion/backend/src/main/java/com/codenameone/examples/bastion/SecurityConfig.java::withWebRedirect/2		
+exact	d4ba49756295	scripts/ledge/backend/src/main/java/com/codenameone/examples/ledge/SecurityConfig.java::withWebRedirect/2		
+exact	d4ba49756295	scripts/papercut/backend/src/main/java/com/codenameone/examples/papercut/SecurityConfig.java::withWebRedirect/2		
+exact	d4ba49756295	scripts/splat/backend/src/main/java/com/codenameone/examples/splat/SecurityConfig.java::withWebRedirect/2		
+exact	d4ba49756295	scripts/tells/backend/src/main/java/com/codenameone/examples/tells/SecurityConfig.java::withWebRedirect/2		
 exact	d5a3c16662f3	Ports/CLDC11/src/java/time/Instant.java::until/2		
 exact	d5a3c16662f3	vm/JavaAPI/src/java/time/Instant.java::until/2		
 exact	d5f357b8fcf9	Ports/CLDC11/src/java/util/concurrent/CopyOnWriteArrayList.java::removeIf/1		

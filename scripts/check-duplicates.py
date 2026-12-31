@@ -271,6 +271,14 @@ def settle(have, rows, reason):
             print("REFUSED %s: %s" % (group, text))
         sys.exit("Change the others too. If they are to differ from now on, say why: --update --reason \"...\"")
     for _, group, _ in apart:
+        # Those that still agree with each other stay held together: one copy left, not all of them.
+        sides = collections.defaultdict(list)
+        for r in keep:
+            if r[1] == group and r[0] in LEVELS:
+                sides[getattr(have[r[2]], r[0])].append(have[r[2]])
+        for side in sides.values():
+            if len(side) > 1:
+                keep += [[level_of(side), digest([f.key for f in sorted(side)]), f.key, "", ""] for f in side]
         for r in keep:
             if r[1] == group:
                 r[4] = reason
@@ -326,6 +334,13 @@ def self_test():
     if {r[0] for r in let} != {"apart"}:
         failed.append("let go as %s" % let)
     expect("let go", {"A": one, "B": two.replace("a = 1", "a = 2")}, let, [])
+    three = {"A": one, "B": two, "C": one.replace("class A", "class C")}
+    rows3 = settle(expect("three copies", three, [], ["new"]), [], None)
+    three["B"] = two.replace("a = 1", "a = 2")
+    left3 = settle(expect("one of three parts", three, rows3, ["apart"]), rows3, "B counts from two")
+    expect("one of three let go", three, left3, [])
+    three["C"] = three["C"].replace("a = 1", "a = 3")
+    expect("the two that stayed are still held together", three, left3, ["apart"])
     renamed = two.replace("int a", "int b").replace("(a", "(b").replace(" a ", " b ").replace("return a", "return b")
     if [r[0] for r in settle(expect("renamed", {"A": one, "B": renamed}, [], ["new"]), [], None)] != ["literals"] * 2:
         failed.append("a renamed copy is not of the kind literals")
