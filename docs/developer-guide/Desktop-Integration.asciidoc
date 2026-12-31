@@ -25,8 +25,8 @@ build of the same project is unaffected.
 
 Alongside them a desktop build also gets, without asking for anything:
 
-* Keyboard conventions. Tab and Shift-Tab move focus through the form, and a ring shows
-  where it is unless the theme gives the focused component another border. Enter fires the
+* Keyboard conventions. Tab and Shift-Tab move focus through the form, and a ring marks
+  the focused component unless the theme gives it another border. Enter fires the
   default command, and Escape fires the back command - or closes a dialog or window that has
   no back command, the same thing the platform's own close control does. On a phone none of
   these keys exist, so every one of them is gated on `CN.isDesktop()`.
