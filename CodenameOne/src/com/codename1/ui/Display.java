@@ -8593,7 +8593,7 @@ public final class Display extends CN1Constants {
 
     /// Whether `#openInMemoryDatabase()` is supported on this platform.
     public boolean isInMemoryDatabaseSupported() {
-        return impl.isInMemoryDatabaseSupported();
+        return databasePort().isInMemoryDatabaseSupported();
     }
 
     /// Opens a new private database held in memory, gone once closed.
@@ -8602,12 +8602,17 @@ public final class Display extends CN1Constants {
     ///
     /// - `IOException`: where the platform has no in-memory databases
     public Database openInMemoryDatabase() throws IOException {
+        return databasePort().openInMemoryDB();
+    }
+
+    // An in-memory database needs no window, storage or EDT: a plain unit test of a class that
+    // keeps its data in one runs without the app.
+    private CodenameOneImplementation databasePort() {
         CodenameOneImplementation port = impl;
         if (port == null) {
-            // It needs no window, storage or EDT: a plain unit test of a class that keeps its data in one runs without the app.
             port = (CodenameOneImplementation) ImplementationFactory.getInstance().createImplementation();
         }
-        return port.openInMemoryDB();
+        return port;
     }
 
     /// Opens an encrypted database or creates one if it does not exist.

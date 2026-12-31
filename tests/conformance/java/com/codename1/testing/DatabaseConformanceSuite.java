@@ -213,6 +213,7 @@ public final class DatabaseConformanceSuite {
     ///
     /// - `IOException`: if the scratch database cannot be created
     public static void runLifecycle(String databaseName, int mode, Reporter r) throws IOException {
+        runInMemory(r);
         deleteQuietly(databaseName);
 
         Database db = Database.openOrCreate(databaseName);
@@ -1201,6 +1202,29 @@ public final class DatabaseConformanceSuite {
         db.execute("DROP TABLE work");
     }
 
+    /// Checks that databases in memory open, work and are apart, where the port has them.
+    private static void runInMemory(Reporter r) throws IOException {
+        if (!Database.isInMemorySupported()) {
+            return;
+        }
+        Database one = Database.openInMemory();
+        try {
+            Database two = Database.openInMemory();
+            try {
+                one.execute("CREATE TABLE work (id INTEGER PRIMARY KEY, name TEXT)");
+                two.execute("CREATE TABLE work (id INTEGER PRIMARY KEY, name TEXT)");
+                one.execute("INSERT INTO work (name) VALUES (?)", new Object[]{"a"});
+                r.check("[a]".equals(names(one)), "an in-memory database keeps its rows: " + names(one));
+                r.check("[]".equals(names(two)), "each in-memory database is its own: " + names(two));
+            } finally {
+                two.close();
+            }
+            r.check("[a]".equals(names(one)), "closing one in-memory database leaves the other open");
+        } finally {
+            one.close();
+        }
+    }
+
     private static String names(Database db) throws IOException {
         return db.query("SELECT name FROM work ORDER BY id", new RowMapper<String>() {
             public String map(Row row) throws IOException {
@@ -1296,9 +1320,9 @@ public final class DatabaseConformanceSuite {
             }
         }
 
-        // ---- commit persists
         runTransactionWork(db, r);
 
+        // ---- commit persists
         db.beginTransaction();
         db.execute("INSERT INTO conf_tx (id) VALUES (1)");
         db.commitTransaction();

@@ -27,12 +27,14 @@ import com.codename1.ui.Display;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A plain unit test, with no `@CodenameOneTest`, of a class that keeps its data in memory. */
 public class InMemoryDatabaseWithoutTheAppTest {
     @Test
     public void itOpensAndEachIsItsOwn() throws Exception {
         JavaSEPort before = JavaSEPort.instance;
+        assertTrue(Database.isInMemorySupported());
         try (Database first = Database.openInMemory(); Database second = Database.openInMemory()) {
             first.execute("CREATE TABLE trail (title TEXT)");
             first.execute("INSERT INTO trail VALUES ('Ridge')");

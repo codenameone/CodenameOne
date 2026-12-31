@@ -23,7 +23,6 @@
 package com.codenameone.developerguide.snippets;
 
 import com.codename1.db.Database;
-import com.codename1.ui.Display;
 
 import java.io.IOException;
 import java.util.List;
@@ -49,7 +48,7 @@ public class DatabaseQuerySnippet {
 
     // tag::database-in-memory[]
     long countOnce() throws IOException {
-        try (Database db = Display.getInstance().openInMemoryDatabase()) {
+        try (Database db = Database.openInMemory()) {
             db.execute("CREATE TABLE visit (id INTEGER PRIMARY KEY)");
             db.execute("INSERT INTO visit DEFAULT VALUES");
             return db.query("SELECT COUNT(*) FROM visit", row -> row.getLong(0)).get(0);

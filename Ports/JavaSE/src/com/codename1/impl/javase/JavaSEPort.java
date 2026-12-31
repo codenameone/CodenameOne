@@ -22148,8 +22148,19 @@ public class JavaSEPort extends CodenameOneImplementation {
         return true;
     }
 
+    // DriverManager finds the driver by itself only when the system class loader has it, which is
+    // not the one the simulator runs the port in.
+    private static void loadDatabaseDriver() {
+        try {
+            Class.forName("org.sqlite.JDBC");
+        } catch (ClassNotFoundException ex) {
+            // getConnection() then fails and says that there is no driver
+        }
+    }
+
     @Override
     public Database openInMemoryDB() throws IOException {
+        loadDatabaseDriver();
         java.sql.Connection conn = null;
         try {
             SQLiteConfig plain = new SQLiteConfig();
@@ -22169,11 +22180,7 @@ public class JavaSEPort extends CodenameOneImplementation {
 
     @Override
     public Database openOrCreateDB(String databaseName, DatabaseConfig config) throws IOException {
-        try {
-            // Load the sqlite database Engine JDBC driver
-            Class.forName("org.sqlite.JDBC");
-        } catch (ClassNotFoundException ex) {
-        }
+        loadDatabaseDriver();
         java.sql.Connection conn = null;
         String openKey = null;
         try {

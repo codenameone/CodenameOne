@@ -305,7 +305,7 @@ work in a try-with-resources statement.
 
 ==== Databases in memory
 
-`Display.openInMemoryDatabase` opens a database that has no file and is gone when you close it. It
+`Database.openInMemory` opens a database that has no file and is gone when you close it. It
 suits a cache for one session, and tests, which can open one without starting the app:
 
 [source,java]
@@ -314,7 +314,7 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 ----
 
 Android, iOS, the native Windows and Linux builds, and the simulator have it.
-`Display.isInMemoryDatabaseSupported` tells you before you ask for one.
+`Database.isInMemorySupported` tells you before you ask for one.
 
 ==== A ready made database
 
