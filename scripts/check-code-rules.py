@@ -143,6 +143,26 @@ def classpath():
         return f.read().strip()
 
 
+def tool(name):
+    """java or javac of a JDK that can run the rules: JAVA_HOME is often the JDK 8 that builds the core."""
+    homes = [os.environ.get("JAVA17_HOME"), os.environ.get("JAVA_HOME")]
+    if os.path.exists("/usr/libexec/java_home"):
+        homes.append(subprocess.run(["/usr/libexec/java_home", "-v", "17"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    text=True, check=False).stdout.strip())
+    for home in homes:
+        try:
+            with open(os.path.join(home or "", "release"), encoding="utf-8") as f:
+                version = re.search(r'JAVA_VERSION="(\d+)', f.read())
+        except OSError:
+            continue
+        if version and int(version.group(1)) >= 11:
+            return os.path.join(home, "bin", name)
+    said = subprocess.run([name, "-version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False).stdout
+    if re.search(r'(?:version "|javac )1\.', said):
+        sys.exit("The rules need JDK 11 or newer: set JAVA17_HOME")
+    return name
+
+
 def rule_classes():
     """The rules that are Java classes, compiled once for each version of their sources."""
     source = os.path.join(HOME, "src", "cn1rules")
@@ -155,7 +175,7 @@ def rule_classes():
     if not os.path.isdir(out):
         with tempfile.TemporaryDirectory(dir=TARGET) as tmp:
             made = os.path.join(tmp, "classes")
-            subprocess.run(["javac", "--release", "11", "-encoding", "UTF-8", "-cp", classpath(), "-d", made] + files,
+            subprocess.run([tool("javac"), "--release", "11", "-encoding", "UTF-8", "-cp", classpath(), "-d", made] + files,
                            check=True)
             try:
                 os.rename(made, out)
@@ -173,14 +193,14 @@ def pmd(files, cache=None):
         report = os.path.join(tmp, "report.xml")
         with open(listing, "w", encoding="utf-8") as f:
             f.write("\n".join(files))
-        command = ["java", "-Xmx3g", "-Xss16m", "-cp", os.pathsep.join((rule_classes(), classpath())),
+        command = [tool("java"), "-Xmx3g", "-Xss16m", "-cp", os.pathsep.join((rule_classes(), classpath())),
                    "net.sourceforge.pmd.cli.PmdCli", "check",
                    "--file-list", listing, "-R", RULES, "-f", "xml", "-r", report,
                    "--suppress-marker", MARKER, "--no-progress", "--no-fail-on-violation",
                    "-t", os.environ.get("CN1_CODE_RULES_THREADS", "4")]
         command += ["--cache", cache] if cache else ["--no-cache"]
         done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
-        if not os.path.exists(report):
+        if not os.path.exists(report) or os.path.getsize(report) == 0:
             sys.exit("PMD wrote no report (status %d):\n%s" % (done.returncode, done.stdout[-4000:]))
         with open(report, encoding="utf-8") as f:
             data = ElementTree.parse(f).getroot()

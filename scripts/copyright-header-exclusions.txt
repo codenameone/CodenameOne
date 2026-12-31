@@ -663,3 +663,9 @@ vm/ByteCodeTranslator/src/rpmalloc.c | rpmalloc (Mattias Jansson), public domain
 vm/ByteCodeTranslator/src/rpmalloc.h | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header
 vm/ByteCodeTranslator/src/malloc.c | rpmalloc (Mattias Jansson), public domain / MIT, keeps its upstream header
 Ports/Android/CompatLibs/src/android/support/v4/content/FileProvider.java | Android support library (The Android Open Source Project), Apache 2.0, keeps its upstream header
+CodenameOne/src/com/codename1/ui/layouts/mig/Grid.java | MiG Layout source (Mikael Grev, BSD) retaining its original notice
+CodenameOne/src/com/codename1/util/AbstractStringBuilder.java | Apache Harmony class library source retaining its original Apache-2.0 notice
+Ports/CLDC11/src/java/io/StringReader.java | Apache Harmony class library source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/io/ByteArrayInputStream.java | Apache Harmony class library source retaining its original Apache-2.0 notice
+vm/JavaAPI/src/java/io/StringReader.java | Apache Harmony class library source retaining its original Apache-2.0 notice
+Ports/JavaSE/src/com/codename1/impl/javase/cef/RequestHandler.java | Derived from the Chromium Embedded Framework (java-cef) request handler sample, retaining its original BSD-style notice

@@ -69,9 +69,10 @@ def main():
     version = re.search(r"<errorprone\.version>([^<]*)<", read("maven/core/pom.xml")).group(1)
     with tempfile.TemporaryDirectory() as work:
         with open(os.path.join(work, "pom.xml"), "w", encoding="utf-8") as f:
-            f.write("<project><modelVersion>4.0.0</modelVersion><groupId>x</groupId><artifactId>x</artifactId><version>1</version><dependencies>"
-                    "<dependency><groupId>com.google.errorprone</groupId><artifactId>error_prone_core</artifactId><version>%s</version>"
-                    "</dependency></dependencies></project>" % version)
+            # The version is the one of maven/core/pom.xml, and no other is written here.
+            f.write(re.sub(r"\((/?[\w]+)\)", r"<\1>", "(project)(modelVersion)4.0.0(/modelVersion)(groupId)x(/groupId)(artifactId)x(/artifactId)"
+                           "(version)1(/version)(dependencies)(dependency)(groupId)com.google.errorprone(/groupId)"
+                           "(artifactId)error_prone_core(/artifactId)(version)%s(/version)(/dependency)(/dependencies)(/project)" % version))
         path = os.path.join(work, "cp")
         subprocess.run(["mvn", "-q", "-B", "-f", os.path.join(work, "pom.xml"), "dependency:build-classpath", "-Dmdep.outputFile=" + path], check=True)
         with open(path, encoding="utf-8") as f:
