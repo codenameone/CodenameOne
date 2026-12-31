@@ -107,7 +107,7 @@ import java.util.prefs.PreferencesFactory;
 ///                  the next opens. `next()` must not block: show a modal
 ///                  dialog with `callSerially`. A step that throws is reported
 ///                  as `tour-step-<n>.error.txt` and skipped; the names, in order,
-///                  go to `<dir>/_tour.txt` when the tour ends. A tour's run also
+///                  go to `<dir>/_tour.txt`, with a last line `*` once the tour ends. A tour's run also
 ///                  waits for the start screen and each form to stop changing,
 ///                  and leaves hidden components out of its models.
 ///
@@ -188,6 +188,10 @@ public class DumpForm {
                 case "--dark":   dark = true; break;
                 case "--platform": platform = args[++i]; break;
                 case "--tour":   tour = args[++i]; break;
+                // UiShots: the names of its flows' shots, which processes of their own write here
+                case "--taken":
+                    for (String n : args[++i].split("/")) SHOT.add(n.toLowerCase(java.util.Locale.ROOT));
+                    break;
                 default:
                     if (args[i].startsWith("--")) { usage(); return; }
                     mainClass = args[i];
@@ -343,7 +347,8 @@ public class DumpForm {
     /// Walks a `--tour` class: each step puts a screen up, which is captured once its paint holds
     /// still. A step that throws is written as `tour-step-<n>.error.txt` and the tour goes on; one
     /// that gets stuck is ended by the watchdog under the same name. The names of the screens, in
-    /// tour order, go to `_tour.txt` when the tour ends, for UiShots' contact sheets.
+    /// tour order, go to `_tour.txt` as they are reached, for UiShots' contact sheets, and
+    /// a last line `*` once the tour ends: the watchdog can end the process before that.
     private static void runTour(String cls, Path dir, int fw, int fh) throws Exception {
         working("_tour", 0);
         final Object[] made = new Object[1];
@@ -426,12 +431,13 @@ public class DumpForm {
                 continue;
             }
             order.append(n).append('\n');
+            write(dir.resolve("_tour.txt"), order.toString());
             working(n, 0);
             settle();
             settleStill();
             shoot(dir, n, fw, fh, "");
         }
-        write(dir.resolve("_tour.txt"), order.toString());
+        write(dir.resolve("_tour.txt"), order.append("*\n").toString());
     }
 
     /// On a tour's run: waits until two paints in a row are the same, so a shot never catches a
@@ -1006,8 +1012,8 @@ public class DumpForm {
     }
 
     /// The names captured so far, each a file name, so no screen replaces another's -- in lower
-    /// case, as a file system can take `cart` for `Cart`. This process's alone: UiShots checks the
-    /// names of the flows it runs (sameShot) before it starts any of them.
+    /// case, as a file system can take `cart` for `Cart`. This process's and those `--taken`:
+    /// UiShots runs each flow in a process of its own, having checked their names (sameShot).
     private static final java.util.Set<String> SHOT = new java.util.HashSet<>();
 
     /// What the `.error.txt` of each screen that could not be captured says, by its name in lower

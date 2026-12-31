@@ -149,6 +149,13 @@ public class UiShots {
             System.err.println("UiShots: " + taken);
             System.exit(2);
         }
+        Map<String, Path> flowShots = new LinkedHashMap<>();
+        for (Path flow : flows) {
+            for (String l : steps(flow)) {
+                String[] step = parts(l);
+                if (step[0].equals("shot")) flowShots.put(flowShot(flow, step[1]), flow);
+            }
+        }
         System.out.println("UiShots: " + (forms.size() + 1) + " screens (start form + " + forms.size() + " Form classes)"
                 + (flows.isEmpty() ? "" : " and " + flows.size() + " flows"));
 
@@ -213,7 +220,10 @@ public class UiShots {
                     work.add(() -> { launch(fc, outDir.resolve(name + ".log")); return null; });
                 }
                 // The tour runs once per size and mode, after the forms; a flow's process has no use for it.
-                if (tour != null) { cmd.add("--tour"); cmd.add(tour); }
+                if (tour != null) {
+                    cmd.addAll(List.of("--tour", tour));
+                    if (!flowShots.isEmpty()) cmd.addAll(List.of("--taken", String.join("/", flowShots.keySet())));
+                }
                 if (!uiidsAsked) { cmd.add("--uiids-out"); cmd.add(uiids.toString()); uiidsAsked = true; }
                 List<String> every = forms;
                 work.add(() -> {
@@ -255,24 +265,22 @@ public class UiShots {
         Set<String> toured = new LinkedHashSet<>();
         screens.add("_start");
         for (String f : forms) screens.add(screenName(f, forms));
-        for (Path flow : flows) {
-            for (String l : steps(flow)) {
-                String[] step = parts(l);
-                if (step[0].equals("shot") && !step[1].isEmpty()) screens.add(flowShot(flow, step[1]));
-            }
-        }
+        screens.addAll(flowShots.keySet());
         TreeSet<String> skipped = new TreeSet<>();
         for (String n : notShown) skipped.add(hiddenName(n, forms, notShown) + " " + NOT_SHOWN);
         if (tour != null) {
-            // the tour's screens, in its order, from every run that listed them; a run that did not
-            // get to the end of the tour has no list
+            // the tour's screens, in its order, from every run that listed them; the list of a run
+            // that did not get to the end of the tour has no "*" after them
             for (var size : sizes.keySet()) for (String mode : modes) {
                 Path order = outDir.resolve(size + "-" + mode).resolve("_tour.txt");
+                boolean ended = false;
                 if (Files.exists(order)) {
-                    for (String l : Files.readAllLines(order)) if (!l.isBlank()) toured.add(l.trim());
-                } else {
-                    skipped.add("_tour (" + size + "/" + mode + ")");
+                    for (String l : Files.readAllLines(order)) {
+                        if (l.equals("*")) ended = true;
+                        else if (!l.isBlank()) toured.add(l.trim());
+                    }
                 }
+                if (!ended) skipped.add("_tour (" + size + "/" + mode + ")");
             }
             for (String s : toured) if (!screens.contains(s)) screens.add(s);
             for (var size : sizes.keySet()) for (String mode : modes) {
@@ -292,7 +300,7 @@ public class UiShots {
                 if (!Files.exists(d.resolve(s + ".png")) || Files.exists(d.resolve(s + ".error.txt"))) skipped.add(s);
             }
         }
-        screenList(outDir, sizes.keySet(), modes, forms, flows, tour, toured, screens, notShown);
+        screenList(outDir, sizes.keySet(), modes, forms, flowShots, tour, toured, screens, notShown);
         if (!lint) {
             // A failed tour step is skipped but is no screen.
             long captured = screens.stream().filter(s -> !skipped.contains(s)).count();
@@ -451,14 +459,12 @@ public class UiShots {
     }
 
     /// `screens.tsv`: every screen, and why one has no picture, for the tools that read a capture.
-    static void screenList(Path outDir, Iterable<String> sizes, String[] modes, List<String> forms, List<Path> flows,
+    static void screenList(Path outDir, Iterable<String> sizes, String[] modes, List<String> forms, Map<String, Path> flowShots,
             String tour, Set<String> toured, List<String> screens, TreeSet<String> notShown) throws IOException {
         Map<String, String> source = new HashMap<>();
         source.put("_start", "start\t-");
         for (String f : forms) source.put(screenName(f, forms), "form\t" + f);
-        for (Path f : flows) {
-            for (String s : screens) if (s.startsWith(baseName(f) + ".")) source.put(s, "flow\t" + f.getFileName());
-        }
+        flowShots.forEach((s, f) -> source.put(s, "flow\t" + f.getFileName()));
         for (String s : toured) source.putIfAbsent(s, "tour\t" + tour);
         StringBuilder b = new StringBuilder();
         for (String s : screens) {
