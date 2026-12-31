@@ -83,8 +83,11 @@ NOT_IN = {
     "UnboundedRecursion": re.compile(r"^scripts/(common|initializr|reel/tools|bastion/e2e)/|^maven/(build-engine"
                                      r"|cil-translator|(lottie|svg)-transcoder|python-transpiler)/"
                                      r"|^vm/(ByteCodeTranslator|JavaCompiler)/"),
-    # A test waits for its own callbacks before it looks.
-    "LateCallback": re.compile(r"/tests?/|^(Samples|vm/tests|vm/benchmarks)/|^scripts/hellocodenameone/"),
+    # A test waits for its own callbacks before it looks. The two files are printed in the guide, where a
+    # comment for this rule would be read: RideCard starts nothing while it is busy, and the
+    # WebRTC example makes one call.
+    "LateCallback": re.compile(r"/tests?/|^(Samples|vm/tests|vm/benchmarks)/|^scripts/hellocodenameone/"
+                               r"|/wayline/rider/RideCard\.java$|/snippets/WebRtcSnippets\.java$"),
     # Reads what the build of the same application wrote, or runs on a developer's machine on
     # that developer's files.
     "InputSizedArray": re.compile(r"/tests?/|^(Samples|vm/ByteCodeTranslator|vm/tests)/|^maven/(cn1-debug-proxy|cil-translator"

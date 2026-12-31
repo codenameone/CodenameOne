@@ -59,7 +59,7 @@ public class WebRtcSnippets {
                     .addIceServer(IceServer.stun("stun:stun.example.com:3478"))
                     .addIceServer(new IceServer(new String[] {"turn:turn.example.com:3478"},
                             "username", "credential"));
-            pc = WebRtc.createPeerConnection(config, new PeerConnection.Listener() { // NOPMD LateCallback - the example makes one call
+            pc = WebRtc.createPeerConnection(config, new PeerConnection.Listener() {
                 public void iceCandidate(PeerConnection connection, IceCandidate candidate) {
                     signalling.send(candidate);
                 }
@@ -72,7 +72,7 @@ public class WebRtcSnippets {
 
                 public void remoteTrack(PeerConnection connection, MediaTrack track) {
                     if (track.isVideo()) {
-                        remoteView = new VideoView(track, false); // NOPMD LateCallback - the example makes one call
+                        remoteView = new VideoView(track, false);
                         form.add(BorderLayout.CENTER, remoteView);
                         form.revalidate();
                     }
