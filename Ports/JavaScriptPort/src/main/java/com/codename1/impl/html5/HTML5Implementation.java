@@ -3376,15 +3376,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (touchDecision.shouldCancelMouseTracking()) {
                     debugLog("[touchStart] mouseIsDown");
                     pointerState.setMouseDown(false);
-                    pointerState.setTouchDown(false);
                 }
-                // Cancelled while this handler was suspended above: the touchcancel handler has
-                // already ended the touch, and setting touchDown again would leave it stuck.
                 if (press != null && press.cancelled) {
                     completePressInFlight(press);
                     return;
                 }
-                pointerState.setTouchDown(true);
+                // touchDown is not set again here. The touchend of a quick tap has run while this
+                // handler was suspended above, and nothing would clear it: the next tap would be
+                // taken for a second finger, and every other tap was lost.
                 
                 
                 pointerState.setTouches(x, y);
@@ -3395,12 +3394,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
                 if (touchDecision.shouldFirePointerPressed()) {
                     installBacksideHooksInUserInteraction();
-                    applyTouchMetadata();
                     dispatchPress(sessionAtPress, press, new Runnable() {
 
                         @Override
                         public void run() {
                             try {
+                                // Right before the press, or a mouse that moves meanwhile gives it its own.
+                                applyTouchMetadata();
                                 // Cancelled after it was queued: the finger is gone and no
                                 // release will follow, so the press is dropped too.
                                 if (press == null || !press.cancelled) {
