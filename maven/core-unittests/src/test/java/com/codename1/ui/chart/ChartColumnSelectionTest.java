@@ -248,7 +248,9 @@ public class ChartColumnSelectionTest extends UITestBase {
         NumberAxis huge = new NumberAxis(Axis.LEFT);
         huge.setRange(0.0, Double.MAX_VALUE).setDataBounds(0, 1);
         huge.setTickStep(Math.nextUp(Double.MAX_VALUE / 2));
-        for (double tick : huge.ticks(3)) {
+        double[] hugeTicks = huge.ticks(3);
+        assertTrue(hugeTicks.length > 1, "an axis up to the largest number has its numbers");
+        for (double tick : hugeTicks) {
             assertTrue(tick <= Double.MAX_VALUE);
         }
         axis.setVisibleRange(4, 5);
