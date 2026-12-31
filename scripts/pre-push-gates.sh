@@ -326,7 +326,10 @@ if selected blog-prose; then
     # deps for Linux; locally only the npm half applies (scripts/node_modules
     # is gitignored).
     stands_for blog-prose.yml gate "Install Playwright browsers"
-    if [ "$VALIDATE" = 0 ] && [ ! -d scripts/node_modules/playwright ]; then
+    if [ "$VALIDATE" = 0 ] && ! node -e '
+        const has = require("./scripts/node_modules/playwright/package.json").version;
+        const locked = require("./scripts/package-lock.json").packages["node_modules/playwright"].version;
+        process.exit(has === locked ? 0 : 1)' 2>/dev/null; then # missing, or not the version CI installs
       note "installing Playwright into scripts/node_modules"
       (cd scripts && npm ci && npx playwright install chromium firefox) || FAILED+=("installing Playwright")
     fi
