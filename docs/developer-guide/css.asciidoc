@@ -136,7 +136,7 @@ What the user did last decides whether the focus shows:
 
 That's called pure touch, and it's the default on every platform. A phone shows no leftover focus after a tap, and the same app shows the focus when it's used with a mouse or a keyboard. Two cases always show it: a text component while it's being edited, and a device without a touch screen, such as a TV.
 
-The pressed style comes before the selected one, so a button that has it shows that while it's held down. So does a hover style while the mouse is over the component.
+The pressed style comes before the selected one, so a button that has it shows that while it's held down. A hover style does the same while the mouse is over the component.
 
 NOTE: The simulator is operated with a mouse, but with the skin of a phone or a tablet a click stands for a touch.
 
