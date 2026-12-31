@@ -118,22 +118,27 @@ include::../demos/common/src/main/css/guide-snippets-theme.css[tag=css-focus-sel
 
 Keep the width of the border, the padding and the margin the same in both rules, or the layout moves when the focus does. A UIID without a `.selected` rule looks the same with and without the focus.
 
-When the selected style shows depends on the focus mode:
+What the user did last decides whether the focus shows:
 
-[cols="1,2,2"]
+[cols="1,2"]
 |===
-|Mode |Where |When the focused component is painted with its selected style
+|The user |The focused component is painted with its selected style
 
-|Persistent focus
-|Desktop and Android. It's the default
-|As long as the component has the focus. That includes the time after a click or a tap, because Enter then triggers the component that was pressed last
+|Touches the screen with a finger or a pen
+|During the touch itself, and only the component under it
 
-|Pure touch
-|Touch interfaces such as iOS
-|During the touch itself. When the user presses a key, such as Tab or an arrow, the selected style appears on the focused component. The next touch hides it again
+|Clicks with a mouse
+|From then on, because Enter triggers the component that was clicked last
+
+|Presses a key, such as Tab or an arrow
+|From then on, until the next touch
 |===
 
-The theme constant `pureTouchBool` turns on pure touch mode. `Display.isPureTouch()` returns the current mode, and `Display.shouldRenderSelection(Component)` tells a custom component whether to paint its focus now.
+That's called pure touch, and it's the default on every platform. A phone shows no leftover focus after a tap, and the same app shows the focus when it's used with a mouse or a keyboard. Two cases always show it: a text component while it's being edited, and a device without a touch screen, such as a TV.
+
+NOTE: The simulator is operated with a mouse, but with the skin of a phone or a tablet a click stands for a touch.
+
+To show the focus after a touch as well, set the theme constant `pureTouchBool` to `false` or call `Display.setPureTouch(false)`. A custom component can ask `Display.shouldRenderSelection(Component)` whether to paint its focus now.
 
 NOTE: "Selected" here means "has the focus," not "switched on." A toggle button that's switched on and doesn't have the focus is painted with its *pressed* style.
 

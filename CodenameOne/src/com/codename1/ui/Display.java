@@ -258,18 +258,18 @@ public final class Display extends CN1Constants {
     /// stack traces of callSerially() calls to be stored, and logged if the
     /// Runnable throws an exception.
     private boolean enableAsyncStackTraces;
-    /// Whether focus is hidden while the user is touching the screen. There are two modes:
+    /// Whether a touch hides the focus. It does by default, on every platform. The focus is the
+    /// selected style of the component, `UIID.selected` in CSS, and what the user did last decides
+    /// whether it shows:
     ///
-    /// - Off, the default, for a desktop and Android: the focused component is painted with its
-    ///   selected style for as long as it has the focus, also after a click or a tap, since
-    ///   Enter then triggers the component that was pressed last.
-    /// - On, for a pure touch interface such as iOS: the selected style shows only during the touch
-    ///   itself. The first key press turns it on for the focused component, and the next touch
-    ///   hides it again.
+    /// - A finger or a pen: only during the touch itself, on the component under it.
+    /// - A mouse click: it stays, since Enter then triggers the component that was clicked.
+    /// - A key, such as Tab or an arrow: it stays.
     ///
-    /// The theme constant `pureTouchBool` sets this. The look of the focus is the selected style
-    /// of the component, `UIID.selected` in CSS. See `Component#getStyle()`.
-    private boolean pureTouch;
+    /// A text component that is being edited shows it either way, and so does a device without a
+    /// touch screen, such as a TV. With this off the focus always shows. The theme constant
+    /// `pureTouchBool` sets it.
+    private boolean pureTouch = true;
     private Graphics codenameOneGraphics;
     /// Indicates whether this is a touch device
     private boolean touchScreen;
@@ -383,7 +383,8 @@ public final class Display extends CN1Constants {
     private long nextKeyRepeatEvent;
     private long longKeyPressTime;
     private int longPressInterval = 500;
-    private boolean lastInteractionWasKeypad;
+    /// Whether the user last pressed a key or a mouse button, rather than touching the screen.
+    private boolean focusShown;
     private boolean processingSerialCalls;
     private int PATHLENGTH;
 
@@ -3097,8 +3098,6 @@ public final class Display extends CN1Constants {
             return;
         }
 
-        lastInteractionWasKeypad = lastInteractionWasKeypad || (keyCode != MenuBar.leftSK && keyCode != MenuBar.clearSK && keyCode != MenuBar.backSK);
-
         // this solves a Sony Ericsson bug where on slider open/close someone "brilliant" chose
         // to send a keyPress with a -43/-44 keycode... Without ever sending a key release!
         boolean armed = (keyCode >= 0 || getGameAction(keyCode) > 0) || keyCode == impl.getClearKeyCode();
@@ -3385,7 +3384,6 @@ public final class Display extends CN1Constants {
             // saw. Same rule as the key path.
             return;
         }
-        lastInteractionWasKeypad = false;
         chargeLongPress(windowId, x[0], y[0]);
         // Still tracked globally: this is "where the pointer last was", which
         // getCurrentPointerEvent reports and which is not per window.
@@ -4047,8 +4045,11 @@ public final class Display extends CN1Constants {
                     // focus moves mid-hold the repeats landed in the new window while
                     // the key-up still went to the old one: the new window entered its
                     // pressed state and no release was ever coming for it.
-                    Container pressTarget = rememberKeyPress(inputEventStackTmp[offset], f);
-                    pressTarget.keyPressed(inputEventStackTmp[offset]);
+                    int pressedKey = inputEventStackTmp[offset];
+                    focusShown = focusShown || pressedKey != MenuBar.leftSK && pressedKey != MenuBar.clearSK
+                            && pressedKey != MenuBar.backSK;
+                    Container pressTarget = rememberKeyPress(pressedKey, f);
+                    pressTarget.keyPressed(pressedKey);
                     offset++;
                     break;
                 case KEY_RELEASED:
@@ -4082,6 +4083,7 @@ public final class Display extends CN1Constants {
                     }
                     setDragOccured(windowId, false);
                     resetDragHistory(windowId);
+                    focusShown = isMousePress();
                     xArray1[0] = inputEventStackTmp[offset];
                     offset++;
                     yArray1[0] = inputEventStackTmp[offset];
@@ -4106,6 +4108,7 @@ public final class Display extends CN1Constants {
                     }
                     setDragOccured(windowId, false);
                     resetDragHistory(windowId);
+                    focusShown = isMousePress();
                     int[] array1 = readArrayStackArgument(inputEventStackTmp, offset);
                     offset += array1.length + 1;
                     int[] array2 = readArrayStackArgument(inputEventStackTmp, offset);
@@ -5290,26 +5293,36 @@ public final class Display extends CN1Constants {
         this.allowMinimizing = allowMinimizing;
     }
 
+    /// Whether the press that is being handled came from a mouse, by the type that arrived with
+    /// it. The simulator is operated with a mouse, but one that shows a phone stands for a finger.
+    private boolean isMousePress() {
+        return impl.getPointerType() == PointerEvent.TYPE_MOUSE && (!impl.isSimulator() || impl.isDesktop());
+    }
+
+    /// Whether the focus is hidden now, except under a touch. Without a touch screen the focus is
+    /// the only thing that shows where one is. Apple TV reports touches, but only of its remote.
+    private boolean hidesFocus() {
+        return pureTouch && !focusShown && touchScreen && !impl.isTV();
+    }
+
     /// The keyboard brought the focus to where it is by a way of the platform's own, with no key
     /// pressed here: Tab from around a web application, for one.
     void focusedByKeyboard() {
-        lastInteractionWasKeypad = true;
+        focusShown = true;
     }
 
-    /// This is an internal state flag relevant only for pureTouch mode (otherwise it
-    /// will always be true). A pureTouch mode is stopped if a user switches to using
-    /// the trackball/navigation pad and this flag essentially toggles between those two modes.
+    /// Whether a component that has the focus is painted with its selected style now. A touch
+    /// hides the focus, a mouse click or a key press shows it. See `#setPureTouch(boolean)`.
     ///
     /// #### Returns
     ///
     /// the shouldRenderSelection
     public boolean shouldRenderSelection() {
-        return !pureTouch || anySelectionPressed() || lastInteractionWasKeypad;
+        return !hidesFocus() || anySelectionPressed();
     }
 
-    /// This is an internal state flag relevant only for pureTouch mode (otherwise it
-    /// will always be true). A pureTouch mode is stopped if a user switches to using
-    /// the trackball/navigation pad and this flag essentially toggles between those two modes.
+    /// Whether a component that has the focus is painted with its selected style now. A touch
+    /// hides the focus, a mouse click or a key press shows it. See `#setPureTouch(boolean)`.
     ///
     /// #### Parameters
     ///
@@ -5348,21 +5361,21 @@ public final class Display extends CN1Constants {
         boolean pressed = top == null
                 ? mainSurfacePressIsOver(c)
                 : top.asContainer().showsSelectionFor(c);
-        return !pureTouch || lastInteractionWasKeypad || pressed
+        return !hidesFocus() || pressed
                 || c.shouldRenderComponentSelection();
     }
 
-    /// Whether focus is hidden while the user is touching the screen. There are two modes:
+    /// Whether a touch hides the focus. It does by default, on every platform. The focus is the
+    /// selected style of the component, `UIID.selected` in CSS, and what the user did last decides
+    /// whether it shows:
     ///
-    /// - Off, the default, for a desktop and Android: the focused component is painted with its
-    ///   selected style for as long as it has the focus, also after a click or a tap, since
-    ///   Enter then triggers the component that was pressed last.
-    /// - On, for a pure touch interface such as iOS: the selected style shows only during the touch
-    ///   itself. The first key press turns it on for the focused component, and the next touch
-    ///   hides it again.
+    /// - A finger or a pen: only during the touch itself, on the component under it.
+    /// - A mouse click: it stays, since Enter then triggers the component that was clicked.
+    /// - A key, such as Tab or an arrow: it stays.
     ///
-    /// The theme constant `pureTouchBool` sets this. The look of the focus is the selected style
-    /// of the component, `UIID.selected` in CSS. See `Component#getStyle()`.
+    /// A text component that is being edited shows it either way, and so does a device without a
+    /// touch screen, such as a TV. With this off the focus always shows. The theme constant
+    /// `pureTouchBool` sets it.
     ///
     /// #### Returns
     ///
@@ -5371,17 +5384,17 @@ public final class Display extends CN1Constants {
         return pureTouch;
     }
 
-    /// Whether focus is hidden while the user is touching the screen. There are two modes:
+    /// Whether a touch hides the focus. It does by default, on every platform. The focus is the
+    /// selected style of the component, `UIID.selected` in CSS, and what the user did last decides
+    /// whether it shows:
     ///
-    /// - Off, the default, for a desktop and Android: the focused component is painted with its
-    ///   selected style for as long as it has the focus, also after a click or a tap, since
-    ///   Enter then triggers the component that was pressed last.
-    /// - On, for a pure touch interface such as iOS: the selected style shows only during the touch
-    ///   itself. The first key press turns it on for the focused component, and the next touch
-    ///   hides it again.
+    /// - A finger or a pen: only during the touch itself, on the component under it.
+    /// - A mouse click: it stays, since Enter then triggers the component that was clicked.
+    /// - A key, such as Tab or an arrow: it stays.
     ///
-    /// The theme constant `pureTouchBool` sets this. The look of the focus is the selected style
-    /// of the component, `UIID.selected` in CSS. See `Component#getStyle()`.
+    /// A text component that is being edited shows it either way, and so does a device without a
+    /// touch screen, such as a TV. With this off the focus always shows. The theme constant
+    /// `pureTouchBool` sets it.
     ///
     /// #### Parameters
     ///
