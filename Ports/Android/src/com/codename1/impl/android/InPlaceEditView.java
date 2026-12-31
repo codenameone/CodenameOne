@@ -1661,7 +1661,9 @@ public class InPlaceEditView extends FrameLayout{
         synchronized (editingLock) {
             editStarting = false;
         }
-        heldKeys.clear();
+        if (!heldKeysOutliveEdit) {
+            heldKeys.clear();
+        }
         rolledOverKeys.clear();
     }
 
@@ -1688,6 +1690,45 @@ public class InPlaceEditView extends FrameLayout{
     /// The oldest key held, removed, or null.
     static KeyEvent takeHeldKey() {
         return heldKeys.isEmpty() ? null : heldKeys.remove(0);
+    }
+
+    // One of the held keys closed the editor they were being typed into, and the ones behind it
+    // are kept for Codename One. UI thread only, like heldKeys.
+    private static boolean heldKeysOutliveEdit;
+
+    /// Hands Codename One the keys that were typed behind the one that closed the editor, now
+    /// that the edit is over. An edit that began meanwhile types them itself. Runs on the
+    /// UI thread.
+    private static void replayKeysBehindClosedEdit(View view) {
+        if (!heldKeysOutliveEdit) {
+            return;
+        }
+        heldKeysOutliveEdit = false;
+        if (isEditing() || isEditStarting()) {
+            return;
+        }
+        // A copy: a key that may open an editor makes the view hold those after it again.
+        ArrayList<KeyEvent> keys = new ArrayList<KeyEvent>(heldKeys);
+        heldKeys.clear();
+        for (int i = 0; i < keys.size(); i++) {
+            view.dispatchKeyEvent(keys.get(i));
+        }
+    }
+
+    /// Drops the releases whose press is not among the held keys: the press went to the editor
+    /// that closed, and an Enter released alone would open the field again.
+    private static void dropReleasesOfTypedKeys() {
+        ArrayList<Integer> down = new ArrayList<Integer>();
+        for (int i = 0; i < heldKeys.size(); i++) {
+            KeyEvent key = heldKeys.get(i);
+            Integer code = Integer.valueOf(key.getKeyCode());
+            if (key.getAction() == KeyEvent.ACTION_DOWN) {
+                down.add(code);
+            } else if (key.getAction() == KeyEvent.ACTION_UP && !down.remove(code)) {
+                heldKeys.remove(i);
+                i--;
+            }
+        }
     }
 
     static void holdRolledOverKey(int code) {
@@ -1734,8 +1775,13 @@ public class InPlaceEditView extends FrameLayout{
                 }
             }
         }
-        for (int i = 0; i < heldKeys.size(); i++) {
-            edit.dispatchKeyEvent(heldKeys.get(i));
+        // An Enter or Escape among them closes the editor, which then has no field to type into
+        while (mEditText == edit && !heldKeys.isEmpty()) {
+            edit.dispatchKeyEvent(takeHeldKey());
+        }
+        if (mEditText != edit) {
+            dropReleasesOfTypedKeys();
+            heldKeysOutliveEdit = !heldKeys.isEmpty();
         }
     }
 
@@ -2373,6 +2419,14 @@ public class InPlaceEditView extends FrameLayout{
                 synchronized (editingLock) {
                     mIsEditing = false;
                 }
+                impl.getActivity().runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (impl.myView != null) {
+                            replayKeysBehindClosedEdit(impl.myView.getAndroidView());
+                        }
+                    }
+                });
 
                 // If anyone attempted to call edit() while we were still editing,
                 // the last such attempt will have been added to the afterClose handler

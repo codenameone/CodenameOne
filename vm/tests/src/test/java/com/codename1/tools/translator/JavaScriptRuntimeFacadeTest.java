@@ -798,9 +798,24 @@ class JavaScriptRuntimeFacadeTest {
         assertEquals((int) 'U', release.invoke(pressed, 85, 0));
         assertEquals(Boolean.FALSE, down.invoke(pressed, 85));
 
+        // a key whose press opened an edit was typed into the field as the edit's first
+        // character: its release is no late key, and typed the letter a second time
+        Method forget = pressedType.getDeclaredMethod("forgetCode", int.class);
+        forget.setAccessible(true);
+        press.invoke(pressed, 65, (int) 'a');
+        press.invoke(pressed, 66, (int) 'b');
+        assertEquals(Boolean.TRUE, forget.invoke(pressed, (int) 'a'));
+        assertEquals(Boolean.FALSE, down.invoke(pressed, 65));
+        assertEquals(Boolean.TRUE, down.invoke(pressed, 66), "another key held stays a late key");
+        assertEquals(Boolean.FALSE, forget.invoke(pressed, (int) 'a'), "a key that is up already is not there");
+        release.invoke(pressed, 66, 0);
+
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         assertTrue(html5.contains("if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {"),
                 "a session drops only the releases of keys it saw go down");
+        int starts = html5.indexOf("boolean valid = isEditingInitiatingCharacter(initiatingKeycode);");
+        assertTrue(html5.indexOf("keysPressedOutsideText.forgetCode(initiatingKeycode);", starts) > starts,
+                "the character an edit starts with is not inserted again on its release");
         assertTrue(html5.contains("public boolean isNativeKeyRepeat() {\n        return true;"),
                 "the browser repeats a held key itself, so the framework must not repeat it again");
         int declared = html5.indexOf("private static native int keyPoint(");
@@ -852,20 +867,18 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(html5.contains("if (!isPlainFamilyName(family))"), "a name goes into the CSS only as plain text");
     }
 
-    // The bold cell of a spreadsheet drew in the regular weight in a browser. Bold is derived
-    // from the regular face and keeps its name, and the weight of a named native face was
-    // answered before the style was looked at. Bold wins now unless the face is heavier.
+    // The iOS theme flags fonts bold that name native:MainRegular. A named native face is drawn in
+    // its own weight, as on iOS: honouring the flag turned titles, tabs and lists bold in every
+    // web application that uses the theme.
     @Test
-    void aFaceDerivedBoldIsDrawnBold() throws Exception {
+    void aNativeFaceIsDrawnInItsOwnWeight() throws Exception {
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         int weight = html5.indexOf("private String fontWeight() {");
-        int face = html5.indexOf("private String faceWeight() {");
-        assertTrue(weight > 0 && face > weight, "the weight asks the face, then the style");
-        String body = html5.substring(weight, face);
-        assertTrue(body.contains("(style & Font.STYLE_BOLD) != 0"), "a bold style is looked at first");
-        assertTrue(body.contains("return \"bold\";"), "and drawn bold");
-        assertFalse(html5.substring(face, html5.indexOf("public String getCSS()", face)).contains("STYLE_BOLD"),
-                "the face's own weight no longer decides alone");
+        assertTrue(weight > 0, "the weight has a method of its own");
+        String body = html5.substring(weight, html5.indexOf("public String getCSS()", weight));
+        int bold = body.indexOf("(style & Font.STYLE_BOLD) != 0");
+        assertTrue(bold > body.indexOf("\"native-MainRegular\".equals(fontName)")
+                && bold > body.lastIndexOf(".equals(fontName)"), "the style is asked after every named face");
     }
 
     // A picked file reached the app as cn1capture-0-Budget.csv, the name an app shows as the

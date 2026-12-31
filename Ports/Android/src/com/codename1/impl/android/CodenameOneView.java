@@ -516,6 +516,10 @@ public class CodenameOneView {
             if (pressed == AndroidImplementation.DROID_IMPL_KEY_BACK) {
                 PredictiveBackBridge.keyEventBackFinished();
             }
+            if (pressed == AndroidImplementation.DROID_IMPL_KEY_FIRE) {
+                // directional keys are dropped while it is held
+                fireKeyDown = false;
+            }
             Display.getInstance().keyReleased(pressed);
         }
         return pressed;

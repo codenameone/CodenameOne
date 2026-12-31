@@ -482,7 +482,11 @@ JAVA_LONG com_codename1_impl_mac_MacNative_macTextInputSelection___R_long(CODENA
     if ([NSThread isMainThread]) {
         read();
     } else {
+        // Marked inactive for the wait, as CN1MacTray.m does, so a collection does not wait for
+        // this thread. The block touches only C locals, never a Java object.
+        CN1_YIELD_THREAD;
         dispatch_sync(dispatch_get_main_queue(), read);
+        CN1_RESUME_THREAD;
     }
     return result;
 }

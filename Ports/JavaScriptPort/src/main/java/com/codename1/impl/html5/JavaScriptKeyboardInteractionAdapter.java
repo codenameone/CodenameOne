@@ -187,6 +187,17 @@ public final class JavaScriptKeyboardInteractionAdapter {
             return false;
         }
 
+        /// Forgets a key that is down with `code`. Answers whether there was one.
+        boolean forgetCode(int code) {
+            for (int i = count - 1; i >= 0; i--) {
+                if (codes[i] == code) {
+                    released(keyCodes[i], 0);
+                    return true;
+                }
+            }
+            return false;
+        }
+
         /// The code `keyCode` went down with, forgotten now that it is up, or `code` when
         /// its press was never seen.
         int released(int keyCode, int code) {
