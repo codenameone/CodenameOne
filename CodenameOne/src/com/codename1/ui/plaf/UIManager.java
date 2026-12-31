@@ -2869,7 +2869,7 @@ public class UIManager {
                     } finally {
                         accessible = a;
                     }
-                } catch (Exception ex) {
+                } catch (IOException | RuntimeException ex) {
                     System.err.println("Failed to load overlay theme file specified by @overlayThemes theme constant: " + th);
                     Log.e(ex);
                 }

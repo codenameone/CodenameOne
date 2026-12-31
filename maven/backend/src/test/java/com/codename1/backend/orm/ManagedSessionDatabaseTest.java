@@ -44,7 +44,7 @@ class ManagedSessionDatabaseTest {
         public String table() { return "required_cycle"; }
         public Attribute[] attributes() { return new Attribute[]{new Attribute("id","id",Attribute.BIGINT,true,false,false,false),new Attribute("next","next_id",Attribute.BIGINT,false,false,false,false)}; }
         public Cycle create() { return new Cycle(); }
-        public Object get(Cycle value,int index) { return index==0?value.id:value.next==null?null:Long.valueOf(value.next.id); }
+        public Object get(Cycle value,int index) { return index==0?Long.valueOf(value.id):value.next==null?null:Long.valueOf(value.next.id); }
         public void set(Cycle value,int index,Object field) { if(index==0) value.id=((Number)field).longValue(); }
         public com.codename1.impl.orm.Relationship[] relationships() { return new com.codename1.impl.orm.Relationship[]{new com.codename1.impl.orm.Relationship("next",Cycle.class,false,false,1,"","","","",0,false)}; }
         public Object relation(Cycle value,int index) { return value.next; }

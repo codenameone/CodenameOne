@@ -45,7 +45,7 @@ final class OsmFixture {
         long[] ids = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 30, 31, 32};
         double[][] at = new double[ids.length][];
         for (int i = 0; i < 9; i++) {
-            at[i] = new double[] {10 + 0.001 * (i / 3), 10 + 0.001 * (i % 3)};
+            at[i] = new double[] {10 + 0.001 * ((i - i % 3) / 3.0), 10 + 0.001 * (i % 3)};
         }
         at[9] = new double[] {10.002, 10.004};
         at[10] = new double[] {10.0011, 10.0011};

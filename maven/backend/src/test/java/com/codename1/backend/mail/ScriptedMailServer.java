@@ -37,7 +37,7 @@ final class ScriptedMailServer implements AutoCloseable {
     private final ServerSocket server;
     private final Thread thread;
     private volatile Throwable failure;
-    private volatile int step;
+    private final java.util.concurrent.atomic.AtomicInteger step = new java.util.concurrent.atomic.AtomicInteger();
 
     ScriptedMailServer(final String... script) throws Exception {
         server = new ServerSocket(0);
@@ -58,7 +58,7 @@ final class ScriptedMailServer implements AutoCloseable {
                                     + "] but got [" + got + "]");
                         }
                     }
-                    step++;
+                    step.incrementAndGet();
                 }
             } catch (Throwable t) {
                 failure = t;
@@ -112,7 +112,7 @@ final class ScriptedMailServer implements AutoCloseable {
         if (failure != null) {
             throw failure;
         }
-        if (step != expectedSteps) {
+        if (step.get() != expectedSteps) {
             throw new AssertionError("transcript stopped at step " + step + " of "
                     + expectedSteps);
         }

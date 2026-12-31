@@ -224,7 +224,7 @@ public final class RawWebSocketClient implements Closeable {
         int second = in.read();
         long length = second & 0x7f;
         if(length == 126) {
-            length = (in.read() << 8) | in.read();
+            length = ((long) in.read() << 8) | in.read();
         } else if(length == 127) {
             length = 0;
             for(int iter = 0 ; iter < 8 ; iter++) {

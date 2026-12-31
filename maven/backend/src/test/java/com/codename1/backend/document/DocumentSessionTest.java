@@ -134,7 +134,7 @@ public class DocumentSessionTest {
         for (int i = 0; i < 10; i++) {
             Message m = new Message();
             m.channel = i % 2 == 0 ? "general" : "random";
-            m.sentAt = 1000 + i;
+            m.sentAt = 1000L + i;
             m.text = "hello " + i;
             s.persist(m);
         }
