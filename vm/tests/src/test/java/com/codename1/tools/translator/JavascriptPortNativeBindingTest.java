@@ -66,7 +66,9 @@ class JavascriptPortNativeBindingTest {
         {"com.codename1.impl.html5.HTML5DeviceProtection",
             "com/codename1/impl/html5/HTML5DeviceProtection.java"},
         {"com.codename1.impl.html5.HTML5PasskeyProtection",
-            "com/codename1/impl/html5/HTML5PasskeyProtection.java"}
+            "com/codename1/impl/html5/HTML5PasskeyProtection.java"},
+        {"com.codename1.impl.html5.HTML5SystemBrowser",
+            "com/codename1/impl/html5/HTML5SystemBrowser.java"}
     };
 
     /// `[modifiers] native <return> <name>(<args>);`
@@ -84,8 +86,8 @@ class JavascriptPortNativeBindingTest {
         // Guards the guard: if a class were renamed, its natives removed, or the pattern above
         // stopped matching the source's style, the loop below would pass over an empty list and
         // report success.
-        assertEquals(10, natives.size(),
-                "expected six device-protection natives and four passkey ones, found: " + natives);
+        assertEquals(12, natives.size(),
+                "expected six device-protection natives, four passkey ones and two sign-in ones, found: " + natives);
 
         List<String> missing = new ArrayList<String>();
         for (String identifier : natives) {

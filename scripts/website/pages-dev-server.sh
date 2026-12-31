@@ -47,12 +47,34 @@ print(s.getsockname()[1])
 s.close()'
 }
 
+# A port the OS called free is taken by whoever asks next: the search for one closes its socket,
+# and wrangler binds seconds later, after npx has unpacked it. In website-docs run 52886689682
+# something else had the port by then. So when the port was ours to choose and the failure was the
+# bind, another port is tried.
 pages_dev_start() {
   local dir="$1" log="$2" port="${3:-}"
   if [ $# -ge 3 ]; then shift 3; else shift $#; fi
-  if [ -z "${port}" ]; then
-    port="$(pages_dev_free_port)"
+  if [ -n "${port}" ]; then
+    pages_dev_start_on "${dir}" "${log}" "${port}" "$@"
+    return
   fi
+  local _attempt
+  for _attempt in 1 2 3; do
+    if pages_dev_start_on "${dir}" "${log}" "$(pages_dev_free_port)" "$@"; then
+      return 0
+    fi
+    grep -q 'Address already in use' "${log}" 2>/dev/null || return 1
+    pages_dev_stop
+    echo "pages-dev: the port was taken before wrangler had it; trying another." >&2
+  done
+  return 1
+}
+
+pages_dev_start_on() {
+  local dir="$1" log="$2" port="$3"
+  shift 3
+  # an earlier attempt's log must not answer for this one
+  : >"${log}"
   PAGES_DEV_PORT="${port}"
   PAGES_DEV_URL="http://127.0.0.1:${port}"
   PAGES_DEV_LOG="${log}"

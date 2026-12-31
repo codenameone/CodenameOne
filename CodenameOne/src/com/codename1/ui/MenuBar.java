@@ -1384,6 +1384,9 @@ public class MenuBar extends Container implements ActionListener {
         // command was added to the form
         Command c = null;
         if (keyCode == backSK) {
+            if (parent.closeShowingSideMenu()) {
+                return;
+            }
             // the back command should be invoked
             c = parent.getBackCommand();
             if (c == null && minimizeOnBack) {

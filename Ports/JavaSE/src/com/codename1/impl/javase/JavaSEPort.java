@@ -2724,6 +2724,16 @@ public class JavaSEPort extends CodenameOneImplementation {
                 if (frame.isUndecorated()) {
                     return;
                 }
+                if (IS_MAC) {
+                    // A Mac window keeps its traffic lights: the content runs under a transparent
+                    // title bar, as an AppKit window with full-size content does, instead of a
+                    // frameless window nobody can close. getNativeWindowTitleBarInsets keeps the
+                    // Toolbar's own content clear of the buttons.
+                    frame.getRootPane().putClientProperty("apple.awt.fullWindowContent", Boolean.TRUE);
+                    frame.getRootPane().putClientProperty("apple.awt.transparentTitleBar", Boolean.TRUE);
+                    frame.getRootPane().putClientProperty("apple.awt.windowTitleVisible", Boolean.FALSE);
+                    return;
+                }
                 boolean wasVisible = frame.isVisible();
                 frame.dispose();
                 frame.setUndecorated(true);
@@ -3174,7 +3184,50 @@ public class JavaSEPort extends CodenameOneImplementation {
 
     @Override
     public void closeNativeWindow() {
-        Display.getInstance().exitApplication();
+        requestExitFromUser();
+    }
+
+    // the main window's close control and the custom title bar's close button: the
+    // application's exit request listeners are asked on the EDT, then the app exits
+    static void requestExitFromUser() {
+        if (!Display.getInstance().hasExitRequestListeners()) {
+            // nobody to ask, so an app whose EDT hangs still closes from its window
+            Display.getInstance().exitApplication();
+            return;
+        }
+        Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                if (Display.getInstance().requestExit()) {
+                    Display.getInstance().exitApplication();
+                }
+            }
+        });
+    }
+
+    // The last press on the custom title bar, for a double click: a native title bar zooms
+    // (maximizes) the window on one, and an undecorated window has nobody else to do it.
+    private long lastTitleBarPress;
+    private int lastTitleBarPressX;
+    private int lastTitleBarPressY;
+
+    /// Whether two presses on the title bar make a double click: within the platform's
+    /// double-click interval and a few pixels of each other.
+    static boolean isTitleBarDoubleClick(long previous, int px, int py, long now, int x, int y) {
+        return previous > 0 && now - previous <= 500 && Math.abs(x - px) <= 4 && Math.abs(y - py) <= 4;
+    }
+
+    /// The custom title bar's inset on a Mac: the content starts clear of the traffic lights,
+    /// which stay at AppKit's place, and the bar is at least as tall as AppKit's own title bar.
+    /// Null elsewhere, where the window has no buttons of its own in the band.
+    @Override
+    public int[] getNativeWindowTitleBarInsets(com.codename1.ui.Component toolbar) {
+        if (!IS_MAC || !isDesktopCustomTitleBarMode() || findTopFrame() == null
+                || findTopFrame().isUndecorated()) {
+            return null;
+        }
+        double scale = retinaScale / zoomLevel;
+        // close, minimize and zoom end 68pt from the edge; a Mac toolbar leaves 12 more
+        return new int[]{(int) Math.ceil(80 * scale), 0, 0, 0, (int) Math.ceil(28 * scale)};
     }
 
     @Override
@@ -3183,6 +3236,15 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (frame == null) {
             return;
         }
+        long now = System.currentTimeMillis();
+        if (isTitleBarDoubleClick(lastTitleBarPress, lastTitleBarPressX, lastTitleBarPressY, now, x, y)) {
+            lastTitleBarPress = 0;
+            toggleMaximizeNativeWindow();
+            return;
+        }
+        lastTitleBarPress = now;
+        lastTitleBarPressX = x;
+        lastTitleBarPressY = y;
         // use the real screen mouse position rather than the CN1 pointer coordinate: the CN1
         // coordinate is relative to the (about-to-move) content pane, which would feed back
         java.awt.PointerInfo pi = java.awt.MouseInfo.getPointerInfo();
@@ -5887,10 +5949,30 @@ public class JavaSEPort extends CodenameOneImplementation {
         // are taking action when the key is released... so we need to track whether the
         // control key was down while a key was pressed.
         private HashSet<Integer> ignorePressedKeys = new HashSet<Integer>();
+        // The code each held key delivered on its press, keyed by its virtual key code, which
+        // does not change with the modifiers. A release delivers the code its press did: the
+        // key character is read when the key comes up, so Shift let go before T released a
+        // 't' after pressing a 'T', and Codename One -- which drops a release whose press it
+        // did not see, and enters characters on the release -- lost the capital letter.
+        private final HashMap<Integer, Integer> pressedKeyCodes = new HashMap<Integer, Integer>();
         private boolean isShortcutKeysFocused() {
             com.codename1.ui.TopLevelContainer f = canvasTopLevel();
             com.codename1.ui.Component c = f == null ? null : f.getFocused();
-            return c != null && c.getClientProperty("cn1$shortcutKeys") != null;
+            if (c != null && c.getClientProperty("cn1$shortcutKeys") != null) {
+                return true;
+            }
+            // a form or dialog with keyboard shortcuts (Form.addKeyboardShortcut) takes them
+            // whatever holds the focus
+            com.codename1.ui.Form cur = com.codename1.ui.Display.getInstance().getCurrent();
+            return f != null && f.asContainer().getClientProperty("cn1$shortcutKeys") != null
+                    || cur != null && cur.getClientProperty("cn1$shortcutKeys") != null;
+        }
+
+        // any component that takes text itself (the word processor's page as well as the code
+        // editor) needs real Space and Enter characters; FIRE dropped every space it was typed
+        private boolean isTextClientFocused() {
+            com.codename1.ui.TopLevelContainer f = canvasTopLevel();
+            return f != null && f.getFocused() instanceof com.codename1.ui.TextInputClient;
         }
 
         private boolean isPureEditorFocused() {
@@ -6019,7 +6101,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             int code = getCode(e);
             // a pure editor needs the real Enter / Space characters; getCode() otherwise collapses both
             // to the FIRE game key which the editor cannot distinguish
-            if (editorFocused) {
+            if (editorFocused || isTextClientFocused()) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
                     code = '\n';
                 } else if (e.getKeyCode() == KeyEvent.VK_SPACE) {
@@ -6029,6 +6111,9 @@ public class JavaSEPort extends CodenameOneImplementation {
                 } else if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
                     code = 27;
                 }
+            }
+            if (e.getKeyCode() != KeyEvent.VK_UNDEFINED) {
+                pressedKeyCodes.put(e.getKeyCode(), code);
             }
             if (testRecorder != null) {
                 testRecorder.eventKeyPressed(code);
@@ -6043,6 +6128,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             // modifiers here typed the shortcut's letter into the focused field. Stale records are
             // cleared by the next unblocked press of the same key instead.
             boolean ignore = ignorePressedKeys.remove(e.getKeyCode());
+            Integer pressedCode = e.getKeyCode() == KeyEvent.VK_UNDEFINED ? null : pressedKeyCodes.remove(e.getKeyCode());
             if (!isEnabled()) {
                 return;
             }
@@ -6059,7 +6145,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 return;
             }
             int code = getCode(e);
-            if (editorFocused) {
+            if (editorFocused || isTextClientFocused()) {
                 if (e.getKeyCode() == KeyEvent.VK_ENTER) {
                     code = '\n';
                 } else if (e.getKeyCode() == KeyEvent.VK_SPACE) {
@@ -6069,6 +6155,9 @@ public class JavaSEPort extends CodenameOneImplementation {
                 } else if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
                     code = 27;
                 }
+            }
+            if (pressedCode != null) {
+                code = pressedCode.intValue();
             }
             if (testRecorder != null) {
                 testRecorder.eventKeyReleased(code);
@@ -7135,7 +7224,19 @@ public class JavaSEPort extends CodenameOneImplementation {
                     cmd.add(text);
                 }
                 try {
-                    new ProcessBuilder(cmd).inheritIO().start().waitFor();
+                    // Never inheritIO: the voice would hold the parent's stdout, and a parent
+                    // that waits for its output to close (a test runner's fork, a launcher)
+                    // waits for the whole utterance -- or forever, when the voice hangs.
+                    // Its output is drained here and discarded instead.
+                    Process p = new ProcessBuilder(cmd).redirectErrorStream(true).start();
+                    p.getOutputStream().close();
+                    java.io.InputStream out = p.getInputStream();
+                    byte[] sink = new byte[512];
+                    while (out.read(sink) >= 0) {
+                        // discard
+                    }
+                    out.close();
+                    p.waitFor();
                 } catch (Throwable err) {
                     com.codename1.io.Log.p("TTS failed: " + err.getMessage());
                 }
@@ -12896,6 +12997,9 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
         } else {
             window = new JFrame();
+            // windowClosing below decides; a frame that hid itself first left a vetoed
+            // close with no window
+            window.setDefaultCloseOperation(javax.swing.WindowConstants.DO_NOTHING_ON_CLOSE);
 
             window.setLayout(new java.awt.BorderLayout());
             if (appFrame == null) {
@@ -12943,7 +13047,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                 }
 
                 public void windowClosing(WindowEvent e) {
-                    Display.getInstance().exitApplication();
+                    // asked first: a document with unsaved changes may keep the window open
+                    // (Display.addExitRequestListener), so the frame does nothing on close
+                    // by itself and this decides
+                    requestExitFromUser();
                 }
 
                 public void windowClosed(WindowEvent e) {
@@ -13476,6 +13583,18 @@ public class JavaSEPort extends CodenameOneImplementation {
         } else {
             ((JTextComponent) c).setCaretPosition(p);
         }
+    }
+
+    private boolean hasSelection(java.awt.Component c) {
+        if (c instanceof java.awt.TextComponent) {
+            java.awt.TextComponent t = (java.awt.TextComponent) c;
+            return t.getSelectionStart() != t.getSelectionEnd();
+        }
+        if (c instanceof JTextComponent) {
+            JTextComponent t = (JTextComponent) c;
+            return t.getSelectionStart() != t.getSelectionEnd();
+        }
+        return false;
     }
 
     private int getCaretPosition(java.awt.Component c) {
@@ -15415,9 +15534,12 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
 
             public void focusGained(FocusEvent e) {
-                setCaretPosition(tf, getText(tf).length());
-                
-                
+                // A selection made before focus arrived (TextArea.selectAll on a field
+                // that opens selected) stays: focus reaches the editor asynchronously, and
+                // where it came after the selection, the caret moved to the end wiped it.
+                if (!hasSelection(tf)) {
+                    setCaretPosition(tf, getText(tf).length());
+                }
             }
 
             public void focusLost(FocusEvent e) {
@@ -15550,10 +15672,79 @@ public class JavaSEPort extends CodenameOneImplementation {
         editingInProgress = l;
         currentlyEditingField = cmp;
         currentSwingEditor = tf;
+        bindMenuShortcutEditKeys(tf);
         if (keyboardController != null && keyboardController.isEnabled() && getScreenCoordinates() != null) {
             keyboardController.editingStarted(cmp, constraint);
         }
         new Thread(l).start();
+    }
+
+    /// Select All, Cut, Copy and Paste on the platform's menu shortcut key (Command on a
+    /// Mac). The look and feel binds them to Control, so in a Mac simulator Command-A typed
+    /// into a field reached the window's menu bar instead of the field.
+    static void bindMenuShortcutEditKeys(javax.swing.text.JTextComponent tf) {
+        int mask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMask();
+        InputMap input = tf.getInputMap();
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, mask), javax.swing.text.DefaultEditorKit.selectAllAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_C, mask), javax.swing.text.DefaultEditorKit.copyAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_X, mask), javax.swing.text.DefaultEditorKit.cutAction);
+        input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_V, mask), javax.swing.text.DefaultEditorKit.pasteAction);
+    }
+
+    /// @inheritDoc
+    ///
+    /// On the AWT thread, where the Swing editor lives; queued after the edit start, which
+    /// puts the caret at 0 as its last step.
+    @Override
+    public void selectAllNativeEditorText(final Component c) {
+        if (!isEditingText(c)) {
+            return;
+        }
+        EventQueue.invokeLater(new Runnable() {
+            public void run() {
+                javax.swing.text.JTextComponent ed = currentSwingEditor;
+                if (ed != null && currentlyEditingField == c) {
+                    ed.selectAll();
+                }
+            }
+        });
+    }
+
+    /// @inheritDoc
+    @Override
+    public int[] getNativeEditorSelection(final Component c) {
+        if (!isEditingText(c)) {
+            return null;
+        }
+        final int[][] out = new int[1][];
+        Runnable r = new Runnable() {
+            public void run() {
+                javax.swing.text.JTextComponent ed = currentSwingEditor;
+                if (ed != null) {
+                    out[0] = new int[] {ed.getSelectionStart(), ed.getSelectionEnd()};
+                }
+            }
+        };
+        // Waiting on AWT from the Codename One EDT is the port's standing pattern, not a new
+        // risk: every frame is presented the same way (see BLIT_TRACE), as are the menu
+        // composite and the synthetic mouse events. The AWT thread does not block on the
+        // Codename One EDT while an edit is live -- drawNativePeer refuses to from the AWT
+        // thread; deinitializeSync, at shutdown, would meet a frame present just the same --
+        // or the simulator would already hang on its next frame. Waiting, rather than reading a
+        // value cached by a caret listener, also keeps the answer in order with a
+        // selectAllNativeEditorText this thread queued just before it.
+        if (EventQueue.isDispatchThread()) {
+            r.run();
+        } else {
+            try {
+                EventQueue.invokeAndWait(r);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+            } catch (java.lang.reflect.InvocationTargetException ex) {
+                return null;
+            }
+        }
+        return out[0];
     }
 
     @Override
@@ -16748,7 +16939,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             // https://github.com/google/roboto/issues/291
             nativeGraphics.setFont(fnt);
         }
-        if (canDisplayUpTo(fnt, str) != -1) {
+        if (hasUnsupportedChars(fnt, str)) {
             // This might have emojis
             // render as attributed string
             AttributedString astr = createAttributedString(fnt, str);
@@ -16996,6 +17187,7 @@ public class JavaSEPort extends CodenameOneImplementation {
         astr.addAttribute(TextAttribute.FONT, font);
         int pos = font.canDisplayUpTo(str);
         if (pos == -1) {
+            colorEmoji(astr, font, str);
             return astr;
         }
         int len = str.length();
@@ -17040,12 +17232,40 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
             
         }
-        
+        colorEmoji(astr, font, str);
         return astr;
     }
+
+    /// Gives every emoji sequence in `str` the colour emoji font, whole, so a
+    /// variation selector, keycap or ZWJ sequence is shaped by the one font that
+    /// draws it as an emoji. Without a colour font nothing changes.
+    private void colorEmoji(AttributedString astr, java.awt.Font font, String str) {
+        java.awt.Font color = EmojiText.colorFont();
+        if (color == null) {
+            return;
+        }
+        java.awt.Font sized = null;
+        int len = str.length();
+        int i = 0;
+        while (i < len) {
+            int end = EmojiText.sequenceEnd(str, i);
+            if (end > i) {
+                if (sized == null) {
+                    sized = color.deriveFont(font.getSize2D());
+                }
+                astr.addAttribute(TextAttribute.FONT, sized, i, end);
+                i = end;
+            } else {
+                i += Character.charCount(str.codePointAt(i));
+            }
+        }
+    }
     
+    /// True when `str` cannot be drawn in `font` alone: a character the font
+    /// lacks, or an emoji sequence that must be drawn in the colour emoji font
+    /// even where the font has a (black) glyph for it -- see `EmojiText`.
     private boolean hasUnsupportedChars(java.awt.Font font, String str) {
-        return canDisplayUpTo(font, str) != -1;
+        return canDisplayUpTo(font, str) != -1 || EmojiText.hasEmoji(str);
     }
     
     /**
@@ -17079,7 +17299,10 @@ public class JavaSEPort extends CodenameOneImplementation {
             fnt = getFallbackFont(fnt);
         }
         
-        if (isEmojiFontLoaded() && !Character.isHighSurrogate(ch) && !fnt.canDisplay(ch)) {
+        if (EmojiText.colorFont() != null && EmojiText.sequenceEnd(strch, 0) > 0) {
+            // drawn by the colour emoji font, so measured by it too
+            fnt = EmojiText.colorFont().deriveFont(fnt.getSize2D());
+        } else if (isEmojiFontLoaded() && !Character.isHighSurrogate(ch) && !fnt.canDisplay(ch)) {
             fnt = deriveEmojiFont(fnt.getSize2D());
         }
         int w = (int) Math.ceil(fnt.getStringBounds(strch, canvas.getFRC()).getWidth());
@@ -17416,6 +17639,37 @@ public class JavaSEPort extends CodenameOneImplementation {
     
     
     
+    private static java.util.Set<String> installedFamilies;
+
+    @Override
+    public Object loadInstalledFont(String family, int style) {
+        int awtStyle = ((style & com.codename1.ui.Font.STYLE_BOLD) != 0 ? java.awt.Font.BOLD : 0)
+                | ((style & com.codename1.ui.Font.STYLE_ITALIC) != 0 ? java.awt.Font.ITALIC : 0);
+        if (installedFamilies == null) {
+            java.util.Set<String> names = new java.util.HashSet<String>();
+            for (String n : java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()) {
+                names.add(n.toLowerCase(java.util.Locale.ROOT));
+            }
+            installedFamilies = names;
+        }
+        // AWT answers its Dialog face for any name it does not know, so a family only counts
+        // when it is installed, and a PostScript or full name only when the font AWT made
+        // really carries that name.
+        java.awt.Font f;
+        if (installedFamilies.contains(family.toLowerCase(java.util.Locale.ROOT))) {
+            f = new java.awt.Font(family, awtStyle, 1);
+        } else {
+            f = new java.awt.Font(family, java.awt.Font.PLAIN, 1);
+            if (!family.equalsIgnoreCase(f.getPSName()) && !family.equalsIgnoreCase(f.getFontName())) {
+                return null;
+            }
+            if (awtStyle != java.awt.Font.PLAIN) {
+                f = f.deriveFont(awtStyle);
+            }
+        }
+        return f;
+    }
+
     @Override
     public Object deriveTrueTypeFont(Object font, float size, int weight) {
         java.awt.Font fnt;
@@ -19150,6 +19404,14 @@ public class JavaSEPort extends CodenameOneImplementation {
         if (mimeType.equals("video/mpeg")) {
             suffix = ".mpeg";
         }
+        if (mimeType.contains("quicktime")) {
+            // a QuickTime movie, such as one a Keynote presentation embeds: players that pick
+            // a demuxer by file name need the extension
+            suffix = ".mov";
+        }
+        if (mimeType.equals("audio/mp4") || mimeType.equals("audio/x-m4a") || mimeType.equals("audio/m4a")) {
+            suffix = ".m4a";
+        }
         return suffix;
     }
     
@@ -20215,6 +20477,21 @@ public class JavaSEPort extends CodenameOneImplementation {
         new File(unfile(directory)).mkdirs();
     }
     
+    /// The file a `FileSystemStorage` path names on this machine, for code that hands
+    /// paths to another process (the ffmpeg media support): `file://home/` is a virtual
+    /// root unless the file system is exposed.
+    ///
+    /// #### Parameters
+    ///
+    /// - `file`: a path from `FileSystemStorage`
+    ///
+    /// #### Returns
+    ///
+    /// the native path
+    public String nativeFilePath(String file) {
+        return unfile(file);
+    }
+
     protected String unfile(String file) {
         
         if(!exposeFilesystem){
@@ -26142,6 +26419,11 @@ public class JavaSEPort extends CodenameOneImplementation {
         /// canvas. Returns true when the event was consumed for resizing. No-op in every other mode.
         private boolean handleDesktopEdgeResize(MouseEvent e) {
             if (!isDesktopCustomTitleBarMode()) {
+                return false;
+            }
+            JFrame top = findTopFrame();
+            if (top != null && !top.isUndecorated()) {
+                // a Mac window keeps its frame in this mode, and AppKit resizes it
                 return false;
             }
             java.awt.Component comp = e.getComponent();
