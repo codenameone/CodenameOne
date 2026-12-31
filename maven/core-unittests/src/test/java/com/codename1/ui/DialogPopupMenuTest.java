@@ -313,4 +313,55 @@ class DialogPopupMenuTest extends UITestBase {
         menu.showPopupMenu(anchor, null);
         assertEquals(0, margins[0], "inset by where the small one stood");
     }
+
+    @FormTest
+    void theApplicationsOwnBackCommandIsNoChoiceEither() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        final Command cancel = new Command("Cancel");
+        menu.setBackCommand(cancel);
+        menu.add(new Button("One"));
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                menu.cancel();
+            }
+        });
+        assertNull(menu.showPopupMenu(anchor, null));
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                menu.actionCommandImpl(cancel);
+            }
+        });
+        assertSame(cancel, menu.showPopupMenu(anchor, null), "picked in the menu it is one");
+    }
+
+    @FormTest
+    void theKeyboardStartsOnTheCurrentChoice() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        final Button one = new Button("One");
+        final Button two = new Button("Two");
+        menu.add(one).add(two);
+        final com.codename1.ui.Component[] on = new com.codename1.ui.Component[2];
+        final int[] shown = new int[1];
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                on[shown[0]++] = menu.getFocused();
+                menu.cancel();
+            }
+        });
+        menu.showPopupMenu(anchor, two);
+        menu.showPopupMenu(anchor, one);
+        assertSame(two, on[0]);
+        assertSame(one, on[1], "and again when the choice is another");
+    }
 }

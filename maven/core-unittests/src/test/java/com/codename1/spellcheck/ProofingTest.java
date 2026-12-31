@@ -268,4 +268,15 @@ class ProofingTest extends UITestBase {
         assertFalse(c.isCorrect("cafe\u0301"));
         assertTrue(c.isCorrect("nai\u0308ve"));
     }
+
+    @Test
+    void aWordListedWholeIsNoCompoundOfAForbiddenPart() throws Exception {
+        SpellChecker c = SpellChecker.create(HunspellDictionary.fromBytes(
+                ("SET UTF-8\nTRY abcdefghijklmnopqrstuvwxyz\nFORBIDDENWORD !\nCOMPOUNDFLAG C\nCOMPOUNDMIN 3\n"
+                        + "SFX S Y 1\nSFX S 0 s .\n").getBytes("UTF-8"),
+                "4\ncaf\u00e9/CS!\nman/C\ncaf\u00e9sman\ncafesman\n".getBytes("UTF-8")));
+        assertTrue(c.isCorrect("caf\u00e9sman"));
+        assertTrue(c.isCorrect("cafe\u0301sman"), "the same word with the accent as a character of its own");
+        assertFalse(c.isCorrect("caf\u00e9man"));
+    }
 }

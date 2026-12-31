@@ -171,4 +171,101 @@ class MarkupSyntaxTest {
             assertTrue(t.kind != SyntaxToken.COMMENT);
         }
     }
+
+    private static String markdown(String s) {
+        return messages(MarkupSyntax.validate(s, MarkupSyntax.MARKDOWN));
+    }
+
+    private static String asciidoc(String s) {
+        return messages(MarkupSyntax.validate(s, MarkupSyntax.ASCIIDOC));
+    }
+
+    @Test
+    void aSpanMayEndOnALaterLineOfItsParagraph() {
+        assertEquals("", markdown("**one\nand two**"));
+        assertEquals("", markdown("`one\nand two`"));
+        assertEquals("", markdown("[a](b\n\"title\")"));
+        assertEquals("", asciidoc("a `span\nof two` lines"));
+        String m = markdown("a **b\n\nc** d");
+        assertTrue(m.contains("1:Unclosed bold") && m.contains("3:Unclosed bold"), "two paragraphs: " + m);
+        m = markdown("- a `b\n- c` d");
+        assertTrue(m.contains("1:Unclosed code") && m.contains("2:Unclosed code"), "two items: " + m);
+    }
+
+    @Test
+    void everyLinkOfALineIsChecked() {
+        assertTrue(markdown("[a](b) and [c](d").contains("Link is missing"));
+        assertEquals("", markdown("[a](b) and [c](d)"));
+    }
+
+    @Test
+    void proseInABlockIsChecked() {
+        assertTrue(asciidoc("====\nSee <<missing\n====").contains("2:Cross reference"));
+        assertTrue(asciidoc("****\n====\nUse {nope}\n====\n****").contains("3:Attribute {nope}"));
+        assertEquals("", asciidoc("====\n----\n<<not {this}\n----\n====\n"));
+        assertTrue(asciidoc("****\n====\na\n****").contains("2:Block opened with ===="), "the inner one is not closed");
+    }
+
+    @Test
+    void theProblemsAreInLineOrder() {
+        String m = asciidoc("|===\n| a | b\n| a | b | c");
+        assertTrue(m.indexOf("1:Block opened") == 0 && m.indexOf("3:This row") > 0, m);
+    }
+
+    @Test
+    void aSectionIsReferredToByItsTitleOrTheIdMadeOfIt() {
+        assertEquals("", asciidoc("== My Section, 2nd-part!\n\n<<_my_section_2nd_part>> <<My Section, 2nd-part!>>"
+                .replace(" <<My Section, 2nd-part!>>", "")));
+        assertEquals("", asciidoc("== My Section\n\n<<My Section>>"));
+        assertEquals("", asciidoc("== Same\n\n== Same\n\n<<_same>> <<_same_2>>"));
+        assertEquals("", asciidoc(":idprefix:\n:idseparator: -\n\n== My Section\n\n<<my-section>>"));
+        assertTrue(asciidoc(":sectids!:\n\n== My Section\n\n<<_my_section>>").contains("No anchor"));
+        assertTrue(asciidoc("[[own]]\n== My Section\n\n<<_my_section>>").contains("No anchor"), "it has another id");
+        assertEquals("", asciidoc("* [[[ref]]] A book\n\n<<ref>>"));
+    }
+
+    @Test
+    void aCodeSpanEndsAtAsManyBackticks() {
+        SyntaxHighlightResult r = highlighter(MarkupSyntax.MARKDOWN).tokenize("x ``a ` b`` y", 0);
+        assertEquals(1, r.tokens.size());
+        assertEquals(2, r.tokens.get(0).start);
+        assertEquals(9, r.tokens.get(0).length);
+    }
+
+    @Test
+    void backticksThatNeverMatchAreReadOnce() {
+        StringBuilder b = new StringBuilder();
+        for (int i = 1; i < 1500; i++) {
+            for (int k = 0; k < i; k++) {
+                b.append('`');
+            }
+            b.append(' ');
+        }
+        final String line = b.toString();
+        assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), () -> {
+            markdown(line);
+            highlighter(MarkupSyntax.MARKDOWN).tokenize(line, 0);
+        });
+    }
+
+    @Test
+    void aFormulaRightAfterAnotherIsOneOfItsOwn() {
+        LatexSyntax.register();
+        SyntaxHighlighter h = highlighter(LatexSyntax.LATEX);
+        assertEquals(0, stateAfter(h, "$x$$y$"));
+        assertEquals(0, stateAfter(h, "$$x$$"));
+        assertEquals(0, stateAfter(h, "$$ a", "\\text{$b$} c $$"));
+        assertTrue(stateAfter(h, "$$ a") != stateAfter(h, "$ a"));
+    }
+
+    @Test
+    void aListingIsReferredToByItsLabelOption() {
+        String code = "[language=C, caption={a, b}, label={lst:x}]\nint a[1];\n\\end{lstlisting}\n\\ref{lst:x}";
+        assertEquals("", messages(LatexSyntax.validate("\\begin{lstlisting}" + code, null)));
+        assertEquals("", messages(LatexSyntax.validate("\\begin{lstlisting}" + code.replace("{lst:x}]", "lst:x]"), null)));
+        assertEquals(1, LatexSyntax.validate("\\begin{lstlisting}\n[label=lst:x]\n\\end{lstlisting}\\ref{lst:x}", null).size(),
+                "the code itself names nothing");
+        assertEquals(0, LatexSyntax.validate("\\citestyle{plain}", java.util.Arrays.asList("a")).size());
+        assertEquals(1, LatexSyntax.validate("\\citep{plain}", java.util.Arrays.asList("a")).size());
+    }
 }

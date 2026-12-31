@@ -1019,6 +1019,26 @@ public class SettingsPanel extends Container {
             refresh();
         }
 
+        // A window or a form that closes takes the field with it, with no Done and no loss of
+        // focus. The value is taken once the port has handed over what was typed, which it may do
+        // in a call it queues while the field goes, and not while the tree is taken down: a
+        // listener of the setting may rebuild it.
+        @Override
+        protected void deinitialize() {
+            super.deinitialize();
+            Display.getInstance().callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    Display.getInstance().callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            commit();
+                        }
+                    });
+                }
+            });
+        }
+
         /// Takes the value typed into the field.
         void commit() {
             String t = field.getText().trim();

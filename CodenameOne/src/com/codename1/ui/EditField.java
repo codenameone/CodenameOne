@@ -363,7 +363,19 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
     /// - `constraint`: a `TextArea` constraint constant
     public void setConstraint(int constraint) {
         this.constraint = constraint;
+        boolean secret = (constraint & TextArea.PASSWORD) != 0;
+        // a screen reader is told that a password is typed here, and never what it is; what the
+        // application said about it itself is kept
+        if (secret && getSemantics().getObscured() == null) {
+            getSemantics().setObscured(Boolean.TRUE);
+            obscuredByConstraint = true;
+        } else if (!secret && obscuredByConstraint) {
+            getSemantics().setObscured(null);
+            obscuredByConstraint = false;
+        }
     }
+
+    private boolean obscuredByConstraint;
 
     /// Returns the input constraint.
     public int getConstraint() {

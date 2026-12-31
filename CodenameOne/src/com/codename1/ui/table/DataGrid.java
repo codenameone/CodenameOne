@@ -1678,10 +1678,18 @@ public class DataGrid extends ScrollSurface {
             return -1;
         }
         int top = rowScreenTop(r);
-        if (top + rowHeight(r) - y <= slop) {
+        int bottom = top + rowHeight(r);
+        int body = headerH + frozenRowsH;
+        boolean first = r >= frozenRowCount && top <= body;
+        if (first && y - body <= slop && y - body < bottom - y) {
+            // the edge above the first row that scrolls is the last frozen row's, or the
+            // header's: the row before it is scrolled out of the view
+            return frozenRowCount - 1;
+        }
+        if (bottom - y <= slop) {
             return r;
         }
-        if (y - top <= slop && r > 0) {
+        if (y - top <= slop && r > 0 && !first) {
             return r - 1;
         }
         return -1;
@@ -1868,8 +1876,15 @@ public class DataGrid extends ScrollSurface {
             total += w;
             flexSum += c.getFlex();
         }
-        if (flexSum > 0 && total < width) {
-            int extra = width - total;
+        gutterW = 0;
+        if (rowNumbers) {
+            Font hf = zstyle("DataGridHeader").getFont();
+            gutterW = Math.max(px(9), hf.stringWidth(String.valueOf(Math.max(1, rows.size())))
+                    + px(4));
+        }
+        // the row numbers take their part of the width first
+        if (flexSum > 0 && total < width - gutterW) {
+            int extra = width - gutterW - total;
             int given = 0;
             int last = -1;
             for (int i = 0; i < n; i++) {
@@ -1886,12 +1901,6 @@ public class DataGrid extends ScrollSurface {
             }
         }
         frozenCount = Math.min(frozen, n);
-        gutterW = 0;
-        if (rowNumbers) {
-            Font hf = zstyle("DataGridHeader").getFont();
-            gutterW = Math.max(px(9), hf.stringWidth(String.valueOf(Math.max(1, rows.size())))
-                    + px(4));
-        }
         frozenCount = fittingFrozenColumns(frozenCount);
         int x = gutterW;
         for (int i = 0; i < frozenCount; i++) {
@@ -3653,12 +3662,27 @@ public class DataGrid extends ScrollSurface {
         // before its other cells were cleared
         ArrayList<Object> keys = new ArrayList<Object>();
         ArrayList<GridColumn> cleared = new ArrayList<GridColumn>();
-        for (int r : sel) {
-            if (r < 0 || r >= rows.size() || rows.isGroup(r)) {
+        // the merges whose cell is taken already
+        ArrayList<int[]> taken = new ArrayList<int[]>();
+        for (int selected : sel) {
+            if (selected < 0 || selected >= rows.size()) {
                 continue;
             }
             for (int i = cols[0]; i <= cols[1] && i < vis.length; i++) {
-                GridColumn c = vis[i];
+                // under a merge only its top left cell shows, and that is the one cleared, as it
+                // is the one edited: what another one holds would be lost with nothing to see
+                int[] m = mergeAt(selected, i);
+                if (m != null) {
+                    if (taken.contains(m)) {
+                        continue;
+                    }
+                    taken.add(m);
+                }
+                int r = m == null ? selected : m[0];
+                GridColumn c = vis[m == null ? i : m[1]];
+                if (rows.isGroup(r)) {
+                    continue;
+                }
                 if (c.isEditable() && rows.isEditable(r, c.getModelColumn())
                         && rows.value(r, c.getModelColumn()) != null) {
                     keys.add(rows.key(r));

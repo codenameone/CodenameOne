@@ -51,8 +51,10 @@ public final class LatexSyntax implements SyntaxHighlighter {
 
     private static final int NORMAL = 0;
     private static final int MATH = 1;
+    // a formula opened with two dollar signs, which only two close
+    private static final int DISPLAY = 2;
     // plus the index in CODE_ENVIRONMENTS, so only the end of the one that is open closes it
-    private static final int VERBATIM = 2;
+    private static final int VERBATIM = 3;
 
     // the environments whose body is shown as written
     private static final String[] CODE_ENVIRONMENTS = {"verbatim", "verbatim*", "lstlisting", "verbatimtab"};
@@ -79,7 +81,8 @@ public final class LatexSyntax implements SyntaxHighlighter {
     @Override
     public SyntaxHighlightResult tokenize(String line, int startState) {
         List<SyntaxToken> out = new ArrayList<SyntaxToken>();
-        boolean math = startState == MATH;
+        boolean display = startState == DISPLAY;
+        boolean math = display || startState == MATH;
         int mathStart = 0;
         int i = 0;
         int n = line.length();
@@ -94,9 +97,10 @@ public final class LatexSyntax implements SyntaxHighlighter {
             if (c == '%' && !escaped(line, i)) {
                 closeMath(out, math, mathStart, i);
                 out.add(new SyntaxToken(i, n - i, SyntaxToken.COMMENT));
-                return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
+                return new SyntaxHighlightResult(out, display ? DISPLAY : math ? MATH : NORMAL);
             }
             if (c == '\\' && i + 1 < n && (line.charAt(i + 1) == '[' || line.charAt(i + 1) == ']')) {
+                display = false;
                 if (line.charAt(i + 1) == '[') {
                     math = true;
                     mathStart = i;
@@ -109,11 +113,20 @@ public final class LatexSyntax implements SyntaxHighlighter {
             }
             if (c == '$') {
                 int len = i + 1 < n && line.charAt(i + 1) == '$' ? 2 : 1;
+                if (display && len == 1) {
+                    // a formula in the text of this one
+                    i++;
+                    continue;
+                }
                 if (math) {
+                    // $x$$y$ is two formulas
+                    len = display ? 2 : 1;
                     closeMath(out, true, mathStart, i + len);
                     math = false;
+                    display = false;
                 } else {
                     math = true;
+                    display = len == 2;
                     mathStart = i;
                 }
                 i += len;
@@ -163,7 +176,7 @@ public final class LatexSyntax implements SyntaxHighlighter {
             i++;
         }
         closeMath(out, math, mathStart, n);
-        return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
+        return new SyntaxHighlightResult(out, display ? DISPLAY : math ? MATH : NORMAL);
     }
 
     // the command that ends one of CODE_ENVIRONMENTS
@@ -373,6 +386,10 @@ public final class LatexSyntax implements SyntaxHighlighter {
                         // code, shown as written: its braces and backslashes mean nothing
                         int end = text.indexOf("\\end{" + arg + "}", i);
                         end = end < 0 ? n : end;
+                        String listed = "lstlisting".equals(arg) ? listingLabel(text, i, end) : null;
+                        if (listed != null) {
+                            labels.add(listed);
+                        }
                         for (; i < end; i++) {
                             if (text.charAt(i) == '\n') {
                                 line++;
@@ -388,7 +405,7 @@ public final class LatexSyntax implements SyntaxHighlighter {
                     } else if ("ref".equals(name) || "eqref".equals(name) || "pageref".equals(name)) {
                         refAt.add(at);
                         refs.add(arg);
-                    } else if (name.startsWith("cite") && bibKeys != null) {
+                    } else if (name.startsWith("cite") && !"citestyle".equals(name) && bibKeys != null) {
                         citations(arg, at, bibKeys, out);
                     }
                 }
@@ -409,6 +426,36 @@ public final class LatexSyntax implements SyntaxHighlighter {
             }
         }
         return out;
+    }
+
+    // The label= of a listing's options, [language=C,label={lst:x}], or null.
+    private static String listingLabel(String text, int from, int to) {
+        if (from >= to || text.charAt(from) != '[') {
+            return null;
+        }
+        String label = null;
+        int depth = 0;
+        int start = from + 1;
+        for (int i = start; i < to; i++) {
+            char c = text.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+            } else if (depth == 0 && (c == ',' || c == ']')) {
+                String option = text.substring(start, i).trim();
+                int eq = option.indexOf('=');
+                if (eq > 0 && "label".equals(option.substring(0, eq).trim())) {
+                    String value = option.substring(eq + 1).trim();
+                    label = value.startsWith("{") && value.endsWith("}") ? value.substring(1, value.length() - 1).trim() : value;
+                }
+                if (c == ']') {
+                    return label;
+                }
+                start = i + 1;
+            }
+        }
+        return null;
     }
 
     private static void environment(String name, String env, int[] at, List<String> envs, List<int[]> envAt,

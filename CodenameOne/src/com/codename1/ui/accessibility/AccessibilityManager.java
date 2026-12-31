@@ -707,6 +707,17 @@ public final class AccessibilityManager {
         return pendingChanges;
     }
 
+    // Whether another modal node than this one is on top: the last one, as the ports read it.
+    private static boolean isCoveredByModal(long id, AccessibilityTreeSnapshot tree) {
+        long top = id;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (n.isModal()) {
+                top = n.getId();
+            }
+        }
+        return top != id;
+    }
+
     public boolean performAction(long nodeId, String actionId, final Object argument) {
         final AccessibilityNodeSnapshot node;
         final AccessibilityAction action;
@@ -739,6 +750,11 @@ public final class AccessibilityManager {
                 // screen just as surely as a hidden window does. A form that has not
                 // been shown yet is not this: its components still answer with it.
                 if (top == null || isWithdrawnRoot(top.asContainer())) {
+                    return;
+                }
+                if (AccessibilityAction.DISMISS.equals(action.getId()) && node.isModal()
+                        && isCoveredByModal(node.getId(), getSnapshot(top))) {
+                    // another one opened over it since the port was given the tree
                     return;
                 }
                 action.perform(target, argument);
@@ -948,13 +964,13 @@ public final class AccessibilityManager {
         }
     }
 
-    // Top to bottom, then left to right: the order the text is seen in, which is not the order
-    // a component keeps its parts in (a MultiButton holds its second line first).
-    private static void sortInReadingOrder(List<BuildNode> nodes) {
+    // Top to bottom, then left to right, or right to left: the order the text is seen in, which is
+    // not the order a component keeps its parts in (a MultiButton holds its second line first).
+    private static void sortInReadingOrder(List<BuildNode> nodes, boolean rtl) {
         for (int i = 1; i < nodes.size(); i++) {
             BuildNode moving = nodes.get(i);
             int j = i - 1;
-            while (j >= 0 && readsAfter(nodes.get(j), moving)) {
+            while (j >= 0 && readsAfter(nodes.get(j), moving, rtl)) {
                 nodes.set(j + 1, nodes.get(j));
                 j--;
             }
@@ -962,7 +978,7 @@ public final class AccessibilityManager {
         }
     }
 
-    private static boolean readsAfter(BuildNode a, BuildNode b) {
+    private static boolean readsAfter(BuildNode a, BuildNode b, boolean rtl) {
         Rectangle ra = a.builder.bounds;
         Rectangle rb = b.builder.bounds;
         if (ra == null || rb == null) {
@@ -971,7 +987,7 @@ public final class AccessibilityManager {
         if (ra.getY() != rb.getY()) {
             return ra.getY() > rb.getY();
         }
-        return ra.getX() > rb.getX();
+        return rtl ? ra.getX() + ra.getWidth() < rb.getX() + rb.getWidth() : ra.getX() > rb.getX();
     }
 
     // A label or button named by another label -- "Where" beside the place a file is in -- is
@@ -1014,7 +1030,7 @@ public final class AccessibilityManager {
         }
         // in the order the text is seen, which is not the order a component keeps its parts
         // in: a MultiButton holds its second line first
-        sortInReadingOrder(merging);
+        sortInReadingOrder(merging, owner.isRTL());
         String merged = collectLabels(merging);
         // The lead names the control when it says something a reader would: an accessibility
         // text of its own, or text on screen -- "New Document" on a card, "Budget.xlsx" on a
@@ -1029,9 +1045,19 @@ public final class AccessibilityManager {
         // A name the container was given is kept. One it only reads off itself is not a name:
         // a MultiButton's text is its first line, and the control is read line by line.
         String ownerText = owner instanceof TextHolder ? ((TextHolder) owner).getText() : null;
-        boolean ownerNamed = !isEmpty(node.builder.label) && !node.builder.label.equals(ownerText)
+        boolean given = !isEmpty(config.getLabel());
+        boolean ownerNamed = given || !isEmpty(node.builder.label) && !node.builder.label.equals(ownerText)
                 && !(named != null && node.builder.label.equals(named.getText()));
         if (ownerNamed) {
+            if (given && config.getLabel().equals(ownerText)) {
+                // the line it is named by is not read a second time
+                for (int i = merging.size() - 1; i >= 0; i--) {
+                    if (ownerText.equals(merging.get(i).builder.label) && merging.get(i).children.isEmpty()) {
+                        merging.remove(i);
+                    }
+                }
+                merged = collectLabels(merging);
+            }
             if (!isEmpty(merged) && !merged.equals(node.builder.label)) {
                 node.builder.description = join(node.builder.description, merged);
             }

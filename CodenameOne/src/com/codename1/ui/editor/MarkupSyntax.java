@@ -25,8 +25,12 @@ package com.codename1.ui.editor;
 import com.codename1.ui.CodeDiagnostic;
 import com.codename1.ui.CodeEditor;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /// Highlighting and validation for Markdown and AsciiDoc source in a `CodeEditor`.
@@ -268,6 +272,7 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         // where the next closing brace is, n when there is none: found once for all the
         // opening ones before it, or a line of them is read again for each
         int brace = -1;
+        CodeRuns runs = null;
         boolean moreXrefs = true;
         boolean moreLinks = true;
         for (int i = from; i < n; i++) {
@@ -275,11 +280,14 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             if (!asciidoc && c == '|') {
                 out.add(new SyntaxToken(i, 1, SyntaxToken.NUMBER));
             } else if (c == '`') {
-                int e = line.indexOf('`', i + 1);
-                if (e > i) {
-                    out.add(new SyntaxToken(i, e - i + 1, SyntaxToken.STRING));
-                    i = e;
+                runs = runs == null ? new CodeRuns(line) : runs;
+                int len = run(line, i);
+                int close = runs.close(len, i + len);
+                if (close >= 0) {
+                    out.add(new SyntaxToken(i, close + len - i, SyntaxToken.STRING));
+                    i = close;
                 }
+                i += len - 1;
             } else if (c == strong || c == em) {
                 out.add(new SyntaxToken(i, 1, SyntaxToken.TYPE));
             } else if (asciidoc && c == '{') {
@@ -329,6 +337,13 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         } else {
             validateMarkdown(lines, out);
         }
+        // a paragraph or a block is reported once its end is known
+        Collections.sort(out, new Comparator<CodeDiagnostic>() {
+            @Override
+            public int compare(CodeDiagnostic a, CodeDiagnostic b) {
+                return a.getLine() - b.getLine();
+            }
+        });
         return out;
     }
 
@@ -354,10 +369,13 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         int fence = -1;
         int fenceState = 0;
         int tableCols = -1;
+        // the lines of the paragraph being read: a span may start on one and end on another
+        int from = 0;
         for (int i = 0; i < lines.size(); i++) {
             String l = lines.get(i);
             String t = l.trim();
             if (fence >= 0) {
+                from = i + 1;
                 if (closesMarkdownFence(t, fenceState)) {
                     fence = -1;
                 }
@@ -365,6 +383,8 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
             fenceState = markdownFence(t);
             if (fenceState > 0) {
+                markdownParagraph(lines, from, i, out);
+                from = i + 1;
                 fence = i;
                 continue;
             }
@@ -381,39 +401,146 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             } else {
                 tableCols = -1;
             }
-            // what a code span holds, or a backslash escapes, is text and not markup
-            t = withoutCode(t);
-            if (unbalanced(t, "`")) {
-                out.add(diag(i, l, CodeDiagnostic.WARNING, "Unclosed code span: the rest of the line is shown as code"));
-            } else if (!allOf(t, '*') && unbalanced(t, "**")) {
-                // a line of asterisks alone is a rule
-                out.add(diag(i, l, CodeDiagnostic.WARNING, "Unclosed bold marker '**'"));
+            boolean alone = t.length() == 0 || t.startsWith("|") || headingLevel(t, '#') > 0 || allOf(t, '*');
+            if (alone || isListItem(t) || t.startsWith(">") && i > from && !lines.get(i - 1).trim().startsWith(">")) {
+                markdownParagraph(lines, from, i, out);
+                from = i;
             }
-            int link = t.indexOf("](");
-            if (link >= 0 && t.indexOf(')', link) < 0) {
-                out.add(diag(i, l, CodeDiagnostic.ERROR, "Link is missing its closing ')'"));
-            }
-            if (htmlTag(t)) {
-                out.add(diag(i, l, CodeDiagnostic.WARNING, "Raw HTML is kept as text; it has no formatting in this document"));
+            if (alone) {
+                if (!allOf(t, '*')) {
+                    markdownParagraph(lines, i, i + 1, out);
+                }
+                from = i + 1;
             }
         }
+        markdownParagraph(lines, from, fence >= 0 ? from : lines.size(), out);
         if (fence >= 0) {
             out.add(diag(fence, lines.get(fence), CodeDiagnostic.ERROR, "Code block is never closed: everything after it is code"));
         }
     }
 
-    // The line with its code spans and escaped characters blanked. A span opened by some
+    // The problems of what is written in the lines of one paragraph.
+    private static void markdownParagraph(List<String> lines, int from, int to, List<CodeDiagnostic> out) {
+        if (to <= from) {
+            return;
+        }
+        // what a code span holds, or a backslash escapes, is text and not markup
+        String t = withoutCode(joined(lines, from, to));
+        if (unbalanced(t, "`")) {
+            int at = from + lineOf(t, t.lastIndexOf('`'));
+            out.add(diag(at, lines.get(at), CodeDiagnostic.WARNING, "Unclosed code span: the rest of the line is shown as code"));
+        } else if (unbalanced(t, "**")) {
+            int at = from + lineOf(t, t.lastIndexOf("**"));
+            out.add(diag(at, lines.get(at), CodeDiagnostic.WARNING, "Unclosed bold marker '**'"));
+        }
+        int link = t.indexOf("](");
+        while (link >= 0) {
+            int e = t.indexOf(')', link);
+            if (e < 0) {
+                int at = from + lineOf(t, link);
+                out.add(diag(at, lines.get(at), CodeDiagnostic.ERROR, "Link is missing its closing ')'"));
+                break;
+            }
+            link = t.indexOf("](", e);
+        }
+        List<String> written = splitLines(t);
+        for (int i = 0; i < written.size(); i++) {
+            if (htmlTag(written.get(i))) {
+                out.add(diag(from + i, lines.get(from + i), CodeDiagnostic.WARNING,
+                        "Raw HTML is kept as text; it has no formatting in this document"));
+            }
+        }
+    }
+
+    private static String joined(List<String> lines, int from, int to) {
+        StringBuilder b = new StringBuilder();
+        for (int i = from; i < to; i++) {
+            if (i > from) {
+                b.append('\n');
+            }
+            b.append(lines.get(i).trim());
+        }
+        return b.toString();
+    }
+
+    // How many line breaks stand before a place in the text.
+    private static int lineOf(String t, int at) {
+        int n = 0;
+        for (int i = t.indexOf('\n'); i >= 0 && i < at; i = t.indexOf('\n', i + 1)) {
+            n++;
+        }
+        return n;
+    }
+
+    // Whether a line starts an item of a list, which is a paragraph of its own.
+    private static boolean isListItem(String t) {
+        int i = 0;
+        while (i < t.length() && "*-+.".indexOf(t.charAt(i)) >= 0) {
+            i++;
+        }
+        if (i == 0) {
+            while (i < t.length() && t.charAt(i) >= '0' && t.charAt(i) <= '9') {
+                i++;
+            }
+            if (i == 0 || i >= t.length() || t.charAt(i) != '.' && t.charAt(i) != ')') {
+                return false;
+            }
+            i++;
+        }
+        return i < t.length() && t.charAt(i) == ' ';
+    }
+
+    // Where the runs of backticks of a text are, by their length: a code span opened by some
+    // ends at the next run of as many. Found once, or a line of runs that all differ is read
+    // again for each of them.
+    private static final class CodeRuns {
+        private final Map<Integer, List<Integer>> starts = new HashMap<Integer, List<Integer>>();
+        // how many of each length are behind the place last asked about
+        private final Map<Integer, Integer> passed = new HashMap<Integer, Integer>();
+
+        CodeRuns(String t) {
+            int i = t.indexOf('`');
+            while (i >= 0) {
+                int len = run(t, i);
+                List<Integer> same = starts.get(Integer.valueOf(len));
+                if (same == null) {
+                    same = new ArrayList<Integer>();
+                    starts.put(Integer.valueOf(len), same);
+                }
+                same.add(Integer.valueOf(i));
+                i = t.indexOf('`', i + len);
+            }
+        }
+
+        // The first run of so many at or after a place, or -1. The places asked about go forward.
+        int close(int len, int from) {
+            List<Integer> same = starts.get(Integer.valueOf(len));
+            if (same == null) {
+                return -1;
+            }
+            Integer before = passed.get(Integer.valueOf(len));
+            int k = before == null ? 0 : before.intValue();
+            while (k < same.size() && same.get(k).intValue() < from) {
+                k++;
+            }
+            passed.put(Integer.valueOf(len), Integer.valueOf(k));
+            return k < same.size() ? same.get(k).intValue() : -1;
+        }
+    }
+
+    // The text with its code spans and escaped characters blanked. A span opened by some
     // backticks ends at as many of them.
     private static String withoutCode(String t) {
         if (t.indexOf('`') < 0 && t.indexOf('\\') < 0) {
             return t;
         }
         StringBuilder b = new StringBuilder();
+        CodeRuns runs = new CodeRuns(t);
         int n = t.length();
         int i = 0;
         while (i < n) {
             char c = t.charAt(i);
-            if (c == '\\' && i + 1 < n && !Character.isLetterOrDigit(t.charAt(i + 1))) {
+            if (c == '\\' && i + 1 < n && t.charAt(i + 1) != '\n' && !Character.isLetterOrDigit(t.charAt(i + 1))) {
                 b.append("  ");
                 i += 2;
                 continue;
@@ -424,22 +551,10 @@ public final class MarkupSyntax implements SyntaxHighlighter {
                 continue;
             }
             int len = run(t, i);
-            int close = i + len;
-            while (close < n) {
-                close = t.indexOf('`', close);
-                if (close < 0) {
-                    close = n;
-                } else {
-                    int r = run(t, close);
-                    if (r == len) {
-                        break;
-                    }
-                    close += r;
-                }
-            }
-            int end = close < n ? close + len : i + len;
+            int close = runs.close(len, i + len);
+            int end = close >= 0 ? close + len : i + len;
             for (int k = i; k < end; k++) {
-                b.append(close < n ? ' ' : '`');
+                b.append(close < 0 ? '`' : t.charAt(k) == '\n' ? '\n' : ' ');
             }
             i = end;
         }
@@ -484,6 +599,12 @@ public final class MarkupSyntax implements SyntaxHighlighter {
         for (String a : BUILTIN_ATTRIBUTES) {
             attrs.add(a);
         }
+        // the ids sections are given from their titles, as Asciidoctor makes them
+        boolean ids = true;
+        String prefix = "_";
+        String separator = "_";
+        // an anchor on the line before a title is the section's id instead
+        boolean named = false;
         // what a comment or a listing holds defines nothing
         String skipped = null;
         for (String l : lines) {
@@ -503,27 +624,71 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
             if (t.startsWith(":") && t.indexOf(':', 1) > 1) {
                 String name = t.substring(1, t.indexOf(':', 1));
-                attrs.add(name.startsWith("!") ? name.substring(1) : name);
+                boolean unset = name.startsWith("!") || name.endsWith("!");
+                name = name.startsWith("!") ? name.substring(1) : name;
+                name = name.endsWith("!") ? name.substring(0, name.length() - 1) : name;
+                attrs.add(name);
+                String value = t.substring(t.indexOf(':', 1) + 1).trim();
+                if ("sectids".equals(name)) {
+                    ids = !unset;
+                } else if ("idprefix".equals(name)) {
+                    prefix = unset ? "_" : value;
+                } else if ("idseparator".equals(name)) {
+                    separator = unset ? "_" : value;
+                }
             }
+            int level = headingLevel(t, '=');
+            boolean anchored = false;
             int a = t.indexOf("[[");
-            if (a >= 0 && t.indexOf("]]", a) > a) {
-                String id = t.substring(a + 2, t.indexOf("]]", a));
+            while (a >= 0 && t.indexOf("]]", a) > a) {
+                int end = t.indexOf("]]", a);
+                // a bibliography's entry has three brackets
+                String id = t.substring(t.startsWith("[[[", a) ? a + 3 : a + 2, end);
                 anchors.add(id.indexOf(',') >= 0 ? id.substring(0, id.indexOf(',')) : id);
+                anchored = true;
+                a = t.indexOf("[[", end);
             }
             if (t.startsWith("[#") && t.indexOf(']') > 2) {
                 String id = t.substring(2, t.indexOf(']'));
                 int cut = id.indexOf('.') >= 0 ? id.indexOf('.') : id.indexOf(',');
                 anchors.add(cut >= 0 ? id.substring(0, cut) : id);
+                anchored = true;
+            }
+            if (level > 0) {
+                String title = t.substring(level).trim();
+                // a section is also referred to by its title
+                anchors.add(title);
+                // one mark is the document's own title, which has no id
+                if (ids && level > 1 && !named && !anchored) {
+                    String id = sectionId(title, prefix, separator);
+                    String unique = id;
+                    for (int k = 2; anchors.contains(unique); k++) {
+                        unique = id + separator + k;
+                    }
+                    anchors.add(unique);
+                }
+                named = false;
+            } else if (t.startsWith("[")) {
+                named |= anchored;
+            } else if (t.length() > 0 && !t.startsWith(".")) {
+                named = false;
             }
         }
+        // the listing, comment or table being read, whose lines are not prose
         String open = null;
         int openLine = -1;
+        // the blocks of prose around it, outermost first, and the lines they opened at
+        List<String> blocks = new ArrayList<String>();
+        List<Integer> blockLines = new ArrayList<Integer>();
         int lastHeading = 0;
         int tableCols = -1;
+        // the lines of the paragraph being read: a code span may end on a later one
+        int from = 0;
         for (int i = 0; i < lines.size(); i++) {
             String l = lines.get(i);
             String t = l.trim();
             if (open != null) {
+                from = i + 1;
                 if (t.equals(open)) {
                     open = null;
                     tableCols = -1;
@@ -536,33 +701,51 @@ public final class MarkupSyntax implements SyntaxHighlighter {
                                 + tableCols + ". Name the column count with [cols=...] if that is meant"));
                     }
                 }
-                if (open == null || !"|===".equals(open)) {
-                    continue;
-                }
                 continue;
+            }
+            String listing = listingEnd(t);
+            boolean verbatim = "|===".equals(t) || listing != null || "////".equals(t);
+            boolean alone = verbatim || t.length() == 0 || isDelimiter(t) || t.startsWith("//") || t.startsWith(":")
+                    || headingLevel(t, '=') > 0;
+            if (alone || isListItem(t)) {
+                asciiDocParagraph(lines, from, i, out);
+                from = alone ? i + 1 : i;
             }
             if (t.startsWith("//") && !"////".equals(t)) {
                 continue;
             }
-            String listing = listingEnd(t);
-            if ("|===".equals(t) || listing != null || isDelimiter(t) || "////".equals(t)) {
+            if (verbatim) {
                 open = listing == null ? t : listing;
                 openLine = i;
                 tableCols = i > 0 && lines.get(i - 1).indexOf("cols=") >= 0 ? 0 : -1;
                 continue;
             }
-            int level = t.startsWith("=") ? headingLevel(t, '=') : 0;
+            if (isDelimiter(t)) {
+                int at = blocks.lastIndexOf(t);
+                if (at < 0) {
+                    blocks.add(t);
+                    blockLines.add(Integer.valueOf(i));
+                    continue;
+                }
+                // the end of a block is the end of those in it, closed or not
+                while (blocks.size() > at + 1) {
+                    unclosed(lines, blocks.remove(blocks.size() - 1), blockLines.remove(blockLines.size() - 1).intValue(), out);
+                }
+                blocks.remove(at);
+                blockLines.remove(at);
+                continue;
+            }
+            // a title in a block is not a section
+            int level = blocks.isEmpty() ? headingLevel(t, '=') : 0;
             if (level > 0) {
                 if (lastHeading > 0 && level > lastHeading + 1) {
                     out.add(diag(i, l, CodeDiagnostic.WARNING, "Section level " + lastHeading + " is skipped"));
                 }
                 lastHeading = level;
+                asciiDocParagraph(lines, i, i + 1, out);
             }
             if (t.startsWith("include::")) {
                 out.add(diag(i, l, CodeDiagnostic.INFO, "Included files are kept as this line; their content is not merged in"));
-            }
-            if (unbalanced(t, "`") && !t.startsWith(":")) {
-                out.add(diag(i, l, CodeDiagnostic.WARNING, "Unclosed code span: the rest of the line is shown as code"));
             }
             int b = t.indexOf('{');
             int e = -1;
@@ -600,8 +783,56 @@ public final class MarkupSyntax implements SyntaxHighlighter {
             }
         }
         if (open != null) {
-            out.add(diag(openLine, lines.get(openLine), CodeDiagnostic.ERROR,
-                    "Block opened with " + open + " is never closed: everything after it is inside it"));
+            unclosed(lines, open, openLine, out);
+        } else {
+            asciiDocParagraph(lines, from, lines.size(), out);
         }
+        for (int k = 0; k < blocks.size(); k++) {
+            unclosed(lines, blocks.get(k), blockLines.get(k).intValue(), out);
+        }
+    }
+
+    private static void unclosed(List<String> lines, String block, int line, List<CodeDiagnostic> out) {
+        out.add(diag(line, lines.get(line), CodeDiagnostic.ERROR,
+                "Block opened with " + block + " is never closed: everything after it is inside it"));
+    }
+
+    private static void asciiDocParagraph(List<String> lines, int from, int to, List<CodeDiagnostic> out) {
+        if (to <= from) {
+            return;
+        }
+        String t = joined(lines, from, to);
+        if (unbalanced(t, "`")) {
+            int at = from + lineOf(t, t.lastIndexOf('`'));
+            out.add(diag(at, lines.get(at), CodeDiagnostic.WARNING, "Unclosed code span: the rest of the line is shown as code"));
+        }
+    }
+
+    // The id Asciidoctor gives a section: its title in lower case with what is not a letter, a
+    // digit, a space or one of _ - . left out, and each run of spaces, - and . made one separator.
+    private static String sectionId(String title, String prefix, String separator) {
+        char sep = separator.length() == 0 ? 0 : separator.charAt(0);
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < title.length(); i++) {
+            char c = Character.toLowerCase(title.charAt(i));
+            if (c == ' ' || c == '-' || c == '.') {
+                if (sep != 0) {
+                    if (b.length() == 0 || b.charAt(b.length() - 1) != sep) {
+                        b.append(sep);
+                    }
+                } else if (c != ' ') {
+                    b.append(c);
+                }
+            } else if (Character.isLetterOrDigit(c) || c == '_') {
+                b.append(c);
+            }
+        }
+        if (sep != 0 && b.length() > 0 && b.charAt(b.length() - 1) == sep) {
+            b.setLength(b.length() - 1);
+        }
+        if (sep != 0 && b.length() > 0 && prefix.length() == 0 && b.charAt(0) == sep) {
+            b.deleteCharAt(0);
+        }
+        return prefix + b;
     }
 }

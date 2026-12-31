@@ -380,4 +380,22 @@ class CodeViewHelpersTest extends UITestBase {
             implementation.setDesktop(false);
         }
     }
+
+    @FormTest
+    void escapeInAOneLineEditorDropsTheHelpToo() {
+        CodeView v = show("foo()");
+        v.setSingleLine(true);
+        v.setSignatureHelpEnabled(true);
+        v.setSelectionRange(4, 4);
+        v.requestSignatureHelp();
+        v.showSignature(signature, "foo(x)");
+        assertEquals("foo(x)", v.getSignatureText());
+        v.keyReleased(27);
+        assertNull(v.getSignatureText());
+        v.requestSignatureHelp();
+        int asked = signature;
+        v.onKeyCommand(CodeView.KEY_ESCAPE, 0);
+        v.showSignature(asked, "foo(x)");
+        assertNull(v.getSignatureText(), "nor one still on its way");
+    }
 }

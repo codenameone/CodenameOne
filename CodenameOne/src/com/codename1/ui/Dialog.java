@@ -2884,6 +2884,7 @@ public class Dialog extends Form implements AbstractDialog {
     /// Written three times before this existed, which is how the three drifted apart: add a
     /// fourth entry point and the next one is written a fourth time.
     void cancel() {
+        cancelled = true;
         Command back = getBackCommand();
         if (back != null) {
             // The guard first, exactly as Form.escapePressed does it. dispatchCommand runs the
@@ -2892,11 +2893,14 @@ public class Dialog extends Form implements AbstractDialog {
             // guard existed to protect. This path is shared by Escape, the native window close
             // request and the hosted back action, so all three were affected.
             if (!checkPopGuard(com.codename1.router.PopReason.HARDWARE_BACK)) {
+                cancelled = false;
                 return;
             }
             ActionEvent ev = new ActionEvent(back, ActionEvent.Type.Command);
             back.actionPerformed(ev);
-            if (!ev.isConsumed()) {
+            if (ev.isConsumed()) {
+                cancelled = false;
+            } else {
                 actionCommandImpl(back, ev);
             }
             return;
@@ -3257,7 +3261,7 @@ public class Dialog extends Form implements AbstractDialog {
     ///
     /// - `host`: the window that owns focus
     private void focusFirstFocusable(Window host) {
-        Component first = findFirstFocusable(getDialogComponent());
+        Component first = initialFocus != null ? initialFocus : findFirstFocusable(getDialogComponent());
         if (first != null) {
             host.setFocused(first);
         }
@@ -3587,6 +3591,13 @@ public class Dialog extends Form implements AbstractDialog {
     // dialog keeps it: a second showing would take it for the application's own.
     private Command popupBack;
 
+    // Whether the user closed the dialog with no answer, which an application's own back
+    // command does not tell from a command picked in it.
+    private boolean cancelled;
+
+    // the item of a popup menu the keyboard starts on
+    private Component initialFocus;
+
     private Command showPopupMenuImpl(Component anchor, Component current) {
         if ("Dialog".equals(getDialogUIID())) {
             setDialogUIID("PopupDialog");
@@ -3633,8 +3644,15 @@ public class Dialog extends Form implements AbstractDialog {
         int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds.getPaddingTop() + above));
         // a form shown with no margins at all keeps those of its last showing
         applyDialogMargins(0, 0, 0, 0, false);
+        cancelled = false;
+        initialFocus = current != null && current.isFocusable() && current.isEnabled() && contains(current) ? current : null;
+        if (initialFocus != null) {
+            // the choice the anchor shows, so that Enter keeps it
+            setFocused(initialFocus);
+        }
         Command result = show(pos[1], availH - pos[3] - pos[1], pos[0], availW - pos[2] - pos[0], false, true);
-        return result == popupBack ? null : result; //NOPMD CompareObjectsWithEquals
+        initialFocus = null;
+        return cancelled || result == popupBack ? null : result; //NOPMD CompareObjectsWithEquals
     }
 
     // where the middle of `current` lies below the top of the menu, or -1

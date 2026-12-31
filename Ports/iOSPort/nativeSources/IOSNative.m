@@ -21013,6 +21013,8 @@ void com_codename1_impl_ios_IOSNative_announceForAccessibility___java_lang_Strin
 /* The open menu or dialog that VoiceOver's escape gesture closes, 0 for none. The gesture
  * goes to the element being read, which is seldom the menu itself. */
 @property(nonatomic, assign) long long cn1EscapeNodeId;
+/* Whether a modal menu or dialog is open, which the escape gesture then belongs to. */
+@property(nonatomic, assign) BOOL cn1ModalOpen;
 @end
 #endif
 
@@ -21058,12 +21060,15 @@ static void CN1PerformAccessibilityAction(long long nodeId, NSString *actionId, 
 }
 
 - (BOOL)accessibilityPerformEscape {
-    NSString *action = CN1AccessibilityActionId(self.cn1Actions, @"dismiss");
-    if (action == nil) {
+    if (self.cn1ModalOpen) {
+        // before what the element itself can dismiss: a chip in a dialog is removed by its
+        // own action, listed with the element's custom ones
         if (self.cn1EscapeNodeId == 0) return NO;
         CN1PerformAccessibilityAction(self.cn1EscapeNodeId, @"dismiss", nil);
         return YES;
     }
+    NSString *action = CN1AccessibilityActionId(self.cn1Actions, @"dismiss");
+    if (action == nil) return NO;
     CN1PerformAccessibilityAction(self.cn1NodeId, action, nil);
     return YES;
 }
@@ -21271,7 +21276,8 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
                 NSString *actionId = [action objectForKey:@"id"];
                 if ([actionId isEqualToString:@"activate"] || [actionId isEqualToString:@"focus"]
                         || [actionId isEqualToString:@"increment"] || [actionId isEqualToString:@"decrement"]
-                        || [actionId isEqualToString:@"dismiss"] || [actionId isEqualToString:@"scrollForward"]
+                        || ([actionId isEqualToString:@"dismiss"] && element.accessibilityViewIsModal)
+                        || [actionId isEqualToString:@"scrollForward"]
                         || [actionId isEqualToString:@"scrollBackward"] || ![[action objectForKey:@"enabled"] boolValue]) continue;
                 NSString *name = CN1JSONValue(action, @"label");
                 if (name == nil) name = actionId;
@@ -21296,15 +21302,18 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
             }
         }
         long long escapeNode = 0;
+        BOOL modalOpen = NO;
         for (CN1AccessibilityElement *element in elements) {
             // The last modal one is the one on top. While it cannot be dismissed the escape
             // gesture does nothing: it must not reach the dialog underneath.
             if (element.accessibilityViewIsModal) {
+                modalOpen = YES;
                 escapeNode = CN1AccessibilityActionId(element.cn1Actions, @"dismiss") != nil ? element.cn1NodeId : 0;
             }
         }
         for (CN1AccessibilityElement *element in elements) {
             element.cn1EscapeNodeId = escapeNode;
+            element.cn1ModalOpen = modalOpen;
         }
         container.isAccessibilityElement = NO;
         container.accessibilityElements = elements;

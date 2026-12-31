@@ -693,4 +693,62 @@ class DataGridSheetTest extends UITestBase {
         g.paintComponent(out.getGraphics(), true);
         assertEquals(2, bottom[0], "centred, both show in full");
     }
+
+    @FormTest
+    void clearingUnderAMergeClearsTheCellThatShows() {
+        DefaultTableModel m = new DefaultTableModel(new String[]{"A"}, new Object[][]{{"visible"}, {"hidden"}, {"c"}}, true);
+        DataGrid g = show(m, DataGrid.SelectionMode.CELL_RANGE);
+        g.setMergedCells(new int[][] {{0, 0, 1, 0}});
+        g.selectCells(1, 0, 1, 0);
+        g.keyPressed(8);
+        assertNull(m.getValueAt(0, 0));
+        assertEquals("hidden", m.getValueAt(1, 0), "what nobody saw was lost");
+    }
+
+    @FormTest
+    void aStretchedColumnLeavesRoomForTheRowNumbers() {
+        DataGrid g = show(new DefaultTableModel(new String[]{"A"}, new Object[][]{{"a"}}, true), DataGrid.SelectionMode.CELL_RANGE);
+        g.getColumn(0).setFlex(1);
+        g.setRowNumbersVisible(true);
+        g.refreshLayout();
+        int[] b = new int[4];
+        g.getCellBounds(0, 0, b);
+        assertTrue(b[0] > 0, "after the numbers");
+        assertEquals(g.getWidth(), b[0] + b[2]);
+    }
+
+    @FormTest
+    void theEdgeAboveTheFirstScrolledRowIsTheFrozenOnes() throws Exception {
+        Object[][] rows = new Object[200][1];
+        DataGrid g = show(new DefaultTableModel(new String[]{"A"}, rows, true), DataGrid.SelectionMode.CELL_RANGE);
+        g.setRowNumbersVisible(true);
+        g.setFrozenRows(2);
+        g.refreshLayout();
+        java.lang.reflect.Method edge = DataGrid.class.getDeclaredMethod("rowEdgeAt", int.class, int.class);
+        edge.setAccessible(true);
+        int[] b = new int[4];
+        g.getCellBounds(2, 0, b);
+        int body = b[1];
+        assertEquals(1, edge.invoke(g, 2, body + 1), "not scrolled");
+        g.setSmoothScrolling(false);
+        g.scrollToCell(199, 0);
+        java.lang.reflect.Method at = DataGrid.class.getDeclaredMethod("rowAt", int.class);
+        at.setAccessible(true);
+        int first = (Integer) at.invoke(g, body + 1);
+        assertTrue(first > 2, "it scrolled");
+        assertEquals(1, edge.invoke(g, 2, body), "a row scrolled out of the view was taken");
+        g.getCellBounds(first, 0, b);
+        assertEquals(first, edge.invoke(g, 2, b[1] + b[3] + 1), "between two rows in the view");
+        g.setFrozenRows(0);
+        g.refreshLayout();
+        g.getCellBounds(0, 0, b);
+        int header = headerOf(g);
+        assertEquals(-1, edge.invoke(g, 2, header), "the header's own edge");
+    }
+
+    private static int headerOf(DataGrid g) throws Exception {
+        java.lang.reflect.Field h = DataGrid.class.getDeclaredField("headerH");
+        h.setAccessible(true);
+        return h.getInt(g);
+    }
 }

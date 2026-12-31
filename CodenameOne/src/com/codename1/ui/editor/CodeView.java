@@ -1604,6 +1604,8 @@ public class CodeView extends EditorView {
             return;
         }
         if (singleLine && keyCode == 27) {
+            // the host hears of it as well
+            dismissHelp();
             singleLineKey("escape");
             return;
         }
@@ -1649,6 +1651,7 @@ public class CodeView extends EditorView {
                 return;
             }
             if (command == KEY_ESCAPE) {
+                dismissHelp();
                 singleLineKey("escape");
                 return;
             }
