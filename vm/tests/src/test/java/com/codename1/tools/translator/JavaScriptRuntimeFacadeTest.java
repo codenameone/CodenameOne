@@ -809,6 +809,13 @@ class JavaScriptRuntimeFacadeTest {
         assertEquals(Boolean.TRUE, down.invoke(pressed, 66), "another key held stays a late key");
         assertEquals(Boolean.FALSE, forget.invoke(pressed, (int) 'a'), "a key that is up already is not there");
         release.invoke(pressed, 66, 0);
+        // "aa" before the edit is open: the press that opened it is up, and the second is kept
+        press.invoke(pressed, 65, (int) 'a');
+        release.invoke(pressed, 65, 0);
+        press.invoke(pressed, 65, (int) 'a');
+        forget.invoke(pressed, (int) 'a');
+        assertEquals(Boolean.TRUE, down.invoke(pressed, 65), "the second letter is still to come");
+        release.invoke(pressed, 65, 0);
 
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         assertTrue(html5.contains("if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {"),
@@ -875,10 +882,30 @@ class JavaScriptRuntimeFacadeTest {
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         int weight = html5.indexOf("private String fontWeight() {");
         assertTrue(weight > 0, "the weight has a method of its own");
-        String body = html5.substring(weight, html5.indexOf("public String getCSS()", weight));
-        int bold = body.indexOf("(style & Font.STYLE_BOLD) != 0");
-        assertTrue(bold > body.indexOf("\"native-MainRegular\".equals(fontName)")
-                && bold > body.lastIndexOf(".equals(fontName)"), "the style is asked after every named face");
+        // the method itself, run: it reads two fields and nothing else of the port
+        String body = html5.substring(weight, html5.indexOf("public String getCSS()", weight))
+                .replace("private String fontWeight()", "public String fontWeight()");
+        Path sourceDir = Files.createTempDirectory("js-font-weight-src");
+        Path classesDir = Files.createTempDirectory("js-font-weight-classes");
+        Path source = sourceDir.resolve("Weight.java");
+        Files.write(source, ("public class Weight { static class Font { static final int STYLE_BOLD = 1; }"
+                + " private final String fontName; private final int style;"
+                + " public Weight(String fontName, int style) { this.fontName = fontName; this.style = style; }\n"
+                + body + "}").getBytes(StandardCharsets.UTF_8));
+        CompilerHelper.CompilerConfig config = CompilerHelper.getAvailableCompilers("1.8").get(0);
+        assertEquals(0, CompilerHelper.compile(config.jdkHome, java.util.Arrays.asList("-encoding", "UTF-8",
+                "-source", config.targetVersion, "-target", config.targetVersion,
+                "-d", classesDir.toString(), source.toString())));
+        Class<?> type = new URLClassLoader(new URL[]{classesDir.toUri().toURL()}).loadClass("Weight");
+        String[][] expected = {{"native-MainThin", "100"}, {"native-MainLight", "300"}, {"native-MainRegular", "500"},
+                {"native-MainBold", "600"}, {"native-MainBlack", "800"}, {"native-ItalicRegular", "500"},
+                {"Times", "bold"}};
+        for (String[] face : expected) {
+            assertEquals(face[1], type.getMethod("fontWeight").invoke(
+                    type.getConstructor(String.class, int.class).newInstance(face[0], 1)), face[0] + ", flagged bold");
+        }
+        assertEquals("", type.getMethod("fontWeight").invoke(
+                type.getConstructor(String.class, int.class).newInstance("Times", 0)));
     }
 
     // A picked file reached the app as cn1capture-0-Budget.csv, the name an app shows as the

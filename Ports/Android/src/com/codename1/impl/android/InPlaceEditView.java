@@ -1711,7 +1711,8 @@ public class InPlaceEditView extends FrameLayout{
         ArrayList<KeyEvent> keys = new ArrayList<KeyEvent>(heldKeys);
         heldKeys.clear();
         for (int i = 0; i < keys.size(); i++) {
-            view.dispatchKeyEvent(keys.get(i));
+            // to its key callbacks, as dispatchKeyEvent above does and for the same reason
+            keys.get(i).dispatch(view, view.getKeyDispatcherState(), view);
         }
     }
 
@@ -2266,7 +2267,9 @@ public class InPlaceEditView extends FrameLayout{
         // android UI thread.
         final TextAreaData textAreaData = new TextAreaData(textArea);
 
-        impl.getActivity().runOnUiThread(new Runnable() {
+        // Posted once what runs when the edit ends is in place, below: an Enter typed ahead of the
+        // field closes the editor within it.
+        final Runnable start = new Runnable() {
 
             @Override
             public void run() {
@@ -2305,7 +2308,7 @@ public class InPlaceEditView extends FrameLayout{
                     endEditStart();
                 }
             }
-        });
+        };
 
         final String[] out = new String[1];
 
@@ -2450,18 +2453,22 @@ public class InPlaceEditView extends FrameLayout{
 
             }
         };
+        final boolean async = impl.isAsyncEditMode();
+        if (async) {
+            component.putClientProperty("android.onAsyncEditingComplete", onComplete);
+        } else {
+            // Make this call synchronous
+            // We set this flag so that waitForEditCompletion can block on it.
+            // The flag will be released inside the endEditing method which will
+            // allow the method to proceed.
+            waitingForSynchronousEditingCompletion = true;
+        }
+        impl.getActivity().runOnUiThread(start);
         textArea.requestFocus();
         textArea.repaint();
-        if (impl.isAsyncEditMode()) {
-            component.putClientProperty("android.onAsyncEditingComplete", onComplete);
+        if (async) {
             return;
         }
-
-        // Make this call synchronous
-        // We set this flag so that waitForEditCompletion can block on it.
-        // The flag will be released inside the endEditing method which will
-        // allow the method to proceed.
-        waitingForSynchronousEditingCompletion = true;
         waitForEditCompletion();
 
         onComplete.run();
