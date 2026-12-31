@@ -183,6 +183,17 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     await page.mouse.click(p.x, p.y);
   };
   await run(browser, engine, { viewport: { width: 700, height: 900 } }, [
+    ['Escape and then Tab leaves the app', async page => {
+      await page.evaluate(() => {
+        const outside = document.createElement('button');
+        outside.id = 'outside';
+        document.body.appendChild(outside);
+      });
+      await press(page, 'Report fields');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'outside');
+    }],
     ...typing(click),
     ['a press right after a letter finds the letter, however busy the worker is', async page => {
       await click(page, FIRST);

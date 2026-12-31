@@ -4155,8 +4155,8 @@ public final class Display extends CN1Constants {
                     // the key-up still went to the old one: the new window entered its
                     // pressed state and no release was ever coming for it.
                     int pressedKey = inputEventStackTmp[offset];
-                    focusShown = focusShown || pressedKey != MenuBar.leftSK && pressedKey != MenuBar.clearSK
-                            && pressedKey != MenuBar.backSK;
+                    showFocus(focusShown || pressedKey != MenuBar.leftSK && pressedKey != MenuBar.clearSK
+                            && pressedKey != MenuBar.backSK, f);
                     Container pressTarget = rememberKeyPress(pressedKey, f);
                     pressTarget.keyPressed(pressedKey);
                     offset++;
@@ -4192,7 +4192,7 @@ public final class Display extends CN1Constants {
                     }
                     setDragOccured(windowId, false);
                     resetDragHistory(windowId);
-                    focusShown = isMousePress();
+                    showFocus(isMousePress(), f);
                     xArray1[0] = inputEventStackTmp[offset];
                     offset++;
                     yArray1[0] = inputEventStackTmp[offset];
@@ -4217,7 +4217,7 @@ public final class Display extends CN1Constants {
                     }
                     setDragOccured(windowId, false);
                     resetDragHistory(windowId);
-                    focusShown = isMousePress();
+                    showFocus(isMousePress(), f);
                     int[] array1 = readArrayStackArgument(inputEventStackTmp, offset);
                     offset += array1.length + 1;
                     int[] array2 = readArrayStackArgument(inputEventStackTmp, offset);
@@ -5412,6 +5412,19 @@ public final class Display extends CN1Constants {
     /// the only thing that shows where one is. Apple TV reports touches, but only of its remote.
     private boolean hidesFocus() {
         return pureTouch && !focusShown && touchScreen && !impl.isTV();
+    }
+
+    /// Shows or hides the focus from now on. Input that leaves the focus where it is repaints
+    /// nothing by itself, so the component that has it is painted again when its look changes.
+    private void showFocus(boolean shown, Container top) {
+        boolean hidden = hidesFocus();
+        focusShown = shown;
+        if (hidden != hidesFocus() && top instanceof TopLevelContainer) {
+            Component c = ((TopLevelContainer) top).getFocused();
+            if (c != null) {
+                c.repaint();
+            }
+        }
     }
 
     /// The keyboard brought the focus to where it is by a way of the platform's own, with no key
