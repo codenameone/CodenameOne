@@ -1926,6 +1926,9 @@ public final class SupportService {
         // A message stored while the first pass ran is still there. One stored from here on
         // is erased by the request that stores it: its save finds the row erased (post).
         eraseMessages(c);
+        // and the file of an upload whose message was stored erased, if deleting it there failed:
+        // nothing names it any more, and no later call finds this conversation
+        store.deleteFiles(c.getId());
         c.setVisitorId(FORGOTTEN_VISITOR + c.getId());
         store.save(c);
         synchronized (visitorTyping) {

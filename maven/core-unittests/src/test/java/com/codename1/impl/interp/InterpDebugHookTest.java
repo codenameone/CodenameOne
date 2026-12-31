@@ -285,4 +285,31 @@ class InterpDebugHookTest {
         rt.runMain(new String[0]);
         assertEquals(Integer.valueOf(36), got[0]);
     }
+
+    /// What a cancelled program does in its `finally` runs, calls it makes included, and is
+    /// cancelled in turn when it never ends.
+    @Test
+    void aCancelledProgramCleansUpHoweverOftenItIsChecked() throws Throwable {
+        final InterpRuntime rt = runtime("public class H {\n"
+                + "  static void cleanup(String[] a) { a[0] = \"clean\"; }\n"
+                + "  public static void main(String[] a) {\n"
+                + "    try {\n"
+                + "      for (;;) { }\n"
+                + "    } finally {\n"
+                + "      cleanup(a);\n"
+                + "      for (;;) { }\n"
+                + "    }\n"
+                + "  }\n"
+                + "}\n");
+        rt.setStepsPerCheck(1);
+        rt.setStepBudget(100);
+        String[] said = {null};
+        try {
+            rt.runMain(said);
+            fail("it never ends by itself");
+        } catch (InterpThrowable stopped) {
+            assertTrue(stopped.getThrown() instanceof InterpCancelled);
+        }
+        assertEquals("clean", said[0]);
+    }
 }

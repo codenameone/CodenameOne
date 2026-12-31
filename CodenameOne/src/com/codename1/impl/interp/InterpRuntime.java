@@ -52,6 +52,11 @@ public final class InterpRuntime {
     private final InterpLinker linker;
     private final InterpObjectFactory factory;
 
+    /// What a `finally` or a resource's `close()` may take after a cancellation: what the default
+    /// interval between checkpoints always gave it. With a shorter one it was cancelled at the
+    /// first call it made.
+    private static final int CLEANUP_STEPS = 20000;
+
     private int maxDepth = 512;
     private int fuelPerCheck = 20000;
     private long stepBudget;
@@ -191,6 +196,15 @@ public final class InterpRuntime {
         /// (Throwable t) {} }` unwinds instead of running forever.
         /// Cleared with `cancelRequested` when a new run begins.
         boolean cancelCaughtOnce;
+        /// Steps the cleanup a cancellation started may still take before it is cancelled too.
+        long cleanupLeft;
+
+        void cancelCaught() {
+            if (!cancelCaughtOnce) {
+                cancelCaughtOnce = true;
+                cleanupLeft = CLEANUP_STEPS;
+            }
+        }
         /// Set when the line hook stopped this entry. The stop stays pending, as Stop's does,
         /// so a program that catches it once is stopped again at the next checkpoint; and the
         /// hook is not asked again, or its answer would end a `finally` at its first line.
@@ -825,6 +839,7 @@ public final class InterpRuntime {
         int enclosingFuel = st.fuel;
         long enclosingSteps = st.steps;
         boolean enclosingCancelCaughtOnce = st.cancelCaughtOnce;
+        long enclosingCleanupLeft = st.cleanupLeft;
         boolean enclosingHookStopped = st.hookStopped;
         if (freshEntry) {
             st.runStartMs = System.currentTimeMillis();
@@ -870,6 +885,7 @@ public final class InterpRuntime {
                     st.fuel = enclosingFuel;
                     st.steps = enclosingSteps;
                     st.cancelCaughtOnce = enclosingCancelCaughtOnce;
+                    st.cleanupLeft = enclosingCleanupLeft;
                     st.hookStopped = enclosingHookStopped;
                 }
             }
@@ -891,6 +907,7 @@ public final class InterpRuntime {
                 st.fuel = enclosingFuel;
                 st.steps = enclosingSteps;
                 st.cancelCaughtOnce = enclosingCancelCaughtOnce;
+                st.cleanupLeft = enclosingCleanupLeft;
                 st.hookStopped = enclosingHookStopped;
             }
             throw new InterpThrowable(new StackOverflowError(
@@ -924,6 +941,7 @@ public final class InterpRuntime {
                 // silence the next re-raised cancellation, so Stop and the
                 // EDT budget would be swallowed each pass.
                 st.cancelCaughtOnce = enclosingCancelCaughtOnce;
+                st.cleanupLeft = enclosingCleanupLeft;
                 st.hookStopped = enclosingHookStopped;
             }
         }
@@ -1536,7 +1554,7 @@ public final class InterpRuntime {
                     throw it;
                 }
                 if (thrown instanceof InterpCancelled) {
-                    state().cancelCaughtOnce = true;
+                    state().cancelCaught();
                 }
                 f.sp = 0;
                 f.pushRef(thrown);
@@ -1606,7 +1624,7 @@ public final class InterpRuntime {
                             throw it;
                         }
                         if (thrown instanceof InterpCancelled) {
-                            st.cancelCaughtOnce = true;
+                            st.cancelCaught();
                         }
                         f.sp = 0;
                         f.pushRef(thrown);
@@ -1622,8 +1640,15 @@ public final class InterpRuntime {
     // ------------------------------------------------------------ checkpoint
 
     private void checkpoint(ThreadState st) throws InterpThrowable {
-        st.steps += fuelPerCheck - st.fuel;
+        int spent = fuelPerCheck - st.fuel;
+        st.steps += spent;
         st.fuel = fuelPerCheck;
+        if (st.cancelCaughtOnce) {
+            st.cleanupLeft -= spent;
+            if (st.cleanupLeft > 0) {
+                return;
+            }
+        }
         if (stepBudget > 0 && st.steps > stepBudget) {
             throw new InterpThrowable(new InterpCancelled(
                     "pushed program ran for more than " + stepBudget + " steps"),

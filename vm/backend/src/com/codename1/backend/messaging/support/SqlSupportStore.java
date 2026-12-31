@@ -388,6 +388,16 @@ public final class SqlSupportStore implements SupportStore {
     }
 
     @Override
+    public void deleteFiles(String conversationId) {
+        ensure();
+        try {
+            db.execute("DELETE FROM " + FILES + " WHERE conversation_id = ?", new Object[] {conversationId});
+        } catch (IOException e) {
+            throw failure(e);
+        }
+    }
+
+    @Override
     public int fileCount(String conversationId) {
         ensure();
         try {

@@ -85,6 +85,10 @@ public interface SupportStore {
     /// deletes the message; nothing happens for an unknown id.
     void deleteFile(String id);
 
+    /// Removes every file attached to a conversation, when the account it belongs to is erased:
+    /// also one no message names any more.
+    void deleteFiles(String conversationId);
+
     /// The ids of conversations with a message whose text contains `query`,
     /// ignoring ASCII case, most recent message first; what the inbox search
     /// reads beyond names, addresses and tags.

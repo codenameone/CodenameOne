@@ -296,6 +296,11 @@ class SqlSupportStoreTest {
     }
 
     @Test
+    void aFileNoMessageNamesIsForgottenToo() throws Exception {
+        SupportDeskTest.forgetsAFileNoMessageNames(new SqlSupportStore(DataSource.open(":memory:", 1)));
+    }
+
+    @Test
     void aLaterPreviewIsForgottenWithTheConversation() throws Exception {
         SupportDeskTest.forgetsALaterPreview(new SqlSupportStore(DataSource.open(":memory:", 1)));
     }

@@ -617,6 +617,25 @@ class SupportDeskTest {
         }
     }
 
+    @Test
+    void aFileNoMessageNamesIsForgottenToo() throws Exception {
+        forgetsAFileNoMessageNames(new InMemorySupportStore());
+    }
+
+    /// An upload whose message was stored erased, and whose file could not be deleted then.
+    static void forgetsAFileNoMessageNames(SupportStore store) throws Exception {
+        SupportService desk = new SupportService(store).setExecutor(DIRECT);
+        desk.setAssistantEnabled(false);
+        SupportConversation c = desk.start("v1", "Ada", null, "app");
+        SupportConversation other = desk.start("v2", "Bob", null, "app");
+        desk.signIn(c, new SupportUser("ada", "Ada", null));
+        store.saveFile(new SupportFile("f1", c.getId(), "a.txt", "text/plain", new byte[] {1}, 1L));
+        store.saveFile(new SupportFile("f2", other.getId(), "b.txt", "text/plain", new byte[] {2}, 1L));
+        assertEquals(1, desk.forgetAccount("ada"));
+        assertNull(store.file("f1"));
+        assertNotNull(store.file("f2"), "another conversation's stays");
+    }
+
     /// A message stored between loading the conversation and erasing it has a later preview.
     static void forgetsALaterPreview(SupportStore store) throws Exception {
         SupportService desk = new SupportService(store).setExecutor(DIRECT);

@@ -287,7 +287,9 @@ public class UiShots {
         }
         for (String s : screens) {
             for (var size : sizes.keySet()) for (String mode : modes) {
-                if (!Files.exists(outDir.resolve(size + "-" + mode).resolve(s + ".png"))) skipped.add(s);
+                Path d = outDir.resolve(size + "-" + mode);
+                // an error beside a picture is another step's, which failed under the same name
+                if (!Files.exists(d.resolve(s + ".png")) || Files.exists(d.resolve(s + ".error.txt"))) skipped.add(s);
             }
         }
         screenList(outDir, sizes.keySet(), modes, forms, flows, tour, toured, screens, notShown);
@@ -463,8 +465,8 @@ public class UiShots {
             String state = "ok";
             for (String size : sizes) for (String mode : modes) {
                 Path dir = outDir.resolve(size + "-" + mode);
-                if (Files.exists(dir.resolve(s + ".png"))) continue;
                 Path error = dir.resolve(s + ".error.txt");
+                if (Files.exists(dir.resolve(s + ".png")) && !Files.exists(error)) continue;
                 state = Files.exists(error) ? Files.readString(error).trim().replaceAll("\\s+", " ")
                         : "not captured; see the logs beside the pictures";
             }
