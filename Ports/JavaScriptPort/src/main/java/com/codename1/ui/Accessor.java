@@ -64,9 +64,13 @@ public class Accessor {
         return form.isAtTabEnd(backwards);
     }
 
-    /** Shows where the focus is, after the browser's own Tab or a screen reader moved it. */
-    public static void showFocusRing(Form form) {
-        form.showFocusRing();
+    /** Shows the focus of a pure touch interface too, after the browser's own Tab moved it. */
+    public static void focusedByKeyboard(Form form) {
+        Display.getInstance().focusedByKeyboard();
+        Component focused = form.getFocused();
+        if (focused != null) {
+            focused.repaint();
+        }
     }
 
     /** Reserved width from the actual CN1 row layout. */

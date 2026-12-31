@@ -258,10 +258,17 @@ public final class Display extends CN1Constants {
     /// stack traces of callSerially() calls to be stored, and logged if the
     /// Runnable throws an exception.
     private boolean enableAsyncStackTraces;
-    /// A pure touch device has no focus showing when the user is using the touch
-    /// interface. Selection only shows when the user actually touches the screen
-    /// or suddenly switches to using a keypad/trackball. This sort of interface
-    /// is common in Android devices
+    /// Whether focus is hidden while the user is touching the screen. There are two modes:
+    ///
+    /// - Off, the default, for a desktop and Android: the focused component is painted with its
+    ///   selected style for as long as it has the focus, also after a click or a tap, since
+    ///   Enter then triggers the component that was pressed last.
+    /// - On, for a pure touch interface such as iOS: the selected style shows only during the touch
+    ///   itself. The first key press turns it on for the focused component, and the next touch
+    ///   hides it again.
+    ///
+    /// The theme constant `pureTouchBool` sets this. The look of the focus is the selected style
+    /// of the component, `UIID.selected` in CSS. See `Component#getStyle()`.
     private boolean pureTouch;
     private Graphics codenameOneGraphics;
     /// Indicates whether this is a touch device
@@ -5283,6 +5290,12 @@ public final class Display extends CN1Constants {
         this.allowMinimizing = allowMinimizing;
     }
 
+    /// The keyboard brought the focus to where it is by a way of the platform's own, with no key
+    /// pressed here: Tab from around a web application, for one.
+    void focusedByKeyboard() {
+        lastInteractionWasKeypad = true;
+    }
+
     /// This is an internal state flag relevant only for pureTouch mode (otherwise it
     /// will always be true). A pureTouch mode is stopped if a user switches to using
     /// the trackball/navigation pad and this flag essentially toggles between those two modes.
@@ -5339,10 +5352,17 @@ public final class Display extends CN1Constants {
                 || c.shouldRenderComponentSelection();
     }
 
-    /// A pure touch device has no focus showing when the user is using the touch
-    /// interface. Selection only shows when the user actually touches the screen
-    /// or suddenly switches to using a keypad/trackball. This sort of interface
-    /// is common in Android devices
+    /// Whether focus is hidden while the user is touching the screen. There are two modes:
+    ///
+    /// - Off, the default, for a desktop and Android: the focused component is painted with its
+    ///   selected style for as long as it has the focus, also after a click or a tap, since
+    ///   Enter then triggers the component that was pressed last.
+    /// - On, for a pure touch interface such as iOS: the selected style shows only during the touch
+    ///   itself. The first key press turns it on for the focused component, and the next touch
+    ///   hides it again.
+    ///
+    /// The theme constant `pureTouchBool` sets this. The look of the focus is the selected style
+    /// of the component, `UIID.selected` in CSS. See `Component#getStyle()`.
     ///
     /// #### Returns
     ///
@@ -5351,10 +5371,17 @@ public final class Display extends CN1Constants {
         return pureTouch;
     }
 
-    /// A pure touch device has no focus showing when the user is using the touch
-    /// interface. Selection only shows when the user actually touches the screen
-    /// or suddenly switches to using a keypad/trackball. This sort of interface
-    /// is common in Android devices
+    /// Whether focus is hidden while the user is touching the screen. There are two modes:
+    ///
+    /// - Off, the default, for a desktop and Android: the focused component is painted with its
+    ///   selected style for as long as it has the focus, also after a click or a tap, since
+    ///   Enter then triggers the component that was pressed last.
+    /// - On, for a pure touch interface such as iOS: the selected style shows only during the touch
+    ///   itself. The first key press turns it on for the focused component, and the next touch
+    ///   hides it again.
+    ///
+    /// The theme constant `pureTouchBool` sets this. The look of the focus is the selected style
+    /// of the component, `UIID.selected` in CSS. See `Component#getStyle()`.
     ///
     /// #### Parameters
     ///

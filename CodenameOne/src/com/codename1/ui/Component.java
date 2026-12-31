@@ -44,7 +44,6 @@ import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.accessibility.AccessibilityNode;
 import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.plaf.Border;
-import com.codename1.ui.plaf.CSSBorder;
 import com.codename1.ui.plaf.GlassRecipe;
 import com.codename1.ui.plaf.LookAndFeel;
 import com.codename1.ui.plaf.RoundBorder;
@@ -3281,9 +3280,6 @@ public class Component implements Animation, StyleListener, Editable {
         if (isBorderPainted()) {
             paintBorder(g);
         }
-        if (focusRing) {
-            paintFocusRing(g);
-        }
 
         //paint all the intersecting Components above the Component
         if (paintIntersects && parent != null) {
@@ -3686,98 +3682,6 @@ public class Component implements Animation, StyleListener, Editable {
         par.paintBackground(g);
         ((Container) par).paintIntersecting(g, c, x, y, w, h, false, 0);
         g.translate(-transX, -transY);
-    }
-
-    /// Set by the form while the keyboard is at this component, see Form.moveFocusByTab.
-    private boolean focusRing;
-
-    void setFocusRing(boolean ring) {
-        if (focusRing != ring) {
-            focusRing = ring;
-            repaint();
-        }
-    }
-
-    private static boolean showsCaret(Component owner) {
-        return owner instanceof TextArea
-                && (((TextArea) owner).isEditing() || owner instanceof TextField && ((TextField) owner).isEditable());
-    }
-
-    /// Draws a ring inside the bounds, light on the outside and dark on the inside, so that it is
-    /// seen on every colour. Text that can be written in shows its caret, and a theme that draws
-    /// another border for the focus has said it already, while that border is the one painted: a
-    /// pointer over the component brings the hover style.
-    /// The form is asked for the focus, which moves without telling the component when one is
-    /// replaced by another.
-    private void paintFocusRing(Graphics g) {
-        Component owner = getLeadComponent();
-        owner = owner == null ? this : owner;
-        TopLevelContainer top = getTopLevelContainer();
-        // What acts as one has the focus itself or in the component that leads it.
-        Component focus = top == null ? null : top.getFocused();
-        if (focus != this && focus != owner || showsCaret(owner)) { //NOPMD CompareObjectsWithEquals
-            return;
-        }
-        Border plain = getUnselectedStyle().getBorder();
-        Border painted = getStyle().getBorder();
-        if (painted != null && painted.equals(getSelectedStyle().getBorder()) && !drawsAlike(painted, plain)) {
-            return;
-        }
-        Display d = Display.getInstance();
-        int light = Math.max(1, d.convertToPixels(0.25f));
-        int all = light + Math.max(2, d.convertToPixels(0.5f));
-        int arc = 2 * d.convertToPixels(1f);
-        if (plain instanceof RoundBorder) {
-            arc = Math.min(getWidth(), getHeight());
-        } else if (plain instanceof RoundRectBorder) {
-            arc = 2 * d.convertToPixels(((RoundRectBorder) plain).getCornerRadius());
-        }
-        int color = g.getColor();
-        int alpha = g.getAlpha();
-        boolean smooth = g.isAntiAliased();
-        g.setAlpha(255);
-        g.setAntiAliased(true);
-        for (int i = 0; i < all && getWidth() > 2 * i + 1 && getHeight() > 2 * i + 1; i++) {
-            g.setColor(i < light ? 0xffffff : 0x1565c0);
-            int a = Math.max(0, arc - 2 * i);
-            g.drawRoundRect(getX() + i, getY() + i, getWidth() - 2 * i - 1, getHeight() - 2 * i - 1, a, a);
-        }
-        g.setAntiAliased(smooth);
-        g.setAlpha(alpha);
-        g.setColor(color);
-    }
-
-    /// Whether two borders look the same. The rounded ones are equal only to themselves, and a
-    /// theme makes one for each style: a button whose corners are round in every style says nothing
-    /// about the focus with them.
-    private static boolean drawsAlike(Border a, Border b) {
-        if (a == null || b == null || a.getClass() != b.getClass()) {
-            return false;
-        }
-        if (a instanceof RoundRectBorder) {
-            RoundRectBorder x = (RoundRectBorder) a;
-            RoundRectBorder y = (RoundRectBorder) b;
-            return alike(x.getStrokeThickness(), y.getStrokeThickness()) && x.isStrokeMM() == y.isStrokeMM()
-                    && x.getStrokeColor() == y.getStrokeColor() && x.getStrokeOpacity() == y.getStrokeOpacity()
-                    && x.getShadowOpacity() == y.getShadowOpacity() && x.getShadowColor() == y.getShadowColor()
-                    && alike(x.getShadowSpread(), y.getShadowSpread());
-        }
-        if (a instanceof RoundBorder) {
-            RoundBorder x = (RoundBorder) a;
-            RoundBorder y = (RoundBorder) b;
-            return alike(x.getStrokeThickness(), y.getStrokeThickness()) && x.isStrokeMM() == y.isStrokeMM()
-                    && x.getStrokeColor() == y.getStrokeColor() && x.getStrokeOpacity() == y.getStrokeOpacity()
-                    && x.getColor() == y.getColor() && x.getOpacity() == y.getOpacity()
-                    && x.getShadowOpacity() == y.getShadowOpacity() && x.getShadowSpread() == y.getShadowSpread();
-        }
-        if (a instanceof CSSBorder) {
-            return ((CSSBorder) a).toCSSString().equals(((CSSBorder) b).toCSSString());
-        }
-        return a.equals(b);
-    }
-
-    private static boolean alike(float a, float b) {
-        return com.codename1.util.MathUtil.compare(a, b) == 0;
     }
 
     private void paintRippleEffect(Graphics g) {

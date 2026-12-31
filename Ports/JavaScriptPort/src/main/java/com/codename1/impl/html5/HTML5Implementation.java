@@ -5533,13 +5533,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         public void performAction(long nodeId, String actionId, Object argument) {
                             performAccessibilityAction(nodeId, actionId, argument);
                             if (AccessibilityAction.FOCUS.equals(actionId) && isDesktop()) {
-                                // The action waits for its turn, so the ring has to wait behind it.
+                                // The action waits for its turn, so this has to wait behind it.
                                 Display.getInstance().callSerially(new Runnable() {
                                     @Override
                                     public void run() {
                                         Form shown = Display.getInstance().getCurrent();
                                         if (shown != null) {
-                                            Accessor.showFocusRing(shown);
+                                            Accessor.focusedByKeyboard(shown);
                                             publishTabOrder();
                                         }
                                     }

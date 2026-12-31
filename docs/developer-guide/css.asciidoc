@@ -78,7 +78,7 @@ Since Codename One stylesheets are meant to be used with Codename One component 
 . All selectors (with some specific exceptions discussed below) are interpreted as UIIDs.
 . Only 4 predefined CSS classes are supported:
  * `.pressed`: Targets the component when in "Pressed" state.
- * `.selected`: Targets the component when in "Selected" state.
+ * `.selected`: Targets the component when in "Selected" state, which means that it has the focus. It's the equivalent of `:focus` in a browser: see <<focus-and-selected-style>>.
  * `.unselected`: Targets the component when in "Unselected" state.
  * `.disabled`: Targets the component when in "Disabled" state.
 +
@@ -105,6 +105,37 @@ The following example defines a custom Button style named "MyButton" that inheri
 ----
 include::../demos/common/src/main/css/guide-snippets-theme.css[tag=css-css-002,indent=0]
 ----
+
+[[focus-and-selected-style]]
+=== Focus and the selected style
+
+Codename One has no separate focus outline. A component that has the focus is painted with its *selected* style: `UIID.selected` in CSS, or `getSelectedStyle()` in Java. To make the focus visible, for example to someone who moves through a form with Tab, style that state:
+
+[source,css]
+----
+include::../demos/common/src/main/css/guide-snippets-theme.css[tag=css-focus-selected-style,indent=0]
+----
+
+Keep the width of the border, the padding and the margin the same in both rules, or the layout moves when the focus does. A UIID without a `.selected` rule looks the same with and without the focus.
+
+When the selected style shows depends on the focus mode:
+
+[cols="1,2,2"]
+|===
+|Mode |Where |When the focused component is painted with its selected style
+
+|Persistent focus
+|Desktop and Android. It's the default
+|As long as the component has the focus. That includes the time after a click or a tap, because Enter then triggers the component that was pressed last
+
+|Pure touch
+|Touch interfaces such as iOS
+|During the touch itself. When the user presses a key, such as Tab or an arrow, the selected style appears on the focused component. The next touch hides it again
+|===
+
+The theme constant `pureTouchBool` turns on pure touch mode. `Display.isPureTouch()` returns the current mode, and `Display.shouldRenderSelection(Component)` tells a custom component whether to paint its focus now.
+
+NOTE: "Selected" here means "has the focus," not "switched on." A toggle button that's switched on and doesn't have the focus is painted with its *pressed* style.
 
 === Special selectors
 

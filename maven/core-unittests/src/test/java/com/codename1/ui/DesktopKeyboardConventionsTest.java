@@ -31,7 +31,6 @@ import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.plaf.UIManager;
 
 import java.lang.reflect.Field;
-import com.codename1.ui.geom.Dimension;
 
 import java.util.Hashtable;
 
@@ -81,201 +80,48 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         assertSame(button(f, 1), f.getFocused(), "Tab must advance focus to the next component");
     }
 
-    /** Whether a ring is drawn around a component, not only around something in it. */
-    private boolean ringed(Component c) {
-        // It is painted at its place in the form, which a smaller image would leave outside.
-        Image i = Image.createImage(Display.getInstance().getDisplayWidth(), Display.getInstance().getDisplayHeight());
-        implementation.getRoundRects().clear();
-        c.paintComponent(i.getGraphics(), true);
-        return implementation.getRoundRects().contains(new Dimension(c.getWidth() - 1, c.getHeight() - 1));
-    }
-
+    /// On a desktop and on Android the focus shows as long as it is there, a click included: Enter
+    /// triggers what was clicked last. A pure touch interface, such as iOS, shows it during the touch
+    /// alone, until somebody uses a keyboard.
     @FormTest
-    void theKeyboardShowsWhereItIsUntilAPointerIsUsed() {
+    void theFocusIsPaintedWithTheSelectedStyleInBothModes() {
         implementation.setDesktop(true);
-        Form f = threeButtonForm();
-        f.show();
-        DisplayTest.flushEdt();
-
-        f.setFocused(button(f, 0));
-        assertFalse(ringed(button(f, 0)), "focus nobody moved by keyboard has no ring");
-        f.keyPressed(KEY_TAB);
-        DisplayTest.flushEdt();
-        assertTrue(ringed(button(f, 1)), "Tab shows where it went");
-        assertFalse(ringed(button(f, 0)), "and nowhere else");
-        f.keyPressed(KEY_TAB);
-        DisplayTest.flushEdt();
-        assertFalse(ringed(button(f, 1)), "the ring goes along");
-        assertTrue(ringed(button(f, 2)));
-        f.pointerPressed(1, 1);
-        assertFalse(ringed(button(f, 2)), "a pointer needs none");
-        f.setFocused(button(f, 0));
-        assertFalse(ringed(button(f, 0)), "nor what a pointer leads to");
-        f.keyPressed(KEY_TAB);
-        f.setFocused(button(f, 2));
-        assertFalse(ringed(button(f, 1)));
-        assertTrue(ringed(button(f, 2)), "the ring goes along with an arrow key too");
-    }
-
-    @FormTest
-    void theRingIsAroundAllOfWhatActsAsOne() {
-        implementation.setDesktop(true);
-        Form f = new Form("Keys", new BoxLayout(BoxLayout.Y_AXIS));
-        com.codename1.components.MultiButton several = new com.codename1.components.MultiButton("Several");
-        Button one = new Button("One");
-        f.add(one).add(several);
-        f.show();
-        DisplayTest.flushEdt();
-
-        f.setFocused(one);
-        f.keyPressed(KEY_TAB);
-        assertTrue(ringed(several), "the ring is around the button, not in it");
-        f.setFocused(one);
-        assertFalse(ringed(several), "and leaves it with the focus");
-        assertTrue(ringed(one));
-    }
-
-    @FormTest
-    void textThatIsOnlyReadHasARingAndAFieldItsCaret() {
-        implementation.setDesktop(true);
-        Form f = new Form("Keys", new BoxLayout(BoxLayout.Y_AXIS));
-        Button one = new Button("One");
-        TextArea area = new TextArea("Some text");
-        area.setEditable(false);
-        area.setFocusable(true);
-        TextField field = new TextField("Field");
-        f.add(one).add(area).add(field);
-        f.show();
-        DisplayTest.flushEdt();
-        f.setFocused(one);
-        f.showFocusRing();
-        f.setFocused(area);
-        assertTrue(ringed(area), "nothing else shows that the focus is here");
-        f.setFocused(field);
-        assertFalse(ringed(field), "the caret does");
-        field.setEditable(false);
-        assertTrue(ringed(field), "there is none in a field that is only read");
-    }
-
-    @FormTest
-    void theRingGoesToWhatReplacesTheFocusedComponent() {
-        implementation.setDesktop(true);
-        Form f = threeButtonForm();
-        f.show();
-        DisplayTest.flushEdt();
-        f.setFocused(button(f, 0));
-        f.keyPressed(KEY_TAB);
-        Button instead = new Button("Instead");
-        f.getContentPane().replace(button(f, 1), instead, null);
-        f.revalidate();
-        DisplayTest.flushEdt();
-        assertSame(instead, f.getFocused());
-        assertTrue(ringed(instead));
-    }
-
-    /// Everything is taken away and made anew, and what was there goes on to another form.
-    @FormTest
-    void theRingOutlivesWhatHadTheFocusAndStaysWithTheKeyboard() {
-        implementation.setDesktop(true);
-        implementation.setMultiWindowSupported(true);
-        Form f = threeButtonForm();
-        f.show();
-        DisplayTest.flushEdt();
-        f.setFocused(button(f, 0));
-        f.keyPressed(KEY_TAB);
-        Button moved = button(f, 1);
-        assertTrue(ringed(moved));
-        f.getContentPane().removeAll();
-        Button anew = new Button("Anew");
-        f.add(anew);
-        f.revalidate();
-        DisplayTest.flushEdt();
-        f.setFocused(anew);
-        assertTrue(ringed(anew), "nobody has touched a pointer");
-
-        Window w = new Window("Other", new BoxLayout(BoxLayout.Y_AXIS));
-        w.add(moved);
-        w.setSize(new Dimension(300, 300));
-        w.show();
-        DisplayTest.flushEdt();
-        w.setFocused(moved);
-        assertFalse(ringed(moved), "no key brought the focus here");
-        w.dispose();
-    }
-
-    @FormTest
-    void theRingOfAWindowIsWhereAListenerSentTheFocus() {
-        implementation.setDesktop(true);
-        implementation.setMultiWindowSupported(true);
-        final Window w = new Window("Keys", new BoxLayout(BoxLayout.Y_AXIS));
-        Button one = new Button("One");
-        Button two = new Button("Two");
-        final Button three = new Button("Three");
-        w.add(one).add(two).add(three);
-        w.setSize(new Dimension(300, 300));
-        w.show();
-        DisplayTest.flushEdt();
-        w.setFocused(one);
-        two.addFocusListener(new com.codename1.ui.events.FocusListener() {
-            @Override
-            public void focusGained(Component cmp) {
-                w.setFocused(three);
-            }
-
-            @Override
-            public void focusLost(Component cmp) {
-            }
-        });
-        w.moveFocusByTab(false);
+        Display d = Display.getInstance();
+        boolean pureTouch = d.isPureTouch();
         try {
-            assertSame(three, w.getFocused());
-            assertTrue(ringed(three));
-            assertFalse(ringed(two));
+            for (int mode = 0; mode < 2; mode++) {
+                Form f = threeButtonForm();
+                f.show();
+                DisplayTest.flushEdt();
+                Button one = button(f, 0);
+                Button two = button(f, 1);
+                d.setPureTouch(mode == 1);
+                click(f, one);
+                f.setFocused(one);
+                assertSame(mode == 1 ? one.getUnselectedStyle() : one.getSelectedStyle(), one.getStyle(), "after a click");
+                d.keyPressed(KEY_TAB);
+                d.keyReleased(KEY_TAB);
+                DisplayTest.flushEdt();
+                assertSame(two, f.getFocused());
+                assertSame(two.getSelectedStyle(), two.getStyle(), "after Tab");
+                assertSame(one.getUnselectedStyle(), one.getStyle());
+                click(f, two);
+                f.setFocused(two);
+                assertSame(mode == 1 ? two.getUnselectedStyle() : two.getSelectedStyle(), two.getStyle(), "after the next click");
+                d.focusedByKeyboard();
+                assertSame(two.getSelectedStyle(), two.getStyle(), "after a Tab of the platform's own");
+            }
         } finally {
-            w.dispose();
+            d.setPureTouch(pureTouch);
         }
     }
 
-    @FormTest
-    void theSelectedBorderStandsForTheRingOnlyWhileItIsPainted() {
-        implementation.setDesktop(true);
-        Form f = threeButtonForm();
-        f.show();
+    private void click(Form f, Component c) {
+        int x = c.getAbsoluteX() + c.getWidth() / 2;
+        int y = c.getAbsoluteY() + c.getHeight() / 2;
+        Display.getInstance().pointerPressed(new int[] {x}, new int[] {y});
+        Display.getInstance().pointerReleased(new int[] {x}, new int[] {y});
         DisplayTest.flushEdt();
-        Button b = button(f, 1);
-        b.getUnselectedStyle().setBorder(com.codename1.ui.plaf.Border.createLineBorder(1, 0));
-        b.getSelectedStyle().setBorder(com.codename1.ui.plaf.Border.createLineBorder(3, 0xff0000));
-        b.getPressedStyle().setBorder(com.codename1.ui.plaf.Border.createLineBorder(1, 0));
-        f.setFocused(button(f, 0));
-        f.keyPressed(KEY_TAB);
-        assertFalse(ringed(b), "the theme says it");
-        b.pressed();
-        assertTrue(ringed(b), "another style is painted now");
-        b.released();
-    }
-
-    /// A theme makes a border for each style, and a button with round corners has them in all of them.
-    @FormTest
-    void roundCornersAloneDoNotStandForTheRing() {
-        implementation.setDesktop(true);
-        Form f = threeButtonForm();
-        f.show();
-        DisplayTest.flushEdt();
-        Button b = button(f, 1);
-        com.codename1.ui.plaf.Border[][] pairs = {
-                {com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2), com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2)},
-                {com.codename1.ui.plaf.RoundBorder.create().color(0xff), com.codename1.ui.plaf.RoundBorder.create().color(0xff)},
-                {new com.codename1.ui.plaf.CSSBorder("border-radius:2mm"), new com.codename1.ui.plaf.CSSBorder("border-radius:2mm")}};
-        for (com.codename1.ui.plaf.Border[] pair : pairs) {
-            b.getUnselectedStyle().setBorder(pair[0]);
-            b.getSelectedStyle().setBorder(pair[1]);
-            f.setFocused(button(f, 0));
-            f.keyPressed(KEY_TAB);
-            assertTrue(ringed(b), "nothing else shows the focus with a " + pair[0].getClass().getName());
-        }
-        b.getSelectedStyle().setBorder(com.codename1.ui.plaf.RoundRectBorder.create().cornerRadius(2).strokeColor(0xff0000).stroke(1, true));
-        b.getUnselectedStyle().setBorder(pairs[0][0]);
-        assertFalse(ringed(b), "the theme draws a line around it");
     }
 
     @FormTest
@@ -306,7 +152,7 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         alone.setFocused(ok);
         assertTrue(alone.isAtTabEnd(true) && alone.isAtTabEnd(false));
         alone.keyPressed(KEY_TAB);
-        assertTrue(ringed(ok), "the only one shows that the keyboard is there");
+        assertSame(ok.getSelectedStyle(), ok.getStyle(), "the only one keeps the focus and shows it");
     }
 
     @FormTest

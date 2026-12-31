@@ -25,9 +25,9 @@ build of the same project is unaffected.
 
 Alongside them a desktop build also gets, without asking for anything:
 
-* Keyboard conventions. Tab and Shift-Tab move focus through the form, and a ring marks
-  the focused component unless the theme gives it another border. A text component that's
-  being edited shows its caret instead. Enter fires the
+* Keyboard conventions. Tab and Shift-Tab move focus through the form. The focused component
+  is painted with its selected style, so give each UIID that can take focus a `.selected`
+  rule in your CSS: see <<focus-and-selected-style>>. Enter fires the
   default command, and Escape fires the back command - or closes a dialog or window that has
   no back command, the same thing the platform's own close control does. On a phone none of
   these keys exist, so every one of them is gated on `CN.isDesktop()`.

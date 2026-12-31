@@ -3856,7 +3856,6 @@ public class Form extends Container implements TopLevelContainer {
     @Override
     void setFocusedInternal(Component focused) {
         this.focused = focused;
-        focusRing.follow(focused);
     }
 
     /// This method changes the cmp state to be focused/unfocused and fires the
@@ -3948,7 +3947,6 @@ public class Form extends Container implements TopLevelContainer {
         }
         Component oldFocus = this.focused;
         this.focused = focused;
-        focusRing.follow(focused);
         boolean triggerRevalidate = false;
         if (oldFocus != null) {
             triggerRevalidate = changeFocusState(oldFocus, false);
@@ -4354,21 +4352,11 @@ public class Form extends Container implements TopLevelContainer {
             next = backwards ? all.get(all.size() - 1) : all.get(0);
         }
         if (next == from) { //NOPMD CompareObjectsWithEquals
-            // The only one there is. The keyboard has nowhere to go, but shows where it is.
-            showFocusRing();
             return false;
         }
         setFocused(next);
-        showFocusRing();
+        next.scrollRectToVisible(0, 0, next.getWidth(), next.getHeight(), next);
         return true;
-    }
-
-    private final FocusRing focusRing = new FocusRing();
-
-    /// Shows the ring where the focus is: a keyboard brought it there by a way of the platform's own.
-    void showFocusRing() {
-        focusRing.show(focused);
-        focusRing.reveal();
     }
 
     /// Whether Tab has nowhere to go on to from the focus, or Shift-Tab for backwards. That is so
@@ -4583,7 +4571,6 @@ public class Form extends Container implements TopLevelContainer {
     /// {@inheritDoc}
     @Override
     public void pointerPressed(int x, int y) {
-        focusRing.show(null);
         // Device-input dispatch happens here, at the form level, so it works uniformly for every
         // component (including ones such as Button that override pointerPressed without calling
         // super). A secondary (right / stylus barrel) button press is a context menu request; if a
