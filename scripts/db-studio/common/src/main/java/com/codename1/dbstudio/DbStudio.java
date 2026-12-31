@@ -174,7 +174,7 @@ public class DbStudio extends Lifecycle {
     /// Numbers the requests for the model, in the order in which they were made.
     private final java.util.concurrent.atomic.AtomicInteger asked = new java.util.concurrent.atomic.AtomicInteger();
     /// The number of the one that is shown.
-    private int shown;
+    private int answered;
 
     /// Asks for the model on the calling thread, which must not be the EDT.
     void reload(boolean reanalyse) {
@@ -188,11 +188,11 @@ public class DbStudio extends Lifecycle {
         CN.callSeriallyAndWait(new Runnable() {
             @Override
             public void run() {
-                if (mine < shown) {
+                if (mine < answered) {
                     // The window and an assistant can ask at once, and the later answer is already here.
                     return;
                 }
-                shown = mine;
+                answered = mine;
                 if (failure != null) {
                     loadFailure = failure;
                 } else {

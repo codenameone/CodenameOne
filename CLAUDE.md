@@ -202,23 +202,42 @@ A reviewer finding the same kind of mistake twice means that a check is missing 
 1. Name the root cause in general terms, not in terms of the class it was found in:
    "adds before it compares", not "SharedSequence.remove". `scripts/code-rules/causes.md` lists
    the causes known so far, each with its gate; add the finding to `causes.tsv` beside it.
-2. Widen a rule that is close, or add one to `scripts/code-rules/java.xml` (PMD XPath). A
-   rule that needs types or data flow is an Error Prone check in `maven/errorprone-checks`.
-   Wrong behaviour that has no shape in the code gets a fast table or comparison test.
-3. `scripts/code-rules/fixtures/<rule>.java.txt` holds the code as it was before the fix, with
-   `// BAD` at the end of each line that must be found.
+2. Widen a rule that is close, or add one:
+   - **Java**: an XPath rule in `scripts/code-rules/java.xml`, or, when it needs types or data
+     flow, a PMD rule class in `scripts/code-rules/src/cn1rules`. PMD resolves types without
+     compiling, so a rule covers the whole tree, samples and templates included.
+   - **Error Prone** has it already? Name the check in `errorprone.checks` (`maven/pom.xml`).
+   - **C, C++, Objective-C**: `scripts/check-native-code-rules.py`. Waiting and parking belong in the
+     two blocking checkers below.
+   - **Two copies that must agree**: `// cn1-sync: <group>` above each, then
+     `scripts/check-duplicates.py --update`.
+   - Wrong behaviour that has no shape in the code gets a fast table or comparison test.
+3. Show that it works, twice. The fixture (`scripts/code-rules/fixtures/<rule>.java.txt`,
+   `native.m.txt`) holds the code as it was before the fix, with `// BAD` at the end of each line
+   that must be found. And a row in `MUTATIONS` (`scripts/code-rules/mutations.py`, or in the native
+   checker) **plants the bug in a real source**: a fixture alone let four weak rules pass.
 4. Fix or excuse **every** hit in the tree in that pull request. The gate always reads the
    whole tree, never a diff. A false positive is fine: it gets
-   `// NOPMD <Rule> - <why it is right here>` on its line. If nearly all hits are noise,
-   narrow the rule instead.
-5. "One-off" is not an answer. If you find no fast gate, tell Shai the cause and what you
+   `// NOPMD <Rule> - <why it is right here>` on its line, `// cn1-rule: <Rule> - <why>` in native
+   code. Read the code before you write the reason. If nearly all hits are noise, narrow the rule instead.
+5. `scripts/check-code-rules.py --replay <pr>` runs the rules over the code as the reviewer saw it.
+6. "One-off" is not an answer. If you find no fast gate, tell Shai the cause and what you
    tried, and leave it open in `causes.md`.
 
 ```bash
 scripts/check-code-rules.py              # the whole tree: about a minute, seconds once cached
-scripts/check-code-rules.py --self-test
+scripts/check-code-rules.py --self-test  # the fixtures
+scripts/check-code-rules.py --mutate     # the planted bugs
 scripts/check-code-rules.py --count      # hits by rule and directory
+scripts/check-native-code-rules.py       # the same options, but for --count and --replay; seconds
+scripts/check-duplicates.py              # --self-test, --mutate, --update [--reason R]; half a minute
+scripts/check-errorprone-planted.py      # JDK 17, core compiled
 ```
+
+**A failure of `check-duplicates.py` names the copy you did not change.** `duplicates.tsv` records
+every function of 100 tokens or more that exists more than once, and how alike the copies are.
+Change the other copy too, and run `--update`. Copies that part for good need
+`--update --reason "<why>"`, which is kept in that file. Copies that stay alike need nothing.
 
 ### Static Analysis Gates
 

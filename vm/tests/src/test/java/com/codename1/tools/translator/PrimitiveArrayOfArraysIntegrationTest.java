@@ -78,8 +78,8 @@ class PrimitiveArrayOfArraysIntegrationTest {
 
         Path executable = buildDir.resolve(CompilerHelper.executableName("ArraysApp"));
         String output = CleanTargetIntegrationTest.runCommand(Arrays.asList(executable.toString()), buildDir);
-        assertTrue(output.contains("RESULT=63"),
-                "an array of primitive arrays lost inner arrays when copied or cloned:\n" + output);
+        assertTrue(output.contains("RESULT=127"),
+                "an array lost elements when copied or cloned, or a length too large was accepted:\n" + output);
     }
 
     private static String source() {
@@ -120,6 +120,10 @@ class PrimitiveArrayOfArraysIntegrationTest {
                 // An overlapping move within one array, which a list of rows does.
                 + "        System.arraycopy(grown, 0, grown, 1, 5);\n"
                 + "        if (grown[1] == rows[0] && grown[5] == rows[4] && grown[0] == rows[0]) { score |= 32; }\n"
+                // offset + length wraps around to a negative number, which is not past the end of anything.
+                + "        try {\n"
+                + "            System.arraycopy(new int[4], 1, new int[4], 1, Integer.MAX_VALUE);\n"
+                + "        } catch (IndexOutOfBoundsException refused) { score |= 64; }\n"
                 + "        System.out.println(\"RESULT=\" + score);\n"
                 + "    }\n"
                 + "}\n";

@@ -16,7 +16,7 @@ Gate: open
 
 A reply, timeout or queued callback acts after the state it belongs to was replaced.
 
-Gate: LateCallback; open: paths across classes, database transactions, account erasure
+Gate: LateCallback, scripts/check-native-code-rules.py: NativeLateBlock; open: paths across classes, delegate methods, database transactions, account erasure
 
 ## contract-copies (60)
 
@@ -64,7 +64,7 @@ Gate: open
 
 A sum, product or cast leaves its type and the wrong value passes a check.
 
-Gate: RangeCheckOverflow; open: products, casts from double, C allocation sizes
+Gate: RangeCheckOverflow, scripts/check-native-code-rules.py: NativeRangeOverflow, NativeAllocProduct, Error Prone: NarrowCalculation, IntLongMath; open: casts from double
 
 ## weak-test (28)
 
@@ -130,7 +130,7 @@ Gate: open: a table of comparisons run on Oracle and on another database
 
 Two threads share a field without the ordering that publishing it needs.
 
-Gate: open
+Gate: open. Tried: a field read by an atomic call in one place and plainly in another. About 45 fields, nearly all a thread reading what only it writes
 
 ## device-class-library (6)
 
