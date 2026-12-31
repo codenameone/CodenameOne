@@ -1377,7 +1377,7 @@ public class SimpleDateFormat extends DateFormat {
                 tmp = String.valueOf(ch);
                 continue;
             } else if (ch == tmp.charAt(0)) {
-                tmp += ch;
+                tmp += ch; // NOPMD StringGrowthInLoop - one run of a pattern letter
             } else {
                 tokens.add(tmp.charAt(0) + tmp);
                 tmp = String.valueOf(ch);

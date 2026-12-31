@@ -224,7 +224,7 @@ public final class ReceiptForm {
             part = part.substring(0, 2);
         }
         while (part.length() < 2) {
-            part += "0";
+            part += "0"; // NOPMD StringGrowthInLoop - pads to two digits
         }
         if (Cards.digits(whole).length() != whole.length()
                 || Cards.digits(part).length() != part.length() || whole.length() > 6) {

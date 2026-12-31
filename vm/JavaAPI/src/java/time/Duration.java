@@ -237,7 +237,7 @@ public final class Duration implements TemporalAmount, Comparable<Duration>, jav
                         throw invalidDuration(value);
                     }
                     while (fraction.length() < 9) {
-                        fraction += "0";
+                        fraction += "0"; // NOPMD StringGrowthInLoop - pads to nine digits
                     }
                     nanos = Integer.parseInt(fraction);
                     if (amount < 0 || wholeText.startsWith("-")) {

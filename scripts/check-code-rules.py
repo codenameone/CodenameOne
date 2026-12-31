@@ -67,6 +67,14 @@ ONLY_IN = {
     "GenericWeakReference": ("CodenameOne/src/", "vm/backend/", "vm/JavaAPI/", "Ports/CLDC11/"),
 }
 
+# A rule about the cost of what grows with its input is not judged in what runs once on a
+# developer's machine over a handful of names, or in a test.
+NOT_IN = {
+    "StringGrowthInLoop": re.compile(r"/tests?/|^(Samples|CodenameOneDesigner|vm/JavaCompiler/tests|vm/tests)/"
+                                     r"|^maven/(build-engine|codenameone-maven-plugin|javadoc-hugo-doclet)/"
+                                     r"|^vm/backend/demo/|^scripts/purchase-test-app/|/androidx/constraintlayout/core/"),
+}
+
 # PMD resolves types from the sources of one file, and stops at a nested generic type it
 # cannot see. These are therefore NOT CHECKED. A new one fails until it is looked at, and
 # so does a row PMD can read again.
@@ -252,7 +260,8 @@ def main():
         sys.exit("No tracked .java file is named by: %s" % " ".join(args.paths))
     found, broken = pmd(files, None if args.paths else os.path.join(TARGET, "pmd.cache"))
     found = [f for f in found
-             if os.path.relpath(f[0], ROOT).startswith(ONLY_IN.get(f[3], ("",)))]
+             if os.path.relpath(f[0], ROOT).startswith(ONLY_IN.get(f[3], ("",)))
+             and not (f[3] in NOT_IN and NOT_IN[f[3]].search(os.path.relpath(f[0], ROOT)))]
     failures = judge(files, found)
     if args.count:
         table = collections.Counter((r, "/".join(os.path.relpath(p, ROOT).split("/")[:2]))

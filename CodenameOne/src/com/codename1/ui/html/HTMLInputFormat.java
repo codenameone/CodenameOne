@@ -67,13 +67,13 @@ final class HTMLInputFormat {
                 if (!"".equals(count)) {
                     throw new IllegalArgumentException("Malformed format string. The wildcard * can't appear after any other count indicator.");
                 } else {
-                    count += c;
+                    count += c; // NOPMD StringGrowthInLoop - the digits of a count
                 }
             } else if ((c >= '0') && (c <= '9')) {
                 if ("*".equals(count)) {
                     throw new IllegalArgumentException("Malformed format string. Count indicators cannot appear after the wildcard *");
                 } else {
-                    count += c;
+                    count += c; // NOPMD StringGrowthInLoop - the digits of a count
                 }
             } else {
                 int constraint = -1;

@@ -324,7 +324,7 @@ final class PlaygroundProjectExporter {
     private static String unused(String name, String script) {
         String out = name;
         while (script.indexOf(out) >= 0) {
-            out += "_";
+            out += "_"; // NOPMD StringGrowthInLoop - adds _ until a name is free
         }
         return out;
     }

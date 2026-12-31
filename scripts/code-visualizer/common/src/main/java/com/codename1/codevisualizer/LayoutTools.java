@@ -587,7 +587,7 @@ final class LayoutTools {
             if (was != null) {
                 for (Span w : was) {
                     if (w.name.equals(s.name) && w.size() != s.size()) {
-                        text += ", was " + number(w.size());
+                        text += ", was " + number(w.size()); // NOPMD StringGrowthInLoop - one short summary
                     }
                 }
             }

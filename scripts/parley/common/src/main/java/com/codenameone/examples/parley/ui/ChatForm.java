@@ -420,7 +420,7 @@ public final class ChatForm extends Form implements Store.Listener, Messenger.Ty
             String all = "";
             for (String emoji : message.reactions.values()) {
                 if (all.indexOf(emoji) < 0) {
-                    all += emoji;
+                    all += emoji; // NOPMD StringGrowthInLoop - each emoji of one message, once
                 }
             }
             if (message.reactions.size() > 1) {

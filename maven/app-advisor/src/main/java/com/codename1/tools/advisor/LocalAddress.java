@@ -75,7 +75,7 @@ final class LocalAddress {
                     read = at;
                 }
             }
-            own += line.substring(read, m.start());
+            own += line.substring(read, m.start()); // NOPMD StringGrowthInLoop - one line of source
             read = m.start();
             // Its parameters are not its name: `/authorize?redirect_uri=` is fetched.
             String address = m.group().toLowerCase(Locale.ROOT);

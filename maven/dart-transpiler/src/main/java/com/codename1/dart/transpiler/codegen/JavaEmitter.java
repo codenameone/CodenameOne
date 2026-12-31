@@ -27735,7 +27735,7 @@ public final class JavaEmitter {
             // int.parse('ff', radix: 16) failed as a decimal number.
             for (NamedArg na : c.args.named) {
                 if (na.name.equals("radix")) {
-                    arg += ", " + coreArg(na.value, TypeRef.INT, ctx).code;
+                    arg += ", " + coreArg(na.value, TypeRef.INT, ctx).code; // NOPMD StringGrowthInLoop - the arguments of one call
                 }
             }
         }
@@ -29645,7 +29645,7 @@ public final class JavaEmitter {
             if (n.equals("substring")) {
                 String args = target.code;
                 for (Expr e : pos) {
-                    args += ", " + emitExpr(e, TypeRef.INT, ctx).code;
+                    args += ", " + emitExpr(e, TypeRef.INT, ctx).code; // NOPMD StringGrowthInLoop - the arguments of one call
                 }
                 return new Out("DString.substring(" + args + ")", TypeRef.STRING);
             }
@@ -29663,7 +29663,7 @@ public final class JavaEmitter {
             if (n.equals("indexOf")) {
                 String args = target.code;
                 for (Expr e : pos) {
-                    args += ", " + emitExpr(e, null, ctx).code;
+                    args += ", " + emitExpr(e, null, ctx).code; // NOPMD StringGrowthInLoop - the arguments of one call
                 }
                 return new Out("DString.indexOf(" + args + ")", TypeRef.INT);
             }
@@ -29695,7 +29695,7 @@ public final class JavaEmitter {
             if (n.equals("padLeft") || n.equals("padRight")) {
                 String args = target.code;
                 for (Expr e : pos) {
-                    args += ", " + emitExpr(e, null, ctx).code;
+                    args += ", " + emitExpr(e, null, ctx).code; // NOPMD StringGrowthInLoop - the arguments of one call
                 }
                 return new Out("DString." + n + "(" + args + ")", TypeRef.STRING);
             }
@@ -30127,7 +30127,7 @@ public final class JavaEmitter {
             if (n.equals("sublist")) {
                 String args = "";
                 for (Expr e : pos) {
-                    args += (args.isEmpty() ? "" : ", ")
+                    args += (args.isEmpty() ? "" : ", ") // NOPMD StringGrowthInLoop - the arguments of one call
                             + coerce(emitExpr(e, TypeRef.INT, ctx), TypeRef.INT, ctx);
                 }
                 return new Out(target.code + ".sublist(" + args + ")", tt);

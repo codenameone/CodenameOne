@@ -115,7 +115,7 @@ public final class ReceiptForm {
             return 0;
         }
         while (part.length() < digits) {
-            part += "0";
+            part += "0"; // NOPMD StringGrowthInLoop - pads to two digits
         }
         if (Cards.digits(whole).length() != whole.length()
                 || Cards.digits(part).length() != part.length() || whole.length() > 6) {

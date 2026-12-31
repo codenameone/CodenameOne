@@ -151,9 +151,9 @@ public final class ObjectAnimator extends ValueAnimator {
                 if (i == 0) {
                     propertyName = "";
                 } else {
-                    propertyName += ",";
+                    propertyName += ","; // NOPMD StringGrowthInLoop - the few properties of one animation
                 }
-                propertyName += mValues[i].getPropertyName();
+                propertyName += mValues[i].getPropertyName(); // NOPMD StringGrowthInLoop - the few properties of one animation
             }
         }
         return propertyName;

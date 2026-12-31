@@ -19712,7 +19712,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 String requestHeaders = "";
                 Map<String, List<String>> props = con.getRequestProperties();
                 for (String header : props.keySet()) {
-                    requestHeaders += header + "=" + props.get(header) + "\n";
+                    requestHeaders += header + "=" + props.get(header) + "\n"; // NOPMD StringGrowthInLoop - headers or recipients of one request
                 }
                 nr.setHeaders(requestHeaders);
             }
@@ -19818,7 +19818,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                 String headers = "";
                 Map<String, List<String>> map = con.getHeaderFields();
                 for (String header : map.keySet()) {
-                    headers += header + "=" + map.get(header) + "\n";
+                    headers += header + "=" + map.get(header) + "\n"; // NOPMD StringGrowthInLoop - headers or recipients of one request
                 }
                 if(nr != null) {
                     nr.setResponseHeaders(headers);
@@ -20759,7 +20759,7 @@ public class JavaSEPort extends CodenameOneImplementation {
             try {
                 String mailto = "mailto:" + recieptents[0];
                 for(int iter = 1 ; iter < recieptents.length ; iter++) {
-                    mailto += "," + recieptents[iter];
+                    mailto += "," + recieptents[iter]; // NOPMD StringGrowthInLoop - headers or recipients of one request
                 }
                 mailto += "?body=" + Util.encodeUrl(msg.getContent()) + "&subject=" + Util.encodeUrl(subject);
                 Desktop.getDesktop().mail(new URI(mailto));

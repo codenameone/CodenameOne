@@ -194,6 +194,32 @@ developer guide quality issues" step judge nothing.
 - **A script that reads source is a parser**: strings, comments, nesting, CRLF
   and an empty result each need a self-test case.
 
+### A justified review finding ends as a gate
+
+**Fixing a CodeRabbit finding that is right includes adding its gate, in the same pull request.**
+A reviewer finding the same kind of mistake twice means that a check is missing here.
+
+1. Name the root cause in general terms, not in terms of the class it was found in:
+   "adds before it compares", not "SharedSequence.remove". `scripts/code-rules/causes.md` lists
+   the causes known so far, each with its gate; add the finding to `causes.tsv` beside it.
+2. Widen a rule that is close, or add one to `scripts/code-rules/java.xml` (PMD XPath). A
+   rule that needs types or data flow is an Error Prone check in `maven/errorprone-checks`.
+   Wrong behaviour that has no shape in the code gets a fast table or comparison test.
+3. `scripts/code-rules/fixtures/<rule>.java.txt` holds the code as it was before the fix, with
+   `// BAD` at the end of each line that must be found.
+4. Fix or excuse **every** hit in the tree in that pull request. The gate always reads the
+   whole tree, never a diff. A false positive is fine: it gets
+   `// NOPMD <Rule> - <why it is right here>` on its line. If nearly all hits are noise,
+   narrow the rule instead.
+5. "One-off" is not an answer. If you find no fast gate, tell Shai the cause and what you
+   tried, and leave it open in `causes.md`.
+
+```bash
+scripts/check-code-rules.py              # the whole tree: about a minute, seconds once cached
+scripts/check-code-rules.py --self-test
+scripts/check-code-rules.py --count      # hits by rule and directory
+```
+
 ### Static Analysis Gates
 
 PR CI (`.github/workflows/pr.yml`, Java 8 leg) runs SpotBugs over

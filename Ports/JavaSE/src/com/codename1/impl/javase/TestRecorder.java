@@ -402,8 +402,8 @@ public class TestRecorder extends javax.swing.JFrame {
                             Command[] commands = TestUtils.getToolbarCommands();
                             for(Command c : commands) {
                                 if(c == cmd) {
-                                    generatedCode += "        assertEqual(getToolbarCommands().length, " + commands.length + ");\n";
-                                    generatedCode += "        executeToolbarCommandAtOffset(" + offset + ");\n";
+                                    generatedCode += "        assertEqual(getToolbarCommands().length, " + commands.length + ");\n"; // NOPMD StringGrowthInLoop - one matching command
+                                    generatedCode += "        executeToolbarCommandAtOffset(" + offset + ");\n"; // NOPMD StringGrowthInLoop - one matching command
                                     updateTestCode();
                                     return;
                                 }

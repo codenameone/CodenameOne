@@ -129,7 +129,7 @@ public class RequestHandler extends CefRequestHandlerAdapter {
                     for (String s : stringPairs) {
                         int startPos = s.indexOf('=');
                         if (s.startsWith("searchFor"))
-                            forwardTo += s.substring(startPos + 1);
+                            forwardTo += s.substring(startPos + 1); // NOPMD StringGrowthInLoop - one search parameter
                         else if (s.startsWith("sendAsGet")) {
                             sendAsGet = true;
                         }

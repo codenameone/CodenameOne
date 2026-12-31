@@ -2201,7 +2201,7 @@ class CSSEngine {
                     }
                 } else if (CSSParser.isWhiteSpace(c)) {
                     if (segment) {
-                        str += c;
+                        str += c; // NOPMD StringGrowthInLoop - one CSS content value
                         lbl = new Label(str);
                     } else if (str.length() > 0) {
                         lbl = evalContentExpression(htmlC, str, element, selector);
@@ -2252,7 +2252,7 @@ class CSSEngine {
                     }
                     str = "";
                 } else {
-                    str += c;
+                    str += c; // NOPMD StringGrowthInLoop - one CSS content value
                 }
                 if (lbl != null) {
                     if (after) {

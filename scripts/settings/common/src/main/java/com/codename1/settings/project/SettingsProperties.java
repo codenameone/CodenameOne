@@ -242,7 +242,7 @@ public final class SettingsProperties {
                 if (i + 1 >= lines.length) {
                     break;
                 }
-                logical += lines[++i].trim();
+                logical += lines[++i].trim(); // NOPMD StringGrowthInLoop - the continuation lines of one property
             }
             int split = separatorIndex(logical);
             if (split <= 0) {

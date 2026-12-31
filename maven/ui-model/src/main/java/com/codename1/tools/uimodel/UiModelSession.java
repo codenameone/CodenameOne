@@ -263,7 +263,7 @@ public final class UiModelSession {
                 was = stamp(from);
                 Report report = open(out);
                 File verdicts = review(report, root).getFile();
-                was += stamp(verdicts);
+                was += stamp(verdicts); // NOPMD StringGrowthInLoop - two stamps, started anew each pass
                 report.writePage(new File(out, UiModelCLI.PAGE), review(report, root));
                 is = stamp(from) + stamp(verdicts);
             } catch (IOException e) {

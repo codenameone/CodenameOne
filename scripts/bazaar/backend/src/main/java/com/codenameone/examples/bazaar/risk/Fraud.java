@@ -116,7 +116,7 @@ public class Fraud {
         }
         String reasons = "";
         for (int iter = 0; iter < signal.reasons.size(); iter++) {
-            reasons += (iter == 0 ? ": " : "; ") + signal.reasons.get(iter);
+            reasons += (iter == 0 ? ": " : "; ") + signal.reasons.get(iter); // NOPMD StringGrowthInLoop - a handful of reasons
         }
         if (signal.score > 0 || reasons.length() > 0) {
             s.add(signal.score, provider + " risk score " + signal.score + reasons);
