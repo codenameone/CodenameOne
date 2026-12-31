@@ -2458,7 +2458,7 @@ static CGContextRef cn1CreateARGBBitmapContext(CGSize size) {
         CN1Log(@"Error allocating color space");
         return NULL;
     }
-    void *bitmapData = malloc(size.width * size.height * 4);
+    void *bitmapData = malloc(size.width * size.height * 4); // cn1-rule: NativeAllocProduct - a CGFloat does not wrap around
     if (bitmapData == NULL) {
         CN1Log(@"Error: Memory not allocated!");
         CGColorSpaceRelease(colorSpace);

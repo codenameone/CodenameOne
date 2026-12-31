@@ -1,0 +1,69 @@
+static int total;
+static NSString *shownName;
+static id current;
+
+static int parse(const char *data, int at, int n, int length) {
+    if (at + n > length) { // BAD NativeRangeOverflow
+        return 0;
+    }
+    if (length < at + n) { // BAD NativeRangeOverflow
+        return 0;
+    }
+    if (n < 0 || n > length - at) {
+        return 0;
+    }
+    if (at + 4 > length) {
+        return 0;
+    }
+    if (at + n > length) { // cn1-rule: NativeRangeOverflow - both are below 256
+        return 0;
+    }
+    if (at + n > length) { // cn1-rule: NativeRangeOverflow // BAD NativeRangeOverflow
+        return 0;
+    }
+    const char *s = "at + n > length"; /* at + n > length */
+    return s[0];
+}
+
+static void *sized(struct image *i, int count) {
+    char *a = malloc(i->width * i->height); // BAD NativeAllocProduct
+    char *b = malloc(count * sizeof(int));
+    char *c = calloc(count, i->width);
+    char *d = realloc(a, count * i->width + 1); // BAD NativeAllocProduct
+    char *f = malloc((size_t) count * i->width);
+    char *e = (char *) malloc(count * 4);
+    return e;
+}
+
+@implementation Loader
+- (void)load:(NSString *)name {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        shownName = [name copy];
+    });
+    dispatch_async(queue, ^{
+        shownName = [name copy]; // BAD NativeLateBlock
+        if (asked == mine) {
+            shownName = name;
+        }
+        dispatch_async(dispatch_get_main_queue(), ^{
+            shownName = nil;
+        });
+    });
+    [session fetch:name completionHandler:^(NSData *data) {
+        self.picture = data; // BAD NativeLateBlock
+        int local = 1;
+        local = 2;
+    }];
+    dispatch_async(queue, ^{
+        if (asked == mine) {
+            shownName = name;
+        }
+    });
+    dispatch_async(queue, ^{
+        shownName = nil;
+    });
+    dispatch_sync(queue, ^{
+        shownName = name;
+    });
+}
+@end

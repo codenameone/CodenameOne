@@ -197,7 +197,7 @@ final class TDivision {
                  * get the quotient a remainder and correct them properly
                  */
                 long aPos = temp >>> 1;
-                long bPos = divisor >>> 1;
+                long bPos = (divisor & 0xffffffffL) >>> 1;
                 quot = aPos / bPos;
                 rem = aPos % bPos;
                 // double the remainder and add 1 if a is odd
@@ -291,7 +291,7 @@ final class TDivision {
              * the quotient a remainder and correct them properly
              */
             long aPos = a >>> 1;
-            long bPos = b >>> 1;
+            long bPos = (b & 0xffffffffL) >>> 1;
             quot = aPos / bPos;
             rem = aPos % bPos;
             // double the remainder and add 1 if a is odd

@@ -892,6 +892,13 @@
             -->
         <profile>
             <id>errorprone</id>
+            <properties>
+                <!-- The checks that come with Error Prone and that this tree is held to, each with no
+                     finding: they are errors in every module that runs it. An exception is a
+                     @SuppressWarnings with the name of the check and the reason beside it.
+                     scripts/check-errorprone-planted.py plants a bug for several of them. -->
+                <errorprone.checks>-Xep:SelfAssignment:ERROR -Xep:SelfComparison:ERROR -Xep:SelfEquals:ERROR -Xep:ArrayEquals:ERROR -Xep:ArrayHashCode:ERROR -Xep:BadShiftAmount:ERROR -Xep:BoxedPrimitiveEquality:ERROR -Xep:ComparisonOutOfRange:ERROR -Xep:EqualsIncompatibleType:ERROR -Xep:LossyPrimitiveCompare:ERROR -Xep:StreamResourceLeak:ERROR -Xep:UnusedCollectionModifiedInPlace:ERROR -Xep:ModifyCollectionInEnhancedForLoop:ERROR -Xep:CollectionIncompatibleType:ERROR -Xep:DeadException:ERROR -Xep:DeadThread:ERROR -Xep:InfiniteRecursion:ERROR -Xep:MathAbsoluteNegative:ERROR -Xep:NonAtomicVolatileUpdate:ERROR -Xep:SizeGreaterThanOrEqualsZero:ERROR -Xep:WaitNotInLoop:ERROR -Xep:DoubleCheckedLocking:ERROR -Xep:BigDecimalEquals:ERROR -Xep:EqualsHashCode:ERROR -Xep:InputStreamSlowMultibyteRead:ERROR -Xep:OptionalEquality:ERROR -Xep:NarrowCalculation:ERROR -Xep:IntLongMath:ERROR -Xep:ReturnValueIgnored:ERROR -Xep:RandomModInteger:ERROR -Xep:HashtableContains:ERROR -Xep:InvalidPatternSyntax:ERROR -Xep:StringBuilderInitWithChar:ERROR -Xep:SubstringOfZero:ERROR -Xep:IndexOfChar:ERROR -Xep:ComparableAndComparator:ERROR -Xep:CompareToZero:ERROR -Xep:LockNotBeforeTry:ERROR -Xep:NullTernary:ERROR -Xep:ConditionalExpressionNumericPromotion:ERROR</errorprone.checks>
+            </properties>
             <modules>
                 <module>errorprone-checks</module>
             </modules>

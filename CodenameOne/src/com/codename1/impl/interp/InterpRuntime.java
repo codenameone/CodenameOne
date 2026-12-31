@@ -986,7 +986,8 @@ public final class InterpRuntime {
                     case InterpOpcodes.IXOR: f.pushInt(f.popInt() ^ f.popInt()); break;
                     case InterpOpcodes.LXOR: f.pushLong(f.popLong() ^ f.popLong()); break;
                     case InterpOpcodes.IINC:
-                        f.prim[code[pc + 1]] = (int) f.prim[code[pc + 1]] + code[pc + 2];
+                        int incremented = (int) f.prim[code[pc + 1]] + code[pc + 2];
+                        f.prim[code[pc + 1]] = incremented;
                         break;
 
                     case InterpOpcodes.I2L: f.pushLong(f.popInt()); break;

@@ -2493,8 +2493,8 @@ public class NodeGraph extends Container {
             List<GraphPort> ports = pass == 0 ? n.getInputs() : n.getOutputs();
             for (int i = 0; i < ports.size(); i++) { // NOPMD ForLoopCanBeForeach - indexed: painted every frame, no iterator
                 GraphPort p = ports.get(i);
-                long dx = worldToScreenX(portX(n, p)) - sx;
-                long dy = worldToScreenY(portY(n, p)) - sy;
+                long dx = (long) worldToScreenX(portX(n, p)) - sx;
+                long dy = (long) worldToScreenY(portY(n, p)) - sy;
                 long d = dx * dx + dy * dy;
                 if (d <= bestD) {
                     bestD = d;
@@ -2935,8 +2935,8 @@ public class NodeGraph extends Container {
             if (!check(n, p)) {
                 continue;
             }
-            long dx = worldToScreenX(portX(n, p)) - x;
-            long dy = worldToScreenY(portY(n, p)) - y;
+            long dx = (long) worldToScreenX(portX(n, p)) - x;
+            long dy = (long) worldToScreenY(portY(n, p)) - y;
             long d = dx * dx + dy * dy;
             if (d < bestD) {
                 bestD = d;

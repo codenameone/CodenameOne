@@ -3016,9 +3016,9 @@ static _Atomic int cn1GcFreezeHeld = 0;
 // failing to grow only makes the decline in cn1MatureObject more likely, never unsafe.
 static void cn1GcAdoptReserve(long headroom) {
     pthread_mutex_lock(&gcAdoptMutex);
-    if(gcAdoptTop + headroom > gcAdoptCap) {
+    if(headroom > gcAdoptCap - gcAdoptTop) {
         long ncap = gcAdoptCap ? gcAdoptCap : 4096;
-        while(ncap < gcAdoptTop + headroom) { ncap *= 2; }
+        while(ncap - gcAdoptTop < headroom) { ncap *= 2; }
         JAVA_OBJECT* n = (JAVA_OBJECT*)realloc(gcAdoptStack, (size_t)ncap * sizeof(JAVA_OBJECT));
         if(n != 0) { gcAdoptStack = n; gcAdoptCap = ncap; }
     }
@@ -4689,9 +4689,9 @@ static void cn1SatbFlushChunk(JAVA_OBJECT* buf, int n) {
     atomic_fetch_add_explicit(&cn1GcSatbLocks, 1, memory_order_relaxed);
 #endif
     pthread_mutex_lock(&gcSatbMutex);
-    if(gcSatbTop + n > gcSatbCap) {
+    if(n > gcSatbCap - gcSatbTop) {
         long ncap = gcSatbCap ? gcSatbCap : 8192;
-        while(ncap < gcSatbTop + n) {
+        while(ncap - gcSatbTop < n) {
             ncap *= 2;
         }
         JAVA_OBJECT* grown = (JAVA_OBJECT*)realloc(gcSatbStack, (size_t)ncap * sizeof(JAVA_OBJECT));
@@ -10674,7 +10674,7 @@ static void* cn1HeapWindowCarve(size_t sz) {
             break;
         }
     }
-    if(cn1HeapWindowBase == 0 || cn1HeapWindowBase + cn1HeapWindowUsed + sz > cn1HeapWindowEnd) {
+    if(cn1HeapWindowBase == 0 || sz > (size_t)(cn1HeapWindowEnd - cn1HeapWindowBase) - cn1HeapWindowUsed) {
         return 0;
     }
     void* out = cn1HeapWindowBase + cn1HeapWindowUsed;
@@ -18784,7 +18784,7 @@ static int cn1GcStringIsFusedLeaf(JAVA_OBJECT obj) {
     // the slot immediately before its separate byte array. Check the allocation
     // extent BEFORE reading the purported embedded child's header.
     CN1BibopPage* page = (CN1BibopPage*)((uintptr_t)obj & ~((uintptr_t)CN1_BIBOP_PAGE_SIZE - 1));
-    if ((size_t)page->slotSize < offset + sizeof(struct JavaArrayPrototype)) return 0;
+    if ((size_t)page->slotSize < offset + sizeof(struct JavaArrayPrototype)) return 0; // cn1-rule: NativeRangeOverflow - offset is the size of a String object
     return CN1_OBJ_HEAPPOS(child) == CN1_GC_EMBEDDED_PRIMITIVE;
 #else
     return 0;
@@ -20820,7 +20820,7 @@ JAVA_OBJECT newStringFromUtf8Len(CODENAME_ONE_THREAD_STATE, const char* str, int
 
         if(in + extra >= length + 0) {
             /* Truncated at the end of the input. */
-            if(in + extra > length - 1) { buf[out++] = 0xFFFD; in++; continue; }
+            if(in + extra > length - 1) { buf[out++] = 0xFFFD; in++; continue; } // cn1-rule: NativeRangeOverflow - in is below length and extra at most 3
         }
         {
             int k;

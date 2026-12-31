@@ -2107,7 +2107,7 @@ static int CN1MacKeyCode(NSEvent *event) {
         selStart = marked.length;
     }
     NSUInteger selLength = selectedRange.length;
-    if (selStart + selLength > marked.length) {
+    if (selLength > marked.length - selStart) {
         selLength = marked.length - selStart;
     }
     session.selectedRange = NSMakeRange(range.location + selStart, selLength);

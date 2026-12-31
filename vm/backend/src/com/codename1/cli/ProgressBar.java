@@ -341,7 +341,7 @@ public final class ProgressBar implements AutoCloseable {
     static String bounce(long elapsed, int width, boolean unicode) {
         int block = 3;
         int span = Math.max(1, width - block);
-        int step = (int) ((elapsed / MultiProgress.FRAME_MS) % (2 * span));
+        int step = (int) ((elapsed / MultiProgress.FRAME_MS) % (2L * span));
         int pos = step < span ? step : 2 * span - step;
         char on = unicode ? '\u2588' : '=';
         char off = unicode ? '\u2591' : ' ';

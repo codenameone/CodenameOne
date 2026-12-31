@@ -117,17 +117,12 @@ public final class GeofenceManager implements Iterable<Geofence> {
 
     /// Obtains reference to the singleton GeofenceManager
     public static GeofenceManager getInstance() {
-        GeofenceManager result = instance;
-        if (result == null) {
-            synchronized (GeofenceManager.class) {
-                result = instance;
-                if (result == null) {
-                    result = new GeofenceManager();
-                    instance = result;
-                }
+        synchronized (GeofenceManager.class) {
+            if (instance == null) {
+                instance = new GeofenceManager();
             }
+            return instance;
         }
-        return result;
     }
 
     private synchronized Map<String, Long> getExpiryTimes(boolean reload) {

@@ -633,10 +633,13 @@ JAVA_INT com_codename1_impl_windows_WindowsNative_httpWriteBody___long_byte_1ARR
 
     /* Grow the pending body buffer as needed and append the new bytes. The
      * accumulated buffer is transmitted in a single WinHttpSendRequest. */
-    if (conn->pendingLen + (DWORD)__cn1Arg4 > conn->pendingCap) {
+    if ((DWORD)__cn1Arg4 > conn->pendingCap - conn->pendingLen) {
         DWORD newCap = conn->pendingCap == 0 ? 256 : conn->pendingCap * 2;
         BYTE* grown;
-        while (newCap < conn->pendingLen + (DWORD)__cn1Arg4) {
+        if ((DWORD)__cn1Arg4 > 0x7fffffffu - conn->pendingLen) {
+            return 0;
+        }
+        while (newCap - conn->pendingLen < (DWORD)__cn1Arg4) {
             newCap *= 2;
         }
         grown = (BYTE*)realloc(conn->pendingBody, newCap);

@@ -524,7 +524,7 @@ public class BufferedInputStream extends InputStream {
         if (n <= 0) {
             return 0;
         }
-        long avail = count - pos;
+        long avail = (long) count - pos;
 
         if (avail <= 0) {
             // If no mark position set then don't keep in buffer
@@ -534,7 +534,7 @@ public class BufferedInputStream extends InputStream {
 
             // Fill in buffer to save bytes for reset
             fill();
-            avail = count - pos;
+            avail = (long) count - pos;
             if (avail <= 0) {
                 return 0;
             }

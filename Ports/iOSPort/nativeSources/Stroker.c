@@ -1306,7 +1306,7 @@ jboolean PolyStack_isEmpty(PolyStack *pStack) {
 }
 
 static void ensureSpace(PolyStack *pStack, jint n) {
-    if (this.end + n >= this.curvesSIZE) {
+    if (n >= this.curvesSIZE - this.end) {
         jint newSize = (this.end + n) * 2;
         jfloat *newCurves = new_float(newSize);
         System_arraycopy(this.curves, 0, newCurves, 0, this.end);

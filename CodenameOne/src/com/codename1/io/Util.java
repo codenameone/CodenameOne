@@ -3502,6 +3502,8 @@ public final class Util {
         /// device (a specific model of a specific brand, with the same OS
         /// version) will always produce the same number, while different devices
         /// will most likely produce different numbers.
+        /// It wraps around, and has to go on doing so: the number a device had must stay the same.
+        @SuppressWarnings("NarrowCalculation")
         private static long generateLongFromDeviceInfo() {
             return CN.getDeviceDensity()
                     * CN.getDisplayHeight()

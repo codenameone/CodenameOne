@@ -2297,6 +2297,7 @@ public final class Display extends CN1Constants {
     ///
     /// - `BlockingDisallowedException`: @throws BlockingDisallowedException if this method is called while blocking is disabled (i.e. we are running
     /// inside a call to `#invokeWithoutBlocking(java.lang.Runnable)` on the EDT).
+    @SuppressWarnings("WaitNotInLoop") // a pause of 2 ms, not a wait for something
     public void invokeAndBlock(Runnable r, boolean dropEvents) {
         this.dropEvents = dropEvents;
         try {

@@ -1,7 +1,7 @@
 name: Error Prone checks
 
 # Runs the framework's custom Error Prone BugCheckers (currently just
-# BanClassForName) over CodenameOne/src and over the backend runtime
+# BanClassForName) and the built-in checks of errorprone.checks in maven/pom.xml over CodenameOne/src and over the backend runtime
 # (vm/backend), which ParparVM translates the same way. The check fails the build when
 # someone adds a Class.forName(...) call, which silently breaks on
 # ParparVM (iOS) because the iOS port cannot resolve classes by string
@@ -20,6 +20,9 @@ on:
       - 'scripts/ci/retry.sh'
       - 'CodenameOne/src/**/*.java'
       - 'maven/errorprone-checks/**'
+      - 'maven/build-engine/**'
+      - 'maven/codenameone-maven-plugin/**'
+      - 'scripts/check-errorprone-planted.py'
       - 'maven/core/pom.xml'
       - 'vm/backend/src/**/*.java'
       - 'vm/backend/impl/javase/**/*.java'
@@ -38,6 +41,9 @@ on:
       - 'scripts/ci/retry.sh'
       - 'CodenameOne/src/**/*.java'
       - 'maven/errorprone-checks/**'
+      - 'maven/build-engine/**'
+      - 'maven/codenameone-maven-plugin/**'
+      - 'scripts/check-errorprone-planted.py'
       - 'maven/core/pom.xml'
       - 'vm/backend/src/**/*.java'
       - 'vm/backend/impl/javase/**/*.java'
@@ -90,6 +96,15 @@ jobs:
       - name: Run Error Prone over the core module
         working-directory: maven
         run: bash $GITHUB_WORKSPACE/scripts/ci/retry.sh mvn -B -Perrorprone -pl core -am install -DskipTests
+
+      - name: Error Prone finds planted bugs
+        run: python3 scripts/check-errorprone-planted.py
+
+      - name: Run Error Prone over the build tools
+        working-directory: maven
+        run: |
+          bash $GITHUB_WORKSPACE/scripts/ci/retry.sh mvn -B -Plocal-dev-javase -pl build-engine,codenameone-maven-plugin -am install -DskipTests
+          bash $GITHUB_WORKSPACE/scripts/ci/retry.sh mvn -B -Perrorprone -Plocal-dev-javase -pl build-engine,codenameone-maven-plugin clean compile
 
       # Both implementations: maven/backend compiles impl/javase, and
       # backend-parparvm (activated by -DbackendAnalysis) compiles impl/parparvm,

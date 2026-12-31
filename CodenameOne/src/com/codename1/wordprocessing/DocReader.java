@@ -737,10 +737,10 @@ final class DocReader {
         long[] fcs = new long[n + 1];
         binPns = new long[n];
         for (int i = 0; i <= n; i++) {
-            fcs[i] = u32(table, p[0] + i * 4);
+            fcs[i] = u32(table, p[0] + i * 4L);
         }
         for (int i = 0; i < n; i++) {
-            binPns[i] = u32(table, p[0] + (n + 1) * 4 + i * 4) & 0x3FFFFF;
+            binPns[i] = u32(table, p[0] + (n + 1) * 4L + i * 4L) & 0x3FFFFF;
         }
         return fcs;
     }
@@ -2749,7 +2749,7 @@ final class DocReader {
         }
         long[] e = blips.get((int) pib - 1);
         long body = e[0];
-        long head = 36 + u8(table, body + 33);
+        long head = 36L + u8(table, body + 33);
         String[] ext = new String[1];
         byte[] img;
         if (e[1] > head) {

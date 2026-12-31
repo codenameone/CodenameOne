@@ -269,7 +269,7 @@ static int cn1g_prepare(cn1g_split *s) {
     s->job.b = b;
     s->job.recWords = s->kernel == CN1G_KERNEL_ECDSA ? CN1G_REC_ECDSA
             : s->kernel == CN1G_KERNEL_SCHNORR ? CN1G_REC_SCHNORR : CN1G_REC_ED25519;
-    s->job.recs = (uint32_t*) malloc(b->count * s->job.recWords * sizeof(uint32_t));
+    s->job.recs = (uint32_t*) malloc(b->count * s->job.recWords * sizeof(uint32_t)); // cn1-rule: NativeAllocProduct - a batch that is in memory, times a small constant
     s->job.pending = (unsigned char*) malloc(b->count);
     s->out = (uint32_t*) malloc(b->count * sizeof(uint32_t));
     if (cn1g_table(s->kernel == CN1G_KERNEL_ED25519) == NULL || s->job.recs == NULL || s->job.pending == NULL

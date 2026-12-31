@@ -3390,7 +3390,7 @@ public abstract class Executor {
 
             long time = System.currentTimeMillis() + getTimeoutValue();
             synchronized (LOCK) {
-                LOCK.wait(3000);
+                // Asked before the first wait: a command that was done by now has notified nobody.
                 while (alive[0]) {
                     if (isCanceled()) {
                         t.stop();

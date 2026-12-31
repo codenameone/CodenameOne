@@ -335,14 +335,14 @@ public final class PdfImageDecoder {
                 continue;
             }
             if (m >= 0xc0 && m <= 0xcf && m != 0xc4 && m != 0xc8 && m != 0xcc) {
-                long h = ((d[p + 5] & 0xff) << 8) | (d[p + 6] & 0xff);
+                long h = (long) ((d[p + 5] & 0xff) << 8) | (d[p + 6] & 0xff);
                 if (h == 0) {
                     // Height given later by a DNL marker, which is rare and
                     // cannot be read without decoding: the width alone is
                     // checked here, the decoded size after.
                     h = 1;
                 }
-                long w = ((d[p + 7] & 0xff) << 8) | (d[p + 8] & 0xff);
+                long w = (long) ((d[p + 7] & 0xff) << 8) | (d[p + 8] & 0xff);
                 return w * h;
             }
             p += 2 + (((d[p + 2] & 0xff) << 8) | (d[p + 3] & 0xff));

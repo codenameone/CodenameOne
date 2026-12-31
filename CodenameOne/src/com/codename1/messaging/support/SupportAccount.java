@@ -348,7 +348,7 @@ public class SupportAccount extends MessagingAccount {
             }
             boolean got = ingest(c, true);
             wait = got ? Math.max(700, config.getPollMillis() / 2)
-                    : Math.min(config.getPollMillis() * 4, wait + config.getPollMillis() / 2);
+                    : Math.min(config.getPollMillis() * 4L, wait + config.getPollMillis() / 2);
         }
     }
 

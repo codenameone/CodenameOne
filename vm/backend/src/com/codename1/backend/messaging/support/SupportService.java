@@ -1435,6 +1435,7 @@ public final class SupportService {
     }
 
     /// Removes a proactive message by id.
+    @SuppressWarnings("ModifyCollectionInEnhancedForLoop") // a list that is copied on each write
     public void removeProactive(String id) {
         for (SupportProactive p : proactive) {
             if (p.getId().equals(id)) {

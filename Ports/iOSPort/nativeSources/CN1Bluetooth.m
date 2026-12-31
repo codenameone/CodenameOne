@@ -2239,7 +2239,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_btL2capRead___long_byte_1ARRAY_int_int
             CN1_RESUME_THREAD;
     }
     JAVA_ARRAY a = (JAVA_ARRAY)buffer;
-    if (offset < 0 || offset + len > a->length) {
+    if (offset < 0 || len < 0 || len > a->length - offset) {
         return -2;
     }
     NSInteger n = [in read:((uint8_t *)CN1_ARRAY_DATA(a)) + offset
@@ -2278,7 +2278,7 @@ JAVA_INT com_codename1_impl_ios_IOSNative_btL2capWrite___long_byte_1ARRAY_int_in
         CN1_RESUME_THREAD;
     }
     JAVA_ARRAY a = (JAVA_ARRAY)buffer;
-    if (offset < 0 || offset + len > a->length) {
+    if (offset < 0 || len < 0 || len > a->length - offset) {
         return -2;
     }
     NSInteger n = [out write:((const uint8_t *)CN1_ARRAY_DATA(a)) + offset

@@ -2223,7 +2223,7 @@ public class HTMLComponent extends Container implements ActionListener, IOCallba
     ///
     /// - `override`: If true, cancel any previous accesskey associated with this component (Relevant for CSS -wap-accesskey)
     void addAccessKey(int accessKey, Component cmp, boolean override) {
-        if ((override) && (accessKeys.contains(cmp))) {
+        if ((override) && (accessKeys.containsValue(cmp))) {
             Hashtable newAccessKeys = new Hashtable();
             for (Enumeration e = accessKeys.keys(); e.hasMoreElements(); ) {
                 Object key = e.nextElement();

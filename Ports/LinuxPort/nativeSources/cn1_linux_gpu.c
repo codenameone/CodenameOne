@@ -657,12 +657,12 @@ static void cn1gFlush(void) {
 
 /* Room for a w x h mask in the atlas: its top-left, or 0 when it is full. */
 static int cn1gAllocate(int w, int h, int* ax, int* ay) {
-    if (cn1gShelfX + w > cn1gAtlasSize) {
+    if (cn1gShelfX + w > cn1gAtlasSize) { // cn1-rule: NativeRangeOverflow - a mask is at most as large as the window
         cn1gShelfY += cn1gShelfH + 1;
         cn1gShelfX = 0;
         cn1gShelfH = 0;
     }
-    if (cn1gShelfY + h > cn1gAtlasSize) {
+    if (cn1gShelfY + h > cn1gAtlasSize) { // cn1-rule: NativeRangeOverflow - a mask is at most as large as the window
         return 0;
     }
     *ax = cn1gShelfX;

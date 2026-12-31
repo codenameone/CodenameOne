@@ -1461,7 +1461,8 @@ JAVA_VOID java_lang_System_arraycopy___java_lang_Object_int_java_lang_Object_int
         THROW_NULL_POINTER_EXCEPTION();
         return;
     }
-    if (srcOffset < 0 || dstOffset < 0 || srcOffset + length > srcArr->length || dstOffset + length > dstArr->length || length < 0) {
+    // Subtracting: srcOffset + length wraps around for a large length, and the copy would run past both arrays.
+    if (srcOffset < 0 || dstOffset < 0 || length < 0 || length > srcArr->length - srcOffset || length > dstArr->length - dstOffset) {
         THROW_ARRAY_INDEX_EXCEPTION(-1);
         return;
     }

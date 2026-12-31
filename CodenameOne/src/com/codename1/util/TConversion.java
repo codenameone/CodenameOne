@@ -416,7 +416,7 @@ final class TConversion {
             return val.sign > 0 ? Double.POSITIVE_INFINITY : Double.NEGATIVE_INFINITY;
         }
         int bitLen = val.abs().bitLength();
-        long exponent = bitLen - 1;
+        long exponent = (long) bitLen - 1;
         int delta = bitLen - 54;
         // We need 54 top bits from this, the 53th bit is always 1 in lVal.
         long lVal = val.abs().shiftRight(delta).longValue();

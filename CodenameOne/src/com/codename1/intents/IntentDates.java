@@ -245,7 +245,7 @@ public final class IntentDates {
         y -= month <= 2 ? 1 : 0;
         long era = (y >= 0 ? y : y - 399) / 400;
         long yoe = y - era * 400;
-        long doy = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
+        long doy = (153L * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1;
         long doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
         return era * 146097 + doe - 719468;
     }

@@ -121,6 +121,7 @@ final class FormModelWriter {
     }
 
     /// What an empty field shows instead of its text.
+    // cn1-sync: form-model-hint
     private static String hint(Component c) {
         String text = c instanceof TextArea ? ((TextArea) c).getText() : "-";
         return text == null || text.length() == 0 ? nz(oneLine(((TextArea) c).getHint())) : "-";
@@ -129,6 +130,7 @@ final class FormModelWriter {
     /// The class that draws `c`, or "-" when the application gave it a painter: its own class or the
     /// first above it with a method that is given a Graphics. A label the application made a class of
     /// for its listener, or for its size, shows what any label does.
+    // cn1-sync: form-model-drawnBy
     private static String drawnBy(Component c, Style s) {
         Painter p = s.getBgPainter();
         // The one every component has is a class in Component. A chain of painters can have any in it.
@@ -142,6 +144,7 @@ final class FormModelWriter {
         return k.getName();
     }
 
+    // cn1-sync: form-model-draws
     private static boolean draws(Class<?> k) {
         try {
             for (java.lang.reflect.Method m : k.getDeclaredMethods()) {
@@ -156,12 +159,14 @@ final class FormModelWriter {
     }
 
     /// What a component is set to that is neither words nor a picture.
+    // cn1-sync: form-model-value
     private static String value(Component c) {
         String v = c instanceof Slider ? String.valueOf(((Slider) c).getProgress())
                 : c instanceof Switch ? ((Switch) c).isValue() ? "on" : "off" : "";
         return c.isVisible() ? v.length() == 0 ? "-" : v : v.length() == 0 ? "invisible" : "invisible " + v;
     }
 
+    // cn1-sync: form-model-font
     private static String font(com.codename1.ui.Font f) {
         if (f == null) {
             return "-";
@@ -175,6 +180,7 @@ final class FormModelWriter {
     }
 
     /// Size and checksum of a label's icon or a viewer's picture, so a swapped icon of the same size shows.
+    // cn1-sync: form-model-icon
     private static String icon(Component c) {
         com.codename1.ui.Image i = c instanceof Label ? ((Label) c).getIcon()
                 : c instanceof ImageViewer ? ((ImageViewer) c).getImage() : null;
@@ -193,6 +199,7 @@ final class FormModelWriter {
     /// What the border draws and what the background does, as two checksums: neither a type nor
     /// a colour tells one corner radius, shadow, picture or gradient from another. Drawn on a
     /// component of one size, so that one which only grew is not restyled as well.
+    // cn1-sync: form-model-drawn
     private static String drawn(Style s) {
         Style border = plain(s);
         border.setBgImage(null);
@@ -203,6 +210,7 @@ final class FormModelWriter {
     }
 
     /// A copy of `s` without what the other fields say.
+    // cn1-sync: form-model-plain
     private static Style plain(Style s) {
         Style own = new Style(s);
         own.setBgPainter(null);
@@ -232,6 +240,7 @@ final class FormModelWriter {
         return plain ? "-" : crc(rgb);
     }
 
+    // cn1-sync: form-model-crc
     private static String crc(int[] rgb) {
         java.util.zip.CRC32 crc = new java.util.zip.CRC32();
         for (int p : rgb) {
@@ -244,6 +253,7 @@ final class FormModelWriter {
     }
 
     /// Returns {borderTypeName, isImage("1"/"0")}.
+    // cn1-sync: form-model-borderType
     private static String[] borderType(Border b) {
         if (b == null) {
             return new String[]{"none", "0"};
@@ -275,6 +285,7 @@ final class FormModelWriter {
         return new String[]{"line", "0"};
     }
 
+    // cn1-sync: form-model-text
     private static String text(Component c) {
         String t = null;
         if (c instanceof Label) {
@@ -289,14 +300,17 @@ final class FormModelWriter {
         return oneLine(t);
     }
 
+    // cn1-sync: form-model-oneLine
     private static String oneLine(String t) {
         return t == null ? "" : t.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim();
     }
 
+    // cn1-sync: form-model-hex
     private static String hex(int rgb) {
         return Integer.toHexString(0x1000000 | rgb & 0xffffff).substring(1);
     }
 
+    // cn1-sync: form-model-nz
     private static String nz(String s) {
         return (s == null || s.isEmpty()) ? "-" : s.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ');
     }

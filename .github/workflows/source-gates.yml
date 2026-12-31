@@ -211,6 +211,25 @@ jobs:
           scripts/check-code-rules.py --self-test
           scripts/check-code-rules.py --mutate
 
+      - name: Self-tests of the native code rules and the duplicate gate, and bugs they must catch
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          scripts/check-native-code-rules.py --self-test
+          scripts/check-native-code-rules.py --mutate
+          scripts/check-duplicates.py --self-test
+          scripts/check-duplicates.py --mutate
+
+      - name: Native sources follow the code rules
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-native-code-rules.py
+
+      - name: Copies of a function change together
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: scripts/check-duplicates.py
+
       - name: Java sources follow the code rules
         if: ${{ !cancelled() }}
         shell: bash

@@ -433,7 +433,7 @@ public final class Jpeg2000 {
                 len = (u32(b, p + 8) << 32) | u32(b, p + 12);
                 hdr = 16;
             } else if (len == 0) {
-                len = n - p;
+                len = (long) n - p;
             }
             if (len < hdr) {
                 break;
@@ -462,7 +462,7 @@ public final class Jpeg2000 {
                 len = (u32(b, p + 8) << 32) | u32(b, p + 12);
                 hdr = 16;
             } else if (len == 0) {
-                len = n - p;
+                len = (long) n - p;
             }
             if (len < hdr) {
                 return;

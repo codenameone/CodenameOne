@@ -296,6 +296,25 @@ int cn1_crypto_aes_gcm(int encrypt, const uint8_t* key, int keyLen,
 
 /* --- RSA --------------------------------------------------------------- */
 
+/// Reads the length of a DER element at *p and moves *p behind it. Returns 0 for one that is not there or that
+/// reaches past the end: a key comes from outside, and an unchecked length would be read beyond the array.
+static int cn1_der_length(const uint8_t* der, int derLen, int* p, int* length) {
+    if (*p < 0 || *p >= derLen) return 0;
+    int first = der[(*p)++];
+    int value = first;
+    if ((first & 0x80) != 0) {
+        int bytes = first & 0x7f;
+        if (bytes > 4 || bytes > derLen - *p) return 0;
+        uint32_t wide = 0;
+        for (int i = 0; i < bytes; i++) wide = (wide << 8) | der[(*p)++];
+        if (wide > INT32_MAX) return 0;
+        value = (int)wide;
+    }
+    if (value > derLen - *p) return 0;
+    *length = value;
+    return 1;
+}
+
 static SecKeyRef cn1_load_rsa_public(const uint8_t* x509, int x509Len) {
     // Strip the SubjectPublicKeyInfo wrapper: SecKeyCreateWithData on iOS only
     // accepts the bare PKCS#1 RSA public key body (modulus + exponent ASN.1).
@@ -303,29 +322,20 @@ static SecKeyRef cn1_load_rsa_public(const uint8_t* x509, int x509Len) {
     //   SEQUENCE { algIdentifier SEQUENCE, BIT STRING { PKCS#1 } }
     if (x509Len < 2 || x509[0] != 0x30) return NULL;
     int p = 1;
-    int seqLen, sl;
-    if ((x509[p] & 0x80) == 0) { seqLen = x509[p]; p++; }
-    else {
-        sl = x509[p] & 0x7f; p++;
-        if (sl > 4 || p + sl > x509Len) return NULL;
-        seqLen = 0;
-        for (int i = 0; i < sl; i++) seqLen = (seqLen << 8) | x509[p + i];
-        p += sl;
-    }
+    int seqLen;
+    if (!cn1_der_length(x509, x509Len, &p, &seqLen)) return NULL;
     (void)seqLen;
     // skip the algIdentifier inner SEQUENCE
     if (p >= x509Len || x509[p] != 0x30) return NULL;
     p++;
     int innerLen;
-    if ((x509[p] & 0x80) == 0) { innerLen = x509[p]; p++; }
-    else { sl = x509[p] & 0x7f; p++; innerLen = 0; for (int i = 0; i < sl; i++) innerLen = (innerLen << 8) | x509[p + i]; p += sl; }
+    if (!cn1_der_length(x509, x509Len, &p, &innerLen)) return NULL;
     p += innerLen;
     // BIT STRING
     if (p >= x509Len || x509[p] != 0x03) return NULL;
     p++;
     int bitLen;
-    if ((x509[p] & 0x80) == 0) { bitLen = x509[p]; p++; }
-    else { sl = x509[p] & 0x7f; p++; bitLen = 0; for (int i = 0; i < sl; i++) bitLen = (bitLen << 8) | x509[p + i]; p += sl; }
+    if (!cn1_der_length(x509, x509Len, &p, &bitLen)) return NULL;
     if (p >= x509Len || x509[p] != 0x00) return NULL; // unused bits
     p++;
     // The remainder is the PKCS#1 RSAPublicKey
@@ -347,24 +357,22 @@ static SecKeyRef cn1_load_rsa_private(const uint8_t* pkcs8, int pkcs8Len) {
     // PKCS#8 wraps a PKCS#1 RSAPrivateKey. We similarly extract the inner
     // key blob. Structure: SEQUENCE { INT 0, algId, OCTET STRING { PKCS#1 } }
     if (pkcs8Len < 2 || pkcs8[0] != 0x30) return NULL;
-    int p = 1, sl, len;
-    if ((pkcs8[p] & 0x80) == 0) { len = pkcs8[p]; p++; }
-    else { sl = pkcs8[p] & 0x7f; p++; len = 0; for (int i = 0; i < sl; i++) len = (len << 8) | pkcs8[p + i]; p += sl; }
+    int p = 1, len;
+    if (!cn1_der_length(pkcs8, pkcs8Len, &p, &len)) return NULL;
     // INTEGER 0
     if (p >= pkcs8Len || pkcs8[p] != 0x02) return NULL;
-    p++; len = pkcs8[p]; p++; p += len;
+    p++;
+    if (!cn1_der_length(pkcs8, pkcs8Len, &p, &len)) return NULL;
+    p += len;
     // algIdentifier SEQUENCE
     if (p >= pkcs8Len || pkcs8[p] != 0x30) return NULL;
     p++;
-    if ((pkcs8[p] & 0x80) == 0) { len = pkcs8[p]; p++; }
-    else { sl = pkcs8[p] & 0x7f; p++; len = 0; for (int i = 0; i < sl; i++) len = (len << 8) | pkcs8[p + i]; p += sl; }
+    if (!cn1_der_length(pkcs8, pkcs8Len, &p, &len)) return NULL;
     p += len;
     // OCTET STRING
     if (p >= pkcs8Len || pkcs8[p] != 0x04) return NULL;
     p++;
-    if ((pkcs8[p] & 0x80) == 0) { len = pkcs8[p]; p++; }
-    else { sl = pkcs8[p] & 0x7f; p++; len = 0; for (int i = 0; i < sl; i++) len = (len << 8) | pkcs8[p + i]; p += sl; }
-    if (p + len > pkcs8Len) return NULL;
+    if (!cn1_der_length(pkcs8, pkcs8Len, &p, &len)) return NULL;
     NSData* keyData = [NSData dataWithBytes:(pkcs8 + p) length:len];
     NSDictionary* attrs = @{
         (id) kSecAttrKeyType:  (id) kSecAttrKeyTypeRSA,

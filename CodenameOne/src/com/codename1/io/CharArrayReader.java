@@ -302,7 +302,7 @@ public class CharArrayReader extends Reader {
                 pos = pos + (int) n;
                 skipped = n;
             } else {
-                skipped = this.count - pos;
+                skipped = (long) this.count - pos;
                 pos = this.count;
             }
             return skipped;

@@ -212,8 +212,8 @@ public class PlatformWorld {
             if (!a.isAlive()) {
                 continue;
             }
-            long dx = a.getBody().x - fb.x;
-            long dy = a.getBody().y - fb.y;
+            long dx = (long) a.getBody().x - fb.x;
+            long dy = (long) a.getBody().y - fb.y;
             long d = dx * dx + dy * dy;
             if (d < bestD) {
                 bestD = d;

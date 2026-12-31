@@ -297,13 +297,13 @@ public class MultipartRequest extends ConnectionRequest {
         long length = 0L;
         Iterator entries = args.entrySet().iterator();
 
-        long dLength = "Content-Disposition: form-data; name=\"\"; filename=\"\"".length() + 2; // 2 = CRLF
-        long ctLength = "Content-Type: ".length() + 2; // 2 = CRLF
-        long cteLength = "Content-Transfer-Encoding: binary".length() + 4; // 4 = 2 * CRLF
-        long bLength = boundary.length() + 4; // -- + boundary + CRLF
+        long dLength = "Content-Disposition: form-data; name=\"\"; filename=\"\"".length() + 2L; // 2 = CRLF
+        long ctLength = "Content-Type: ".length() + 2L; // 2 = CRLF
+        long cteLength = "Content-Transfer-Encoding: binary".length() + 4L; // 4 = 2 * CRLF
+        long bLength = boundary.length() + 4L; // -- + boundary + CRLF
         long baseBinaryLength = dLength + ctLength + cteLength + bLength + 2; // 2 = CRLF at end of part
-        dLength = "Content-Disposition: form-data; name=\"\"".length() + 2;  // 2 = CRLF
-        ctLength = "Content-Type: text/plain; charset=UTF-8".length() + 4; // 4 = 2 * CRLF
+        dLength = "Content-Disposition: form-data; name=\"\"".length() + 2L;  // 2 = CRLF
+        ctLength = "Content-Type: text/plain; charset=UTF-8".length() + 4L; // 4 = 2 * CRLF
         long baseTextLength = dLength + ctLength + bLength + 2;  // 2 = CRLF at end of part
 
         while (entries.hasNext()) {

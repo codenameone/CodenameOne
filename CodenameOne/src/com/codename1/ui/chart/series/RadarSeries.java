@@ -411,8 +411,8 @@ public class RadarSeries extends Series {
             if (p == null) {
                 break;
             }
-            long dx = p.getScreenX() - x;
-            long dy = p.getScreenY() - y;
+            long dx = (long) p.getScreenX() - x;
+            long dy = (long) p.getScreenY() - y;
             if (dx * dx + dy * dy <= bestD) {
                 bestD = dx * dx + dy * dy;
                 best = p;

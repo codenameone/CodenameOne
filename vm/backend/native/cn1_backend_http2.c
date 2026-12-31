@@ -270,7 +270,7 @@ static int cn1H2ReserveBodyBytes(long bytes) {
     long limit = atomic_load_explicit(&cn1H2MaxBodyBytes, memory_order_relaxed);
     long current = atomic_load_explicit(&cn1H2PendingBodyBytes, memory_order_relaxed);
     for(;;) {
-        if(limit > 0 && current + bytes > limit) {
+        if(limit > 0 && bytes > limit - current) {
             return 0;
         }
         if(atomic_compare_exchange_weak_explicit(&cn1H2PendingBodyBytes, &current,
@@ -508,7 +508,7 @@ static void cn1H2AppendInbound(CN1H2Session* s, CN1H2Inbound* in,
                                   NGHTTP2_ENHANCE_YOUR_CALM);
         return;
     }
-    if(in->length + length > in->capacity) {
+    if(length > in->capacity - in->length) {
         size_t grown = in->capacity == 0 ? 16384 : in->capacity * 2;
         unsigned char* bigger;
         while(grown < in->length + length) {
@@ -577,7 +577,7 @@ static ssize_t cn1H2Send(nghttp2_session* session, const uint8_t* data, size_t l
     if(s->outLength >= CN1_H2_MAX_OUT_BYTES) {
         return NGHTTP2_ERR_WOULDBLOCK;
     }
-    if(s->outLength + length > s->outCapacity) {
+    if(length > s->outCapacity - s->outLength) {
         size_t grown = (s->outLength + length) * 2 + 4096;
         unsigned char* buf = (unsigned char*)realloc(s->out, grown);
         if(buf == NULL) {
@@ -911,7 +911,7 @@ static int cn1H2OnDataChunk(nghttp2_session* session, uint8_t flags, int32_t str
        the counter neither drifts up nor admits two workers on the strength of
        one reading. cn1H2FreeRequest gives back the capacity when the request
        ends, which is the other half of the same arrangement. */
-    if(r->bodyLength + length > r->bodyCapacity) {
+    if(length > r->bodyCapacity - r->bodyLength) {
         /* CAPACITY, NOT LENGTH, on both the test and the charge. This grows to
            twice what is needed, so charging the payload left roughly half of every
            buffer unaccounted -- a client that stopped just after a growth boundary

@@ -261,16 +261,16 @@ public final class Argon2 {
         long area;
         if (pass == 0) {
             if (slice == 0) {
-                area = index - 1;
+                area = (long) index - 1;
             } else if (sameLane) {
                 area = (long) slice * segmentLength + index - 1;
             } else {
                 area = (long) slice * segmentLength + (index == 0 ? -1 : 0);
             }
         } else if (sameLane) {
-            area = laneLength - segmentLength + index - 1;
+            area = (long) laneLength - segmentLength + index - 1;
         } else {
-            area = laneLength - segmentLength + (index == 0 ? -1 : 0);
+            area = (long) laneLength - segmentLength + (index == 0 ? -1 : 0);
         }
         long rel = (rand * rand) >>> 32;
         rel = area - 1 - ((area * rel) >>> 32);

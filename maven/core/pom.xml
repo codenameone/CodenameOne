@@ -112,7 +112,7 @@
                                     legacy code we have no intention of
                                     rewriting today.
                                 -->
-                                <arg>-Xplugin:ErrorProne -XepDisableAllChecks -Xep:BanClassForName:ERROR</arg>
+                                <arg>-Xplugin:ErrorProne -XepDisableAllChecks ${errorprone.checks} -Xep:BanClassForName:ERROR</arg>
                                 <!-- JDK 16+ closes javac internals; Error
                                      Prone needs these to introspect the
                                      AST. The -J prefix routes each flag to

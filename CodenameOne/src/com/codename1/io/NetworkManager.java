@@ -399,6 +399,7 @@ public final class NetworkManager {
 
     /// Also returns early, when something happens: the time to wait is another once a
     /// thread was replaced, and a check that comes too soon finds nothing.
+    @SuppressWarnings("WaitNotInLoop") // run() is the loop around it
     private void awaitNextCheck() throws InterruptedException {
         synchronized (LOCK) {
             if (networkThreads != null) {

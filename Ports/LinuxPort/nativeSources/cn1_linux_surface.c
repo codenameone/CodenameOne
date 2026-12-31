@@ -62,10 +62,14 @@ struct CN1PngBuf { unsigned char* data; int len; int cap; };
 
 static cairo_status_t cn1PngWrite(void* closure, const unsigned char* data, unsigned int length) {
     struct CN1PngBuf* b = (struct CN1PngBuf*) closure;
-    if (b->len + (int) length > b->cap) {
+    if (length > (unsigned int) (b->cap - b->len)) {
+        unsigned char* grown;
         int cap = b->cap > 0 ? b->cap * 2 : 8192;
-        while (cap < b->len + (int) length) cap *= 2;
-        b->data = (unsigned char*) realloc(b->data, cap);
+        if (length > (unsigned int) (0x3fffffff - b->len)) return CAIRO_STATUS_NO_MEMORY;
+        while (cap - b->len < (int) length) cap *= 2;
+        grown = (unsigned char*) realloc(b->data, (size_t) cap);
+        if (!grown) return CAIRO_STATUS_NO_MEMORY;
+        b->data = grown;
         b->cap = cap;
     }
     memcpy(b->data + b->len, data, length);

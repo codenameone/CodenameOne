@@ -411,6 +411,7 @@ if selected pr; then
     snapshots_mixed
     gate "errorprone.yml" on17 $RUN $WF/errorprone.yml --job errorprone --keep-going --base "$BASE" \
       --step "Install errorprone-checks" --step "Run Error Prone over the core module" \
+      --step "Error Prone finds planted bugs" --step "Run Error Prone over the build tools" \
       --step "Run Error Prone over the backend runtime"
   else
     skip "SpotBugs/PMD/Checkstyle, Error Prone, build hint catalog" "Java changed: run --full before pushing (PMD is judged only by the report script, never by mvn verify)"

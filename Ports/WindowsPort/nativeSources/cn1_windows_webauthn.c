@@ -142,7 +142,7 @@ static WEBAUTHN_CREDENTIAL* cn1WaCredentials(BYTE* ids, DWORD idsLen, JAVA_OBJEC
     }
     for (i = 0; i < n; i++) {
         DWORD len = (DWORD) ((JAVA_ARRAY_INT*) CN1_ARRAY_DATA(lens))[i];
-        if (offset + len > idsLen) {
+        if (len > idsLen - offset) {
             break;
         }
         list[i].dwVersion = WEBAUTHN_CREDENTIAL_CURRENT_VERSION;

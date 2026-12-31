@@ -47,6 +47,7 @@
  * pass, which would make Tcp.startTls silently do nothing.
  */
 #include "cn1_globals.h"
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <pthread.h>
@@ -482,8 +483,12 @@ static int cn1TunnelWrite(BIO* bio, const char* data, int length) {
         }
         return sent;
     }
-    if(t->pendingLength + length > t->pendingCapacity) {
-        int wanted = (t->pendingLength + length) * 2;
+    if(length > t->pendingCapacity - t->pendingLength) {
+        int wanted;
+        if(length > INT_MAX / 2 - t->pendingLength) {
+            return -1;
+        }
+        wanted = (t->pendingLength + length) * 2;
         unsigned char* grown = (unsigned char*)realloc(t->pending, (size_t)wanted);
         if(grown == 0) {
             return -1;

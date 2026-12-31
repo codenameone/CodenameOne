@@ -222,7 +222,7 @@ public final class EvmTransaction {
             } else if (chainId != 0) {
                 v = recoveryId + chainId * 2 + 35;
             } else {
-                v = recoveryId + 27;
+                v = (long) recoveryId + 27;
             }
             f.add(Rlp.longBytes(v));
             f.add(strip(r));

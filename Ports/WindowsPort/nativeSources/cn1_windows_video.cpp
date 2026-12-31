@@ -389,7 +389,7 @@ static JAVA_OBJECT cn1ReaderReadAudio(CODENAME_ONE_THREAD_STATE, CN1VideoReader*
         BYTE* data = NULL;
         DWORD maxLen = 0, curLen = 0;
         if (SUCCEEDED(buffer->Lock(&data, &maxLen, &curLen))) {
-            if (pcmLen + curLen > pcmCap) {
+            if (pcmLen + curLen > pcmCap) { // cn1-rule: NativeRangeOverflow - a size_t and the length of a buffer in memory
                 size_t newCap = (pcmLen + curLen) * 2;
                 unsigned char* grown = (unsigned char*) realloc(pcm, newCap);
                 if (grown != NULL) {

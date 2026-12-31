@@ -163,7 +163,7 @@ static JAVA_LONG cn1FrameAt(CN1VideoReaderState* st, JAVA_LONG ms) {
     int w = st->displayWidth;
     int h = st->displayHeight;
     size_t stride = (size_t)w * 4;
-    void* buffer = malloc(stride * h);
+    void* buffer = malloc(stride * h); // cn1-rule: NativeAllocProduct - a size_t, and the height is an int
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(buffer, w, h, 8, stride, cs,
             kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);

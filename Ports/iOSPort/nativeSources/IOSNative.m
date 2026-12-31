@@ -12279,7 +12279,7 @@ static CGImageRef cn1_copyMetalScreenTextureImage(METALView *mv) {
     [cb waitUntilCompleted];
 
     NSUInteger bytesPerRow = w * 4;
-    void *bytes = malloc(h * bytesPerRow);
+    void *bytes = malloc(h * bytesPerRow); // cn1-rule: NativeAllocProduct - an NSUInteger, and a texture is at most 16384 on a side
     if (bytes == NULL) {
 #ifndef CN1_USE_ARC
         [staging release];
@@ -17802,7 +17802,7 @@ JAVA_LONG com_codename1_impl_ios_IOSNative_nativePathRendererCreateTexture___lon
         if (width == 0 || height == 0) return 0;
         AlphaConsumer ac;
         ac.originX = x; ac.originY = y; ac.width = width; ac.height = height;
-        jbyte *maskArray = malloc(sizeof(jbyte) * ac.width * ac.height);
+        jbyte *maskArray = malloc(sizeof(jbyte) * ac.width * ac.height); // cn1-rule: NativeAllocProduct - sizeof comes first, so the product is a size_t
         ac.alphas = maskArray;
         Renderer_produceAlphas((Renderer*)(uintptr_t)renderer, &ac);
         // Build R8 MTLTexture from the alpha bytes; CFBridgingRetain so the
@@ -24798,7 +24798,7 @@ static int cn1_nfcSendError(int requestId, NSError *err) {
             return;
         }
         if (cn1_nfcConnectedTags == nil) {
-            cn1_nfcConnectedTags = [[NSMutableArray alloc] init];
+            cn1_nfcConnectedTags = [[NSMutableArray alloc] init]; // cn1-rule: NativeLateBlock - the list is made once and kept
         }
         [cn1_nfcConnectedTags addObject:tag];
         long handle = (long)tag; // pointer used as opaque handle

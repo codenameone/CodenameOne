@@ -33,6 +33,7 @@
 
 #define _GNU_SOURCE
 #include "cn1_linux.h"
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -170,15 +171,28 @@ typedef struct {
     int insecure;
 } CN1Http;
 
-static void cn1HttpEnsureResp(CN1Http* c, int extra) {
-    if (c->respLen + extra > c->respCap) {
-        int cap = c->respCap > 0 ? c->respCap * 2 : 8192;
-        while (cap < c->respLen + extra) {
-            cap *= 2;
-        }
-        c->respBody = (unsigned char*) realloc(c->respBody, cap);
-        c->respCap = cap;
+/* Room for `extra` more bytes after `used`. Returns 0, with the buffer as it was, when the
+   memory is not there or the size no longer fits the int that Java is told. */
+static int cn1HttpReserve(unsigned char** body, int* cap, int used, int extra) {
+    unsigned char* grown;
+    int wanted;
+    if (extra <= *cap - used) {
+        return 1;
     }
+    if (extra < 0 || extra > INT_MAX - used) {
+        return 0;
+    }
+    wanted = *cap > 0 ? *cap : 8192;
+    while (wanted - used < extra) {
+        wanted = wanted > INT_MAX / 2 ? INT_MAX : wanted * 2;
+    }
+    grown = (unsigned char*) realloc(*body, (size_t) wanted);
+    if (!grown) {
+        return 0;
+    }
+    *body = grown;
+    *cap = wanted;
+    return 1;
 }
 
 static long long cn1NowMs(void) {
@@ -229,7 +243,9 @@ static int cn1HttpProgressCb(void* userdata, curl_off_t dltotal, curl_off_t dlno
 static size_t cn1HttpWriteCb(char* ptr, size_t size, size_t nmemb, void* userdata) {
     CN1Http* c = (CN1Http*) userdata;
     size_t total = size * nmemb;
-    cn1HttpEnsureResp(c, (int) total);
+    if (total > INT_MAX || !cn1HttpReserve(&c->respBody, &c->respCap, c->respLen, (int) total)) {
+        return 0; /* fewer than were given: libcurl ends the transfer with an error */
+    }
     memcpy(c->respBody + c->respLen, ptr, total);
     c->respLen += (int) total;
     return total;
@@ -591,13 +607,8 @@ JAVA_INT com_codename1_impl_linux_LinuxNative_httpWriteBody___long_byte_1ARRAY_i
     if (!c || buffer == JAVA_NULL || length <= 0) {
         return -1;
     }
-    if (c->reqLen + length > c->reqCap) {
-        int cap = c->reqCap > 0 ? c->reqCap * 2 : 8192;
-        while (cap < c->reqLen + length) {
-            cap *= 2;
-        }
-        c->reqBody = (unsigned char*) realloc(c->reqBody, cap);
-        c->reqCap = cap;
+    if (!cn1HttpReserve(&c->reqBody, &c->reqCap, c->reqLen, length)) {
+        return -1;
     }
     data = (char*) CN1_ARRAY_DATA(buffer);
     memcpy(c->reqBody + c->reqLen, data + offset, (size_t) length);

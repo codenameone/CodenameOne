@@ -998,13 +998,13 @@ public final class SqlServer extends ServerSession {
 
     /// A string under a one-byte character count.
     private String shortName() throws IOException {
-        byte[] data = bytes(u8() * 2);
+        byte[] data = bytes(u8() * 2L);
         return Wire.fromUtf16le(data, 0, data.length);
     }
 
     /// A string under a two-byte character count.
     private String longName() throws IOException {
-        byte[] data = bytes(u16() * 2);
+        byte[] data = bytes(u16() * 2L);
         return Wire.fromUtf16le(data, 0, data.length);
     }
 

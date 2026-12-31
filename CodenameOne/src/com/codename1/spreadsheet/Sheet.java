@@ -273,7 +273,7 @@ public final class Sheet extends AbstractTableModel {
     /// holds its text and a tree of it, measured at about eight times what a number takes,
     /// and more for a long formula.
     static long formulaCost(int length) {
-        return 8 + length / 8;
+        return 8L + length / 8;
     }
 
     /// Puts a formula read from a file into a cell, with the value the file stored for it.

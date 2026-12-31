@@ -809,7 +809,7 @@ static int cn1EcdsaFromDer(const unsigned char* der, int derLength, unsigned cha
         }
         length = der[index + 1];
         index += 2;
-        if (length <= 0 || index + length > derLength) {
+        if (length <= 0 || length > derLength - index) {
             return 0;
         }
         /* Canonical INTEGER: no leading 0x00 unless it is there to keep the
