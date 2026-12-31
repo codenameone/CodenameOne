@@ -185,6 +185,7 @@ class FontTest extends UITestBase {
     @com.codename1.junit.FormTest
     void aStyledNativeFontIsTheFaceThatHasTheStyle() {
         implementation.setNativeFontSchemeSupported(true);
+        implementation.setPlatformName("ios");
         Font regular = Font.createTrueTypeFont("native:MainRegular", "native:MainRegular").derive(20, Font.STYLE_PLAIN);
         assertSame(face("native:MainBold", Font.STYLE_BOLD), regular.deriveNativeFace(20, Font.STYLE_BOLD));
         assertSame(face("native:ItalicRegular", Font.STYLE_ITALIC), regular.deriveNativeFace(20, Font.STYLE_ITALIC));
@@ -196,6 +197,16 @@ class FontTest extends UITestBase {
         Font spaced = regular.deriveLetterSpacing(0.1f);
         assertSame(spaced.derive(20, Font.STYLE_BOLD), spaced.deriveNativeFace(20, Font.STYLE_BOLD), "spacing stays");
         assertSame(face("native:MainBold", Font.STYLE_BOLD), BoldCell.of(regular), "and a bold cell is drawn in it");
+    }
+
+    // Android's native:MainBold is condensed: bold words of a paragraph came out narrower than the rest
+    @com.codename1.junit.FormTest
+    void aPlatformThatBoldsTheFaceItselfDerivesIt() {
+        implementation.setNativeFontSchemeSupported(true);
+        implementation.setPlatformName("and");
+        Font regular = Font.createTrueTypeFont("native:MainRegular", "native:MainRegular").derive(20, Font.STYLE_PLAIN);
+        assertSame(regular.derive(20, Font.STYLE_BOLD), regular.deriveNativeFace(20, Font.STYLE_BOLD));
+        assertSame(regular.derive(20, Font.STYLE_ITALIC), regular.deriveNativeFace(20, Font.STYLE_ITALIC));
     }
 
     private static Font face(String name, int style) {

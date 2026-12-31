@@ -189,12 +189,13 @@ public class Font extends CN {
     /// The loaded `native:` faces #deriveNativeFace(float, int) picks, by name.
     private static final HashMap<String, Font> nativeFaces = new HashMap<String, Font>();
 
-    /// Internal hook of the editors and the data grid: this font in bold, italic or both. iOS and
-    /// the web draw a `native:` face in its own weight whatever `#derive(float, int)` asks, so the
-    /// face that has the style is taken; any other font is derived.
+    /// Internal hook of the editors and the data grid: this font in bold, italic or both. iOS, the
+    /// Mac and the web draw a `native:` face in its own weight whatever `#derive(float, int)` asks,
+    /// so the face that has the style is taken there. Elsewhere the font is derived: Android's
+    /// `native:MainBold` is a condensed face, which is not the bold of the text around it.
     public Font deriveNativeFace(float sizePixels, int style) {
         String name = nativeFaceName(fontUniqueId, style);
-        if (name == null) {
+        if (name == null || !nativeFacesKeepTheirWeight()) {
             return derive(sizePixels, style);
         }
         Font face = nativeFaces.get(name);
@@ -206,6 +207,11 @@ public class Font extends CN {
             nativeFaces.put(name, face);
         }
         return face.derive(sizePixels, style);
+    }
+
+    private static boolean nativeFacesKeepTheirWeight() {
+        String platform = Display.getInstance().getPlatformName();
+        return "ios".equals(platform) || "mac".equals(platform) || "HTML5".equals(platform);
     }
 
     /// The native face with a style added to it, or null when it is not a native face or the
