@@ -122,6 +122,17 @@ public final class JavaScriptKeyboardInteractionAdapter {
         return keyCode;
     }
 
+    /// Whether a key types a character, rather than being a shortcut or a key without one.
+    /// AltGr, which types `@` and `[` on many keyboards, arrives as Ctrl and Alt together.
+    ///
+    /// @param code the code [#translateKeyCode] gave the key
+    /// @param ctrl whether Ctrl is held
+    /// @param meta whether Cmd or the Windows key is held
+    /// @param alt whether Alt is held
+    public static boolean typesCharacter(int code, boolean ctrl, boolean meta, boolean alt) {
+        return code >= 32 && code != KEY_DELETE && !meta && ctrl == alt;
+    }
+
     public interface EditingState {
         boolean isEditing();
     }

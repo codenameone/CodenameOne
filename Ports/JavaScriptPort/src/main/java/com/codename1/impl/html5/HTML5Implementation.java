@@ -258,6 +258,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // JavaScriptKeyboardInteractionAdapter.PressedKeys says why lastCharCode cannot be used.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys pressedKeys =
             new JavaScriptKeyboardInteractionAdapter.PressedKeys();
+    // The letters that are down in a text field of the page. The field types them itself, and the
+    // framework is told of neither their press nor their release: a release it came to after the
+    // edit had ended opened the next one with that letter, so "abc" and a tap on the next field
+    // left "abca" in the first field, or an "a" in the next.
+    private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysTypedInPage =
+            new JavaScriptKeyboardInteractionAdapter.PressedKeys();
     // The typed keys held down that went down on the page rather than in a field, with the code
     // each went down with; see insertLateKey.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysPressedOutsideText =
@@ -4083,6 +4089,16 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     // or when the done listener opens a window.
                     editorConsumedEnter = false;
                 }
+                // A key held since before the field had the focus repeats into it. The framework
+                // has that press, and needs its release.
+                if (aimsAtTextEntry(kevt) && (!kevt.isRepeat() || keysTypedInPage.isDown(kevt.getKeyCode()))
+                        && JavaScriptKeyboardInteractionAdapter.typesCharacter(getCode(kevt), kevt.isCtrlKey(),
+                                kevt.isMetaKey(), kevt.isAltKey())) {
+                    keysTypedInPage.pressed(kevt.getKeyCode(), 0);
+                    HTML5Implementation.this.installBacksideHooksInUserInteraction();
+                    return;
+                }
+                keysTypedInPage.released(kevt.getKeyCode(), 0);
                 JavaScriptKeyboardInteractionAdapter.handleKeyDown(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override
                     public boolean isEditing() {
@@ -4185,6 +4201,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                             }
                         });
                     }
+                }
+                if (keysTypedInPage.isDown(kevt.getKeyCode())) {
+                    keysTypedInPage.released(kevt.getKeyCode(), 0);
+                    HTML5Implementation.this.installBacksideHooksInUserInteraction(false);
+                    return;
                 }
                 // Consume the editor's Enter first: a done listener may have started a
                 // lightweight input session, and returning for that before clearing the flag
