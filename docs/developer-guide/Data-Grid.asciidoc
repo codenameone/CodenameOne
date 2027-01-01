@@ -751,7 +751,7 @@ rather than reaching an `.xlsx` file that Excel would refuse.
 
 ==== The look of the cells
 
-A cell has a `CellStyle`: its font, colors, borders, alignment and wrapping. A style is
+A cell has a `CellStyle`: its font, colors, borders, alignment, and wrapping. A style is
 a value that never changes, so each `with` method answers a new one. A column or a row
 can have a style too, for the cells that have none of their own. A
 `ConditionalFormat` draws the cells that meet a rule in another style, and follows
@@ -798,7 +798,8 @@ to the charts package.
 ==== Undo
 
 A workbook remembers its changes from the first call to `getHistory`, whether they were
-typed into a grid or made by the application. Each change is one step, and `beginGroup` makes one step of several:
+typed into a grid or made by the application. Each change is one step, and `beginGroup`
+makes one step of several:
 
 [source,java,role=cn1-no-try]
 ----

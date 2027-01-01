@@ -22,6 +22,7 @@
  */
 package com.codename1.spreadsheet;
 
+import com.codename1.impl.office.ChartXml;
 import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.io.zip.ZipArchiveOutputStream;
@@ -2497,12 +2498,12 @@ final class XlsxWriter {
                 x.raw("<c:marker><c:symbol val=\"none\"/></c:marker>");
             }
             if (chart.isDataLabels()) {
-                x.raw(com.codename1.presentation.ChartXml.dataLabels());
+                x.raw(ChartXml.dataLabels());
             }
             if (trends) {
                 // SheetChart's TREND_* constants are ChartSpec's
-                x.raw(com.codename1.presentation.ChartXml.trendline(
-                        com.codename1.presentation.ChartXml.trendType(chart.getTrendline()),
+                x.raw(ChartXml.trendline(
+                        ChartXml.trendType(chart.getTrendline()),
                         chart.getTrendPeriod()));
             }
             if (categories) {

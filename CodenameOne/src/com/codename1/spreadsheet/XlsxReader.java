@@ -22,9 +22,9 @@
  */
 package com.codename1.spreadsheet;
 
+import com.codename1.impl.office.ChartXml;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.impl.xml.XmlScanner;
-import com.codename1.presentation.ChartXml;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
