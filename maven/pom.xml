@@ -574,6 +574,19 @@
                     <artifactId>maven-shade-plugin</artifactId>
                     <version>3.1.1</version>
                 </plugin>
+                <!-- Without a version Maven asks the repositories for one on a
+                     machine that has none cached, and a single failed lookup
+                     fails the build. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-assembly-plugin</artifactId>
+                    <version>3.3.0</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-dependency-plugin</artifactId>
+                    <version>3.6.1</version>
+                </plugin>
 
 
                 <plugin>
