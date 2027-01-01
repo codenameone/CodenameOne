@@ -97,7 +97,7 @@ class PdfDocumentTest {
         for (int i = 0; i < 30; i++) {
             text.append('\u0301');
         }
-        assertEquals('\u00e9', PdfFont.HELVETICA.composed(text.toString()).charAt(0));
+        assertEquals("\u00e9" + text.substring(2), PdfFont.HELVETICA.composed(text.toString()));
         String tooMany = text.append('\u0301').toString();
         assertEquals(tooMany, PdfFont.HELVETICA.composed(tooMany));
     }
