@@ -23,8 +23,10 @@
 package com.codename1.spreadsheet;
 
 import com.codename1.impl.office.CompoundFile;
+import com.codename1.impl.office.PackageCrypto;
 import com.codename1.impl.office.Rc4Crypto;
 import com.codename1.impl.office.XorObfuscation;
+import com.codename1.io.EncryptedFileException;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -109,6 +111,8 @@ final class XlsReader {
     private final int[] palette = new int[56];
     private final Map<Integer, CellStyle> styleCache = new HashMap<Integer, CellStyle>();
     private String pendingFormula;
+    // one past the last row record, where every row without one is hidden; -1 where not
+    private int unnamed = -1;
 
     XlsReader(Workbook book) {
         this.book = book;
@@ -174,6 +178,7 @@ final class XlsReader {
             Sheet sheet = book.detachedSheet();
             readSheet(sheet, info[0]);
             book.attach(sheet, sheetNames.get(i));
+            sheet.fileState = info[2] == 1 ? "hidden" : info[2] == 2 ? "veryHidden" : null;
         }
         if (book.getSheetCount() == 0) {
             book.addSheet("Sheet1");
@@ -184,7 +189,10 @@ final class XlsReader {
     /// every record body is RC4 encrypted with the key stream positioned at the body's offset in
     /// the stream, in 1024 byte blocks; the record headers, a few records and the stream
     /// position field of each BoundSheet8 stay plain.
-    private void decrypt(String password) throws IOException {
+    private void decrypt(String typed) throws IOException {
+        // a workbook protected against changes only is encrypted with a password every reader
+        // knows, and asks for none
+        String password = typed == null ? PackageCrypto.DEFAULT_PASSWORD : typed;
         int pos = 0;
         Rc4Crypto rc4 = null;
         XorObfuscation xor = null;
@@ -195,13 +203,20 @@ final class XlsReader {
             check(body, len);
             if (rc4 == null && xor == null) {
                 if (type == FILEPASS) {
-                    if (len >= 6 && u16(body) == 0) {
-                        // XOR obfuscation: the key, then the password verifier
-                        xor = XorObfuscation.open(password, u16(body + 4));
-                    } else if (len < 6 || u16(body) != 1) {
-                        throw new IOException("The workbook's FILEPASS record is damaged");
-                    } else {
-                        rc4 = Rc4Crypto.open(data, body + 2, len - 2, password);
+                    try {
+                        if (len >= 6 && u16(body) == 0) {
+                            // XOR obfuscation: the key, then the password verifier
+                            xor = XorObfuscation.open(password, u16(body + 4));
+                        } else if (len < 6 || u16(body) != 1) {
+                            throw new IOException("The workbook's FILEPASS record is damaged");
+                        } else {
+                            rc4 = Rc4Crypto.open(data, body + 2, len - 2, password);
+                        }
+                    } catch (EncryptedFileException e) {
+                        if (typed == null && e.isWrongPassword()) {
+                            throw new EncryptedFileException("This document is password protected", false); //NOPMD PreserveStackTrace - no password was given, so none was wrong
+                        }
+                        throw e;
                     }
                 } else if (type == 0x0A) {
                     // the end of the globals without a FILEPASS: not encrypted
@@ -336,11 +351,12 @@ final class XlsReader {
             return;
         }
         int offset = s32(body);
+        int state = u8(body + 4) & 3;
         int kind = u8(body + 5);
         int cch = u8(body + 6);
         int flags = u8(body + 7);
         sheetNames.add(chars(body + 8, cch, (flags & 1) != 0, body + len));
-        sheetInfo.add(new int[]{offset, kind});
+        sheetInfo.add(new int[]{offset, kind, state});
     }
 
     private void readExternSheet(int body, int len) {
@@ -469,6 +485,7 @@ final class XlsReader {
     }
 
     private void readSheet(Sheet sheet, int start) throws IOException {
+        unnamed = -1;
         check(start, 4);
         if (u16(start) != BOF) {
             throw new IOException("The workbook is damaged: a sheet does not start where it is said to");
@@ -489,6 +506,9 @@ final class XlsReader {
             if (type == EOF) {
                 depth--;
                 if (depth <= 0) {
+                    if (unnamed >= 0) {
+                        sheet.loadHidden(true, unnamed, Node.MAX_ROW);
+                    }
                     return;
                 }
                 continue;
@@ -497,12 +517,17 @@ final class XlsReader {
                 // an embedded chart's substream
                 continue;
             }
-            if (pendingString != null) {
+            if (pendingString != null && type != 0x4BC && type != 0x221 && type != 0x236) {
+                // (a shared or array formula, or a data table, comes between the two)
                 // a formula whose value is text: the STRING record after it holds that text
                 // with no STRING record (some writers leave the value out) it is recalculated
                 boolean known = type == 0x207;
                 String s = known ? unicode(body, true, body + len, null) : "";
-                sheet.loadFormula(pendingString[0], pendingString[1], pendingFormula, false, s, known, false);
+                if (pendingFormula == null) {
+                    sheet.setCellValue(pendingString[0], pendingString[1], s);
+                } else {
+                    sheet.loadFormula(pendingString[0], pendingString[1], pendingFormula, false, s, known, false);
+                }
                 pendingString = null;
                 if (type == 0x207) {
                     continue;
@@ -557,6 +582,10 @@ final class XlsReader {
                     break;
                 case 0x7D:
                     readColInfo(sheet, body, len);
+                    break;
+                case 0x225:
+                    // the default row: hidden, it hides each row with no record of its own
+                    unnamed = len >= 4 && (u16(body) & 2) != 0 ? 0 : -1;
                     break;
                 case 0x208:
                     readRow(sheet, body, len);
@@ -730,6 +759,10 @@ final class XlsReader {
         if (row > Node.MAX_ROW) {
             return;
         }
+        if (unnamed >= 0) {
+            sheet.loadHidden(true, unnamed, row - 1);
+            unnamed = Math.max(unnamed, row + 1);
+        }
         int height = u16(body + 6) & 0x7FFF;
         int flags = u16(body + 12);
         if ((flags & 0x40) != 0 && height > 0) {
@@ -776,6 +809,10 @@ final class XlsReader {
         style(sheet, row, col, u16(body + 4));
         if (text == null) {
             // a shared or array formula, or a token outside what is read: the value stays
+            if (stringResult) {
+                pendingFormula = null;
+                return new int[]{row, col};
+            }
             sheet.setCellValue(row, col, cached);
             return null;
         }

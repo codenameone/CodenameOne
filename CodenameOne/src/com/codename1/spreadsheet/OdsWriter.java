@@ -230,6 +230,10 @@ final class OdsWriter {
 
     private void writeContent(XmlOut x) throws IOException {
         x.raw(HEAD).raw("<office:document-content").raw(NAMESPACES).raw("><office:automatic-styles>");
+        if (anyShown()) {
+            x.raw("<style:style style:name=\"taHidden\" style:family=\"table\">")
+                    .raw("<style:table-properties table:display=\"false\"/></style:style>");
+        }
         // column widths
         for (int s = 0; s < book.getSheetCount(); s++) {
             Sheet sheet = book.getSheet(s);
@@ -406,6 +410,9 @@ final class OdsWriter {
 
     private void writeSheet(XmlOut x, Sheet sheet, int index) throws IOException {
         x.raw("<table:table").attr("table:name", sheet.getName());
+        if (sheet.fileState != null && anyShown()) {
+            x.raw(" table:style-name=\"taHidden\"");
+        }
         if (sheet.isProtected()) {
             x.raw(" table:protected=\"true\"");
         }
@@ -435,9 +442,7 @@ final class OdsWriter {
             x.raw("/>");
             c = end;
         }
-        int rows = Math.max(Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent()),
-                sheet.rowHeightExtent());
-        rows = Math.max(rows, validatedRows(sheet));
+        int rows = Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.rowHeightExtent());
         anchors.clear();
         int[] lastAnchor = new int[0];
         for (int i = 0; i < sheet.getMergedRegionCount(); i++) {
@@ -484,20 +489,10 @@ final class OdsWriter {
         for (int r = 0; r < rows; r++) {
             int level = sheet.getRowOutlineLevel(r);
             Cell[] cells = sheet.rowCells(r);
-            int last = -1;
-            if (cells != null) {
-                for (int c = cells.length - 1; c >= 0 && last < 0; c--) {
-                    if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null || cells[c].style != 0
-                            || cells[c].comment != null || cells[c].link != null)) {
-                        last = c;
-                    }
-                }
-            }
-            if (r < lastAnchor.length) {
-                // a merged region starts at a cell even when the cell is empty
-                last = Math.max(last, lastAnchor[r]);
-            }
-            last = Math.max(last, lastValidated(sheet, r));
+            // a merged region starts at a cell even when the cell is empty
+            int content = contentEnd(cells, r < lastAnchor.length ? lastAnchor[r] : -1);
+            int rule = lastValidated(sheet, r);
+            int last = Math.max(content, rule);
             boolean hidden = sheet.isRowHidden(r);
             boolean tall = sheet.getRowHeight(r) > 0;
             if (last < 0 && level == depth && !hidden && !tall) {
@@ -530,6 +525,10 @@ final class OdsWriter {
             }
             int emptyCells = 0;
             for (int c = 0; c <= last; c++) {
+                if (c > content && rule >= c) {
+                    emptyCells = writeRuleCells(x, sheet, index, r, c, last, emptyCells);
+                    break;
+                }
                 Cell cell = cells != null && c < cells.length ? cells[c] : null;
                 int[] region = anchors.isEmpty() ? null : anchors.get(key(r, c));
                 cellFrames = frames.isEmpty() ? null : frames.get(key(r, c));
@@ -550,12 +549,26 @@ final class OdsWriter {
         for (; depth > 0; depth--) {
             x.raw("</table:table-row-group>");
         }
-        if (rows == 0) {
+        writeRowsPastData(x, sheet, index, rows);
+        if (rows == 0 && sheet.hiddenRowExtent() == 0 && sheet.getDataValidations().isEmpty()) {
             x.raw("<table:table-row><table:table-cell/></table:table-row>");
         }
         writeLocalNames(x, sheet);
         writeConditionalFormats(x, sheet, index);
         x.raw("</table:table>");
+    }
+
+    // the last of a row's cells that holds something, or `anchor` when that is further
+    private static int contentEnd(Cell[] cells, int anchor) {
+        if (cells != null) {
+            for (int c = cells.length - 1; c > anchor; c--) {
+                if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null || cells[c].style != 0
+                        || cells[c].comment != null || cells[c].link != null)) {
+                    return c;
+                }
+            }
+        }
+        return anchor;
     }
 
     // LibreOffice's own extension, which it reads and writes for conditional formats
@@ -607,11 +620,6 @@ final class OdsWriter {
     // the validation the cell being written names, null for none
     private String cellValidation;
 
-    /// The furthest row a validated range is written to. A rule over a whole column names
-    /// each of its cells in OpenDocument, so ranges are cut here rather than writing a
-    /// million rows; the rows past it lose the rule.
-    static final int MAX_VALIDATED_ROW = 9999;
-
     private void validationAttr(XmlOut x) throws IOException {
         if (cellValidation != null) {
             x.attr("table:content-validation-name", cellValidation);
@@ -629,23 +637,98 @@ final class OdsWriter {
         return null;
     }
 
+    // a file whose sheets are all hidden opens with them all shown
+    private boolean anyShown() {
+        for (int i = 0; i < book.getSheetCount(); i++) {
+            if (book.getSheet(i).fileState == null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static int lastValidated(Sheet sheet, int r) {
         int last = -1;
         for (DataValidation d : sheet.getDataValidations()) {
             if (r >= d.getFirstRow() && r <= d.getLastRow()) {
-                last = Math.max(last, d.getLastColumn());
+                last = Math.max(last, Math.min(d.getLastColumn(), Node.MAX_COL));
             }
         }
         return last;
     }
 
-    // the rows a sheet's validated ranges reach, written even when empty
-    static int validatedRows(Sheet sheet) {
-        int rows = 0;
+    // the first column past `c` at which the rule of a cell in row `r` may be another
+    private static int ruleChange(Sheet sheet, int r, int c) {
+        int next = Node.MAX_COL + 1;
         for (DataValidation d : sheet.getDataValidations()) {
-            rows = Math.max(rows, Math.min(d.getLastRow(), MAX_VALIDATED_ROW) + 1);
+            if (r >= d.getFirstRow() && r <= d.getLastRow()) {
+                if (d.getFirstColumn() > c) {
+                    next = Math.min(next, d.getFirstColumn());
+                } else if (d.getLastColumn() >= c) {
+                    next = Math.min(next, d.getLastColumn() + 1);
+                }
+            }
         }
-        return rows;
+        return next;
+    }
+
+    // the cells from `c` to `last` that hold nothing but a rule, each run of them once
+    private int writeRuleCells(XmlOut x, Sheet sheet, int index, int r, int c, int last, int emptyCells)
+            throws IOException {
+        int empty = emptyCells;
+        for (int at = c; at <= last;) {
+            int end = Math.min(ruleChange(sheet, r, at), last + 1);
+            String name = validationName(sheet, index, r, at);
+            if (name == null) {
+                empty += end - at;
+            } else {
+                empty = flushEmptyCells(x, empty);
+                x.raw("<table:table-cell");
+                if (end - at > 1) {
+                    x.attr("table:number-columns-repeated", end - at);
+                }
+                x.attr("table:content-validation-name", name).raw("/>");
+            }
+            at = end;
+        }
+        return empty;
+    }
+
+    // the rows from `from` on, which hold nothing but rules and may be hidden, each run of like
+    // rows once: a rule over a whole column is a million rows long
+    private void writeRowsPastData(XmlOut x, Sheet sheet, int index, int from) throws IOException {
+        int end = sheet.hiddenRowExtent();
+        for (DataValidation d : sheet.getDataValidations()) {
+            end = Math.max(end, Math.min(d.getLastRow(), Node.MAX_ROW) + 1);
+        }
+        for (int r = from; r < end;) {
+            int next = end;
+            for (DataValidation d : sheet.getDataValidations()) {
+                next = nearer(next, r, d.getFirstRow());
+                next = nearer(next, r, d.getLastRow() + 1);
+            }
+            for (int[] h : sheet.hiddenRuns(true)) {
+                next = nearer(next, r, h[0]);
+                next = nearer(next, r, h[1] + 1);
+            }
+            x.raw("<table:table-row");
+            if (next - r > 1) {
+                x.attr("table:number-rows-repeated", next - r);
+            }
+            x.raw(sheet.isRowHidden(r) ? " table:visibility=\"collapse\">" : ">");
+            int last = lastValidated(sheet, r);
+            if (last < 0) {
+                x.raw("<table:table-cell/>");
+            } else {
+                writeRuleCells(x, sheet, index, r, 0, last, 0);
+            }
+            x.raw("</table:table-row>");
+            r = next;
+        }
+    }
+
+    private static int nearer(int next, int r, int edge) {
+        return edge > r && edge < next ? edge : next;
     }
 
     private void writeValidations(XmlOut x) throws IOException {
@@ -660,6 +743,8 @@ final class OdsWriter {
                 DataValidation d = list.get(i);
                 x.raw("<table:content-validation").attr("table:name", "val" + s + "_" + i)
                         .attr("table:condition", condition(d)).attr("table:allow-empty-cell", "true")
+                        .attr("table:base-cell-address", "'" + book.getSheet(s).getName().replace("'", "''") + "'."
+                                + XlsxWriter.cellRef(d.getFirstRow(), d.getFirstColumn()))
                         .raw("><table:error-message table:display=\"true\" table:message-type=\"stop\">");
                 if (d.getMessage() != null) {
                     x.raw("<text:p>").text(d.getMessage(), false).raw("</text:p>");
@@ -673,22 +758,24 @@ final class OdsWriter {
     }
 
     static String condition(DataValidation d) {
+        // (the bounds are parted by a comma: with the semicolon a formula has, LibreOffice
+        // drops the rule)
         String lo = DataValidation.fmt(d.getMinimum());
         String hi = DataValidation.fmt(d.getMaximum());
         switch (d.getType()) {
             case DataValidation.WHOLE:
-                return "of:cell-content-is-whole-number() and cell-content-is-between(" + lo + ";" + hi + ")";
+                return "of:cell-content-is-whole-number() and cell-content-is-between(" + lo + "," + hi + ")";
             case DataValidation.DECIMAL:
-                return "of:cell-content-is-decimal-number() and cell-content-is-between(" + lo + ";" + hi + ")";
+                return "of:cell-content-is-decimal-number() and cell-content-is-between(" + lo + "," + hi + ")";
             case DataValidation.TEXT_LENGTH:
-                return "of:cell-content-text-length-is-between(" + lo + ";" + hi + ")";
+                return "of:cell-content-text-length-is-between(" + lo + "," + hi + ")";
             default:
                 break;
         }
         if (d.isRangeSource()) {
             String src = d.getSource();
-            int colon = src.indexOf(':');
-            return "of:cell-content-is-in-list([." + src.substring(0, colon) + ":." + src.substring(colon + 1) + "])";
+            Node n = d.sourceNode();
+            return "of:cell-content-is-in-list(" + (n == null ? src : FormulaParser.print(n, true)) + ")";
         }
         StringBuilder b = new StringBuilder("of:cell-content-is-in-list(");
         List<String> items = d.getInlineChoices();
@@ -708,9 +795,13 @@ final class OdsWriter {
         String list = "cell-content-is-in-list(";
         if (c.startsWith(list) && c.endsWith(")")) {
             String body = c.substring(list.length(), c.length() - 1).trim();
-            if (body.startsWith("[")) {
-                String range = body.substring(1, body.length() - 1).replace(".", "");
-                return DataValidation.list(0, 0, 0, 0, range);
+            if (!body.startsWith("\"")) {
+                try {
+                    return DataValidation.list(0, 0, 0, 0,
+                            "=" + FormulaParser.print(FormulaParser.parse(body, true), false));
+                } catch (FormulaSyntaxException e) {
+                    return null;
+                }
             }
             StringBuilder items = new StringBuilder();
             boolean quoted = false;

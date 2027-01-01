@@ -40,6 +40,27 @@ public final class TableDefinition {
     private String styleName = "TableStyleMedium2";
     private boolean rowStripes = true;
     private final List<String> columnNames = new ArrayList<String>();
+    /// How many rows at the end are totals, as a file has them: 0 or 1.
+    int totalsRows;
+    // what a file says of each column and this class has no method for, kept for the save
+    private final List<Column> columns = new ArrayList<Column>();
+
+    /// What a file says of a column: its total, the formula of its cells and its filter.
+    static final class Column {
+        String totalLabel;
+        String totalFunction;
+        String totalFormula;
+        String formula;
+        /// The filterColumn element as written.
+        String filter;
+    }
+
+    Column column(int index) {
+        while (columns.size() <= index) {
+            columns.add(new Column());
+        }
+        return columns.get(index);
+    }
 
     /// A table over the given cells, zero based and inclusive; with a header row, the first
     /// row is the header.
@@ -299,6 +320,29 @@ public final class TableDefinition {
                 }
             }
         }
+        ArrayList<Column> kept = new ArrayList<Column>(columns);
+        if (!byRows && delta > 0 && at > first) {
+            for (int i = 0; i < delta && at - first <= kept.size(); i++) {
+                kept.add(at - first, new Column());
+            }
+        } else if (!byRows && delta < 0) {
+            for (int c = Math.min(last, end - 1); c >= Math.max(first, at); c--) {
+                if (c - first < kept.size()) {
+                    kept.remove(c - first);
+                }
+            }
+        }
+        for (Column c : kept) {
+            Column k = new Column();
+            k.totalLabel = c.totalLabel;
+            k.totalFunction = c.totalFunction;
+            // one that names cells by place and not by column would name others now
+            k.totalFormula = c.totalFormula != null && c.totalFormula.indexOf('[') >= 0 ? c.totalFormula : null;
+            k.formula = c.formula != null && c.formula.indexOf('[') >= 0 ? c.formula : null;
+            k.filter = c.filter;
+            t.columns.add(k);
+        }
+        t.totalsRows = byRows && delta < 0 && last >= at && last < end ? 0 : Math.min(totalsRows, l - f);
         return t.headerRow(header).autoFilter(header && autoFilter).styleName(styleName).rowStripes(rowStripes)
                 .columnNames(named);
     }

@@ -343,7 +343,7 @@ final class XlsxReader {
         }
     }
 
-    private static String unescapeXml(String s) {
+    static String unescapeXml(String s) {
         if (s.indexOf('&') < 0) {
             return s;
         }
@@ -1222,6 +1222,8 @@ final class XlsxReader {
                 if ("cfRule".equals(x.name) && type != null) {
                     ConditionalFormat f = rule(type, op, text, rank, bottom, formulas, colors, cfvos);
                     if (f != null) {
+                        // a file may give thousands of rules thousands of ranges each
+                        book.allocated(ranges.size());
                         for (int[] r : ranges) {
                             out.add(f.withRange(r[0], r[1], r[2], r[3]));
                             looks.add(Integer.valueOf(dxf));
@@ -1262,8 +1264,8 @@ final class XlsxReader {
 
     // a conditionalFormatting element read whole: its rules into the model, or, when it has
     // none the model holds, kept as written for the save
-    private void readConditionalBlock(Sheet sheet, XmlScanner x, List<ConditionalFormat> out, List<Integer> looks)
-            throws IOException {
+    private void readConditionalBlock(Sheet sheet, XmlScanner x, List<ConditionalFormat> out, List<Integer> looks,
+            CharSequence rootNs) throws IOException {
         String raw = x.rawElement();
         int before = out.size();
         XmlScanner y = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")), budget);
@@ -1276,7 +1278,7 @@ final class XlsxReader {
         if (raw.indexOf("<cfRule") >= 0) {
             // every block is kept as written: an unedited sheet writes its rules back with
             // their priorities, stop flags and the rules the model cannot hold
-            pendingRawConditionals.add(new Object[] {sheet, raw, Boolean.valueOf(out.size() != before)});
+            pendingRawConditionals.add(new Object[] {sheet, standalone(raw, rootNs), Boolean.valueOf(out.size() != before)});
         }
     }
 
@@ -1749,6 +1751,8 @@ final class XlsxReader {
         // image anchored below it stands where the file put it), decided when the row ends
         int fittedRow = -1;
         double fittedHeight = 0;
+        // one past the last row element, where every row without one is hidden; -1 where not
+        int unnamed = -1;
         // the root's prefixed namespaces, which kept markup naming a prefix carries with it
         // (the scanner stands on the worksheet element when called)
         StringBuilder rootNs = new StringBuilder();
@@ -1780,6 +1784,10 @@ final class XlsxReader {
                     row = Integer.parseInt(r) - 1;
                 }
                 col = -1;
+                if (unnamed >= 0) {
+                    sheet.loadHidden(true, unnamed, row - 1);
+                    unnamed = Math.max(unnamed, row + 1);
+                }
                 int level = x.count("outlineLevel", 0, 0, 7);
                 if (level > 0) {
                     sheet.setRowOutlineLevel(row, level);
@@ -1862,6 +1870,8 @@ final class XlsxReader {
                 } else {
                     sheet.pageSetUpPrAttributes = kept;
                 }
+            } else if ("sheetFormatPr".equals(tag)) {
+                unnamed = x.boolAttr("zeroHeight") ? 0 : -1;
             } else if ("tabColor".equals(tag)) {
                 int c = rgb(x);
                 if (c != CellStyle.NO_COLOR) {
@@ -1933,11 +1943,7 @@ final class XlsxReader {
                     pending(pendingColumnStyles, sheet).add(new int[] {min, max, x.count("style", 0, 0, Integer.MAX_VALUE)});
                 }
                 if (x.boolAttr("hidden")) {
-                    // "every column from here on" hidden is a sheet cut down to size; it is kept
-                    // as the columns that could hold anything, not a million entries
-                    for (int c = min; c <= Math.min(max, min + 1023); c++) {
-                        sheet.setColumnHidden(c, true);
-                    }
+                    sheet.loadHidden(false, min, max);
                 }
                 String width = x.attr("width");
                 if (width != null && (x.boolAttr("customWidth") || x.attr("customWidth") == null)) {
@@ -1975,9 +1981,10 @@ final class XlsxReader {
                 }
             } else if ("pane".equals(tag)) {
                 String state = x.attr("state");
-                int ys = split(x, "ySplit", Node.MAX_ROW);
-                int xs = split(x, "xSplit", Node.MAX_COL);
                 boolean frozen = "frozen".equals(state) || "frozenSplit".equals(state);
+                // only a frozen pane counts cells
+                int ys = frozen ? split(x, "ySplit", Node.MAX_ROW) : 0;
+                int xs = frozen ? split(x, "xSplit", Node.MAX_COL) : 0;
                 if (frozen && (ys > 0 || xs > 0)) {
                     sheet.setFrozenPanes(ys, xs);
                 } else if (frozen || state == null || "split".equals(state)) {
@@ -1993,7 +2000,7 @@ final class XlsxReader {
                     sheet.splitPaneAttributes = kept.length == 0 ? null : kept;
                 }
             } else if ("conditionalFormatting".equals(tag)) {
-                readConditionalBlock(sheet, x, conditionals, conditionalLooks);
+                readConditionalBlock(sheet, x, conditionals, conditionalLooks, rootNs);
             } else if ("dataValidations".equals(tag)) {
                 String raw = x.rawElement();
                 XmlScanner y = new XmlScanner(new java.io.ByteArrayInputStream(raw.getBytes("UTF-8")), budget);
@@ -2002,11 +2009,14 @@ final class XlsxReader {
                 // sources and kinds the model has no field for go back while unedited; a
                 // prefixed element (an x12ac:list in mc:AlternateContent, an xr:uid) carries
                 // the root's namespace declarations with it
-                sheet.xlsxDvSource = prefixedTag(raw) ? withNamespaces(raw, rootNs) : raw;
+                sheet.xlsxDvSource = standalone(raw, rootNs);
                 sheet.xlsxDvModel = sheet.getDataValidations();
             } else if ("extLst".equals(tag)) {
                 readSparklines(sheet, x);
             }
+        }
+        if (unnamed >= 0) {
+            sheet.loadHidden(true, unnamed, Node.MAX_ROW);
         }
         if (fittedRow >= 0) {
             sheet.setRowHeight(fittedRow, fittedHeight);
@@ -2018,17 +2028,36 @@ final class XlsxReader {
 
     // list, whole, decimal and textLength rules between two bounds (or a list); one rule per
     // rectangle of the sqref, other kinds dropped
-    // true when an element of `raw` has a namespace prefix, which needs a declaration the
-    // element alone does not carry
-    private static boolean prefixedTag(String raw) {
-        for (int at = raw.indexOf('<'); at >= 0; at = raw.indexOf('<', at + 1)) {
-            for (int i = at + 1; i < raw.length(); i++) {
-                char c = raw.charAt(i);
-                if (c == ':') {
-                    return true;
-                }
-                if (c == ' ' || c == '>' || c == '/' || c == '\t' || c == '\n' || c == '\r') {
-                    break;
+    // markup kept as written, able to stand in another part: without the revision ids, which
+    // mean nothing once anything is edited and need the root to call them ignorable, and with
+    // the root's declarations when a name in it has a prefix
+    private static String standalone(String raw, CharSequence ns) {
+        String s = raw;
+        for (int at = s.indexOf(" xr:uid=\""); at >= 0; at = s.indexOf(" xr:uid=\"", at)) {
+            int end = s.indexOf('"', at + 9);
+            if (end < 0) {
+                break;
+            }
+            s = s.substring(0, at) + s.substring(end + 1);
+        }
+        return hasPrefix(s) ? withNamespaces(s, ns) : s;
+    }
+
+    // whether the name of an element or an attribute in `raw` has a prefix
+    private static boolean hasPrefix(String raw) {
+        boolean tag = false;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (!tag) {
+                tag = c == '<';
+            } else if (c == '>') {
+                tag = false;
+            } else if (c == ':') {
+                return true;
+            } else if (c == '"' || c == '\'') {
+                i = raw.indexOf(c, i + 1);
+                if (i < 0) {
+                    return false;
                 }
             }
         }
@@ -2090,14 +2119,26 @@ final class XlsxReader {
                 return;
             }
         }
+        String source = formulas.get(0).trim();
         int start = 0;
+        DataValidation first = null;
         for (int i = 0; i <= sqref.length(); i++) {
             if (i == sqref.length() || sqref.charAt(i) == ' ') {
                 int[] r = i > start ? range(sqref.substring(start, i)) : null;
                 if (r != null && r[0] <= r[2] && r[1] <= r[3]) {
                     DataValidation d = kind == DataValidation.LIST
-                            ? DataValidation.list(r[0], r[1], r[2], r[3], formulas.get(0))
+                            ? DataValidation.list(r[0], r[1], r[2], r[3], source)
                             : DataValidation.between(kind, r[0], r[1], r[2], r[3], lo, hi);
+                    if (kind == DataValidation.LIST && !source.startsWith("\"") && !d.isRangeSource()) {
+                        // a name, a cell or a function: the file writes every formula bare
+                        d = d.withSource("=" + source);
+                    }
+                    if (first == null) {
+                        first = d;
+                    } else {
+                        // the references are written for the first range and follow to the others
+                        d = d.withSource(d.sourceMoved(r[0] - first.getFirstRow(), r[1] - first.getFirstColumn()));
+                    }
                     out.add(d.withMessage(error));
                 }
                 start = i + 1;
@@ -2374,7 +2415,9 @@ final class XlsxReader {
             attachNotes(sheet, path);
             attachTables(sheet, path);
             book.attach(sheet, sheetNames.get(i));
-            ownSparklineData(sheet);
+            String state = sheetStates.get(i);
+            sheet.fileState = "hidden".equals(state) || "veryHidden".equals(state) ? state : null;
+            ownData(sheet);
             // the names local to the sheet are the sheet's, and hide a workbook name there
             for (String[] d : localNames) {
                 if (String.valueOf(i).equals(d[2].trim())) {
@@ -2539,6 +2582,10 @@ final class XlsxReader {
         // a chart with no c:legend element shows none
         boolean legend;
         boolean secondaryAxis;
+        // the sheet the formulas name, and the part as written where the series are not the
+        // columns of one block
+        String dataSheet;
+        String source;
     }
 
     /// The directory of a part, with its slash.
@@ -2618,6 +2665,7 @@ final class XlsxReader {
         t.headerRow(x.intAttr("headerRowCount", 1) != 0);
         t.autoFilter(false);
         t.styleName(null);
+        t.totalsRows = Math.max(0, Math.min(x.intAttr("totalsRowCount", 0), r[2] - r[0]));
         ArrayList<String> names = new ArrayList<String>();
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e != XmlScanner.START) {
@@ -2625,9 +2673,26 @@ final class XlsxReader {
             }
             if ("autoFilter".equals(x.name)) {
                 t.autoFilter(true);
+            } else if ("filterColumn".equals(x.name)) {
+                int c = x.intAttr("colId", -1);
+                String raw = x.rawElement();
+                // (a filter by colour names a style by its place in the file)
+                if (c >= 0 && c <= r[3] - r[1] && !hasPrefix(raw) && raw.indexOf("dxfId") < 0) {
+                    t.column(c).filter = raw;
+                }
             } else if ("tableColumn".equals(x.name)) {
                 String n = x.attr("name");
+                int c = names.size();
                 names.add(n == null ? "" : unescape(n));
+                if (c <= r[3] - r[1]) {
+                    TableDefinition.Column column = t.column(c);
+                    column.totalLabel = x.attr("totalsRowLabel");
+                    column.totalFunction = x.attr("totalsRowFunction");
+                }
+            } else if ("calculatedColumnFormula".equals(x.name) && !names.isEmpty() && names.size() <= r[3] - r[1] + 1) {
+                t.column(names.size() - 1).formula = x.elementText();
+            } else if ("totalsRowFormula".equals(x.name) && !names.isEmpty() && names.size() <= r[3] - r[1] + 1) {
+                t.column(names.size() - 1).totalFormula = x.elementText();
             } else if ("tableStyleInfo".equals(x.name)) {
                 t.styleName(x.attr("name"));
                 String stripes = x.attr("showRowStripes");
@@ -2850,7 +2915,8 @@ final class XlsxReader {
                         .withPlace(a[0], a[1], Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1]))
                         .withGrouping(part.grouping).withTrendline(part.trendline, part.trendPeriod)
                         .withDataLabels(part.labels).withLegend(part.legend)
-                        .withSecondaryAxis(part.secondaryAxis);
+                        .withSecondaryAxis(part.secondaryAxis).withDataSheet(part.dataSheet);
+                c.xlsxSource = part.source;
                 String[] k = kinds == null || i >= kinds.size() ? null : kinds.get(i);
                 if (k != null) {
                     c.xlsxAnchorKind = k[0];
@@ -3201,7 +3267,8 @@ final class XlsxReader {
     /// that of the first plot in it; a kind there is no `SheetChart` type for leaves the
     /// chart out.
     private static ChartPart readChart(XmlScanner x) throws IOException {
-        ChartXml.Space space = ChartXml.read(x.rawElement().getBytes("UTF-8"));
+        String raw = x.rawElement();
+        ChartXml.Space space = ChartXml.read(raw.getBytes("UTF-8"));
         if (space == null) {
             return null;
         }
@@ -3256,14 +3323,43 @@ final class XlsxReader {
                 part.block = grow(part.block, r);
             }
         }
+        ArrayList<int[]> data = new ArrayList<int[]>();
+        boolean oneSheet = true;
         for (String f : space.getDataFormulas()) {
             int[] r = chartRange(f);
             if (r == null) {
                 return null;
             }
+            String on = sheetOf(f);
+            if (data.isEmpty()) {
+                part.dataSheet = on;
+            } else {
+                oneSheet &= on == null ? part.dataSheet == null : on.equalsIgnoreCase(part.dataSheet);
+            }
+            data.add(r);
             part.block = grow(part.block, r);
         }
+        if (part.type != SheetChart.HISTOGRAM && !(oneSheet && columnsOfOneBlock(data, part.block))
+                && raw.indexOf(" r:id=") < 0) {
+            part.source = raw;
+        }
         return part;
+    }
+
+    // whether the ranges are columns side by side over the same rows, which is all a chart here
+    // says of its data: rows as series, or columns with others between them, are not
+    private static boolean columnsOfOneBlock(List<int[]> data, int[] block) {
+        if (block == null) {
+            return true;
+        }
+        HashMap<Integer, Boolean> columns = new HashMap<Integer, Boolean>();
+        for (int[] r : data) {
+            if (r[1] != r[3] || r[0] != data.get(0)[0] || r[2] != data.get(0)[2]) {
+                return false;
+            }
+            columns.put(Integer.valueOf(r[1]), Boolean.TRUE);
+        }
+        return columns.size() == block[3] - block[1] + 1;
     }
 
     private static int[] grow(int[] b, int[] r) {
@@ -3336,17 +3432,14 @@ final class XlsxReader {
         }
     }
 
-    // a sparkline's formula names its own sheet by name; once the sheet has its name, those
-    // are the sheet's own values, which move with its rows
-    private static void ownSparklineData(Sheet sheet) {
+    // a formula names its own sheet by name; once the sheet has its name, those are the sheet's
+    // own values, which move with its rows
+    private static void ownData(Sheet sheet) {
         List<SheetSparkline> list = sheet.getSparklines();
-        if (list.isEmpty()) {
-            return;
-        }
         boolean changed = false;
         for (int i = 0; i < list.size(); i++) {
             SheetSparkline p = list.get(i);
-            if (sheet.getName().equals(p.getDataSheet())) {
+            if (sheet.getName().equalsIgnoreCase(p.getDataSheet())) {
                 list.set(i, p.withDataSheet(null));
                 changed = true;
             }
@@ -3354,6 +3447,7 @@ final class XlsxReader {
         if (changed) {
             sheet.loadSparklines(list);
         }
+        sheet.ownChartData();
     }
 
     private static SheetSparkline sparkline(int type, String f, String at) {
@@ -3363,23 +3457,21 @@ final class XlsxReader {
             return null;
         }
         SheetSparkline p = new SheetSparkline(type, cell[0], cell[1], data[0], data[1], data[2], data[3]);
+        String name = sheetOf(f);
+        return name == null ? p : p.withDataSheet(name);
+    }
+
+    // the sheet `'Sheet name'!$A$2` names, null for none
+    private static String sheetOf(String f) {
         int bang = f.lastIndexOf('!');
-        if (bang > 0) {
-            String name = f.substring(0, bang).trim();
-            if (name.length() > 1 && name.charAt(0) == '\'' && name.charAt(name.length() - 1) == '\'') {
-                StringBuilder b = new StringBuilder();
-                for (int i = 1; i < name.length() - 1; i++) {
-                    char c = name.charAt(i);
-                    b.append(c);
-                    if (c == '\'' && i + 1 < name.length() - 1 && name.charAt(i + 1) == '\'') {
-                        i++;
-                    }
-                }
-                name = b.toString();
-            }
-            p = p.withDataSheet(name);
+        if (bang <= 0) {
+            return null;
         }
-        return p;
+        String name = f.substring(0, bang).trim();
+        if (name.length() > 1 && name.charAt(0) == '\'' && name.charAt(name.length() - 1) == '\'') {
+            return name.substring(1, name.length() - 1).replace("''", "'");
+        }
+        return name;
     }
 
     /// `'Sheet name'!$A$2:$A$5` as the block it names; null for anything else.

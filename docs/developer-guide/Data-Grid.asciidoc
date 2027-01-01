@@ -797,8 +797,8 @@ to the charts package.
 
 ==== Undo
 
-A workbook remembers its changes, whether they were typed into a grid or made by the
-application. Each change is one step, and `beginGroup` makes one step of several:
+A workbook remembers its changes from the first call to `getHistory`, whether they were
+typed into a grid or made by the application. Each change is one step, and `beginGroup` makes one step of several:
 
 [source,java,role=cn1-no-try]
 ----

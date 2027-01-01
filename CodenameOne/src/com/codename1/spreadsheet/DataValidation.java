@@ -340,6 +340,12 @@ public final class DataValidation {
         return moved == n ? source : "=" + FormulaParser.print(moved, false); //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
     }
 
+    // the source with its relative references moved, as a pasted formula's are
+    String sourceMoved(int rows, int columns) {
+        Node n = rows == 0 && columns == 0 ? null : sourceNode();
+        return n == null ? source : "=" + FormulaParser.print(FormulaParser.shift(n, rows, columns), false);
+    }
+
     DataValidation withSource(String next) {
         return next.equals(source) ? this
                 : new DataValidation(type, firstRow, firstColumn, lastRow, lastColumn, next, minimum, maximum, message);

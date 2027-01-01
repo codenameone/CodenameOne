@@ -34,7 +34,7 @@ public final class PackageCrypto {
     }
 
     /// The password Office uses for a file encrypted without one the user chose.
-    static final String DEFAULT_PASSWORD = "VelvetSweatshop";
+    public static final String DEFAULT_PASSWORD = "VelvetSweatshop";
 
     /// True when the file is an encrypted Office Open XML compound file.
     public static boolean isEncryptedOoxml(byte[] data) {

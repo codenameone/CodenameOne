@@ -79,6 +79,12 @@ public final class SheetChart {
     private boolean legend = true;
     private boolean secondaryAxis;
 
+    // the sheet the data is on, null for the chart's own
+    private String dataSheet;
+    // the chart part of the file it came from, for a chart whose series are not the columns of
+    // one block: written back while it still says what this chart does
+    String xlsxSource;
+
     private final int type;
     private final String title;
     private final int firstRow;
@@ -304,8 +310,10 @@ public final class SheetChart {
     ///
     /// the changed copy
     public SheetChart withPlace(int row, int column, int rows, int columns) {
-        return options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn,
+        SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn,
                 row, column, rows, columns));
+        c.xlsxSource = xlsxSource;
+        return c;
     }
 
     // `c` with this chart's grouping, trendline and data labels
@@ -316,6 +324,7 @@ public final class SheetChart {
         c.dataLabels = dataLabels;
         c.legend = legend;
         c.secondaryAxis = secondaryAxis;
+        c.dataSheet = dataSheet;
         return c;
     }
 
@@ -464,21 +473,121 @@ public final class SheetChart {
         return c;
     }
 
-    /// This chart after rows or columns were inserted (a positive `delta`) or removed (a
-    /// negative one) at `at`; null when the whole of its data was removed.
-    SheetChart shifted(boolean byRows, int at, int delta) {
-        int[] data = byRows ? new int[] {firstRow, lastRow} : new int[] {firstColumn, lastColumn};
-        int[] moved = shiftSpan(data[0], data[1], at, delta);
-        if (moved == null) {
-            return null;
+    /// The sheet the chart's data is on.
+    ///
+    /// #### Returns
+    ///
+    /// the name of the sheet, or null when the data is on the chart's own sheet
+    public String getDataSheet() {
+        return dataSheet;
+    }
+
+    /// This chart with its data on another sheet.
+    ///
+    /// #### Parameters
+    ///
+    /// - `name`: the name of the sheet, or null for the sheet the chart is on
+    ///
+    /// #### Returns
+    ///
+    /// the chart
+    public SheetChart withDataSheet(String name) {
+        SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column,
+                rows, columns));
+        c.dataSheet = name;
+        return c;
+    }
+
+    // the chart, which is on the sheet `own`, after rows or columns are put into that sheet
+    // (delta > 0) or taken out at `at`; null when the data went
+    SheetChart shifted(String own, boolean byRows, int at, int delta) {
+        SheetChart c = this;
+        if (dataSheet == null || dataSheet.equalsIgnoreCase(own)) {
+            c = withShiftedData(own, byRows, at, delta);
+            if (c == null) {
+                return null;
+            }
         }
         int anchor = byRows ? row : column;
         int place = anchor < at ? anchor : (delta < 0 && anchor < at - delta ? at : anchor + delta);
-        if (byRows) {
-            return options(new SheetChart(type, title, moved[0], firstColumn, moved[1], lastColumn, place, column,
-                    rows, columns));
+        return place == anchor ? c : byRows ? c.withPlace(place, column, rows, columns)
+                : c.withPlace(row, place, rows, columns);
+    }
+
+    // the chart after rows or columns move on the sheet `edited`, another than its own
+    SheetChart dataShifted(String edited, boolean byRows, int at, int delta) {
+        return dataSheet == null || !dataSheet.equalsIgnoreCase(edited) ? this
+                : withShiftedData(edited, byRows, at, delta);
+    }
+
+    private SheetChart withShiftedData(String edited, boolean byRows, int at, int delta) {
+        int[] moved = byRows ? shiftSpan(firstRow, lastRow, at, delta) : shiftSpan(firstColumn, lastColumn, at, delta);
+        if (moved == null) {
+            return null;
         }
-        return options(new SheetChart(type, title, firstRow, moved[0], lastRow, moved[1], row, place, rows, columns));
+        if (moved[0] == (byRows ? firstRow : firstColumn) && moved[1] == (byRows ? lastRow : lastColumn)) {
+            return this;
+        }
+        SheetChart c = byRows ? withData(moved[0], firstColumn, moved[1], lastColumn)
+                : withData(firstRow, moved[0], lastRow, moved[1]);
+        return sourced(c, rewritten(null, edited, null, byRows, at, delta));
+    }
+
+    // this chart as read, with its data on the sheet it is on
+    SheetChart onOwnSheet() {
+        return sourced(withDataSheet(null), xlsxSource);
+    }
+
+    private SheetChart sourced(SheetChart c, String source) {
+        c.xlsxSource = source;
+        c.xlsxAnchorKind = xlsxAnchorKind;
+        c.xlsxAnchorHead = xlsxAnchorHead;
+        c.xlsxAnchorPlace = xlsxAnchorPlace;
+        return c;
+    }
+
+    // the chart after the sheet `old` is called `next`
+    SheetChart renamed(Workbook book, String old, String next) {
+        boolean mine = dataSheet != null && dataSheet.equalsIgnoreCase(old);
+        if (!mine && xlsxSource == null) {
+            return this;
+        }
+        return sourced(withDataSheet(mine ? next : dataSheet), rewritten(book, old, next, false, 0, 0));
+    }
+
+    // the file's chart part with each of its formulas following a rename, or a move of cells
+    // when `next` is null
+    private String rewritten(Workbook book, String sheet, String next, boolean byRows, int at, int delta) {
+        if (xlsxSource == null) {
+            return null;
+        }
+        StringBuilder out = new StringBuilder(xlsxSource.length() + 32);
+        int done = 0;
+        for (int i = xlsxSource.indexOf("f>"); i > 0; i = xlsxSource.indexOf("f>", i + 2)) {
+            int open = i - 1;
+            while (open > 0 && (FormulaParser.isLetter(xlsxSource.charAt(open)) || xlsxSource.charAt(open) == ':')) {
+                open--;
+            }
+            int end = xlsxSource.indexOf('<', i);
+            if (xlsxSource.charAt(open) != '<' || open != i - 1 && xlsxSource.charAt(i - 1) != ':' || end < 0) {
+                continue;
+            }
+            Node n;
+            try {
+                n = FormulaParser.parse(XlsxReader.unescapeXml(xlsxSource.substring(i + 2, end)), false);
+            } catch (FormulaSyntaxException e) {
+                continue;
+            }
+            if (next != null) {
+                book.renameRefs(n, sheet, next, 0);
+            } else {
+                n = FormulaParser.restructure(n, false, sheet, byRows, at, delta);
+            }
+            String text = FormulaParser.print(n, false).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+            out.append(xlsxSource.substring(done, i + 2)).append(text);
+            done = end;
+        }
+        return out.append(xlsxSource.substring(done)).toString();
     }
 
     private static int[] shiftSpan(int first, int last, int at, int delta) {
@@ -503,7 +612,11 @@ public final class SheetChart {
                 && columns == c.columns && grouping == c.grouping && trendline == c.trendline
                 && trendPeriod == c.trendPeriod && dataLabels == c.dataLabels && legend == c.legend
                 && secondaryAxis == c.secondaryAxis
-                && (title == null ? c.title == null : title.equals(c.title));
+                && same(title, c.title) && same(dataSheet, c.dataSheet) && same(xlsxSource, c.xlsxSource);
+    }
+
+    private static boolean same(String a, String b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     @Override
@@ -520,12 +633,14 @@ public final class SheetChart {
         h = h * 31 + grouping;
         h = h * 31 + trendline * 256 + trendPeriod;
         h = h * 31 + (dataLabels ? 1 : 0) + (legend ? 2 : 0) + (secondaryAxis ? 4 : 0);
+        h = h * 31 + (dataSheet == null ? 0 : dataSheet.hashCode());
         return h * 31 + (title == null ? 0 : title.hashCode());
     }
 
     @Override
     public String toString() {
         return "SheetChart[type=" + type + ", data=" + firstRow + "," + firstColumn + ":" + lastRow + "," + lastColumn
-                + ", at=" + row + "," + column + ", size=" + rows + "x" + columns + ", title=" + title + "]";
+                + ", at=" + row + "," + column + ", size=" + rows + "x" + columns + ", title=" + title
+                + (dataSheet == null ? "" : ", on=" + dataSheet) + "]";
     }
 }

@@ -27,6 +27,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.zip.ZipEntry;
 
 /// Reads an OpenDocument spreadsheet: a zip archive whose `content.xml` holds the sheets.
@@ -327,8 +330,15 @@ final class OdsReader {
     private int row;
     private int col;
     // content validations by name, and the cells of the table being read that name one
-    private final HashMap<String, DataValidation> validationRules = new HashMap<String, DataValidation>();
-    private final java.util.LinkedHashMap<String, int[]> validationBoxes = new java.util.LinkedHashMap<String, int[]>();
+    private final LinkedHashMap<String, DataValidation> validationRules = new LinkedHashMap<String, DataValidation>();
+    private final HashMap<String, List<int[]>> validationBoxes = new HashMap<String, List<int[]>>();
+    // the boxes of each rule that reach the row above the one being read, which may go on
+    private final HashMap<String, List<int[]>> openBoxes = new HashMap<String, List<int[]>>();
+    // the run of cells in this row naming one rule: its name, first and last column
+    private String runRule;
+    private int runFirst;
+    private int runLast;
+    private final HashMap<String, String> validationBases = new HashMap<String, String>();
     private int rowRepeat;
     private int groupDepth;
     private boolean rowHasContent;
@@ -340,12 +350,16 @@ final class OdsReader {
     /// For each run of columns: first column, last column, default cell style.
     private final ArrayList<Object[]> columnDefaults = new ArrayList<Object[]>();
     private int declaredColumn;
+    // the table styles that hide their sheet, and the one being read
+    private final HashMap<String, Boolean> hiddenTables = new HashMap<String, Boolean>();
+    private String currentTableStyle;
 
     private void readContent(XmlScanner x) throws IOException {
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             String tag = x.name;
             if (e == XmlScanner.END) {
                 if ("table-row".equals(tag) && sheet != null) {
+                    endRuleRun();
                     endRow();
                 } else if ("table-row-group".equals(tag)) {
                     groupDepth--;
@@ -384,10 +398,7 @@ final class OdsReader {
                 rowRepeat = x.count("table:number-rows-repeated", 1, 1, Integer.MAX_VALUE);
                 String shown = x.attr("table:visibility");
                 if (sheet != null && ("collapse".equals(shown) || "filter".equals(shown))) {
-                    // a run of hidden rows past the last one a sheet can hold is padding
-                    for (int r = row; r < row + Math.min(rowRepeat, 1024) && r <= Node.MAX_ROW; r++) {
-                        sheet.setRowHidden(r, true);
-                    }
+                    sheet.loadHidden(true, row, (int) Math.min((long) row + rowRepeat - 1, Node.MAX_ROW));
                 }
                 Double height = rowStyleHeights.get(x.attr("table:style-name"));
                 if (sheet != null && height != null) {
@@ -404,6 +415,9 @@ final class OdsReader {
             } else if ("table".equals(tag)) {
                 sheet = book.detachedSheet();
                 sheetName = x.attr("table:name");
+                if (hiddenTables.containsKey(x.attr("table:style-name"))) {
+                    sheet.fileState = "hidden";
+                }
                 if ("true".equals(x.attr("table:protected"))) {
                     sheet.setProtected(true);
                 }
@@ -427,9 +441,7 @@ final class OdsReader {
                     }
                     String shown = x.attr("table:visibility");
                     if ("collapse".equals(shown) || "filter".equals(shown)) {
-                        for (int c = declaredColumn; c < declaredColumn + Math.min(n, 1024) && c <= Node.MAX_COL; c++) {
-                            sheet.setColumnHidden(c, true);
-                        }
+                        sheet.loadHidden(false, declaredColumn, (int) Math.min((long) declaredColumn + n - 1, Node.MAX_COL));
                     }
                     String cellStyle = x.attr("table:default-cell-style-name");
                     if (cellStyle != null) {
@@ -459,6 +471,7 @@ final class OdsReader {
                 currentColumnStyle = null;
                 currentCellStyle = null;
                 currentRowStyle = "table-row".equals(family) ? name : null;
+                currentTableStyle = "table".equals(family) ? name : null;
                 if ("table-cell".equals(family) && name != null) {
                     currentCellStyle = name;
                     String data = x.attr("style:data-style-name");
@@ -472,6 +485,10 @@ final class OdsReader {
                     || "paragraph-properties".equals(tag) || "text-properties".equals(tag))) {
                 CellStyle look = cellLooks.get(currentCellStyle);
                 cellLooks.put(currentCellStyle, readLook(x, tag, look == null ? CellStyle.DEFAULT : look));
+            } else if ("table-properties".equals(tag) && currentTableStyle != null) {
+                if ("false".equals(x.attr("table:display"))) {
+                    hiddenTables.put(currentTableStyle, Boolean.TRUE);
+                }
             } else if ("table-row-properties".equals(tag) && currentRowStyle != null) {
                 // millimetres to points; a height a file cannot hold is the default
                 double pt = length(x.attr("style:row-height")) * 72 / 25.4;
@@ -970,18 +987,87 @@ final class OdsReader {
             return;
         }
         ArrayList<DataValidation> out = new ArrayList<DataValidation>();
-        for (java.util.Map.Entry<String, int[]> en : validationBoxes.entrySet()) {
-            int[] b = en.getValue();
-            out.add(validationRules.get(en.getKey()).moved(b[0], b[1], b[2], b[3]));
+        // in the order the file states the rules, of which a later one wins
+        for (Map.Entry<String, DataValidation> en : validationRules.entrySet()) {
+            DataValidation rule = en.getValue();
+            List<int[]> boxes = validationBoxes.get(en.getKey());
+            if (boxes == null) {
+                continue;
+            }
+            int[] base = ruleBase(validationBases.get(en.getKey()));
+            for (int[] b : boxes) {
+                DataValidation d = rule.moved(b[0], b[1], b[2], b[3]);
+                // its relative references are written for the base cell
+                out.add(base == null ? d : d.withSource(d.sourceMoved(b[0] - base[0], b[1] - base[1])));
+            }
         }
         validationBoxes.clear();
+        openBoxes.clear();
         sheet.loadDataValidations(out);
+    }
+
+    // the row and column of `Sheet1.A1` or `$'My sheet'.$A$1`, null for anything else
+    private static int[] ruleBase(String address) {
+        if (address == null) {
+            return null; //NOPMD ReturnEmptyCollectionRatherThanNull - no cell is not an empty one
+        }
+        String a = address.substring(address.lastIndexOf('.') + 1).replace("$", "");
+        int letters = 0;
+        while (letters < a.length() && FormulaParser.isLetter(a.charAt(letters))) {
+            letters++;
+        }
+        if (letters == 0 || letters > 3) {
+            return null; //NOPMD ReturnEmptyCollectionRatherThanNull - as above
+        }
+        try {
+            return new int[] {Integer.parseInt(a.substring(letters)) - 1, FormulaParser.column(a, 0, letters)};
+        } catch (NumberFormatException e) {
+            return null; //NOPMD ReturnEmptyCollectionRatherThanNull - as above
+        }
+    }
+
+    // a run of cells ended: it lengthens the box that has its columns in the row above, or
+    // starts one
+    private void endRuleRun() {
+        if (runRule == null) {
+            return;
+        }
+        int end = (int) Math.min((long) row + rowRepeat - 1, Node.MAX_ROW);
+        List<int[]> open = openBoxes.get(runRule);
+        int[] box = null;
+        if (open == null) {
+            open = new ArrayList<int[]>();
+            openBoxes.put(runRule, open);
+        }
+        for (int i = open.size() - 1; i >= 0; i--) {
+            int[] b = open.get(i);
+            if (b[2] < row - 1) {
+                open.remove(i);
+            } else if (b[2] == row - 1 && b[1] == runFirst && b[3] == runLast) {
+                box = b;
+            }
+        }
+        if (box != null) {
+            box[2] = end;
+        } else if (row <= end) {
+            book.allocated(1);
+            box = new int[] {row, runFirst, end, runLast};
+            open.add(box);
+            List<int[]> all = validationBoxes.get(runRule);
+            if (all == null) {
+                all = new ArrayList<int[]>();
+                validationBoxes.put(runRule, all);
+            }
+            all.add(box);
+        }
+        runRule = null;
     }
 
     // a content validation whose condition is one this model has; others are dropped
     private void readValidation(XmlScanner x) throws IOException {
         String name = x.attr("table:name");
         String cond = x.attr("table:condition");
+        String base = x.attr("table:base-cell-address");
         String message = null;
         for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
             if (e == XmlScanner.END && "content-validation".equals(x.name)) {
@@ -994,6 +1080,7 @@ final class OdsReader {
         DataValidation d = name == null || cond == null ? null : OdsWriter.parseValidation(cond);
         if (d != null) {
             validationRules.put(name, d.withMessage(message));
+            validationBases.put(name, base);
         }
     }
 
@@ -1008,17 +1095,18 @@ final class OdsReader {
         String formula = x.attr("table:formula");
         String style = x.attr("table:style-name");
         String validation = x.attr("table:content-validation-name");
-        if (validation != null && validationRules.containsKey(validation)) {
-            int[] box = validationBoxes.get(validation);
-            int lastCol = col + Math.min(repeat, Node.MAX_COL + 1) - 1;
-            if (box == null) {
-                validationBoxes.put(validation, new int[] {row, col, row, lastCol});
-            } else {
-                box[0] = Math.min(box[0], row);
-                box[1] = Math.min(box[1], col);
-                box[2] = Math.max(box[2], row);
-                box[3] = Math.max(box[3], lastCol);
+        if (validation != null && (col > Node.MAX_COL || !validationRules.containsKey(validation))) {
+            validation = null;
+        }
+        if (validation == null || !validation.equals(runRule)) {
+            endRuleRun();
+        }
+        if (validation != null) {
+            if (runRule == null) {
+                runRule = validation;
+                runFirst = col;
             }
+            runLast = (int) Math.min((long) col + repeat - 1, Node.MAX_COL);
         }
         boolean error = "error".equals(x.attr("calcext:value-type"));
         int spanColumns = x.count("table:number-columns-spanned", 1, 1, Node.MAX_COL + 1);

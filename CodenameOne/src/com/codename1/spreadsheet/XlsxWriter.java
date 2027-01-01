@@ -371,11 +371,15 @@ final class XlsxWriter {
             for (SheetChart sc : charts) {
                 chart++;
                 x = part(zip, "xl/charts/chart" + chart + ".xml");
-                writeChart(x, sheet, sc);
+                if (sc.xlsxSource != null) {
+                    x.raw(HEAD).raw(sc.xlsxSource);
+                } else {
+                    writeChart(x, dataOf(sheet, sc), sc);
+                }
                 end(zip, x);
                 if (sc.getType() == SheetChart.HISTOGRAM) {
                     x = part(zip, "xl/charts/chartEx" + chart + ".xml");
-                    writeHistogram(x, sheet, sc);
+                    writeHistogram(x, dataOf(sheet, sc), sc);
                     end(zip, x);
                 }
             }
@@ -672,14 +676,37 @@ final class XlsxWriter {
     private void writeWorkbook(XmlOut x, int sheets) throws IOException {
         x.raw(HEAD).raw("<workbook xmlns=\"").raw(MAIN).raw("\" xmlns:r=\"").raw(REL).raw("\">");
         x.raw(book.isDate1904() ? "<workbookPr date1904=\"1\"/>" : "<workbookPr/>");
-        x.raw("<bookViews><workbookView/></bookViews><sheets>");
+        // the tab a workbook opens on has to be one that is shown; with none, all are
+        int shown = -1;
+        int tab = 0;
+        for (Object o : sheetOrder(sheets)) {
+            Object state = null;
+            if (!(o instanceof Integer)) {
+                state = ((Object[]) ((Object[]) o)[0])[1];
+            } else if (((Integer) o).intValue() < book.getSheetCount()) {
+                state = book.getSheet(((Integer) o).intValue()).fileState;
+            }
+            if (shown < 0 && (state == null || "visible".equals(state))) {
+                shown = tab;
+            }
+            tab++;
+        }
+        x.raw("<bookViews><workbookView");
+        if (shown > 0) {
+            x.attr("activeTab", shown);
+        }
+        x.raw("/></bookViews><sheets>");
         int sheetId = 0;
         for (Object o : sheetOrder(sheets)) {
             sheetId++;
             if (o instanceof Integer) {
                 int i = ((Integer) o).intValue();
                 String name = i < book.getSheetCount() ? book.getSheet(i).getName() : "Sheet1";
-                x.raw("<sheet").attr("name", name).attr("sheetId", sheetId).raw(" r:id=\"rId").raw(i + 1).raw("\"/>");
+                x.raw("<sheet").attr("name", name).attr("sheetId", sheetId);
+                if (shown >= 0 && i < book.getSheetCount() && book.getSheet(i).fileState != null) {
+                    x.attr("state", book.getSheet(i).fileState);
+                }
+                x.raw(" r:id=\"rId").raw(i + 1).raw("\"/>");
             } else {
                 Object[] kept = (Object[]) o;
                 Object[] r = (Object[]) kept[0];
@@ -935,7 +962,8 @@ final class XlsxWriter {
                     .raw("><formula1>");
             if (d.getType() == DataValidation.LIST) {
                 String src = d.getSource();
-                x.text(d.isRangeSource() || src.startsWith("\"") ? src : "\"" + src + "\"", true);
+                x.text(src.startsWith("=") ? src.substring(1)
+                        : d.isRangeSource() || src.startsWith("\"") ? src : "\"" + src + "\"", true);
                 x.raw("</formula1>");
             } else {
                 x.text(DataValidation.fmt(d.getMinimum()), true).raw("</formula1><formula2>")
@@ -1440,11 +1468,27 @@ final class XlsxWriter {
         if (!t.hasHeaderRow()) {
             x.attr("headerRowCount", "0");
         }
-        x.raw(" totalsRowShown=\"0\">");
-        if (t.hasHeaderRow() && t.hasAutoFilter()) {
-            x.raw("<autoFilter").attr("ref", ref).raw("/>");
+        if (t.totalsRows > 0) {
+            x.attr("totalsRowCount", t.totalsRows).raw(">");
+        } else {
+            x.raw(" totalsRowShown=\"0\">");
         }
         int cols = t.getLastColumn() - t.getFirstColumn() + 1;
+        if (t.hasHeaderRow() && t.hasAutoFilter()) {
+            x.raw("<autoFilter").attr("ref", ref(t.getFirstRow(), t.getFirstColumn()) + ":"
+                    + ref(t.getLastRow() - t.totalsRows, t.getLastColumn()));
+            boolean open = false;
+            for (int c = 0; c < cols; c++) {
+                String filter = t.column(c).filter;
+                int at = filter == null ? -1 : filter.indexOf("colId=\"");
+                if (at >= 0) {
+                    x.raw(open ? "" : ">");
+                    open = true;
+                    x.raw(filter.substring(0, at + 7)).raw(c).raw(filter.substring(filter.indexOf('"', at + 7)));
+                }
+            }
+            x.raw(open ? "</autoFilter>" : "/>");
+        }
         x.raw("<tableColumns").attr("count", String.valueOf(cols)).raw(">");
         ArrayList<String> used = new ArrayList<String>();
         for (int c = 0; c < cols; c++) {
@@ -1454,7 +1498,27 @@ final class XlsxWriter {
                 unique = name + k;
             }
             used.add(unique);
-            x.raw("<tableColumn").attr("id", String.valueOf(c + 1)).attr("name", unique).raw("/>");
+            x.raw("<tableColumn").attr("id", String.valueOf(c + 1)).attr("name", unique);
+            TableDefinition.Column kept = t.column(c);
+            boolean total = t.totalsRows > 0;
+            if (total && kept.totalLabel != null) {
+                x.attr("totalsRowLabel", kept.totalLabel);
+            }
+            if (total && kept.totalFunction != null) {
+                x.attr("totalsRowFunction", kept.totalFunction);
+            }
+            if (kept.formula == null && (!total || kept.totalFormula == null)) {
+                x.raw("/>");
+                continue;
+            }
+            x.raw(">");
+            if (kept.formula != null) {
+                x.raw("<calculatedColumnFormula>").text(kept.formula, true).raw("</calculatedColumnFormula>");
+            }
+            if (total && kept.totalFormula != null) {
+                x.raw("<totalsRowFormula>").text(kept.totalFormula, true).raw("</totalsRowFormula>");
+            }
+            x.raw("</tableColumn>");
         }
         x.raw("</tableColumns>");
         if (t.getStyleName() != null) {
@@ -1699,7 +1763,7 @@ final class XlsxWriter {
     private void writeSheet(XmlOut x, Sheet sheet, boolean drawing) throws IOException {
         x.raw(HEAD).raw("<worksheet xmlns=\"").raw(MAIN).raw("\"");
         List<Cell> notes = sheet == null ? new ArrayList<Cell>() : notes(sheet);
-        if (drawing || !notes.isEmpty()) {
+        if (drawing || !notes.isEmpty() || sheet != null && !sheet.getTables().isEmpty()) {
             x.raw(" xmlns:r=\"").raw(REL).raw("\"");
         }
         x.raw(">");
@@ -1710,6 +1774,14 @@ final class XlsxWriter {
         int rows = Math.max(Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.hiddenRowExtent()),
                 sheet.rowHeightExtent());
         rows = Math.max(rows, sheet.rowStyleExtent());
+        // "every row from here on" hidden is said once, and then each row above it is named
+        int hiddenFrom = -1;
+        List<int[]> hiddenRows = sheet.hiddenRuns(true);
+        if (sheet.hiddenRowExtent() == Node.MAX_ROW + 1) {
+            hiddenFrom = Math.max(hiddenRows.get(hiddenRows.size() - 1)[0], Math.max(Math.max(sheet.usedRows(),
+                    sheet.outlineExtent()), Math.max(sheet.rowHeightExtent(), sheet.rowStyleExtent())));
+            rows = hiddenFrom;
+        }
         int columns = Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent());
         boolean outline = false;
         for (int r = 0; r < rows && !outline; r++) {
@@ -1781,7 +1853,8 @@ final class XlsxWriter {
             sourceAttributes(x, sheet.splitPaneAttributes);
             x.raw("/>");
         }
-        x.raw("</sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"/>");
+        x.raw("</sheetView></sheetViews><sheetFormatPr defaultRowHeight=\"15\"")
+                .raw(hiddenFrom >= 0 ? " zeroHeight=\"1\"/>" : "/>");
         boolean cols = false;
         for (int c = 0; c < columns; c++) {
             double w = sheet.getColumnWidth(c);
@@ -1837,7 +1910,7 @@ final class XlsxWriter {
             boolean hidden = sheet.isRowHidden(r);
             double height = sheet.getRowHeight(r);
             int[] rowStyle = sheet.rowStyle(r);
-            if (!any && level == 0 && !hidden && height <= 0 && rowStyle == null) {
+            if (!any && level == 0 && !hidden && height <= 0 && rowStyle == null && hiddenFrom < 0) {
                 continue;
             }
             x.raw("<row").attr("r", r + 1);
@@ -2061,8 +2134,9 @@ final class XlsxWriter {
     private static final String C_NS = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 
     /// The extensions of the image types a picture can have, beside their MIME types.
-    static final String[] IMAGE_EXTENSIONS = {"png", "jpeg", "gif"};
-    static final String[] IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif"};
+    static final String[] IMAGE_EXTENSIONS = {"png", "jpeg", "gif", "bmp", "tiff", "emf", "wmf"};
+    static final String[] IMAGE_TYPES = {"image/png", "image/jpeg", "image/gif", "image/bmp", "image/tiff",
+        "image/x-emf", "image/x-wmf"};
 
     /// The index of a picture's type in the image types; PNG for one it does not know.
     static int imageType(String mime) {
@@ -2084,7 +2158,15 @@ final class XlsxWriter {
         if ("jpg".equalsIgnoreCase(ext) || "jpeg".equalsIgnoreCase(ext)) {
             return IMAGE_TYPES[1];
         }
-        return "gif".equalsIgnoreCase(ext) ? IMAGE_TYPES[2] : IMAGE_TYPES[0];
+        if ("tif".equalsIgnoreCase(ext)) {
+            return IMAGE_TYPES[4];
+        }
+        for (int i = 2; i < IMAGE_EXTENSIONS.length; i++) {
+            if (IMAGE_EXTENSIONS[i].equalsIgnoreCase(ext)) {
+                return IMAGE_TYPES[i];
+            }
+        }
+        return IMAGE_TYPES[0];
     }
 
     /// The drawing of a sheet: each chart and picture anchored to the cells it covers. The
@@ -2226,6 +2308,12 @@ final class XlsxWriter {
     private static final String MC_NS = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     private static final String CHARTEX_REL = "http://schemas.microsoft.com/office/2014/relationships/chartEx";
     private static final String CHARTEX_TYPE = "application/vnd.ms-office.chartex+xml";
+
+    // the sheet a chart's data is on; the chart's own when that sheet is gone
+    private Sheet dataOf(Sheet sheet, SheetChart chart) {
+        Sheet other = chart.getDataSheet() == null ? null : book.getSheet(chart.getDataSheet());
+        return other == null ? sheet : other;
+    }
 
     /// A histogram as Office writes one: a `cx:chartSpace` whose one series lays out as
     /// columns over `cx:binning`, taking the block's first data column.

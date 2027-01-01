@@ -74,8 +74,10 @@ public final class Sheet extends AbstractTableModel {
     private final EventDispatcher dispatcher = new EventDispatcher();
     private final ArrayList<int[]> merges = new ArrayList<int[]>();
     private final HashMap<Integer, Double> columnWidths = new HashMap<Integer, Double>();
-    private final HashMap<Integer, Boolean> hiddenRows = new HashMap<Integer, Boolean>();
-    private final HashMap<Integer, Boolean> hiddenColumns = new HashMap<Integer, Boolean>();
+    private final LineSet hiddenRows = new LineSet();
+    private final LineSet hiddenColumns = new LineSet();
+    /// "hidden" or "veryHidden" as the file had the whole sheet, null for one shown.
+    String fileState;
     private final HashMap<Integer, Integer> outlineLevels = new HashMap<Integer, Integer>();
     private int usedColumns;
     private List<SheetChart> charts = new ArrayList<SheetChart>();
@@ -375,9 +377,9 @@ public final class Sheet extends AbstractTableModel {
         }
         if (!insert && byRow) {
             // a hidden row that goes is hidden again when the removal is undone
-            for (Integer h : hiddenRows.keySet()) {
-                if (h.intValue() >= at && h.intValue() - at < count) {
-                    history.hidden(this, h.intValue(), -1, true);
+            for (int[] h : hiddenRows.runs()) {
+                for (int i = Math.max(h[0], at); i <= Math.min(h[1], at + count - 1); i++) {
+                    history.hidden(this, i, -1, true);
                 }
             }
             // and one with a height or a style of its own gets it back
@@ -399,9 +401,9 @@ public final class Sheet extends AbstractTableModel {
                     history.width(this, c.intValue());
                 }
             }
-            for (Integer h : hiddenColumns.keySet()) {
-                if (h.intValue() >= at && h.intValue() - at < count) {
-                    history.hidden(this, -1, h.intValue(), true);
+            for (int[] h : hiddenColumns.runs()) {
+                for (int i = Math.max(h[0], at); i <= Math.min(h[1], at + count - 1); i++) {
+                    history.hidden(this, -1, i, true);
                 }
             }
             for (int[] s : columnStyles) {
@@ -1565,7 +1567,7 @@ public final class Sheet extends AbstractTableModel {
             }
             renumber();
             shiftKeys(outlineLevels, row, count, Node.MAX_ROW);
-            shiftKeys(hiddenRows, row, count, Node.MAX_ROW);
+            hiddenRows.shift(row, count, Node.MAX_ROW);
             shiftKeys(rowHeights, row, count, Node.MAX_ROW);
             shiftKeys(rowStyles, row, count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
@@ -1678,12 +1680,12 @@ public final class Sheet extends AbstractTableModel {
     // what the history keeps of this sheet besides its cells: what refers to cells by place
     Object[] placed() {
         return new Object[] {new ArrayList<TableDefinition>(tables), new ArrayList<DataValidation>(validations),
-            new ArrayList<SheetSparkline>(sparklines)};
+            new ArrayList<SheetSparkline>(sparklines), new ArrayList<SheetChart>(charts)};
     }
 
     // whether `placed` would hold anything
     boolean hasPlaced() {
-        return !tables.isEmpty() || !validations.isEmpty() || !sparklines.isEmpty();
+        return !tables.isEmpty() || !validations.isEmpty() || !sparklines.isEmpty() || !charts.isEmpty();
     }
 
     void restorePlaced(Object[] was) {
@@ -1699,10 +1701,15 @@ public final class Sheet extends AbstractTableModel {
         for (Object o : (List<?>) was[2]) {
             p.add((SheetSparkline) o);
         }
+        ArrayList<SheetChart> c = new ArrayList<SheetChart>();
+        for (Object o : (List<?>) was[3]) {
+            c.add((SheetChart) o);
+        }
         tables = t;
         validations = v;
-        if (!p.equals(sparklines)) {
+        if (!p.equals(sparklines) || !c.equals(charts)) {
             sparklines = p;
+            charts = c;
             chartsTouched |= !p.isEmpty();
             workbook.chartsChanged(this);
         }
@@ -1715,6 +1722,11 @@ public final class Sheet extends AbstractTableModel {
             p.add(s.renamed(old, next));
         }
         sparklines = p;
+        ArrayList<SheetChart> c = new ArrayList<SheetChart>(charts.size());
+        for (SheetChart chart : charts) {
+            c.add(chart.renamed(workbook, old, next));
+        }
+        charts = c;
         ArrayList<DataValidation> v = new ArrayList<DataValidation>(validations.size());
         for (DataValidation d : validations) {
             v.add(d.withSource(workbook.renamedSource(d, old, next)));
@@ -2233,6 +2245,16 @@ public final class Sheet extends AbstractTableModel {
         chartsTouched = !charts.isEmpty() || !pictures.isEmpty() || !sparklines.isEmpty();
     }
 
+    // charts that name this sheet for their data read their own sheet
+    void ownChartData() {
+        for (int i = 0; i < charts.size(); i++) {
+            SheetChart c = charts.get(i);
+            if (getName().equalsIgnoreCase(c.getDataSheet())) {
+                charts.set(i, c.onOwnSheet());
+            }
+        }
+    }
+
     // a reader's sparklines, as for its charts
     void loadSparklines(List<SheetSparkline> list) {
         sparklines = new ArrayList<SheetSparkline>(list);
@@ -2259,7 +2281,7 @@ public final class Sheet extends AbstractTableModel {
         }
         ArrayList<SheetChart> next = new ArrayList<SheetChart>(charts.size());
         for (SheetChart c : charts) {
-            SheetChart moved = c.shifted(rows, at, delta);
+            SheetChart moved = c.shifted(getName(), rows, at, delta);
             if (moved != null) {
                 next.add(moved);
             }
@@ -2276,9 +2298,9 @@ public final class Sheet extends AbstractTableModel {
         }
     }
 
-    // rows or columns moved on another sheet: the sparklines here that draw its cells follow
+    // rows or columns moved on another sheet: the sparklines and charts here that draw its cells follow
     void shiftSparklineData(Sheet edited, boolean rows, int at, int delta) {
-        if (delta == 0 || sparklines.isEmpty()) {
+        if (delta == 0 || sparklines.isEmpty() && charts.isEmpty()) {
             return;
         }
         ArrayList<SheetSparkline> next = new ArrayList<SheetSparkline>(sparklines.size());
@@ -2288,8 +2310,16 @@ public final class Sheet extends AbstractTableModel {
                 next.add(moved);
             }
         }
-        if (!next.equals(sparklines)) {
+        ArrayList<SheetChart> drawn = new ArrayList<SheetChart>(charts.size());
+        for (SheetChart c : charts) {
+            SheetChart moved = c.dataShifted(edited.getName(), rows, at, delta);
+            if (moved != null) {
+                drawn.add(moved);
+            }
+        }
+        if (!next.equals(sparklines) || !drawn.equals(charts)) {
             sparklines = next;
+            charts = drawn;
             workbook.chartsChanged(this);
         }
     }
@@ -2485,7 +2515,7 @@ public final class Sheet extends AbstractTableModel {
             }
             renumber();
             shiftKeys(outlineLevels, row, -count, Node.MAX_ROW);
-            shiftKeys(hiddenRows, row, -count, Node.MAX_ROW);
+            hiddenRows.shift(row, -count, Node.MAX_ROW);
             shiftKeys(rowHeights, row, -count, Node.MAX_ROW);
             shiftKeys(rowStyles, row, -count, Node.MAX_ROW);
             for (int i = merges.size() - 1; i >= 0; i--) {
@@ -2550,7 +2580,7 @@ public final class Sheet extends AbstractTableModel {
             renumber();
             shiftKeys(columnWidths, column, count, Node.MAX_COL);
             shiftColumnStyles(column, count);
-            shiftKeys(hiddenColumns, column, count, Node.MAX_COL);
+            hiddenColumns.shift(column, count, Node.MAX_COL);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[1] >= column) {
@@ -2616,7 +2646,7 @@ public final class Sheet extends AbstractTableModel {
             renumber();
             shiftKeys(columnWidths, column, -count, Node.MAX_COL);
             shiftColumnStyles(column, -count);
-            shiftKeys(hiddenColumns, column, -count, Node.MAX_COL);
+            hiddenColumns.shift(column, -count, Node.MAX_COL);
             for (int i = merges.size() - 1; i >= 0; i--) {
                 int[] m = merges.get(i);
                 if (m[1] >= column && m[3] < column + count) {
@@ -2950,7 +2980,7 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// true when hidden
     public boolean isRowHidden(int row) {
-        return hiddenRows.containsKey(Integer.valueOf(row));
+        return hiddenRows.contains(row);
     }
 
     /// Hides or shows a row.
@@ -2981,7 +3011,7 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// true when hidden
     public boolean isColumnHidden(int column) {
-        return hiddenColumns.containsKey(Integer.valueOf(column));
+        return hiddenColumns.contains(column);
     }
 
     /// Hides or shows a column.
@@ -3002,9 +3032,9 @@ public final class Sheet extends AbstractTableModel {
         setHidden(hiddenColumns, -1, column, hidden);
     }
 
-    private void setHidden(HashMap<Integer, Boolean> map, int row, int column, boolean hidden) {
-        Integer key = Integer.valueOf(row >= 0 ? row : column);
-        if (map.containsKey(key) == hidden) {
+    private void setHidden(LineSet lines, int row, int column, boolean hidden) {
+        int line = row >= 0 ? row : column;
+        if (lines.contains(line) == hidden) {
             return;
         }
         WorkbookHistory history = workbook.history;
@@ -3013,11 +3043,7 @@ public final class Sheet extends AbstractTableModel {
             if (history != null) {
                 history.hidden(this, row, column, !hidden);
             }
-            if (hidden) {
-                map.put(key, Boolean.TRUE);
-            } else {
-                map.remove(key);
-            }
+            lines.set(line, line, hidden);
             workbook.visibilityChanged(this);
         } finally {
             if (history != null) {
@@ -3037,20 +3063,25 @@ public final class Sheet extends AbstractTableModel {
 
     /// One past the last hidden row, which may hold nothing: a writer writes rows that far.
     int hiddenRowExtent() {
-        int last = 0;
-        for (Integer row : hiddenRows.keySet()) {
-            last = Math.max(last, row.intValue() + 1);
-        }
-        return last;
+        return hiddenRows.extent();
     }
 
     /// One past the last hidden column.
     int hiddenColumnExtent() {
-        int last = 0;
-        for (Integer c : hiddenColumns.keySet()) {
-            last = Math.max(last, c.intValue() + 1);
+        return hiddenColumns.extent();
+    }
+
+    // the hidden rows or columns as runs of first and last
+    List<int[]> hiddenRuns(boolean byRow) {
+        return (byRow ? hiddenRows : hiddenColumns).runs();
+    }
+
+    // for a reader: hides a run of rows or columns, which may be all there are
+    void loadHidden(boolean byRow, int first, int last) {
+        int end = Math.min(last, byRow ? Node.MAX_ROW : Node.MAX_COL);
+        if (first >= 0 && first <= end) {
+            (byRow ? hiddenRows : hiddenColumns).set(first, end, true);
         }
-        return last;
     }
 
     /// One past the last row with an outline level, which may hold nothing: a writer

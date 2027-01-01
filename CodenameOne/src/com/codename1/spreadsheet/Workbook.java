@@ -1313,7 +1313,7 @@ public final class Workbook {
         }
     }
 
-    private boolean renameRefs(Node n, String old, String name, int depth) {
+    boolean renameRefs(Node n, String old, String name, int depth) {
         if (n == null || depth > FormulaParser.MAX_DEPTH * 2) {
             return false;
         }
@@ -1631,7 +1631,7 @@ public final class Workbook {
                 s.localNodes.clear();
                 s.localFormulas.clear();
                 s.restorePlaced(new Object[] {new ArrayList<Object>(), new ArrayList<Object>(),
-                    new ArrayList<Object>()});
+                    new ArrayList<Object>(), new ArrayList<Object>()});
             }
         } else {
             Object[] was = (Object[]) state;
