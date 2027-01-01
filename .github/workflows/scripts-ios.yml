@@ -934,6 +934,146 @@ jobs:
           if-no-files-found: ignore
           overwrite: true
 
+      # ---- macOS (AppKit) ----
+      # Before tvOS: the job stops at its first failed suite, and a tvOS image that only needed a new
+      # reference kept the Mac suite from running through a whole release.
+      # Compiles the Mac port's font alias natives against AppKit. It ran in
+      # the port build until that moved to Linux, which has no AppKit.
+      - name: Verify native macOS font aliases with AppKit
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        run: python3 scripts/test_mac_native_font.py
+        timeout-minutes: 5
+
+      - name: Build sample macOS app and compile workspace
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        id: build-macos-app
+        run: ./scripts/build-macos-app.sh -q -DskipTests
+        timeout-minutes: 30
+
+      # ParparVM against JDK 25 on this runner: the HelloCodenameOne classes the step
+      # above just built, the translator translating itself, and every Bench workload.
+      # Before the screenshot step, whose PR comment carries the table
+      # (CN1SS_EXTRA_MARKDOWN); the job's last step fails it on a regression. The
+      # workspace JDK 8 comes from setup-workspace's env.sh, exactly as the app build
+      # got it, and JDK 25 is fetched privately so no later step sees a different JDK.
+      - name: ParparVM vs JDK 25 (performance gate)
+        id: perf-gate
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
+        # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
+        # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -u
+          # The watchOS suite above leaves its simulators booted;
+          # on a 3-core runner they took CPU from the timed rounds (one
+          # benchmark read 0.90x to 1.34x across five rounds).
+          xcrun simctl shutdown all >/dev/null 2>&1 || true
+          ENV_FILE="${TMPDIR%/}/codenameone-tools/tools/env.sh"
+          if [ -f "$ENV_FILE" ]; then . "$ENV_FILE"; fi
+          export JDK_8_HOME="$JAVA_HOME"
+          export PATH="${MAVEN_HOME:+$MAVEN_HOME/bin:}$PATH"
+          vm/selfhost/ci-perf-gate.sh run macos-arm64 artifacts/macos-ui-tests/perf
+
+      - name: Run macOS UI screenshot tests
+        id: macos-tests
+        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
+        env:
+          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/macos-ui-tests
+          CN1SS_EXTRA_MARKDOWN: ${{ github.workspace }}/artifacts/macos-ui-tests/perf/perf-comment.md
+          # Strict screenshot gating: every expected frame must be captured and
+          # compared. Enforced centrally in scripts/lib/cn1ss.sh.
+          CN1SS_FAIL_ON_MISMATCH: '1'
+          CN1SS_ALLOWED_MISSING: '0'
+        run: |
+          set -euo pipefail
+          mkdir -p "${ARTIFACTS_DIR}"
+
+          echo "workspace='${{ steps.build-macos-app.outputs.workspace }}'"
+          echo "scheme='${{ steps.build-macos-app.outputs.scheme }}'"
+
+          ./scripts/run-macos-ui-tests.sh \
+            "${{ steps.build-macos-app.outputs.workspace }}" \
+            "" \
+            "${{ steps.build-macos-app.outputs.scheme }}"
+        # The script's own suite budget is already 1500s (25m); add app
+        # launch + post-processing (compare 122 images, render report, post
+        # comment) and a slow runner tips just over the old 30m step cap and
+        # gets SIGKILLed mid-compare -- a flaky timeout, not a real mismatch.
+        # 45m lets the script's internal timeout govern gracefully instead.
+        timeout-minutes: 45
+
+      - name: Upload macOS port status
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: port-status-macos
+          path: artifacts/macos-ui-tests/port-status-macos.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Publish macOS screenshot summary
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
+        # Surfaces run-macos-ui-tests.sh's comparison result in the
+        # job's GitHub Actions summary page so the Mac slice status is
+        # visible at a glance without digging into the artifact zip.
+        # Reuses the existing metal-screenshot-summary.py helper because
+        # the JSON schema is identical -- the summary text says "iOS
+        # Metal" so the wrapper here overrides the headline manually.
+        env:
+          COMPARE_JSON: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-compare.json
+          COMMENT_MD: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-comment.md
+        run: |
+          set -eu
+          {
+            echo "## macOS screenshot comparison"
+            echo
+            echo "Ran against \`scripts/hellocodenameone\` as a native macOS (AppKit) build."
+            echo "Golden images: \`scripts/macos/screenshots/\` (see the README there for the seeding workflow)."
+            echo
+            if [ -s "$COMPARE_JSON" ]; then
+              python3 scripts/ci/metal-screenshot-summary.py --markdown "$COMPARE_JSON"
+            elif [ -s "$COMMENT_MD" ]; then
+              cat "$COMMENT_MD"
+            else
+              echo "_No screenshot comparison artifact was produced. See the upload step output for details._"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s "$COMPARE_JSON" ]; then
+            NOTICE="$(python3 scripts/ci/metal-screenshot-summary.py --headline "$COMPARE_JSON" || true)"
+            if [ -n "$NOTICE" ]; then
+              echo "::notice title=macOS screenshot comparison::${NOTICE}"
+            fi
+          fi
+
+      - name: Upload macOS artifacts
+        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
+        # and that is exactly the hang whose device log and sample are needed:
+        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
+        if: ${{ (!cancelled() || steps.macos-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure' || steps.macos-tests.outcome == 'cancelled') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos-ui-tests
+          path: |
+            artifacts/macos-ui-tests
+            artifacts/*.log
+            artifacts/*-stats.txt
+            artifacts/vm_time.txt
+            artifacts/xcodebuild-list.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      # Read by perf-baseline.yml's nightly tighten job, which lowers a baseline once
+      # master has beaten it consistently, so a win cannot be given back unnoticed.
+      - name: Upload the performance gate results
+        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.perf-gate.outcome == 'success' || steps.perf-gate.outcome == 'failure') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: perf-results-macos-arm64
+          path: artifacts/macos-ui-tests/perf/perf-results.json
+          if-no-files-found: ignore
+          retention-days: 14
+
       # ---- tvOS ----
       # The tvOS half of the private-API gate, and the tvOS compile gate. A tvOS slice compiles
       # the port with whatever switches the iOS app turned on, and the iOS jobs compile it only
@@ -1052,144 +1192,6 @@ jobs:
           path: artifacts/cn1ss-capture
           if-no-files-found: ignore
           overwrite: true
-
-      # ---- macOS (AppKit) ----
-      # Compiles the Mac port's font alias natives against AppKit. It ran in
-      # the port build until that moved to Linux, which has no AppKit.
-      - name: Verify native macOS font aliases with AppKit
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
-        run: python3 scripts/test_mac_native_font.py
-        timeout-minutes: 5
-
-      - name: Build sample macOS app and compile workspace
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
-        id: build-macos-app
-        run: ./scripts/build-macos-app.sh -q -DskipTests
-        timeout-minutes: 30
-
-      # ParparVM against JDK 25 on this runner: the HelloCodenameOne classes the step
-      # above just built, the translator translating itself, and every Bench workload.
-      # Before the screenshot step, whose PR comment carries the table
-      # (CN1SS_EXTRA_MARKDOWN); the job's last step fails it on a regression. The
-      # workspace JDK 8 comes from setup-workspace's env.sh, exactly as the app build
-      # got it, and JDK 25 is fetched privately so no later step sees a different JDK.
-      - name: ParparVM vs JDK 25 (performance gate)
-        id: perf-gate
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
-        # Names this pull request's overlay (perf-baseline/pr/<number>.json) in the
-        # comment. A workflow_dispatch run carries no pull request, so the gate asks gh.
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -u
-          # The watchOS and tvOS suites above leave their simulators booted;
-          # on a 3-core runner they took CPU from the timed rounds (one
-          # benchmark read 0.90x to 1.34x across five rounds).
-          xcrun simctl shutdown all >/dev/null 2>&1 || true
-          ENV_FILE="${TMPDIR%/}/codenameone-tools/tools/env.sh"
-          if [ -f "$ENV_FILE" ]; then . "$ENV_FILE"; fi
-          export JDK_8_HOME="$JAVA_HOME"
-          export PATH="${MAVEN_HOME:+$MAVEN_HOME/bin:}$PATH"
-          vm/selfhost/ci-perf-gate.sh run macos-arm64 artifacts/macos-ui-tests/perf
-
-      - name: Run macOS UI screenshot tests
-        id: macos-tests
-        if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && steps.build-macos-app.outcome == 'success' }}
-        env:
-          ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/macos-ui-tests
-          CN1SS_EXTRA_MARKDOWN: ${{ github.workspace }}/artifacts/macos-ui-tests/perf/perf-comment.md
-          # Strict screenshot gating: every expected frame must be captured and
-          # compared. Enforced centrally in scripts/lib/cn1ss.sh.
-          CN1SS_FAIL_ON_MISMATCH: '1'
-          CN1SS_ALLOWED_MISSING: '0'
-        run: |
-          set -euo pipefail
-          mkdir -p "${ARTIFACTS_DIR}"
-
-          echo "workspace='${{ steps.build-macos-app.outputs.workspace }}'"
-          echo "scheme='${{ steps.build-macos-app.outputs.scheme }}'"
-
-          ./scripts/run-macos-ui-tests.sh \
-            "${{ steps.build-macos-app.outputs.workspace }}" \
-            "" \
-            "${{ steps.build-macos-app.outputs.scheme }}"
-        # The script's own suite budget is already 1500s (25m); add app
-        # launch + post-processing (compare 122 images, render report, post
-        # comment) and a slow runner tips just over the old 30m step cap and
-        # gets SIGKILLed mid-compare -- a flaky timeout, not a real mismatch.
-        # 45m lets the script's internal timeout govern gracefully instead.
-        timeout-minutes: 45
-
-      - name: Upload macOS port status
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: port-status-macos
-          path: artifacts/macos-ui-tests/port-status-macos.json
-          if-no-files-found: warn
-          retention-days: 14
-
-      - name: Publish macOS screenshot summary
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure') }}
-        # Surfaces run-macos-ui-tests.sh's comparison result in the
-        # job's GitHub Actions summary page so the Mac slice status is
-        # visible at a glance without digging into the artifact zip.
-        # Reuses the existing metal-screenshot-summary.py helper because
-        # the JSON schema is identical -- the summary text says "iOS
-        # Metal" so the wrapper here overrides the headline manually.
-        env:
-          COMPARE_JSON: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-compare.json
-          COMMENT_MD: ${{ github.workspace }}/artifacts/macos-ui-tests/screenshot-comment.md
-        run: |
-          set -eu
-          {
-            echo "## macOS screenshot comparison"
-            echo
-            echo "Ran against \`scripts/hellocodenameone\` as a native macOS (AppKit) build."
-            echo "Golden images: \`scripts/macos/screenshots/\` (see the README there for the seeding workflow)."
-            echo
-            if [ -s "$COMPARE_JSON" ]; then
-              python3 scripts/ci/metal-screenshot-summary.py --markdown "$COMPARE_JSON"
-            elif [ -s "$COMMENT_MD" ]; then
-              cat "$COMMENT_MD"
-            else
-              echo "_No screenshot comparison artifact was produced. See the upload step output for details._"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -s "$COMPARE_JSON" ]; then
-            NOTICE="$(python3 scripts/ci/metal-screenshot-summary.py --headline "$COMPARE_JSON" || true)"
-            if [ -n "$NOTICE" ]; then
-              echo "::notice title=macOS screenshot comparison::${NOTICE}"
-            fi
-          fi
-
-      - name: Upload macOS artifacts
-        # A suite step that hits its timeout-minutes ends 'cancelled', not 'failure',
-        # and that is exactly the hang whose device log and sample are needed:
-        # the 2026-12-22 nightly and run 51464625082 both lost theirs here.
-        if: ${{ (!cancelled() || steps.macos-tests.outcome == 'cancelled') && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.build-macos-app.outcome == 'failure' || steps.macos-tests.outcome == 'success' || steps.macos-tests.outcome == 'failure' || steps.macos-tests.outcome == 'cancelled') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: macos-ui-tests
-          path: |
-            artifacts/macos-ui-tests
-            artifacts/*.log
-            artifacts/*-stats.txt
-            artifacts/vm_time.txt
-            artifacts/xcodebuild-list.txt
-          if-no-files-found: warn
-          retention-days: 14
-
-      # Read by perf-baseline.yml's nightly tighten job, which lowers a baseline once
-      # master has beaten it consistently, so a win cannot be given back unnoticed.
-      - name: Upload the performance gate results
-        if: ${{ !cancelled() && (!inputs.watch_only && needs.select.outputs.macos == 'true') && (steps.perf-gate.outcome == 'success' || steps.perf-gate.outcome == 'failure') }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: perf-results-macos-arm64
-          path: artifacts/macos-ui-tests/perf/perf-results.json
-          if-no-files-found: ignore
-          retention-days: 14
 
       - name: Fail on a ParparVM performance regression
         if: ${{ success() && (!inputs.watch_only && needs.select.outputs.macos == 'true') }}
