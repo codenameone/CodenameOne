@@ -280,6 +280,19 @@ public class ThreadSafeDatabase extends Database {
         });
     }
 
+    /// The whole block runs on the worker thread, so that a transaction of another thread waits for
+    /// it instead of becoming a part of it. The work must not wait for a thread that uses this
+    /// database.
+    @Override
+    public void transaction(final Work work) throws IOException {
+        invokeWithException(new RunnableWithIOException() {
+            @Override
+            public void run() throws IOException {
+                underlying.transaction(work);
+            }
+        });
+    }
+
     @Override
     public boolean isInTransaction() {
         // beginTransaction() runs against the underlying database, so it moves that object's
