@@ -4508,7 +4508,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     /** The modernDefaults build hint as the manifest has it, null before it was read. */
-    private static Boolean modernDefaults;
+    private static volatile Boolean modernDefaults;
 
     /**
      * The manifest and not the stub carries this hint, because a service can start the framework
