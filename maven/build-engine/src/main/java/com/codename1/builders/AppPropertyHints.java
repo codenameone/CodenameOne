@@ -85,7 +85,7 @@ final class AppPropertyHints {
                 throw new IllegalArgumentException(LIST + " names \"" + name
                         + "\", which is not a property name (letters, digits, '.', '_' and '-').");
             }
-            if (LIST.equals(name)) {
+            if (LIST.equals(name) || "modernDefaults".equals(name)) {     // Executor.modernDefaultsStubProperty has that one, as the lower case word it is compared with
                 continue;
             }
             if (!(needsDisplay(name) ? late : early)) {

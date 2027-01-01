@@ -191,6 +191,68 @@ class ModernDefaultsTest extends UITestBase {
                 told(order -> Rest.get(URL).onError(e -> order.add("request")).fetchAsString(r -> order.add("answer"))));
     }
 
+    private static ConnectionRequest handlesItsFailure(final List<String> order) {
+        ConnectionRequest r = new ConnectionRequest(URL, false);
+        r.addExceptionListener(e -> order.add("request"));
+        return r;
+    }
+
+    @FormTest
+    void whoWaitsForARequestHearsOfAFailureThatItHandledItself() {
+        modern();
+        noConnection();
+        List<String> order = told(o -> com.codename1.io.NetworkManager.getInstance().addToQueueAsync(handlesItsFailure(o))
+                .ready(r -> o.add("completed")).except(e -> o.add("failed")));
+        assertEquals(java.util.Arrays.asList("request", "failed"), order);
+    }
+
+    @FormTest
+    void whoWaitsForARequestThatIsSentAgainHearsOfTheLastAttempt() {
+        modern();
+        final int[] tries = new int[1];
+        implementation.setConnectionResponseProvider(url -> {
+            if (tries[0]++ == 0) {
+                throw new IllegalStateException("Connection refused");
+            }
+            return "answer".getBytes();
+        });
+        List<String> order = told(o -> {
+            final ConnectionRequest r = new ConnectionRequest(URL, false);
+            r.addExceptionListener(e -> {
+                o.add("again");
+                r.retry();
+            });
+            com.codename1.io.NetworkManager.getInstance().addToQueueAsync(r)
+                    .ready(x -> o.add("completed")).except(e -> o.add("failed"));
+        });
+        assertEquals(java.util.Arrays.asList("again", "completed"), order);
+    }
+
+    @FormTest
+    void aConnectionProgressEndsWithAFailureThatTheRequestHandledItself() {
+        modern();
+        noConnection();
+        assertEquals(java.util.Arrays.asList("request", "toast"), told(o -> {
+            ConnectionRequest r = handlesItsFailure(o);
+            com.codename1.components.ToastBar.showConnectionProgress("Loading", r, null, (sender, err, code, message) -> o.add("toast"));
+            com.codename1.io.NetworkManager.getInstance().addToQueue(r);
+        }));
+    }
+
+    /// The toast only looks on: that it is there does not make the failure one that the request handles.
+    @FormTest
+    void aConnectionProgressLeavesAFailureToTheApplication() {
+        modern();
+        noConnection();
+        List<String> order = told(o -> {
+            ConnectionRequest r = new ConnectionRequest(URL, false);
+            com.codename1.components.ToastBar.showConnectionProgress("Loading", r, null, (sender, err, code, message) -> o.add("toast"));
+            com.codename1.io.NetworkManager.getInstance().addToQueue(r);
+        });
+        java.util.Collections.sort(order);
+        assertEquals(java.util.Arrays.asList("application exception", "toast"), order);
+    }
+
     private static TextComponent invalid() {
         TextComponent guide = new TextComponent().label("Guide");
         guide.onTopMode(false);

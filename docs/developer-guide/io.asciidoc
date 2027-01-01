@@ -980,7 +980,7 @@ For example: to block all network errors from showing anything to the user you c
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/IoJava107Snippet.java[tag=io-java-107,indent=0]
 ----
 
-The error listener is invoked first with the https://www.codenameone.com/javadoc/com/codename1/io/NetworkEvent.html[NetworkEvent] matching the error. Consuming the event prevents it from propagating further down the chain into the `ConnectionRequest` callbacks.
+The error listener gets the https://www.codenameone.com/javadoc/com/codename1/io/NetworkEvent.html[NetworkEvent] matching the error. Consuming the event prevents the default error dialog. Without the `modernDefaults` build hint it also keeps a failed connection from the `ConnectionRequest` callbacks, which come after the listener then.
 
 You can also override the error callbacks of the various types in the request for example: for a server error code you can do:
 

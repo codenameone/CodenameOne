@@ -66,4 +66,15 @@ class ModernDefaultsStubPropertyTest {
         assertEquals("", Executor.modernDefaultsMetaData(with("false")));
         assertEquals("", Executor.modernDefaultsMetaData(new BuildRequest()));
     }
+
+    /** The lines of appProperties run again at each return to the foreground, and would undo the word above. */
+    @Test
+    void appPropertiesDoesNotWriteItASecondTime() {
+        BuildRequest r = with("TRUE");
+        r.putArgument("appProperties", "modernDefaults,other");
+        r.putArgument("other", "1");
+        String lines = AppPropertyHints.stubProperties(r);
+        assertTrue(lines.contains("\"other\""), lines);
+        assertEquals(-1, lines.indexOf("modernDefaults"), lines);
+    }
 }

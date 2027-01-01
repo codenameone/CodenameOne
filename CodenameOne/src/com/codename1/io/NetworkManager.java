@@ -957,7 +957,7 @@ public final class NetworkManager {
                     // Of another request, which says nothing of this one.
                     return;
                 }
-                if (e.getError() != null) {
+                if (e.getError() != null && !isSentAgain(e)) {
                     removeProgressListener(this);
                     removeErrorListener(this);
                     if (!out.isDone()) {
@@ -982,6 +982,11 @@ public final class NetworkManager {
         WaitingClass w = new WaitingClass();
         queueFor(w, request);
         return out;
+    }
+
+    /// Whether this is the end of an attempt whose own failure handler has called `retry()`.
+    private static boolean isSentAgain(NetworkEvent e) {
+        return e.getProgressType() == NetworkEvent.PROGRESS_TYPE_COMPLETED && e.getConnectionRequest().retrying;
     }
 
     /// Queues a request with a listener that hears how it goes, and removes itself. One
@@ -1039,7 +1044,7 @@ public final class NetworkManager {
                     // Of another request, which says nothing of this one.
                     return;
                 }
-                if (e.getError() != null) {
+                if (e.getError() != null && !isSentAgain(e)) {
                     finishedWaiting = true;
                     removeProgressListener(this);
                     removeErrorListener(this);
@@ -2104,7 +2109,12 @@ public final class NetworkManager {
                 // network worker. Same reasoning as fireProgressEvent.
                 EventDispatcher completionListeners = progressListeners;
                 if (completionListeners != null && !over.getAndSet(true)) {
-                    completionListeners.fireActionEvent(new NetworkEvent(req, NetworkEvent.PROGRESS_TYPE_COMPLETED));
+                    // A failure that the request handled by itself, or that an error listener consumed,
+                    // is news to whoever waits for it.
+                    completionListeners.fireActionEvent(failure instanceof Exception
+                            && !req.isFailSilently() && ConnectionRequest.isAskedFirst()
+                            ? NetworkEvent.completedWith(req, (Exception) failure)
+                            : new NetworkEvent(req, NetworkEvent.PROGRESS_TYPE_COMPLETED));
                 }
                 // Read once: a renewal that answers at once clears it again below.
                 boolean heldForAuthorizer = req.authorizationPending;

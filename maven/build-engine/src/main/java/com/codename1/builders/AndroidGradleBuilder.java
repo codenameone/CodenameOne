@@ -8689,6 +8689,7 @@ public class AndroidGradleBuilder extends AndroidPermissionDecisions {
                 // by keeping the phone-only parts out of these hints.
                 + wearApplicationTag(request)
                 + "  " + request.getArg("android.xapplication", "") + "\n"
+                + modernDefaultsMetaData(request)
                 // Says the watch app needs its phone half, which is what a companion IS. A
                 // standalone build says the opposite, in the phone manifest.
                 + "        <meta-data android:name=\"com.google.android.wearable.standalone\" "
