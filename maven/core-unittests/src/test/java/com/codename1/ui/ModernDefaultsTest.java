@@ -22,7 +22,6 @@
  */
 package com.codename1.ui;
 
-import com.codename1.components.InfiniteProgress;
 import com.codename1.io.rest.Response;
 import com.codename1.io.rest.Rest;
 import com.codename1.junit.FormTest;
@@ -31,11 +30,7 @@ import com.codename1.properties.Property;
 import com.codename1.properties.PropertyBusinessObject;
 import com.codename1.properties.PropertyIndex;
 import com.codename1.testing.TestUtils;
-import com.codename1.ui.geom.Dimension;
-import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
-import com.codename1.ui.layouts.FlowLayout;
-import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.validation.LengthConstraint;
 import com.codename1.ui.validation.Validator;
 import java.util.ArrayList;
@@ -74,107 +69,31 @@ class ModernDefaultsTest extends UITestBase {
         return Display.getInstance().getCurrent();
     }
 
-    /// The height of an empty label after it is given a text and nothing else is called.
-    private static int heightOfLateText() {
-        Form f = new Form("Late", BoxLayout.y());
-        Label message = new Label("");
-        f.add(message).add(new Label("below"));
-        f.show();
-        TestUtils.waitFor(20);
-        assertEquals(0, message.getHeight(), "an empty label takes no room");
-        message.setText("Enter a name");
-        TestUtils.waitFor(20);
-        return message.getHeight();
-    }
-
+    /// The defaults never lay anything out: what an animation or the application places by hand has to
+    /// stay there, and a change costs nothing until somebody asks for a layout.
     @FormTest
-    void aTextThatIsSetLaterIsLaidOut() {
-        modern();
-        assertTrue(heightOfLateText() > 0);
-    }
-
-    @FormTest
-    void withoutTheHintALaterTextWaitsForRevalidate() {
-        assertEquals(0, heightOfLateText());
-    }
-
-    @FormTest
-    void whatIsAddedOrHiddenIsLaidOut() {
-        modern();
-        Form f = shown("Rows");
-        Label a = new Label("a");
-        Label b = new Label("b");
-        f.add(a).add(b);
-        TestUtils.waitFor(20);
-        assertTrue(b.getHeight() > 0 && b.getY() >= a.getY() + a.getHeight());
-        int before = b.getY();
-        a.setHidden(true);
-        TestUtils.waitFor(20);
-        assertTrue(b.getY() < before);
-    }
-
-    /// The screen of an application that loads a list: what is in its center is never asked for its
-    /// preferred size, so it counts as changed from the start and a later change was told to nobody.
-    @FormTest
-    void aListThatIsFilledLaterIsLaidOut() {
-        modern();
-        Form f = new Form("Ideas", new BorderLayout());
-        Container list = new Container(BoxLayout.y());
-        list.setScrollableY(true);
-        Label message = new Label("");
-        TextComponent name = new TextComponent().label("Your name");
-        f.add(BorderLayout.NORTH, BoxLayout.encloseY(name, message));
-        f.add(BorderLayout.CENTER, list);
-        f.add(BorderLayout.SOUTH, new Button("New idea"));
-        f.addShowListener(e -> {
-            list.removeAll();
-            list.add(FlowLayout.encloseCenter(new InfiniteProgress()));
-        });
-        f.setTransitionInAnimator(null);
-        f.show();
-        TestUtils.waitFor(50);
-        for (int i = 0; i < 3; i++) {
-            list.removeAll();
-            Label votes = new Label("");
-            Label idea = new Label("Bike rack");
-            list.add(BorderLayout.center(BoxLayout.encloseY(idea, votes)).add(BorderLayout.EAST, new Button("Vote")));
-            TestUtils.waitFor(50);
-            assertTrue(idea.getHeight() > 0 && idea.getWidth() > 0, "the row of load " + i + " has no size");
-            votes.setText("1 vote");
-            message.setText("Thank you " + i);
-            TestUtils.waitFor(50);
-            assertTrue(votes.getHeight() > 0, "the votes of load " + i + " have no size");
-            assertTrue(message.getHeight() > 0, "the message of load " + i + " has no size");
-            message.setText("");
-            TestUtils.waitFor(50);
-            assertEquals(0, message.getHeight());
-        }
-    }
-
-    @FormTest
-    void aLayoutThatAsksForAnotherDoesNotRepeatForever() {
+    void aChangeIsNotLaidOutByItself() {
         modern();
         final int[] count = new int[1];
-        Form f = new Form("Restless", new Layout() {
+        Form f = new Form("Still", new BoxLayout(BoxLayout.Y_AXIS) {
             @Override
             public void layoutContainer(Container parent) {
                 count[0]++;
-                parent.setShouldCalcPreferredSize(true);
-            }
-
-            @Override
-            public Dimension getPreferredSize(Container parent) {
-                return new Dimension(10, 10);
+                super.layoutContainer(parent);
             }
         });
+        Label moving = new Label("before");
+        f.add(moving);
         f.show();
         TestUtils.waitFor(50);
         count[0] = 0;
-        for (int i = 0; i < 20; i++) {
-            Display.getInstance().callSerially(() -> { });
-            TestUtils.waitFor(5);
-        }
-        assertTrue(count[0] <= 2, "laid out " + count[0] + " times with nothing changed");
+        moving.setX(moving.getX() + 7);
+        int x = moving.getX();
+        moving.setText("after");
+        f.add(new Label("added"));
+        TestUtils.waitFor(50);
+        assertEquals(0, count[0]);
+        assertEquals(x, moving.getX());
     }
 
     @FormTest
@@ -331,42 +250,6 @@ class ModernDefaultsTest extends UITestBase {
         }
     }
 
-    /// A text can only tell its height when it knows its width, so it asks again during the layout.
-    @FormTest
-    void aLayoutThatAsksForOneMoreGetsIt() {
-        modern();
-        final int[] asked = new int[1];
-        final int[] count = new int[1];
-        Form f = new Form("Once", new Layout() {
-            @Override
-            public void layoutContainer(Container parent) {
-                count[0]++;
-                if (asked[0] > 0) {
-                    asked[0]--;
-                    parent.setShouldCalcPreferredSize(true);
-                }
-            }
-
-            @Override
-            public Dimension getPreferredSize(Container parent) {
-                return new Dimension(10, 10);
-            }
-        });
-        Label changing = new Label("before");
-        f.add(changing);
-        f.show();
-        TestUtils.waitFor(50);
-        count[0] = 0;
-        asked[0] = 1;
-        changing.setText("after");
-        TestUtils.waitFor(50);
-        assertEquals(2, count[0]);
-        count[0] = 0;
-        changing.setText("once more");
-        TestUtils.waitFor(50);
-        assertEquals(1, count[0], "a layout that asks for nothing is done once");
-    }
-
     private String mocked(String name, String body) {
         String url = URL + "/" + name + "/" + body.length();
         implementation.addNetworkMockResponse(url, 404, "Not Found", body.getBytes());
@@ -404,6 +287,8 @@ class ModernDefaultsTest extends UITestBase {
         TextComponent guide = invalid();
         assertEquals("Give the whole name of who leads the group", ((Label) guide.getErrorMessage()).getText());
         assertEquals("Guide", guide.getField().getLabelForComponent().getText());
+        TestUtils.waitFor(50);
+        assertTrue(guide.getErrorMessage().getHeight() > 0, "nobody can read a message without a height");
         guide.text("Alma");
         guide.getField().fireActionEvent();
         assertEquals("", ((Label) guide.getErrorMessage()).getText());

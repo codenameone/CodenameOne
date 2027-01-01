@@ -86,6 +86,9 @@ import java.util.HashMap;
 /// ```
 public class Validator {
     private static final String VALID_MARKER = "cn1$$VALID_MARKER";
+
+    /// The message a field that is not valid shows.
+    private static final String MESSAGE_MARKER = "cn1$$VALIDATION_MESSAGE";
     /// Indicates the default mode in which validation failures are expressed
     private static HighlightMode defaultValidationFailureHighlightMode = HighlightMode.EMBLEM;
     /// The emblem that will be drawn on top of the component to indicate the validation failure
@@ -738,7 +741,12 @@ public class Validator {
         if (b != null && b.booleanValue() == v) {
             if (!v && isMessageShown(cmp) && isMessageKept()) {
                 // Still wrong, but it can be another constraint of the field that says so now.
-                ((InputComponent) cmp).errorMessage(getErrorMessage(cmp));
+                // Asked on every key, so the same message is not set again.
+                String now = getErrorMessage(cmp);
+                if (now != null && !now.equals(cmp.getClientProperty(MESSAGE_MARKER))) {
+                    cmp.putClientProperty(MESSAGE_MARKER, now);
+                    ((InputComponent) cmp).errorMessage(now);
+                }
             }
             return;
         }
@@ -763,7 +771,9 @@ public class Validator {
             if (v) {
                 tc.errorMessage(null);
             } else {
-                tc.errorMessage(getErrorMessage(cmp));
+                String now = getErrorMessage(cmp);
+                cmp.putClientProperty(MESSAGE_MARKER, now);
+                tc.errorMessage(now);
             }
         }
 

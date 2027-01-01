@@ -124,15 +124,6 @@ public class Container extends Component implements Iterable<Component> {
     private Component leadComponent;
     private Layout layout;
     private boolean shouldLayout = true;
-
-    /// Counts the calls of `#layoutRequested()`.
-    private static int layoutRequests;
-
-    /// What `layoutRequests` was when the last layout of this container started.
-    private int requestsBeforeLayout;
-
-    /// What `layoutRequests` was when this top level was laid out by `#layoutIfPending()`.
-    private int laidOutRequests;
     private Vector cmpTransitions;
     private int scrollIncrement = 20;
     private boolean blockFocus = false;
@@ -1661,7 +1652,6 @@ public class Container extends Component implements Iterable<Component> {
     /// - `fromRoot`
     void revalidateInternal(boolean fromRoot) {
         setShouldCalcPreferredSize(true);
-        requestsBeforeLayout = layoutRequests;
         Container root = TopLevelSupport.rootOf(this);
 
         if (root != null && root != this) { //NOPMD CompareObjectsWithEquals
@@ -2052,45 +2042,6 @@ public class Container extends Component implements Iterable<Component> {
     /// Revalidates everything queued by `#revalidateLater(Container)`. Inert unless
     /// this container is a top level.
     void flushRevalidateQueue() {
-    }
-
-    /// Whether the application runs with the `modernDefaults` build hint, which new projects have.
-    ///
-    /// #### Returns
-    ///
-    /// true when it is on
-    static boolean isModernDefaults() {
-        return "true".equals(CN.getProperty("modernDefaults", "false"));
-    }
-
-    /// Notes that a component on the screen changed in a way that can need a layout.
-    ///
-    /// The `shouldLayout` flags cannot tell a top level that: a component passes a change on to its
-    /// parent only when it was not marked as changed already, and one whose layout manager never asked
-    /// for its preferred size, such as the center of a `BorderLayout`, stays marked for good.
-    static void layoutRequested() {
-        layoutRequests++;
-    }
-
-    /// Lays this top level out when something on the screen changed since it last was, as a label does
-    /// whose text was set. Called before a paint with the `modernDefaults` build hint.
-    void layoutIfPending() {
-        if (!shouldLayout && laidOutRequests == layoutRequests) {
-            return;
-        }
-        revalidateWithAnimationSafetyInternal(false);
-        AnimationManager mgr = getAnimationManager();
-        if (mgr == null || !mgr.isAnimating()) {
-            if (requestsBeforeLayout != layoutRequests) {
-                // A component asked for another layout while this one ran, as a text does whose
-                // height follows from the width it was just given. It gets one.
-                revalidateWithAnimationSafetyInternal(false);
-            }
-            // One that asks every time would otherwise be laid out, and painted, on every cycle
-            // of the EDT from here on. The next change is noticed by the count.
-            shouldLayout = false;
-            laidOutRequests = layoutRequests;
-        }
     }
 
     /// Returns the token identifying the current pointer press, used to stop a drag

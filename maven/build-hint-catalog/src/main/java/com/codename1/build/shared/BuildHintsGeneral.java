@@ -391,9 +391,8 @@ final class BuildHintsGeneral {
                 .type(HintType.BOOLEAN)
                 .def("false")
                 .platform("general")
-                .doc("Defaults that would change how an existing application behaves. A change "
-                        + "to a component is laid out before the next paint without a call to "
-                        + "revalidate(), showBack() on the form that's showing goes back to "
+                .doc("Defaults that would change how an existing application behaves. "
+                        + "showBack() on the form that's showing goes back to "
                         + "the form it was opened from, an error status reaches the callback "
                         + "of a Rest request instead of a dialog, and "
                         + "the message of a Validator stays under its field. New "

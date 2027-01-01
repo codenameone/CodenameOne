@@ -119,8 +119,8 @@ public class Form extends Container implements TopLevelContainer {
     /// Used in `Container#revalidate()`.
     boolean revalidateFromRoot = "true".equals(CN.getProperty("Form.revalidateFromRoot", "true"));
 
-    /// The `modernDefaults` build hint, read once for each form as it is asked for before every paint.
-    private final boolean modernDefaults = isModernDefaults();
+    /// The `modernDefaults` build hint, which new projects have.
+    private final boolean modernDefaults = "true".equals(CN.getProperty("modernDefaults", "false"));
 
     /// The form that was showing when this one was shown, with the `modernDefaults` build hint.
     private Form cameFrom;
@@ -465,9 +465,6 @@ public class Form extends Container implements TopLevelContainer {
             }
             revalidateQueue.clear();
 
-        }
-        if (modernDefaults) {
-            layoutIfPending();
         }
     }
 
