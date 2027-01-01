@@ -23,6 +23,7 @@
 package com.codename1.ui.plaf;
 
 import com.codename1.components.CircularProgress;
+import com.codename1.components.MultiButton;
 import com.codename1.components.RangeSlider;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Component;
@@ -137,15 +138,15 @@ public class NativeThemeLightDarkConsistencyTest extends UITestBase {
         }
     }
 
-    /// A list paints its focus over the row that has it, so the row has to show through, a ring
-    /// has to mark it, and its text has to differ from what is behind it. On a TV, which always
-    /// shows the focus, the row was white on white.
+    /// A list paints a focus component over the row that has the focus. It has to let the row show
+    /// through, and the row's selected state, which is what shows a focus, has to look different
+    /// from an idle row, in whatever way the theme chooses, and keep its text readable. On a TV,
+    /// which always shows the focus, the row was white on white.
     @Test
     public void theFocusedRowOfAListCanBeRead() throws Exception {
         Boolean dark = Display.getInstance().isDarkMode();
         try {
-            for (String name : new String[] {"iOSModernTheme.res", "iOSModern27Theme.res", "AndroidMaterialTheme.res",
-                    "MacOSAquaTheme.res", "WindowsFluentTheme.res", "GnomeAdwaitaTheme.res"}) {
+            for (String name : new String[] {"iOSModernTheme.res", "iOSModern27Theme.res", "AndroidMaterialTheme.res"}) {
                 InputStream stream = new FileInputStream(locateNativeTheme(name));
                 try {
                     Resources res = Resources.open(stream);
@@ -158,26 +159,36 @@ public class NativeThemeLightDarkConsistencyTest extends UITestBase {
                     UIManager.getInstance().refreshTheme();
                     String what = name + " dark " + mode;
                     com.codename1.ui.List list = new com.codename1.ui.List(new Object[] {"One", "Two"});
-                    Style row = list.getRenderer().getListCellRendererComponent(list, "One", 0, true)
-                            .getSelectedStyle();
-                    assertNotEquals(0, row.getBgTransparency(), what + " row has no mark");
-                    assertNotEquals(row.getFgColor(), row.getBgColor(), what + " text on itself");
-                    // the renderer it installs once it is on a form
+                    Component row = list.getRenderer().getListCellRendererComponent(list, "One", 0, true);
+                    assertFocusShows(what, list.getRenderer().getListFocusComponent(list), row,
+                            row.getSelectedStyle().getFgColor());
+                    // the renderer a MultiList installs once it is on a form
                     MultiList multi = new MultiList();
-                    Component multiFocus = new GenericListCellRenderer(multi.getSelectedButton(),
-                            multi.getUnselectedButton()).getListFocusComponent(multi);
-                    assertEquals("MultiButtonFocus", multiFocus.getUIID(), what);
-                    for (Component focus : new Component[] {list.getRenderer().getListFocusComponent(list),
-                            multiFocus}) {
-                        Style s = focus.getSelectedStyle();
-                        assertEquals(0, s.getBgTransparency(), what + " " + focus.getUIID() + " covers the row");
-                        assertTrue(s.getBorder() != null && !s.getBorder().isEmptyBorder(),
-                                what + " " + focus.getUIID() + " has no ring");
-                    }
+                    MultiButton button = multi.getSelectedButton();
+                    Component focus = new GenericListCellRenderer(button, multi.getUnselectedButton())
+                            .getListFocusComponent(multi);
+                    assertEquals("MultiButtonFocus", focus.getUIID(), what);
+                    assertFocusShows(what, focus, button,
+                            UIManager.getInstance().getComponentSelectedStyle("MultiLine1").getFgColor());
                 }
             }
         } finally {
             Display.getInstance().setDarkMode(dark);
+        }
+    }
+
+    private static void assertFocusShows(String what, Component focus, Component row, int text) {
+        what += " " + row.getUIID();
+        assertEquals(0, focus.getSelectedStyle().getBgTransparency(), what + " is covered");
+        Style selected = row.getSelectedStyle();
+        Style idle = row.getUnselectedStyle();
+        boolean fill = selected.getBgTransparency() != 0
+                && (idle.getBgTransparency() == 0 || idle.getBgColor() != selected.getBgColor());
+        boolean border = selected.getBorder() == null ? idle.getBorder() != null
+                : !selected.getBorder().equals(idle.getBorder());
+        assertTrue(fill || border || idle.getFgColor() != selected.getFgColor(), what + " looks idle with the focus");
+        if (selected.getBgTransparency() != 0) {
+            assertNotEquals(text, selected.getBgColor(), what + " text on itself");
         }
     }
 

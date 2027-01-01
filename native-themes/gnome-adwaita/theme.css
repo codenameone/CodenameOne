@@ -623,7 +623,7 @@ ListRenderer.hover {
 
 /* The focus ring the list renderer draws; declared so injectListFocusStyle leaves it alone
    rather than falling back to an opaque white bar. */
-ListRendererFocus, MultiButtonFocus {
+ListRendererFocus {
     background-color: transparent;
     border: 0.53mm solid var(--accent-color, #3584e4);
     border-radius: 1.59mm;
@@ -921,7 +921,7 @@ RightSideCommand.hover { color: var(--text-color, #2e3436); background-color: #d
     ListRenderer { color: #ffffff; background-color: transparent; }
     ListRenderer.selected { color: var(--accent-fg-color-dark, #ffffff); background-color: var(--accent-color-dark, #3584e4); }
     ListRenderer.hover { color: #ffffff; background-color: #383838; }
-    ListRendererFocus, MultiButtonFocus { border: 0.53mm solid #3584e4; border-radius: 1.59mm; }
+    ListRendererFocus { border: 0.53mm solid #3584e4; border-radius: 1.59mm; }
 
     /* cn1-derive is flattened against the LIGHT parent at compile time, so a UIID
        that derives in the light block gets a concrete COPY of the light colours and
