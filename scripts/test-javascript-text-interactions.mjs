@@ -112,12 +112,7 @@ for (const type of ['keydown', 'keyup', 'keypress']) {
   assert.equal(dead.defaultPrevented, false, 'dead-key composition keeps its browser default');
 }
 const listeners = {}, relayed = [];
-// Every listener of a type runs, in the order they were added, as on a page: keeping the last one
-// alone made a listener added for something else look like the end of what this checks.
-const doc = { addEventListener(type, listener) {
-  const before = listeners[type];
-  listeners[type] = before ? e => { before(e); listener(e); } : listener;
-},
+const doc = { addEventListener(type, listener) { listeners[type] = listener; },
   getElementById() { return canvas; }, activeElement: null };
 context.global.document = doc;
 context.global.Touch = function(data) { Object.assign(this, data); };

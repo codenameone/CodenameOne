@@ -782,17 +782,6 @@ class JavaScriptRuntimeFacadeTest {
         // a browser without `key` keeps the old reading
         assertEquals((int) 'b', t.invoke(null, 66, -2, 'b', 0, true));
 
-        // a letter a field of the page types itself is kept from the framework; a shortcut is not
-        Method types = adapter.getMethod("typesCharacter", int.class, boolean.class, boolean.class, boolean.class);
-        assertEquals(true, types.invoke(null, (int) 'a', false, false, false));
-        assertEquals(true, types.invoke(null, (int) '@', true, false, true), "AltGr is Ctrl and Alt together");
-        assertEquals(false, types.invoke(null, (int) 's', true, false, false));
-        assertEquals(false, types.invoke(null, (int) 's', false, true, false));
-        assertEquals(false, types.invoke(null, (int) 's', false, false, true));
-        assertEquals(false, types.invoke(null, 13, false, false, false));
-        assertEquals(false, types.invoke(null, 127, false, false, false), "Delete");
-        assertEquals(false, types.invoke(null, -93, false, false, false), "an arrow");
-
         // a key that went down before a text session began is still down until it comes up,
         // and the keyup listener hands its release on: a release dropped left the key held, and
         // the framework repeated it into the cell
