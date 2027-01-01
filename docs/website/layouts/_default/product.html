@@ -15,16 +15,18 @@
       <p class="cn1-product-hero__sub">{{ $p.sub | $page.RenderString }}</p>
       <div class="cn1-action-row">{{ range $p.ctas }}{{ partial "cn1-cta.html" . }}{{ end }}</div>
     </div>
-    {{ partial "product/visual.html" (dict "v" $p.visual "page" $page "eager" true) }}
+    {{ with $p.visual }}{{ partial "product/visual.html" (dict "v" . "page" $page "eager" true) }}{{ end }}
   </section>
+  {{- with $p.tldr }}
   <section class="cn1-product-tldr" aria-label="TL;DR">
     <h2>TL;DR</h2>
     <ul>
-      {{- range $p.tldr }}
+      {{- range . }}
       <li><strong>{{ .big }}</strong><span>{{ .text | $page.RenderString }}</span></li>
       {{- end }}
     </ul>
   </section>
+  {{- end }}
   {{- range $i, $s := $p.sections }}
   <section class="cn1-v2-section cn1-product-section"{{ with $s.id }} id="{{ . }}"{{ end }}>
     {{ partial (printf "product/%s.html" $s.kind) (dict "s" $s "page" $page) }}

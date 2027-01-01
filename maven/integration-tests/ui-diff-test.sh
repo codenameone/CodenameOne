@@ -149,7 +149,7 @@ echo "=== an application that waits for the user is captured up to there, and a 
 WAITS=target/waits
 mkdir -p $WAITS/classes
 javac -nowarn -cp "$(cat target/cn1-ui-diff/current.classpath)" -d $WAITS/classes \
-  "$FIXTURE/waits/java/com/example/WaitingApp.java"
+  "$FIXTURE"/waits/java/com/example/*.java
 SCREEN=""
 if [ "$(uname)" = "Linux" ] && [ -z "$DISPLAY" ]; then
   SCREEN="xvfb-run -a"
@@ -159,4 +159,15 @@ $SCREEN java target/cn1-ui-diff/tools/UiShots.java com.example.WaitingApp \
   --tools target/cn1-ui-diff/tools --flows "$FIXTURE/waits/flows" --out $WAITS/out \
   --sizes phone=390x844@6:ios --modes light --stable --no-lint
 python3 "$FIXTURE/check.py" waits $WAITS/out/phone-light
+
+echo "=== a tour keeps out of the flow's pictures, and what it captured before it broke off is listed"
+if $SCREEN java target/cn1-ui-diff/tools/UiShots.java com.example.WaitingApp \
+  --cp "$WAITS/classes:$(cat target/cn1-ui-diff/current.classpath)" --classes $WAITS/classes \
+  --tools target/cn1-ui-diff/tools --flows "$FIXTURE/waits/flows" --tour com.example.WaitingTour \
+  --out $WAITS/toured --sizes phone=390x844@6:ios --modes light --stable --no-lint; then
+  echo "FAIL: the tour broke off and the run passed" >&2
+  exit 1
+fi
+python3 "$FIXTURE/check.py" waits $WAITS/toured/phone-light
+python3 "$FIXTURE/check.py" toured $WAITS/toured
 echo "UI diff test passed"

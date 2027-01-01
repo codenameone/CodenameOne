@@ -25,7 +25,9 @@ build of the same project is unaffected.
 
 Alongside them a desktop build also gets, without asking for anything:
 
-* Keyboard conventions. Tab and Shift-Tab move focus through the form, Enter fires the
+* Keyboard conventions. Tab and Shift-Tab move focus through the form. The focused component
+  is painted with its selected style, so give each UIID that can take focus a `.selected`
+  rule in your CSS: see <<focus-and-selected-style>>. Enter fires the
   default command, and Escape fires the back command - or closes a dialog or window that has
   no back command, the same thing the platform's own close control does. On a phone none of
   these keys exist, so every one of them is gated on `CN.isDesktop()`.
@@ -439,3 +441,106 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/D
 
 NOTE: Java has no system wide shortcut API. On the Java SE desktop build a shortcut fires while
 any window of the app has the focus, and `isGlobal()` answers false.
+
+[[desktop-form-shortcuts]]
+==== Shortcuts of a form or dialog
+
+A command in the menu bar answers its accelerator by itself. A Settings dialog or an inspector
+has no menu bar, so bind its commands to the keyboard with `Form.addKeyboardShortcut`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopDocumentSnippets.java[tag=desktop-form-shortcut,indent=0]
+----
+
+`setDesktopShortcut('W')` means Cmd+W on a Mac and Ctrl+W elsewhere. The binding works while the
+form is showing, and does nothing on a device that has no such keys.
+
+[[desktop-documents]]
+=== Applications that open documents
+
+An editor has duties that a mobile app doesn't: it asks before it quits with unsaved work, it
+names the open file in its window, and it opens yesterday's files again.
+
+==== Asking before the application quits
+
+A person can quit with the window's close button, Cmd+Q, the Dock, or your own Quit command. An
+exit request listener hears about each of these, and consuming the event keeps the application
+running:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopDocumentSnippets.java[tag=desktop-exit-request,indent=0]
+----
+
+image::img/desktop-exit-request.svg[Every way to quit asks the exit request listeners first,scaledwidth=95%]
+
+Your own Quit command goes through the same question with `requestExit()`:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopDocumentSnippets.java[tag=desktop-exit-command,indent=0]
+----
+
+`exitApplication()` on its own asks nobody: it's the decision, not the question. The Java SE
+desktop build and the native macOS build ask the listeners when a person quits. On other
+platforms the listeners hear only the requests your code makes.
+
+[[desktop-file-grants]]
+==== Recent files in the Mac App Store sandbox
+
+A sandboxed Mac app may read a file outside its own folders because a person picked it, and that
+permission ends when the app quits. `FileAccessGrants` keeps it:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopDocumentSnippets.java[tag=desktop-file-grants,indent=0]
+----
+
+Call `retain` in the dialog's callback, while the permission still stands. `restore()` returns the
+paths it could reopen, and follows a file that was moved or renamed. `release` forgets a file. The
+same calls work on every other platform, where they only remember the paths, and `isRequired()`
+tells you whether a grant is what keeps the file readable.
+
+`Form.setDocumentFile` names the file the form shows. On a Mac the title then carries the file's
+icon, and a Cmd+click on it lists the folders the file is in. Use it with
+`setDocumentModified`, which marks unsaved changes.
+
+==== Smaller helpers
+
+[cols="1,2"]
+|===
+|API |What it does
+
+|`Display.getFileIcon(path, size)`
+|The icon Finder shows for a file or folder. Other platforms return `null`, so draw your own.
+
+|`Display.setDefaultHandler(types)`
+|Asks macOS to open these document types with your app. The person may have to confirm. Declare
+the types in the app's metadata first, or macOS refuses.
+
+|`Display.showCharacterPalette()`
+|Opens the platform's emoji and symbols panel. Check `isCharacterPaletteSupported()` first.
+
+|`Toolbar.isWindowTitleBar()`
+|True when the toolbar is the window's title bar, so the file's name belongs in it and not in a
+second bar below.
+
+|`CN.refreshTheme()`
+|Restyles every form on screen after the theme changed, including the forms under a dialog.
+|===
+
+[[desktop-installed-fonts]]
+==== Fonts installed on the computer
+
+`Font.createInstalledFont` finds a font by its family or PostScript name. It never substitutes
+another font. It returns `null` when the computer doesn't have the one you asked for, so you choose
+the replacement:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/DesktopDocumentSnippets.java[tag=desktop-installed-font,indent=0]
+----
+
+macOS and iOS can download some fonts in the background. The call still returns `null` at once, and
+`Font.getInstalledFontGeneration()` changes when it's worth asking again.

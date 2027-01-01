@@ -526,6 +526,7 @@
         <Method name="mainEDTLoop" />
         <Bug pattern="RV_RETURN_VALUE_IGNORED_NO_SIDE_EFFECT" />
     </Match>
+
     <!--
     ScriptException carries the thrown script value, which need not be
     serializable; an exception crossing a serialization boundary drops it.
@@ -605,5 +606,13 @@
     <Match>
         <Bug pattern="UWF_UNWRITTEN_PUBLIC_OR_PROTECTED_FIELD" />
         <Package name="com.codename1.gpu.scene" />
+    </Match>
+    <!-- FileAccessGrants.restore null-checks resolveFileAccessGrant's answer: the base
+         implementation never returns null, but a port does for a bookmark whose file is gone
+         (IOSImplementation on a sandboxed Mac), which SpotBugs cannot see from core. -->
+    <Match>
+        <Bug pattern="RCN_REDUNDANT_NULLCHECK_OF_NONNULL_VALUE" />
+        <Class name="com.codename1.io.FileAccessGrants" />
+        <Method name="restore" />
     </Match>
 </FindBugsFilter>

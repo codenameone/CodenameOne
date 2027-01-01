@@ -66,10 +66,13 @@ import java.lang.reflect.Proxy;
 /// `android.xapplication_attr=android:enableOnBackInvokedCallback="false"`,
 /// which is a temporary escape hatch rather than a supported end state.
 ///
-/// The IME keeps its own back handling and is unaffected: when the soft
-/// keyboard is up the back key still arrives as `View.onKeyPreIme()`, which is
-/// what [InPlaceEditView] uses to close an in-place editor, and the callback
-/// registered here is not invoked for that press.
+/// The IME keeps its own back handling: when the soft keyboard is up the back
+/// key still arrives as `View.onKeyPreIme()`, which is what [InPlaceEditView]
+/// uses to close an in-place editor. The callback registered here is invoked
+/// for that press as well -- measured on an Android 16 emulator, where one back
+/// over an edited field closed the keyboard and then ran the form's back
+/// command -- so the editor claims the press with [#keyEventBackStarted()]
+/// exactly as the canvas does.
 final class PredictiveBackBridge {
     private static final String TAG = "CodenameOne";
 

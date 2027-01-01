@@ -5575,6 +5575,38 @@ class WindowTest extends UITestBase {
         }
     }
     @FormTest
+    void askingForTheSizeAWindowAlreadyHasDoesNotPinItsChrome() {
+        // No size-changed callback answers a request that changes nothing, and only that
+        // callback ended the request: the window then reused the chrome it had measured
+        // then for every later request, so a change of chrome (decoration, a monitor with
+        // another density) made each later window too large by the difference.
+        TestWindowManager wm = implementation.setMultiWindowSupported(true);
+        wm.setChromeInsets(20, 50);
+        Window w = new Window("same size", new BorderLayout());
+        w.setDecorated(true);
+        w.show();
+        DisplayTest.flushEdt();
+        w.setWindowContentSize(400, 300);
+        DisplayTest.flushEdt();
+        // the platform answers the resize (the fake manager never calls back itself)
+        w.sizeChangedInternal(400, 300);
+        DisplayTest.flushEdt();
+        // the same size again: nothing changes, so nothing answers
+        w.setWindowContentSize(400, 300);
+        DisplayTest.flushEdt();
+
+        wm.setChromeInsets(10, 30);
+        w.setWindowContentSize(500, 400);
+        DisplayTest.flushEdt();
+        TestWindowManager.FakeWindow peer = wm.getLastWindow();
+        assertEquals(500, wm.getWidth(peer), "the chrome is measured again, not reused");
+        assertEquals(400, wm.getHeight(peer));
+
+        w.dispose();
+        DisplayTest.flushEdt();
+    }
+
+    @FormTest
     void aContentSizeAskedForBeforeShowingIsStillAContentSize() {
         // Before there is a peer there is no chrome to measure, and the request used to
         // be applied as an ordinary frame size -- so the drawable came out short by the

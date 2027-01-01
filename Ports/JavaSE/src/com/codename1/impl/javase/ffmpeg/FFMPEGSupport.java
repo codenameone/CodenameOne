@@ -22,6 +22,8 @@
  */
 package com.codename1.impl.javase.ffmpeg;
 
+import com.codename1.impl.javase.JavaSEPort;
+
 import com.codename1.io.JSONParser;
 
 import java.io.ByteArrayOutputStream;
@@ -62,6 +64,11 @@ final class FFMPEGSupport {
 
     /// Converts a file: URI or plain path into an absolute filesystem path.
     static String normalizeSource(String source) {
+        // the simulator's virtual app home: URI.create reads "home" as a host, so the
+        // writer wrote to //home/... and the reader found nothing
+        if (source != null && source.startsWith("file://home") && JavaSEPort.instance != null) {
+            return JavaSEPort.instance.nativeFilePath(source);
+        }
         if (source != null && source.startsWith("file:")) {
             try {
                 return new File(URI.create(source)).getAbsolutePath();

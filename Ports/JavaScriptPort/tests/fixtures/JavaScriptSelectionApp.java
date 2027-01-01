@@ -50,6 +50,7 @@ public class JavaScriptSelectionApp extends Lifecycle {
             throw new IllegalStateException("Default font metrics failed");
         }
         if (query.indexOf("review=paintlock") >= 0) Display.getInstance().setProperty("paintLockEnabled", "true");
+        if (query.indexOf("multikey=true") >= 0) Display.getInstance().setMultiKeyMode(true);
         super.init(context);
     }
 
@@ -264,6 +265,15 @@ public class JavaScriptSelectionApp extends Lifecycle {
                 });
             });
             form.addAll(new Button("Initial focus"), first, upper, lines, report, soon, linesDone, status);
+        } else if (query.indexOf("review=quicktaps") >= 0) {
+            // With a web view on the page a touch waits for the browser to say what is under it.
+            BrowserComponent web = new BrowserComponent();
+            web.setPreferredH(200);
+            web.setPage("<p>A page</p>", null);
+            Button count = new Button("Count a tap");
+            final int[] taps = new int[1];
+            count.addActionListener(e -> status.setText("Taps " + ++taps[0]));
+            form.addAll(new Button("Initial focus"), count, web, status);
         } else if (query.indexOf("review=multitouch") >= 0) {
             Label label = new Label("Pinch promoted label");
             TextArea area = new TextArea("Pinch native editor", 2, 24);

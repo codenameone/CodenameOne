@@ -598,6 +598,9 @@ final class ReachabilityCull {
         if (BytecodeMethod.isOnDeviceDebug() && "java_lang_Object".equals(c.getClsName()) && !m.isStatic()) {
             return true;
         }
+        if (InterpHostScope.isBoundRoot(c, m)) {
+            return true;
+        }
         return rootIndex.contains(symbolOf(m));
     }
 
@@ -827,6 +830,25 @@ final class ReachabilityCull {
             for (ByteCodeClass c : classes) {
                 if (!c.isEliminated() && natives.contains(c.getClsName())) {
                     allocate(c.getClsName());
+                }
+            }
+            // The interpreter creates an object through its constructor's thunk, which no NEW in
+            // the call graph shows; what the constructor calls on it has to stay.
+            if (InterpHostScope.isScoped()) {
+                for (ByteCodeClass c : classes) {
+                    if (c.isEliminated()) {
+                        continue;
+                    }
+                    if (InterpHostScope.classInScope(c)) {
+                        // its statics are read and written with no code here that says so
+                        touch(c);
+                    }
+                    for (BytecodeMethod m : c.getMethods()) {
+                        if (m.isConstructor() && !m.isEliminated() && InterpHostScope.isBoundRoot(c, m)) {
+                            allocate(c.getClsName());
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -1166,6 +1188,9 @@ final class ReachabilityCull {
             return true;
         }
         if (BytecodeMethod.isOnDeviceDebug() && "java_lang_Object".equals(c.getClsName()) && !m.isStatic()) {
+            return true;
+        }
+        if (InterpHostScope.isBoundRoot(c, m)) {
             return true;
         }
         return m.isMethodUsedByNative(nativeSources, c);

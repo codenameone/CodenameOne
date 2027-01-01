@@ -198,13 +198,24 @@ final class JavaSEAccessibility {
                 setAccessibleParent(canvas);
             }
 
-            public String getAccessibleName() { return node() == null ? null : node().getLabel(); }
+            // Swing publishes a value only for a range, so any other value -- what a named field
+            // holds, the choice of a picker -- is read with the name, "Name, Logo".
+            public String getAccessibleName() {
+                AccessibilityNodeSnapshot n = node();
+                if (n == null) return null;
+                String value = n.getValue();
+                if (value == null || value.length() == 0 || n.getRange() != null) return n.getLabel();
+                return n.getLabel() == null || n.getLabel().length() == 0 ? value : n.getLabel() + ", " + value;
+            }
             public void setAccessibleName(String name) { }
             public String getAccessibleDescription() {
                 AccessibilityNodeSnapshot n = node();
                 if (n == null) return null;
                 String value = n.getDescription();
-                if (n.getHint() != null) value = value == null ? n.getHint() : value + ". " + n.getHint();
+                // an empty field's hint is its name, which is read already
+                if (n.getHint() != null && !n.getHint().equals(n.getLabel())) {
+                    value = value == null ? n.getHint() : value + ". " + n.getHint();
+                }
                 if (n.getValidationError() != null) value = value == null ? n.getValidationError() : value + ". " + n.getValidationError();
                 return value;
             }

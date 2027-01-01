@@ -243,6 +243,17 @@ public class IOSNative {
     // toolbar drags it. Passing false restores the standard titled window. A no-op on iOS/iPadOS.
     native void setMacWindowUndecorated(boolean undecorated);
 
+    // Native macOS 12+ only: whether this app can ask LaunchServices to become a type's default
+    // handler (NSWorkspace setDefaultApplicationAtURL:toOpenContentType:). NO on iOS and Catalyst.
+    native boolean isDefaultHandlerSupported();
+
+    // Native macOS 12+ only: whether this app's bundle is the default for the UTI.
+    native boolean isDefaultHandlerFor(String uti);
+
+    // Native macOS 12+ only: asks the system to make this app the default for the UTI. The
+    // system may show its own confirmation; the result arrives later. Answers whether asked.
+    native boolean setDefaultHandlerFor(String uti);
+
     
     native void setImageName(long nativeImage, String name);
     
@@ -727,6 +738,12 @@ public class IOSNative {
     native void openFileChooserWithId(String accept, int requestId);
     native void showOpenFileDialog(String utTypes, String extensions, boolean multiSelect, boolean directories, String initialDirectory, boolean showExtensions, int requestId);
     native void showSaveFileDialog(String path, boolean asCopy, String initialDirectory, int requestId);
+    // Security-scoped bookmarks (FileAccessGrants). isAppSandboxed answers for the Mac
+    // sandbox only; create returns base64 bookmark data or null; resolve starts access and
+    // returns "0<path>", or "1<path>\n<fresh base64>" when the bookmark was stale, or null.
+    native boolean isAppSandboxed();
+    native String createSecurityScopedBookmark(String path);
+    native String resolveSecurityScopedBookmark(String bookmark);
     native void showMacFileDialog(boolean save, String title, String message, String prompt, String initialDirectory, String suggestedName, String filters, int selectedFilter, String options, boolean multiSelect, boolean directories, boolean showsTagField, boolean canCreateDirectories, boolean showsHiddenFiles, boolean canSelectHiddenExtension, boolean treatsPackagesAsDirectories, int requestId);
 
     // Low-level camera API (com.codename1.camera). Backed by CN1Camera.m
@@ -1123,6 +1140,9 @@ public class IOSNative {
     /// lookup -- 33 files and 5.7MB in an application shipping a font family,
     /// measured at 25ms on the start-up path.
     native void registerBundledFont(String fileName);
+    /// Asks Core Text, in the background, to activate an Apple downloadable font by name
+    /// or family. Only for a name the application asked for; each name at most once.
+    native void requestDownloadableFont(String name);
     native String registerFontData(byte[] data);
     native long deriveTruetypeFont(long uiFont, boolean bold, boolean italic, float size);
 
@@ -2212,6 +2232,9 @@ public class IOSNative {
     native void scalePoints(int pointSize, float sX, float sY, float sZ, float[] in, int srcPos, float[] out, int destPos, int numPoints);
 
     native void updateNativeEditorText(String text);
+
+    /// Selects the whole text of the native editor, as Select All does.
+    native void selectAllNativeEditorText();
 
     native void fireUIBackgroundFetchResultNoData();
 

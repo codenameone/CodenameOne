@@ -138,6 +138,20 @@ static void SignalHandler(int sig)
         }
         return;
     }
+    // A thread the VM never attached -- a collector's mark worker, a native library's
+    // own thread -- has no Java stack to throw on. throwException registered it as a
+    // new Java thread, found no handler and returned, and the faulting instruction ran
+    // again: a mark worker that faulted logged "We had a signal 11" more than a million
+    // times while every Java thread stayed stopped for a collection that never ended,
+    // and the app froze instead of crashing. Restore the default action so the retried
+    // instruction ends the process with a crash report that names the fault.
+    if (cn1ThreadLocalDataIfAttached() == 0) {
+        if (sig != SIGPIPE) {
+            NSLog(@"Native fault on a thread with no Java stack: signal %d", sig);
+            signal(sig, SIG_DFL);
+        }
+        return;
+    }
     // A fault can come from inside a loop the translator parked (CN1_LOOP_PARK): a
     // null array there faults rather than checking. Resume before building the
     // exception -- its constructor runs the class initializer, then allocates, and

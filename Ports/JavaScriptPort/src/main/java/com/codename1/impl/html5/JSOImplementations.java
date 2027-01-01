@@ -759,6 +759,8 @@ public class JSOImplementations {
     
     public interface TextElement extends HTMLInputElement {
         public void setSelectionRange(int start, int end);
+
+        public void setRangeText(String replacement, int start, int end, String selectionMode);
     }
     
     

@@ -1821,7 +1821,7 @@ public class TextField extends TextArea {
     public void paint(Graphics g) {
 
         //the native input will show the string.
-        if (useNativeTextInput && Display.impl.isNativeEditorVisible(this, g)) {
+        if (useNativeTextInput && nativeEditorCovers(g)) {
             if (!Display.impl.nativeEditorPaintsHint()) {
                 paintHint(g);
             }

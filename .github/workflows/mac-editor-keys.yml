@@ -1,0 +1,36 @@
+name: Mac editor keys
+
+# The keys a native Mac editor handles before Java sees them: arrows, Backspace,
+# Command-A, typing after them. The test compiles the port's own methods out of
+# its sources and presses the keys, with no window, in seconds. It existed
+# before as a script to run by hand, stopped compiling unnoticed, and Docs
+# shipped with arrows that did nothing at a paragraph's end.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/mac-editor-keys.yml'
+      - 'scripts/macos/editor-command-tests/**'
+      - 'Ports/MacPort/nativeSources/METALView.m'
+      - 'Ports/MacPort/nativeSources/CN1AppKitTextInput.m'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  keys:
+    if: ${{ github.event.pull_request.draft != true }}
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+      - name: Press the keys
+        run: python3 scripts/macos/editor-command-tests/check.py

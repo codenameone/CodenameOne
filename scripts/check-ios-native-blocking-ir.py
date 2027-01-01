@@ -336,6 +336,7 @@ _FILE_WRITE = "writes a file synchronously, like write(2)"
 _FS = "NSFileManager: a file-system operation, synchronous on the calling thread"
 _AUDIO = "a synchronous round trip to the audio server (mediaserverd), documented as slow"
 _EVENTKIT = "EventKit store: a database behind IPC to the calendar daemon, like ABAddressBookSave"
+_BOOKMARK = "NSURL: reads the file system, and may mount the volume a bookmark names"
 SDK_BLOCKING_SELECTORS = {
     "startRunning": "AVCaptureSession: Apple documents it as blocking until the session runs",
     "stopRunning": "AVCaptureSession: blocks until the session has stopped",
@@ -361,6 +362,9 @@ SDK_BLOCKING_SELECTORS = {
     "readDataUpToLength:error:": _FILE_READ, "readDataToEndOfFileAndReturnError:": _FILE_READ,
     "writeData:": _FILE_WRITE, "writeData:error:": _FILE_WRITE,
     "synchronizeFile": "NSFileHandle: fsync(2)", "synchronizeAndReturnError:": "NSFileHandle: fsync(2)",
+    "bookmarkDataWithOptions:includingResourceValuesForKeys:relativeToURL:error:": _BOOKMARK,
+    "URLByResolvingBookmarkData:options:relativeToURL:bookmarkDataIsStale:error:": _BOOKMARK,
+    "startAccessingSecurityScopedResource": "NSURL: asks the sandbox daemon for access, a synchronous round trip",
     "saveEvent:span:commit:error:": _EVENTKIT, "saveEvent:span:error:": _EVENTKIT,
     "removeEvent:span:commit:error:": _EVENTKIT, "removeEvent:span:error:": _EVENTKIT,
     "saveReminder:commit:error:": _EVENTKIT, "removeReminder:commit:error:": _EVENTKIT,
@@ -386,6 +390,8 @@ SDK_NONBLOCKING_SELECTORS = {
     "getFileSystemRepresentation:maxLength:":
         "NSString: writes the path's bytes, decomposed as the file system wants them, into the "
         "caller's buffer; text conversion in memory, which never looks at the file",
+    "characterIsMember:": "NSCharacterSet: a test of a set in memory",
+    "setLength:": "NSMutableData: resizes a buffer in memory",
 }
 # The unclassified SDK selectors sent while active when the ratchet was set, one per
 # line. Never add to it: classify a new selector in SDK_BLOCKING_SELECTORS or

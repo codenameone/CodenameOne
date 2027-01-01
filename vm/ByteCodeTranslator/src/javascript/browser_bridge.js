@@ -2007,6 +2007,17 @@
         && evt.target.getAttribute('data-cn1-self-copy') === '1') {
       out.cn1SelfCopy = true;
     }
+    // Whether a key went to an element that types it itself. The worker cannot ask: the target
+    // it gets is a reference, and a session's hidden input it created is not always the same
+    // reference, so it typed a key the input had already taken a second time.
+    if ('key' in evt && evt.target) {
+      var keyTarget = evt.target;
+      out.cn1TakesText = keyTarget.tagName === 'TEXTAREA' || keyTarget.tagName === 'INPUT'
+          || keyTarget.tagName === 'SELECT' || keyTarget.isContentEditable === true;
+      // Text for the editor of a field, which has it by now.
+      out.cn1TypedInField = isFieldEditor(keyTarget) && !isCommandKey(evt)
+          && (String(evt.key).length === 1 || evt.key === 'Backspace' || evt.key === 'Delete');
+    }
     if (evt.currentTarget && typeof storeHostRef === 'function') {
       out.currentTarget = storeHostRef(evt.currentTarget);
     }
@@ -2151,11 +2162,40 @@
     }
     doc.addEventListener('touchend', finishTouch, { passive: false, capture: true });
     doc.addEventListener('touchcancel', finishTouch, { passive: false, capture: true });
+    // Set by an Escape keydown, consumed by the next key: see the Tab handling below. A
+    // click or a focus change in between disarms it, so only an Escape immediately followed
+    // by Tab leaves -- the convention code editors in the browser (CodeMirror) use for the
+    // same trap. An Escape the app takes (closing a menu) and a Tab right after it does
+    // leave; that is the price of an exit that needs no knowledge of the app's focus order.
+    // Where that order is known, browserTakesTab takes the same Tab to the edge of the app.
+    tabReleased = false;
+    var disarmTab = function() { tabReleased = false; };
+    doc.addEventListener('pointerdown', disarmTab, true);
+    doc.addEventListener('focusin', disarmTab, true);
+    if (global.addEventListener) global.addEventListener('blur', disarmTab);
     doc.addEventListener('keydown', function(event) {
       var el = nativeSelectionElement(event.target);
-      if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && event.key === 'Tab') {
+      if (el && /^(INPUT|TEXTAREA)$/.test(el.tagName) && event.key === 'Tab' && !event.__cn1BrowserTab) {
         // The worker chooses the next CN1 component; suppress the browser's
         // unrelated tab order before the asynchronous callback reaches it.
+        event.preventDefault();
+      }
+      var at = event.target;
+      // Escape and then Tab leaves the app: the browser's own Tab order takes over from
+      // there, out of the canvas and into the rest of the page. Without it, a keyboard user
+      // whose focus sits on the canvas could never Tab out (a WCAG 2.1.2 keyboard trap),
+      // because the line below hands every such Tab to the app, and this thread cannot
+      // know synchronously whether the app's focus order has anywhere left to go -- the
+      // worker answers that asynchronously, after the browser would have moved focus.
+      var leaving = event.key === 'Tab' && tabReleased;
+      // A modifier's own keydown (the Shift of Shift+Tab) keeps the release armed.
+      if (!/^(Shift|Control|Alt|Meta)$/.test(event.key)) tabReleased = event.key === 'Escape';
+      if (event.key === 'Tab' && !leaving && !event.__cn1BrowserTab && (!at || at === doc.body || at === doc.documentElement
+          || at.tagName === 'CANVAS')) {
+        // Nothing on the page has the focus, so the app's focused component does: Tab is
+        // its to take (a grid moves to the next cell) or the app's order to follow. The
+        // browser moved into the accessibility tree instead -- its first button -- and the
+        // app's focus went with it.
         event.preventDefault();
       }
       if (el && el.getAttribute('data-cn1-single-line') === 'true' && event.key === 'Enter'
@@ -2612,6 +2652,78 @@
     }, true);
   }
 
+  // Whether the framework decides where a Tab on this element leads: on the canvas, on nothing
+  // in particular and in the semantic tree, unless this is a device without desktop focus.
+  function frameworkOwnsTab(el) {
+    var doc = global.document;
+    var tree = doc.getElementById('cn1-accessibility-tree');
+    return !!(tree && el && tree.getAttribute('data-cn1-tab-order')
+        && (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas' || tree.contains(el)));
+  }
+
+  // Whether the last key was Escape, after which Tab leaves the app from wherever it is.
+  var tabReleased = false;
+
+  // The component from which Tab went on to the buttons for further actions.
+  var beforeActions = null;
+
+  // Whether the browser takes this Tab: at the ends of the framework's order, which it leaves
+  // for what is around the app, and among the buttons for further actions, which are no components
+  // and come after all of them.
+  function browserTakesTab(event) {
+    var doc = global.document, el = event.target, back = event.shiftKey;
+    var tree = doc.getElementById('cn1-accessibility-tree');
+    var order = tree && tree.getAttribute('data-cn1-tab-order');
+    if (!order || !frameworkOwnsTab(el) && !isFieldEditor(el) && !nativeSelectionElement(el)) return false;
+    var buttons = tree.querySelectorAll('#cn1-accessibility-actions button');
+    var at = Array.prototype.indexOf.call(buttons, el);
+    if (tabReleased && frameworkOwnsTab(el)) {
+      // It goes on below to the edge of the app.
+    } else if (at < 0) {
+      if (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas') {
+        var only = order === 'only' && tree.querySelector('[tabindex="0"]');
+        if (only) {
+          event.preventDefault();
+          only.focus({ preventScroll: true });
+        }
+        return order === 'only';
+      }
+      if (order !== 'only' && order !== (back ? 'first' : 'last')) return false;
+      if (!back && buttons.length) {
+        event.preventDefault();
+        beforeActions = tree.contains(el) ? el : null;
+        buttons[0].focus({ preventScroll: true });
+        return true;
+      }
+    } else if (back && at === 0 && beforeActions && tree.contains(beforeActions)) {
+      // The framework has its focus there still, and the elements need not lie in its order.
+      event.preventDefault();
+      beforeActions.focus({ preventScroll: true });
+      return true;
+    } else if (back || at < buttons.length - 1) {
+      return true;
+    }
+    beforeActions = null;
+    // The browser goes on from where the focus is, so that has to be the edge of the app.
+    var exit = doc.getElementById('cn1-tab-exit');
+    if (!exit) {
+      exit = doc.createElement('span');
+      exit.id = 'cn1-tab-exit';
+      exit.tabIndex = -1;
+      exit.setAttribute('aria-hidden', 'true');
+      exit.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;outline:none';
+    }
+    tree.parentNode.insertBefore(exit, back ? tree : doc.getElementById('codenameone-canvas'));
+    exit.focus({ preventScroll: true });
+    if (!back && isFieldEditor(el)) {
+      // The editor may lie after the canvas and is hidden only once the worker has heard of this.
+      // The browser must not take it for the next element. The arrows over a phone's keyboard need it.
+      el.tabIndex = -1;
+      global.setTimeout(function() { el.tabIndex = 0; }, 0);
+    }
+    return true;
+  }
+
   function installFieldSwitch() {
     var doc = global.document;
     if (!doc || !global.addEventListener || doc.__cn1FieldSwitch) return;
@@ -2636,11 +2748,19 @@
       } else if (event.type === 'keydown' && event.key === 'Tab' && !event.isComposing
           && !event.ctrlKey && !event.altKey && !event.metaKey) {
         var el = event.target;
-        if (isFieldEditor(el) || /^(INPUT|TEXTAREA)$/.test(el && el.tagName) && nativeSelectionElement(el)) {
+        if (browserTakesTab(event)) {
+          event.__cn1BrowserTab = true;
+          // The worker does not hear of this Tab, but the text of the field is finished.
+          if (isFieldEditor(el)) el.dispatchEvent(new global.Event('cn1-leave'));
+        } else if (isFieldEditor(el) || /^(INPUT|TEXTAREA)$/.test(el && el.tagName) && nativeSelectionElement(el)) {
           // The worker chooses the next field, not the browser.
           event.preventDefault();
           event.__cn1FieldTab = isFieldEditor(el);
           beginFieldSwitch(el);
+        } else if (frameworkOwnsTab(el)) {
+          // The worker moves the focus on by one. The browser would move it by another, and
+          // every second component would be skipped.
+          event.preventDefault();
         }
       }
     }
@@ -2735,6 +2855,9 @@
     return editable && (key.length === 1 || (!key && (code === 0 || code >= 48 && code <= 90)));
   }
 
+  // The semantic element that takes the focus because the worker says so, while it does.
+  var mirroredFocus = null;
+
   function makeWorkerCallback(callbackId) {
     if (workerCallbackProxies[callbackId]) {
       return workerCallbackProxies[callbackId];
@@ -2747,6 +2870,8 @@
       // The editor moves on to the next field. The key listeners of the window would have the
       // form move the focus as well, and skip a field.
       if (event && event.__cn1FieldTab && event.currentTarget !== event.target) return;
+      if (event && event.__cn1BrowserTab) return;
+      if (event && event.type === 'focus' && mirroredFocus && event.target === mirroredFocus) return;
       var nativeText = nativeSelectionElement(event && event.target);
       if (!nativeText && event && event.type === 'copy' && global.getSelection) {
         var selection = global.getSelection();
@@ -2763,9 +2888,13 @@
       if (nativeText && event.type === 'scroll'
           && nativeText.scrollTop === nativeText.__cn1AppliedScrollTop) return;
       if (nativeText && event.type === 'scroll') nativeText.__cn1AppliedScrollTop = nativeText.scrollTop;
+      // The worker's answer arrives after the browser has opened its menu, so the canvas
+      // says ahead of time: text selection has a Copy menu, and data-cn1-app-menu marks the
+      // pointer over a component with a menu of its own (kept current on hover).
       if (event && event.type === 'contextmenu' && event.target
           && event.target.id === 'codenameone-canvas'
-          && event.target.getAttribute('data-cn1-text-selection') === 'true') {
+          && (event.target.getAttribute('data-cn1-text-selection') === 'true'
+              || event.target.getAttribute('data-cn1-app-menu') === 'true')) {
         event.preventDefault();
       }
       var target = global.__parparWorker;
@@ -3264,7 +3393,15 @@
         && receiver && typeof receiver.focus === 'function') {
       // The field the user has just left must not get the keyboard back.
       if (fieldSwitch && isFieldEditor(receiver)) return null;
-      receiver.focus({ preventScroll: true });
+      // The worker knows where it put the focus. Hearing of it later, after another Tab, it
+      // would take the focus back there.
+      mirroredFocus = receiver.closest && receiver.closest('#cn1-accessibility-tree')
+          && !/^(INPUT|TEXTAREA)$/.test(receiver.tagName) ? receiver : null;
+      try {
+        receiver.focus({ preventScroll: true });
+      } finally {
+        mirroredFocus = null;
+      }
       return null;
     }
     if (member === 'cn1ReplaceValue') {
@@ -5368,6 +5505,222 @@
       return { status: 2, text: name + ':' + (error && error.message || '') };
     });
   });
+
+  // CN1_OAUTH_POPUP_BEGIN -- JavascriptOAuthPopupBridgeTest slices between these two
+  // markers and runs the code in node against a stubbed window, so keep everything
+  // the handler needs inside them.
+  //
+  // SystemBrowser's sign-in on the web (HTML5SystemBrowser). The provider's page opens
+  // in a popup; oauth-redirect.html, served beside the application, posts the redirect
+  // URL back with window.opener.postMessage AND a BroadcastChannel, because a provider
+  // whose page sets Cross-Origin-Opener-Policy severs the opener. A message counts only
+  // from this page's own origin and only when its `state` equals the authorize URL's,
+  // so another tab's or another sign-in's redirect is ignored.
+  //
+  // popup.closed is not trusted as a cancel: a severed opener reads closed at once.
+  // A close counts when this window is focused again and nothing arrives within a
+  // short grace; the timeout is the backstop.
+  var cn1OAuthPending = null;
+  var cn1OAuthArmed = null;
+
+  function cn1OAuthParam(url, name) {
+    var text = String(url || '');
+    var hash = text.indexOf('#');
+    var q = text.indexOf('?');
+    var parts = [];
+    if (q >= 0) parts.push(text.substring(q + 1, hash > q ? hash : text.length));
+    if (hash >= 0) parts.push(text.substring(hash + 1));
+    for (var p = 0; p < parts.length; p++) {
+      var pairs = parts[p].split('&');
+      for (var i = 0; i < pairs.length; i++) {
+        var eq = pairs[i].indexOf('=');
+        var key = eq >= 0 ? pairs[i].substring(0, eq) : pairs[i];
+        if (key === name) {
+          try {
+            return decodeURIComponent((eq >= 0 ? pairs[i].substring(eq + 1) : '').replace(/\+/g, ' '));
+          } catch (err) {
+            return null;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function cn1OAuthOrigin() {
+    var loc = global.location || (global.window && global.window.location);
+    return loc ? loc.origin : null;
+  }
+
+  // Waits for the redirect of the sign-in whose authorize URL is `url`, in `popup`.
+  function cn1OAuthWait(popup, url, timeoutMs) {
+    var state = cn1OAuthParam(url, 'state');
+    var origin = cn1OAuthOrigin();
+    var settle;
+    var promise = new Promise(function(resolve) { settle = resolve; });
+    var done = false;
+    var channel = null;
+    var timer = null;
+    var grace = null;
+    function finish(result) {
+      if (done) return;
+      done = true;
+      if (timer) clearTimeout(timer);
+      if (grace) clearTimeout(grace);
+      global.removeEventListener('message', onMessage);
+      global.removeEventListener('focus', onFocus);
+      if (channel) {
+        try { channel.close(); } catch (err) {}
+      }
+      if (result.status !== 0 && popup) {
+        try { popup.close(); } catch (err) {}
+      }
+      if (cn1OAuthPending && cn1OAuthPending.promise === promise) {
+        if (cn1OAuthPending.unread) {
+          cn1OAuthPending.settled = true;
+        } else {
+          cn1OAuthPending = null;
+        }
+      }
+      settle(result);
+    }
+    function accept(data, from) {
+      if (from !== origin || !data || data.type !== 'cn1-oauth-redirect'
+          || typeof data.url !== 'string') {
+        return;
+      }
+      // A sign-in without state cannot tell its own redirect from another's.
+      if (state == null || cn1OAuthParam(data.url, 'state') !== state) return;
+      finish({ status: 0, text: data.url });
+    }
+    function onMessage(event) {
+      accept(event && event.data, event && event.origin);
+    }
+    function onFocus() {
+      var closed = true;
+      try { closed = !popup || popup.closed; } catch (err) {}
+      if (!closed || grace) return;
+      grace = setTimeout(function() {
+        grace = null;
+        finish({ status: 1, text: '' });
+      }, 1500);
+    }
+    global.addEventListener('message', onMessage);
+    global.addEventListener('focus', onFocus);
+    if (typeof global.BroadcastChannel === 'function') {
+      try {
+        channel = new global.BroadcastChannel('cn1-oauth-redirect');
+        channel.onmessage = function(event) { accept(event && event.data, origin); };
+      } catch (err) {
+        channel = null;
+      }
+    }
+    timer = setTimeout(function() {
+      finish({ status: 1, text: '' });
+    }, timeoutMs > 0 ? timeoutMs : 300000);
+    cn1OAuthPending = { promise: promise, finish: finish };
+    return promise;
+  }
+
+  function cn1OAuthOpen(url) {
+    try {
+      return global.open(url, 'cn1-oauth', 'popup=yes,width=520,height=680');
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function cn1OAuthDisarm() {
+    if (!cn1OAuthArmed) return;
+    var doc = global.document;
+    if (doc) {
+      doc.removeEventListener('click', cn1OAuthArmed.listener, true);
+      doc.removeEventListener('pointerup', cn1OAuthArmed.listener, true);
+      doc.removeEventListener('keydown', cn1OAuthArmed.listener, true);
+    }
+    cn1OAuthArmed = null;
+  }
+
+  hostBridge.register('__cn1_oauth_popup__', function(request) {
+    var op = request && request.op;
+    if (op === 'supported') {
+      return typeof global.open === 'function' && !!cn1OAuthOrigin()
+        && /^https?:/.test(cn1OAuthOrigin());
+    }
+    if (op !== 'open' && op !== 'await') {
+      return { status: 2, text: 'Unknown sign-in request ' + op };
+    }
+    var url = String(request.url || '');
+    if (!/^https:\/\//i.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/i.test(url)) {
+      return { status: 2, text: 'The sign-in page must be an https URL' };
+    }
+    if (!cn1OAuthParam(url, 'state')) {
+      // its redirect could not be told from another's, so it would only time out
+      return { status: 2, text: 'The authorize URL has no state' };
+    }
+    var timeoutMs = request.timeoutMs | 0;
+    if (op === 'await') {
+      if (cn1OAuthPending) {
+        var outcome = cn1OAuthPending.promise;
+        cn1OAuthPending.unread = false;
+        if (cn1OAuthPending.settled) cn1OAuthPending = null;
+        return outcome;
+      }
+      if (!cn1OAuthArmed) return { status: 1, text: '' };
+      // The tap has not reached the page yet; wait for it, bounded by the timeout.
+      return new Promise(function(resolve) {
+        var armed = cn1OAuthArmed;
+        armed.waiters.push(resolve);
+        setTimeout(function() {
+          if (cn1OAuthArmed === armed) {
+            cn1OAuthDisarm();
+            resolve({ status: 1, text: '' });
+          }
+        }, timeoutMs > 0 ? timeoutMs : 300000);
+      });
+    }
+    if (cn1OAuthPending) cn1OAuthPending.finish({ status: 1, text: '' });
+    // a new sign-in owns the outcome from here: an earlier one's settled failure (its tap's
+    // popup blocked too) must not answer this one's await
+    cn1OAuthPending = null;
+    cn1OAuthDisarm();
+    var popup = cn1OAuthOpen(url);
+    if (popup) {
+      return cn1OAuthWait(popup, url, timeoutMs);
+    }
+    // Blocked: the gesture that started the sign-in did not survive the trip through
+    // the worker. Open from the next tap on the page, which is a gesture here.
+    var doc = global.document;
+    if (!doc) return { status: 2, text: 'The browser blocked the sign-in window' };
+    var armed = { waiters: [], listener: null };
+    armed.listener = function(event) {
+      // Enter and Space press a button as a tap does; any other key opens nothing
+      if (event && event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+      if (cn1OAuthArmed !== armed) return;
+      cn1OAuthDisarm();
+      var reopened = cn1OAuthOpen(url);
+      var result;
+      if (reopened) {
+        result = cn1OAuthWait(reopened, url, timeoutMs);
+        // The application asks with 'await' once it knows the popup was blocked, and a
+        // provider that is already signed in can redirect before that: the outcome is kept
+        // for that one question. It was dropped, and the question answered "cancelled".
+        cn1OAuthPending.unread = armed.waiters.length === 0;
+      } else {
+        result = Promise.resolve({ status: 2, text: 'The browser blocked the sign-in window' });
+        cn1OAuthPending = { promise: result, finish: function() {} };
+      }
+      for (var i = 0; i < armed.waiters.length; i++) {
+        result.then(armed.waiters[i]);
+      }
+    };
+    cn1OAuthArmed = armed;
+    doc.addEventListener('click', armed.listener, true);
+    doc.addEventListener('pointerup', armed.listener, true);
+    doc.addEventListener('keydown', armed.listener, true);
+    return { status: 3, text: '' };
+  });
+  // CN1_OAUTH_POPUP_END
 
   hostBridge.register('__cn1_copy_to_clipboard__', function(request) {
     var text = (request && request.text != null) ? String(request.text) : '';
