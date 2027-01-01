@@ -44,6 +44,11 @@
 //
 // CN1_SW_SIZE(string, font) is the platform's raw sizing call, returning a
 // CGFloat; the caller defines it before including this header.
+//
+// On iOS that call is the deprecated -sizeWithFont:, kept because the text is
+// drawn with the calls it was made for, and both must agree on the width.
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
 static inline CGFloat CN1StringWidthOf(NSString* s, id font) {
     if (s == nil) {
         return 0;
@@ -61,5 +66,6 @@ static inline CGFloat CN1StringWidthOf(NSString* s, id font) {
     CGFloat text = CN1_SW_SIZE([s substringToIndex:end], font);
     return all > text ? all : text + CN1_SW_SIZE([s substringFromIndex:end], font);
 }
+#pragma clang diagnostic pop
 
 #endif
