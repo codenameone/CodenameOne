@@ -53,7 +53,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Finds java.* classes and members that the code of our own translated classes
+ * Finds JDK classes and members that the code of our own translated classes
  * uses and the device class library (vm/JavaAPI) does not have.
  *
  * <p>The ports compile against the JDK, so a call such as {@code String.split}
@@ -80,6 +80,8 @@ import java.util.TreeSet;
  */
 public final class RuntimeApiVerifier {
     private static final String STATIC = "static ";
+    private static final String[] PLATFORM = {"java/", "javax/", "jdk/", "sun/", "com/sun/",
+        "org/w3c/", "org/xml/", "org/ietf/", "org/omg/"};
 
     /** Key of every member, by internal class name: the library's and our own. */
     private final Map<String, Set<String>> members = new HashMap<String, Set<String>>();
@@ -186,9 +188,19 @@ public final class RuntimeApiVerifier {
             }
             name = name.substring(1, name.length() - 1);
         }
-        if (name.startsWith("java/") && !members.containsKey(name)) {
+        if (isPlatform(name) && !members.containsKey(name)) {
             out.add(from + " uses " + name.replace('/', '.') + ", a class vm/JavaAPI does not have");
         }
+    }
+
+    /** A package of the JDK, java.* or another that javac resolves without a library. */
+    private static boolean isPlatform(String name) {
+        for (String prefix : PLATFORM) {
+            if (name.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void checkMember(String from, String owner, String member, Set<String> out) {

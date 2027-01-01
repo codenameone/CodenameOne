@@ -47,7 +47,6 @@ import com.codename1.html5.js.JSBody;
 import com.codename1.html5.js.dom.HTMLOptionElement;
 import com.codename1.html5.js.dom.NodeList;
 import java.util.ArrayList;
-import org.w3c.dom.html.HTMLStyleElement;
 
 
 public class HTML5Peer extends PeerComponent {

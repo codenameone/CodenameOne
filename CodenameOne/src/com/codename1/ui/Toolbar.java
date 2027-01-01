@@ -2785,10 +2785,14 @@ public class Toolbar extends Container {
     private int[] laidOutTitleInsets;
     private boolean nativeTitleBarInsetsActive;
 
+    private boolean collapsing;
+
     /// A toolbar that is hidden or collapsed with `setHidden` has no title to give the
     /// window. Integrated chrome without one covers the top of the form's own content.
+    /// Linux and Windows give the window back its own title bar; a port that leaves
+    /// its chrome in place when the regions are cleared only stops dragging by them.
     private boolean isTitleBarShown() {
-        return isVisible() && !isHidden() && isWindowTitleBar();
+        return isVisible() && !isHidden() && !collapsing && isWindowTitleBar();
     }
 
     private int[] titleInsets() {
@@ -2981,7 +2985,8 @@ public class Toolbar extends Container {
 
     @Override
     public void setVisible(boolean visible) {
-        if (!visible) {
+        // The title bar is that of the form on screen, which this may not be yet.
+        if (!visible && isInitialized()) {
             clearNativeTitleBarRegions();
         }
         super.setVisible(visible);
@@ -2989,9 +2994,24 @@ public class Toolbar extends Container {
 
     @Override
     public void setHidden(boolean b, boolean changeMargin) {
-        super.setHidden(b, changeMargin);
+        // Collapsing measures the toolbar first, and measuring turns the chrome on.
+        collapsing = b;
+        try {
+            super.setHidden(b, changeMargin);
+        } finally {
+            collapsing = false;
+        }
         // A collapsed toolbar has no area left, so no paint of its own clears them.
-        if (isHidden()) {
+        if (isInitialized() && isHidden()) {
+            clearNativeTitleBarRegions();
+        }
+    }
+
+    @Override
+    protected void initComponent() {
+        super.initComponent();
+        // Hidden after it was measured and before its form was shown.
+        if (!isTitleBarShown()) {
             clearNativeTitleBarRegions();
         }
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Fails when a class of ours that ParparVM translates as it is -- the core, the
-# ports and the backend runtime -- names a java.* class or member vm/JavaAPI does
+# ports and the backend runtime -- names a JDK class or member vm/JavaAPI does
 # not have. Such a reference compiles against the JDK and is an undefined symbol
 # in every application that reaches it. An application's own classes are checked
 # by its build (BytecodeCompliance), which never reads a port. See

@@ -94,6 +94,7 @@ class RuntimeApiVerifierTest {
         assertEquals(1, check("abstract class Subject implements java.io.Flushable { }").size());
         assertEquals(1, check("class Subject { void f() { try { hashCode(); } catch (IllegalStateException e) { } } }").size());
         assertEquals(1, check("class Subject { Object f() { return java.util.BitSet.class; } }").size());
+        assertEquals(1, check("class Subject { Object f() { return org.w3c.dom.Node.class; } }").size());
         assertEquals(1, check("class Subject { Object f() { return new java.util.BitSet[1][2]; } }").size());
         assertEquals(1, check("class Subject { Object f(Object o) { return (java.util.BitSet[]) o; } }").size());
     }
