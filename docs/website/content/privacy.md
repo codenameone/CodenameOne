@@ -24,7 +24,7 @@ We use [Crisp](https://crisp.chat/en/privacy/) for the support chat and to see h
 
 We remember your choice for a year. You can change it at any time with "Manage Crisp consent" at the bottom of every page.
 
-Some pages have videos from YouTube or comments from GitHub (giscus), and a few load a script from a public library host (jsDelivr). Those services see your IP address when such a page loads their part.
+Some pages have videos from YouTube or Vimeo, or comments and code samples from GitHub. A few load a script from Google (reCAPTCHA) or from a public library host (jsDelivr). Those services see your IP address when such a page loads their part, and can use cookies of their own.
 
 If you ask the [Initializr](/initializr/) to email you the next steps, we send that one email. We only write again if you confirm it from there.
 
@@ -82,10 +82,14 @@ An app you build sends us nothing by default. It contacts us when its developer 
 | Service | What we receive |
 |---|---|
 | Analytics | Screens and events, a random number for the installation, the device model, system version, screen size, language, country and app version. Deleted after 30 days, 180 days or two years, depending on the plan. |
-| Crash protection | The error and where in the code it happened, with email addresses shortened and long numbers removed on the device. It's filed in the developer's own GitHub repository, and we keep the latest report of each error. |
+| Crash protection | The error, where in the code it happened, and a part of the app's system log. In the error itself, email addresses are shortened and long numbers removed on the device. The log is sent as it is, so it holds whatever the app or the system wrote there. It's filed in the developer's own GitHub repository, and we keep the latest report of each error. |
 | Sending a log | The log, and a registration of the device: the app, its version, the platform, the IP address and the browser type. |
 | Push notifications | The address of the device at Apple, Google or another push service, and the messages sent to it. |
-| Purchases | What was bought in the app, from the store's receipt. |
+| Purchases | What was bought in the app, from the store's receipt, and the identifier the app gives the buyer. |
+| Invitations | The code of an invitation, and random numbers for the installations that sent and opened it. |
+| App verification | Proof from Apple or Google that the app and the device are genuine, an identifier of the device that we keep only as a hash, the system and app version, and signs of tampering. |
+| Cloud secrets | The name of the secret the app asks for, its build and its package name. |
+| Update checks | The app's build, package name and platform. |
 
 An app made by an old version of Codename One can also register itself when it's first opened. The build hint `block_server_registration` turned that off.
 

@@ -330,6 +330,11 @@
     window.dispatchEvent?.(new Event("cn1-consent-changed"));
     clearPendingEvents();
     closeBanner();
+    if (window.CRISP_WEBSITE_ID) {
+      // It runs already, and hiding it does not stop it: the page without it does.
+      window.location.reload();
+      return;
+    }
     hideCrisp();
   };
 
