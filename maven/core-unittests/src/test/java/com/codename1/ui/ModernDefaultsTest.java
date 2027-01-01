@@ -92,56 +92,6 @@ class ModernDefaultsTest extends UITestBase {
         assertEquals(x, moving.getX());
     }
 
-    @FormTest
-    void showBackOnTheShowingFormGoesBack() {
-        modern();
-        Form first = shown("First");
-        Form second = shown("Second");
-        Form third = shown("Third");
-        third.showBack();
-        assertSame(second, current());
-        second.showBack();
-        assertSame(first, current());
-    }
-
-    @FormTest
-    void showBackOnAFormThatWasNotOpenedFromAnotherStays() {
-        Form first = shown("First");
-        modern();
-        first.showBack();
-        assertSame(first, current());
-    }
-
-    @FormTest
-    void showBackOnAnotherFormShowsThatOne() {
-        modern();
-        Form first = shown("First");
-        shown("Second");
-        shown("Third");
-        first.showBack();
-        assertSame(first, current());
-    }
-
-    @FormTest
-    void returningWithShowKeepsTheWayBack() {
-        modern();
-        Form first = shown("First");
-        Form second = shown("Second");
-        shown("Third");
-        second.show();
-        assertSame(second, current());
-        second.showBack();
-        assertSame(first, current());
-    }
-
-    @FormTest
-    void withoutTheHintShowBackShowsTheSameForm() {
-        shown("First");
-        Form second = shown("Second");
-        second.showBack();
-        assertSame(second, current());
-    }
-
     private static class Heard extends com.codename1.system.Lifecycle {
         private final List<String> order;
 

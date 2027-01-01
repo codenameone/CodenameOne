@@ -2518,9 +2518,6 @@ public final class Display extends CN1Constants {
                     return;
                 case SHOW_DURING_EDIT_SET_AS_NEXT:
                     newForm.setShownWithReverse(reverse);
-                    if (!reverse) {
-                        newForm.openedFrom(getCurrentUpcoming());
-                    }
                     impl.setCurrentForm(newForm);
                     return;
                 default:
@@ -2533,9 +2530,6 @@ public final class Display extends CN1Constants {
         // edited. Recording it any earlier would queue a direction that no arrival takes, and a
         // later navigation to the same form would take that stale one instead of its own.
         newForm.setShownWithReverse(reverse);
-        if (!reverse) {
-            newForm.openedFrom(getCurrentUpcoming());
-        }
 
         if (current != null) {
             if (current.isInitialized()) {
