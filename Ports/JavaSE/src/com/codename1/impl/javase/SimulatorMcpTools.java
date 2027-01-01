@@ -1085,21 +1085,22 @@ final class SimulatorMcpTools {
         });
     }
 
-    /// Adds what was found wrong since `start`, and forgets it.
+    /// Adds what was found wrong since `start`, and forgets it. It is read from here: a form transition that is
+    /// still under way would keep the EDT from telling.
     private void problemsSince(final long start, final java.util.List<Object> out) {
+        for (AnimationWatch.Problem p : watch.getProblems(start)) {
+            Map<String, Object> one = new LinkedHashMap<String, Object>();
+            one.put("kind", p.kind);
+            one.put("ms", Long.valueOf(p.at - start));
+            one.put("component", p.component);
+            one.put("what", p.what);
+            if (p.line != null) {
+                one.put("at", p.line.toString());
+            }
+            out.add(one);
+        }
         onEdtIfFree(new Runnable() {
             public void run() {
-                for (AnimationWatch.Problem p : watch.getProblems(start)) {
-                    Map<String, Object> one = new LinkedHashMap<String, Object>();
-                    one.put("kind", p.kind);
-                    one.put("ms", Long.valueOf(p.at - start));
-                    one.put("component", p.component);
-                    one.put("what", p.what);
-                    if (p.line != null) {
-                        one.put("at", p.line.toString());
-                    }
-                    out.add(one);
-                }
                 watch.begin(Display.getInstance().getCurrent());
             }
         });

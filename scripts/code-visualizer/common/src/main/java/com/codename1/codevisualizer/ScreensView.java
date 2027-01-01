@@ -1043,6 +1043,10 @@ final class ScreensView {
                     return;
                 }
                 asked = -1;
+                if (strip.isPlaying() && !ScreenCompare.DIFFERENCE.equals(on[0].getMode())) {
+                    // Asked before it played, of a frame that has passed.
+                    return;
+                }
                 Image diff = load(Data.s(r, "diff"));
                 on[0].setPictures(picture(0, ms), picture(1, ms), diff == null ? images[2] : diff, true);
                 on[0].setParts(parts(r, "before"), parts(r, "after"));

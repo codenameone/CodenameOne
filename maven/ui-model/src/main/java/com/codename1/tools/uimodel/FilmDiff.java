@@ -58,6 +58,10 @@ final class FilmDiff {
     private static final int COLUMN = 180;
     private static final int CAPTION = 20;
 
+    private static final String STARTED = "moves now";
+    private static final String STOPPED = "no longer moves";
+    private static final String OTHERWISE = "moves another way";
+
     /// The property and the two values that differ, in the order they are to be read.
     private final Map<String, String[]> differ = new LinkedHashMap<String, String[]>();
     /// The ways of moving that differ: by property, the keys of the components and what they are called.
@@ -185,9 +189,9 @@ final class FilmDiff {
                 }
             }
         }
-        moves.put("moves now", started);
-        moves.put("no longer moves", stopped);
-        moves.put("moves another way", other);
+        moves.put(STARTED, started);
+        moves.put(STOPPED, stopped);
+        moves.put(OTHERWISE, other);
     }
 
     /// The names of some components, and how many more there are.
@@ -285,6 +289,18 @@ final class FilmDiff {
         }
     }
 
+    /// Of two films of the same code: the components of which `property` is not known. One that moves in only
+    /// one of them may have begun to move or have stopped, whichever of the two it was. One that moves another
+    /// way each time does move, which is news of one that stood still.
+    private Set<String> undecided(String property) {
+        Set<String> out = new HashSet<String>(moves.get(STARTED).keySet());
+        out.addAll(moves.get(STOPPED).keySet());
+        if (OTHERWISE.equals(property)) {
+            out.addAll(moves.get(OTHERWISE).keySet());
+        }
+        return out;
+    }
+
     /// Adds what differs to a sighting. `noise` is the difference between two films of the current code, or
     /// null: what those do not agree on says nothing.
     ///
@@ -302,7 +318,7 @@ final class FilmDiff {
             Map<String, String> left = new TreeMap<String, String>(e.getValue());
             moving |= !left.isEmpty();
             if (noise != null) {
-                left.keySet().removeAll(noise.moves.get(e.getKey()).keySet());
+                left.keySet().removeAll(noise.undecided(e.getKey()));
             }
             if (!left.isEmpty()) {
                 add(seen, e.getKey(), some(left.values()));

@@ -55,7 +55,9 @@ final class AnimationWatch {
 
     private final String appPackage;
     private final Flash flash;
-    private final java.util.List<Problem> problems = new java.util.ArrayList<Problem>();
+    /// Filled on the EDT, and read from elsewhere too: in a form transition the EDT answers nobody.
+    private final java.util.List<Problem> problems =
+            java.util.Collections.synchronizedList(new java.util.ArrayList<Problem>());
     /// Where the last layout put everything. Animations are not in it.
     private final java.util.Map<Component, int[]> put = new java.util.WeakHashMap<Component, int[]>();
     /// Who laid a container out so that something in it is elsewhere, and when.
@@ -103,7 +105,7 @@ final class AnimationWatch {
     /// Each problem once, as it was first found at `since` or later.
     java.util.List<Problem> getProblems(long since) {
         java.util.Map<String, Problem> first = new java.util.LinkedHashMap<String, Problem>();
-        for (Problem p : problems) {
+        for (Problem p : problems.toArray(new Problem[0])) {
             String key = p.kind + " " + p.component + " " + p.line;
             if (p.at >= since && !first.containsKey(key)) {
                 first.put(key, p);

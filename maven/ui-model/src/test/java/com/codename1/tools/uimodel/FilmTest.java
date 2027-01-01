@@ -35,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -76,7 +77,7 @@ class FilmTest {
         StringBuilder list = new StringBuilder("# cn1-film v1\nEND\t" + end + "\trest\nTRACE\t"
                 + (Arrays.asList(more).contains("old") ? 0 : 1) + "\n");
         for (int i = 0; i < ys.length; i++) {
-            String name = String.format("%04d", Integer.valueOf(i * 48));
+            String name = String.format(Locale.ROOT, "%04d", Integer.valueOf(i * 48));
             list.append("FRAME\t").append(i * 48).append('\n');
             Files.write(new File(dir, name + ".tsv").toPath(), Screens.tsv(frame(ys[i])).getBytes(StandardCharsets.UTF_8));
             ImageIO.write(Screens.picture(frame(ys[i])), "png", new File(dir, name + ".png"));
@@ -95,11 +96,17 @@ class FilmTest {
     private static final int[] WAY = {0, 40, 80, 100};
 
     private Report compare(Screens.Side again) throws IOException {
+        return compare(again, "src/main/java/com/example/Cart.java");
+    }
+
+    private Report compare(Screens.Side again, String... paths) throws IOException {
         Map<String, String> about = new LinkedHashMap<String, String>();
         about.put("root", root.toString());
         about.put("out", tmp.toFile().getCanonicalPath());
         SourceChanges sources = new SourceChanges(root.toFile());
-        sources.source("src/main/java/com/example/Cart.java");
+        for (String path : paths) {
+            sources.source(path);
+        }
         return UiDiffRun.compare(new Capture(before.dir), new Capture(after.dir), again == null ? null
                 : new Capture(again.dir), sources, about, tmp.resolve("report").toFile());
     }
@@ -292,7 +299,7 @@ class FilmTest {
         Screens.Side side = new Screens.Side(dir.toFile()).add("Cart", both(a[3], b[3]));
         film(side, 144, a);
         for (int i = 0; i < a.length; i++) {
-            String name = "phone-light/Cart.film/" + String.format("%04d", Integer.valueOf(i * 48));
+            String name = "phone-light/Cart.film/" + String.format(Locale.ROOT, "%04d", Integer.valueOf(i * 48));
             model(dir.resolve(name + ".tsv"), ignored, both(a[i], b[i]));
             ImageIO.write(Screens.picture(both(a[i], b[i])), "png", dir.resolve(name + ".png").toFile());
         }
@@ -371,5 +378,40 @@ class FilmTest {
                 "parts {\"screen\":\"Cart\",\"variant\":\"phone-light\",\"ms\":50}"));
         assertEquals(100, parts.getJSONArray("before").getJSONObject(1).getJSONArray("box").getInt(1), parts.toString());
         assertTrue(new File(parts.getString("diff")).isFile());
+    }
+
+    /// The second label stands still at the base and in one of two films of the current code.
+    @Test
+    void whatMovesOnlySometimesDidNotBeginTo() throws IOException {
+        int[] on = {160, 200, 230, 260};
+        int[] still = {260, 260, 260, 260};
+        before = two(tmp.resolve("before"), WAY, still, null);
+        after = two(tmp.resolve("after"), WAY, on, null);
+        Report r = compare(two(tmp.resolve("again"), WAY, still, null));
+        assertEquals("unstable", r.find("Cart").getString("state"), r.json.toString(1));
+        // One that moves every time, and every time another way, does move now.
+        r = compare(two(tmp.resolve("again"), WAY, new int[]{160, 240, 250, 260}, null));
+        assertEquals("changed", r.find("Cart").getString("state"), r.json.toString(1));
+        assertTrue(changes(r).get(0).getString("summary").contains("moves now"), changes(r).get(0).toString());
+    }
+
+    /// Kotlin lets a file be in any directory, and two packages can have one of the same name.
+    @Test
+    void theLineIsInTheFileOfThePackageAndNotInAnotherOfItsName() throws IOException {
+        String[] in = {"src/main/kotlin/a/Cart.kt", "src/main/kotlin/b/Cart.kt", "src/main/kotlin/c/Cart.kt"};
+        String[] of = {"com.example", "org.other", "com.example"};
+        for (int i = 0; i < in.length; i++) {
+            Path file = root.resolve(in[i]);
+            Files.createDirectories(file.getParent());
+            Files.write(file, ("/*\n package no.such */ package " + of[i] + "\nline" + i + "()\n")
+                    .getBytes(StandardCharsets.UTF_8));
+        }
+        film(before, 144, WAY);
+        film(after, 144, WAY, LATE.replace("Cart.java", "Cart.kt"));
+        JSONObject cause = compare(null, in[0], in[0], in[1]).json.getJSONArray("causes").getJSONObject(0);
+        assertTrue(cause.toString().contains(in[0]) && cause.toString().contains("line0()"), cause.toString());
+        // Two that say the same package: which one ran is not known, and none is named.
+        String none = compare(null, in).json.getJSONArray("causes").toString();
+        assertFalse(none.contains("src/main") || none.contains("line"  + 0), none);
     }
 }

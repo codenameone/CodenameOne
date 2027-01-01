@@ -332,7 +332,7 @@ class ScreensViewTest {
         Path dir = Files.createDirectories(side.resolve("phone-light/CartForm.film"));
         StringBuilder list = new StringBuilder("# cn1-film v1\nEND\t" + 48 * (ys.length - 1) + "\trest\nTRACE\t1\n");
         for (int i = 0; i < ys.length; i++) {
-            String name = String.format("%04d", i * 48);
+            String name = String.format(java.util.Locale.ROOT, "%04d", i * 48);
             box(dir.resolve(name + ".png"), ys[i]);
             VisualizerToolsTest.write(dir.resolve(name + ".tsv"), "# cn1-form-model v1\nDISPLAY\t" + W + "\t" + H + "\n"
                     + line(0, "com.example.CartForm", "Form", 0, H, "", "ffffff")
@@ -426,16 +426,36 @@ class ScreensViewTest {
             press("Previous frame");
             assertEquals(48, strip.getTime());
 
+            // What is measured from is the same component in the next frame, where that is.
+            until("what the frame consists of", () -> compare().getPartCount() > 0);
+            tool("Measure");
+            int[] label = on(compare(), false, 200, 220);
+            click(compare(), label[0], label[1]);
+            assertEquals(200, compare().getAnchor().box[1]);
+            // By the moment of the problem and the one it is over.
+            press("Next frame");
+            press("Next frame");
+            press("Next frame");
+            assertEquals(96, strip.getTime());
+            until("it is where it has moved to", () -> compare().getAnchor() != null
+                    && compare().getAnchor().box[1] == 400);
+            tool("Measure");
+
             press("Problem at 64");
             press(ScreenCompare.DIFFERENCE);
             assertEquals(ScreenCompare.DIFFERENCE, compare().getMode(), "a screen that is the same at rest");
             until("what differs in this frame", () -> colored(compare(), 0xff2d55) > 0);
             VisualizerToolsTest.shot("screens-film-difference");
 
-            // It shows while it plays, too.
+            // It shows while it plays, too: from rest, where there is none, to a frame that has it and on to
+            // one that has not.
+            press("Play the animation");
+            until("it is at rest", () -> !strip.isPlaying() && strip.getTime() == -1);
+            assertEquals(0, colored(compare(), 0xff2d55), "nothing differs at rest");
             press("Slow motion");
             press("Play the animation");
             until("what differs while it plays", () -> strip.isPlaying() && colored(compare(), 0xff2d55) > 0);
+            until("what differs is over", () -> strip.isPlaying() && colored(compare(), 0xff2d55) == 0);
             until("it ends", () -> !strip.isPlaying() && strip.getTime() == -1);
             assertEquals(0, colored(compare(), 0xff2d55), "nothing differs at rest");
             assertEquals(0, colored(compare(), 0x18794e), "and the screen itself is no picture of that");

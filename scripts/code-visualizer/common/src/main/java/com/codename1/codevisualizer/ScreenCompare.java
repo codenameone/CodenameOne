@@ -179,6 +179,8 @@ final class ScreenCompare extends ScrollSurface {
     private LayoutTools.Guide held;
     /// Clicked while measuring, and on which side: distances are from this one.
     private Part anchor;
+    /// What `anchor` was while it is not known what the picture consists of.
+    private Part lost;
     private boolean anchorAfter;
     /// `{x, y, x, y}` in pixels of the picture, or null.
     private int[] rule;
@@ -234,6 +236,7 @@ final class ScreenCompare extends ScrollSurface {
     void toolsChanged() {
         if (!tools.isMeasuring()) {
             anchor = null;
+            lost = null;
             rule = null;
         }
         refreshLayout();
@@ -259,8 +262,26 @@ final class ScreenCompare extends ScrollSurface {
     void setParts(List<Part> ofBefore, List<Part> ofAfter) {
         partsBefore = ofBefore;
         partsAfter = ofAfter;
+        followAnchor();
         pointAgain();
         repaint();
+    }
+
+    /// Measures from the same component in another frame, where it can be elsewhere. While a film plays nobody
+    /// knows what a frame consists of: what was clicked is then kept for the next one of which it is known.
+    private void followAnchor() {
+        Part from = anchor == null ? lost : anchor;
+        if (from == null) {
+            return;
+        }
+        List<Part> there = anchorAfter ? partsAfter : partsBefore;
+        anchor = null;
+        for (Part p : there) {
+            if (p == from || anchor == null && p.key.equals(from.key)) { // NOPMD CompareObjectsWithEquals - the very same component
+                anchor = p;
+            }
+        }
+        lost = anchor == null && there.isEmpty() ? from : null;
     }
 
     /// Marks a change, and moves to it when it is outside what can be seen.
@@ -284,6 +305,7 @@ final class ScreenCompare extends ScrollSurface {
         share = other.share;
         picked = other.picked;
         anchor = other.anchor;
+        lost = other.lost;
         anchorAfter = other.anchorAfter;
         rule = other.rule;
         setParts(other.partsBefore, other.partsAfter);
@@ -873,6 +895,7 @@ final class ScreenCompare extends ScrollSurface {
             Part p = partAt(x, y);
             boolean same = p == anchor; // NOPMD CompareObjectsWithEquals - the very same component
             anchor = same || rule != null ? null : p;
+            lost = null;
             anchorAfter = isAfter(x, y);
             rule = null;
             repaint();

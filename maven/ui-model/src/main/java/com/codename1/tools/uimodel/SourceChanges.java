@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -97,8 +98,12 @@ final class SourceChanges {
     private final File root;
     private final List<Line> lines = new ArrayList<Line>();
     private final List<Sheet> sheets = new ArrayList<Sheet>();
+    private static final Pattern PACKAGE = Pattern.compile("(?m)^\\s*package\\s+([\\w.]+)");
+    private static final Pattern COMMENT = Pattern.compile("(?s)/\\*.*?\\*/");
+
     /// The project's sources, changed or not, the file of each class asked for, and what was read of it.
-    private final List<String> sources = new ArrayList<String>();
+    /// A changed one is named by the difference as well as by the list of files.
+    private final Set<String> sources = new LinkedHashSet<String>();
     private final Map<String, String> files = new HashMap<String, String>();
     private final Map<String, String> texts = new HashMap<String, String>();
     /// Whether `Line.moved` is known.
@@ -466,31 +471,36 @@ final class SourceChanges {
             return null;
         }
         int dot = p.cls.lastIndexOf('.');
-        String path = (dot < 0 ? "" : p.cls.substring(0, dot + 1).replace('.', '/')) + p.file;
+        String of = dot < 0 ? "" : p.cls.substring(0, dot);
         String found = null;
-        for (String s : sources) {
-            if (s.equals(path) || s.endsWith("/" + path)) {
-                found = s;
-            }
-        }
-        if (found == null) {
-            // Kotlin lets a file be in another directory than its package says.
-            for (String s : sources) {
-                if (s.endsWith("/" + p.file)) {
-                    found = s;
-                }
-            }
-        }
         String text = "";
-        if (found != null) {
-            try {
-                String[] all = new String(java.nio.file.Files.readAllBytes(new File(root, found).toPath()),
-                        java.nio.charset.StandardCharsets.UTF_8).split("\r?\n", -1);
-                text = p.line <= all.length ? all[p.line - 1].trim() : "";
-            } catch (IOException gone) {
-                found = null;
+        for (String s : sources) {
+            if (!s.equals(p.file) && !s.endsWith("/" + p.file)) {
+                continue;
             }
+            String all;
+            try {
+                all = new String(java.nio.file.Files.readAllBytes(new File(root, s).toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8);
+            } catch (IOException gone) {
+                continue;
+            }
+            // By what it says and not by its directory, which Kotlin does not hold to the package.
+            Matcher m = PACKAGE.matcher(COMMENT.matcher(all).replaceAll(""));
+            if (!of.equals(m.find() ? m.group(1) : "")) {
+                continue;
+            }
+            if (found != null) {
+                // Two of the same name, as for two platforms: nobody knows which one ran.
+                found = null;
+                text = "";
+                break;
+            }
+            found = s;
+            String[] lines = all.split("\r?\n", -1);
+            text = p.line <= lines.length ? lines[p.line - 1].trim() : "";
         }
+        String path = (dot < 0 ? "" : of.replace('.', '/') + "/") + p.file;
         return new Cause(Cause.SOURCE, found == null ? path : found, p.line, false, text);
     }
 
