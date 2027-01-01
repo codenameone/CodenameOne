@@ -85,10 +85,12 @@ The group is gone. Closed and internal tests work with a plain email list:
 ![Approved testers in the build console, with buttons to copy their addresses and to confirm they were added](/blog/media-0101/beta-console-play-list.png)
 
 1. People sign up on your page and you approve them.
-2. Press *Copy addresses* and paste them into your test's email list in Play Console.
+2. Press *Copy addresses* and paste them into your test's email list in Play Console. Save the list.
 3. Press *I've added them*. Everybody you copied gets the link by email.
 
 We wait for step three on purpose. Google's link doesn't work for an address that isn't on the list yet, and a tester who hits an error page doesn't come back.
+
+Moving a program you already have? People who got an email before aren't queued again. If some of them aren't in the test yet, take their addresses from *Export approved*.
 
 If your account can use open testing, it's simpler still. Approve a tester and the link goes out at once.
 

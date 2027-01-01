@@ -91,6 +91,7 @@ sync.addListener(new EntitySyncListener() {
     public void statusChanged(EntitySync source) {
     }
 });
+sync.files().setDownloadAll(true);   // photos too, before the signal is gone
 sync.start();
 ```
 

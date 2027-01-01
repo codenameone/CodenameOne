@@ -65,6 +65,8 @@ label = Label("done")
 
 **[Run it in the Playground](/playground/?lang=python&code=ZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEuc2VjdXJpdHkgaW1wb3J0IENpcGhlciwgSHlicmlkS2VtLCBTZWNyZXRLZXksIFNlY3VyZVJhbmRvbQpmcm9tIGphdmEuY29tLmNvZGVuYW1lMS51aSBpbXBvcnQgTGFiZWwKCiMgT25jZSwgb24gdGhlIHJlY2lwaWVudCdzIHBob25lLiBUaGUgcHJpdmF0ZSBrZXkgbmV2ZXIgbGVhdmVzIGl0LgpwdWJsaWNfa2V5LCBwcml2YXRlX2tleSA9IEh5YnJpZEtlbS5nZW5lcmF0ZUtleVBhaXIoKQoKIyBUaGUgc2VuZGVyIGhhcyBvbmx5IHRoZSBwdWJsaWMga2V5LgpzZWFsZWRfa2V5LCBjaXBoZXJ0ZXh0ID0gSHlicmlkS2VtLmVuY2Fwc3VsYXRlKHB1YmxpY19rZXkpCm5vbmNlID0gU2VjdXJlUmFuZG9tLmJ5dGVzKDEyKQptZXNzYWdlID0gQ2lwaGVyLmFlc0VuY3J5cHQoQ2lwaGVyLkFFU19HQ00sIFNlY3JldEtleSgiQUVTIiwgc2VhbGVkX2tleSksIG5vbmNlLCBOb25lLAogICAgICAgICAgICAgICAgICAgICAgICAgICAgYiJMYWIgcmVzdWx0cyBhdHRhY2hlZCIpCgojIFRoZSByZWNpcGllbnQgZ2V0cyBjaXBoZXJ0ZXh0LCBub25jZSBhbmQgbWVzc2FnZS4Ka2V5ID0gSHlicmlkS2VtLmRlY2Fwc3VsYXRlKHByaXZhdGVfa2V5LCBjaXBoZXJ0ZXh0KQpwbGFpbiA9IENpcGhlci5hZXNEZWNyeXB0KENpcGhlci5BRVNfR0NNLCBTZWNyZXRLZXkoIkFFUyIsIGtleSksIG5vbmNlLCBOb25lLCBtZXNzYWdlKQpwcmludChieXRlcyhwbGFpbikuZGVjb2RlKCkpCmxhYmVsID0gTGFiZWwoImRvbmUiKQo)**. It prints the decrypted message.
 
+In a real app the public key comes from another device, so make sure it's the right one. A server that can swap the key can read the message. Let the two people compare a hash of the key in person or over a call, or ship the key inside your app.
+
 {{< mermaid >}}
 sequenceDiagram
     participant S as Sender
@@ -141,7 +143,7 @@ On the Enterprise plan you can now close that door. Require an **App Shield** to
 
 Your code stays the same. `Secrets.get("maps.key")` sends the token by itself once `AppShield.init` has run.
 
-Don't flip the switch on launch day. Older versions of your app don't send a token and lose access, so wait until most users have updated. The console won't let you start before a real device has been attested, and it warns you about the platform you forgot. Desktop and web builds can't send a token, so leave this off for an app that fetches secrets there. A key your users must never see belongs on your server, because whatever reaches a device can be read by the person holding it. The [console chapter](/developer-guide/buildcloud-console/#console-secrets) goes through the steps.
+Don't flip the switch on launch day. Older versions of your app don't send a token and lose access, so wait until most users have updated. The console won't let you start before a real device has been attested, and it warns you about the platform you forgot. A device that already fetched a secret keeps its copy, so change the secret itself if the old one has to stop working. Desktop and web builds can't send a token, so leave this off for an app that fetches secrets there. A key your users must never see belongs on your server, because whatever reaches a device can be read by the person holding it. The [console chapter](/developer-guide/buildcloud-console/#console-secrets) goes through the steps.
 
 ## Start with one thing
 

@@ -49,7 +49,7 @@ A report with forty lines is homework. This one comes with an editor.
 
 Some fixes need nothing from you, such as a misspelled build hint, and *Fix it* repairs those in one press. Others need your words. The advisor can suggest a sentence about the contacts prompt, but you know what your app does with them, so you finish it.
 
-Press *Save and check*. The advisor compiles the change and reviews the app again. The cross turns into a check mark when the rule passes, and you get confetti. You've earned it.
+Press *Save and check*. The advisor compiles the change and reviews the app again. (After a change in Kotlin, build the project first.) The cross turns into a check mark when the rule passes, and you get confetti. You've earned it.
 
 ![A finding that turned into a check mark, with confetti over the editor](/blog/media-0101/app-advisor-fixed.png)
 
@@ -73,7 +73,7 @@ Answers that exist only in the store consoles are on a list called *Confirm your
 
 You could paste your project into a chatbot and ask if Apple will like it. You'd get a confident answer, and tomorrow you'd get another one.
 
-The advisor is a program with rules. The same project gives the same answer every time, and nothing leaves your machine. That means you can put it in CI and trust a red build:
+The advisor is a program with rules. The same project gives the same answer every time. It runs on your machine, and it only goes online if you ask it to check the addresses in your listing and your code. That means you can put it in CI and trust a red build:
 
 ```yaml
 - name: Review the app
@@ -83,7 +83,7 @@ The advisor is a program with rules. The same project gives the same answer ever
   uses: actions/upload-artifact@v7
   with:
     name: app-advisor
-    path: common/target/app-advisor.json
+    path: '**/target/app-advisor.json'
 ```
 
 A blocker fails the build. Add `-Dadvisor.failOn=warning` if you like it strict.

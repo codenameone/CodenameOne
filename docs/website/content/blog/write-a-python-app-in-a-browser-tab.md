@@ -69,7 +69,7 @@ There are samples to start from: menus, forms, tabs, REST requests, JSON, bounci
 
 ## How is this running in my browser?
 
-There's no Python server behind this page, and your code doesn't leave your computer. The tools that build a Python app for the App Store run inside the tab:
+There's no Python server behind this page. Your code is compiled and runs on your own computer. The tools that build a Python app for the App Store run inside the tab:
 
 {{< mermaid >}}
 flowchart LR
@@ -95,7 +95,7 @@ All of this works in Java as well, and the Java snippets in our [developer guide
 
 A preview is nice. Holding your own app is better, and you don't need an Apple developer account for it.
 
-**[Join the Codename One Instant beta](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y)**. Instant is an iPhone and iPad app with a Python and Java editor in it. Paste the program from this post, press *Run*, and split the next lunch with it. When you prefer your own editor, it takes your project over Wi-Fi:
+**[Join the Codename One Instant beta](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y)**. Instant is an iPhone and iPad app with a Python and Java editor in it. Paste the program from this post, press *Run*, and split the next lunch with it. When you prefer your own editor, a Maven project with Java or Python in it goes over Wi-Fi:
 
 ```bash
 mvn compile cn1:push -Dcn1.push.lan
