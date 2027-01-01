@@ -923,13 +923,13 @@ public class LinuxImplementation extends CodenameOneImplementation {
     }
 
     /// The buffer of a resized window is replaced here, before anything of the frame
-    /// is painted. It was replaced after the frame was flushed, which blanked the
-    /// window until something else repainted it: at start-up, where the title bar
-    /// resizes the window before there is a form to tell, that was for good.
+    /// is painted, and the frame then covers all of it. Replaced behind a finished
+    /// frame, the window stayed blank until something else repainted it: at start-up,
+    /// where the title bar resizes it before there is a form to tell, for good.
     @Override
     public void paintDirty() {
         if (LinuxNative.applyPendingResize()) {
-            // Blank, so the whole form, not only what happens to be dirty.
+            // Blank where the window grew, so the whole form, not only what is dirty.
             com.codename1.ui.Form current = getCurrentForm();
             if (current != null) {
                 current.repaint();
@@ -942,6 +942,9 @@ public class LinuxImplementation extends CodenameOneImplementation {
     public void flushGraphics() {
         disposeReleasedImages();
         LinuxNative.flushGraphics(windowGraphicsPeer, 0, 0, getDisplayWidth(), getDisplayHeight());
+        // A transition flushes here and paints its frames without paintDirty. Its next
+        // frame is a whole one, and so is the form's own that follows the last.
+        LinuxNative.applyPendingResize();
     }
 
     /*

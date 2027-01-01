@@ -107,9 +107,8 @@ static CN1Graphics cn1WindowG;          /* the on-screen / headless back buffer 
  * on its own thread, while the event dispatch thread paints through cn1WindowG.cr
  * for the whole frame -- destroying the context or surface underneath it is a use
  * after free, not merely a torn frame. cn1OnConfigure records the new size and
- * the port applies it as a frame starts, the same shape the secondary desktop
- * windows and the Windows port use. Never after one: the new buffer is blank, so
- * swapping it in behind a finished frame throws that frame away. */
+ * the port applies it between frames, on the drawing thread, the same shape the
+ * secondary desktop windows and the Windows port use. */
 static volatile int cn1PendingResize;
 static int cn1PendingW;
 static int cn1PendingH;
@@ -266,15 +265,23 @@ void cn1LinuxRunOnMainAndWait(void (*fn)(void*), void* arg) {
 
 /* (Re)allocates the back-buffer surface to w x h, preserving nothing. */
 static void cn1ResizeBackBuffer(int w, int h) {
+    cairo_surface_t* old = cn1WindowG.surface;
     if (w <= 0) w = 1;
     if (h <= 0) h = 1;
     if (cn1WindowG.cr) {
         cairo_destroy(cn1WindowG.cr);
     }
-    if (cn1WindowG.surface) {
-        cairo_surface_destroy(cn1WindowG.surface);
-    }
     cn1WindowG.surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+    if (old) {
+        /* What is on screen stays there until the next frame covers it. GTK can
+         * draw the window before that, and would show it empty. */
+        cairo_t* copy = cairo_create(cn1WindowG.surface);
+        cairo_set_operator(copy, CAIRO_OPERATOR_SOURCE);
+        cairo_set_source_surface(copy, old, 0, 0);
+        cairo_paint(copy);
+        cairo_destroy(copy);
+        cairo_surface_destroy(old);
+    }
     cn1WindowG.cr = cairo_create(cn1WindowG.surface);
     cn1WindowG.width = w;
     cn1WindowG.height = h;
@@ -1207,8 +1214,8 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_flushGraphics___long_int_int_int_
     }
 }
 
-/* Called as a frame starts, on the drawing thread: nothing is painting, so the
- * buffer can be replaced, and what is painted next lands in the new one. */
+/* Called between two frames, on the drawing thread. The caller sees to it that a
+ * whole frame follows: what the window gained has nothing painted on it yet. */
 JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_applyPendingResize___R_boolean(CODENAME_ONE_THREAD_STATE) {
     return cn1ApplyPendingResize() ? JAVA_TRUE : JAVA_FALSE;
 }

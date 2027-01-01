@@ -197,7 +197,8 @@ public final class LinuxNative {
 
     /**
      * Gives the main window a back buffer of the size it was resized to, if it was.
-     * The new buffer is blank. True when it was replaced.
+     * It keeps what was painted; what the window gained is blank. True when the
+     * buffer was replaced.
      */
     public static native boolean applyPendingResize();
 

@@ -16,6 +16,7 @@ SCRIPT_DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 REPO_ROOT="$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)"
 TRANSLATOR="$REPO_ROOT/vm/ByteCodeTranslator/target/classes"
 RUNTIME="$REPO_ROOT/vm/JavaAPI/target/classes"
+# The core first: every port is checked together with it.
 MODULES=(core ios mac windows linux)
 
 require_all=0
@@ -41,8 +42,8 @@ for module in "${MODULES[@]}"; do
     missing=1
   fi
 done
-if [[ ! -d "$RUNTIME" || ${#roots[@]} -eq 0 ]]; then
-  echo "check-port-runtime-api: vm/JavaAPI or every module is not built" >&2
+if [[ ! -d "$RUNTIME" || ! -d "$REPO_ROOT/maven/core/target/classes" ]]; then
+  echo "check-port-runtime-api: vm/JavaAPI or the core is not built" >&2
   exit 2
 fi
 if [[ "$require_all" -eq 1 && "$missing" -eq 1 ]]; then

@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Collections;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -78,18 +79,73 @@ class RuntimeApiVerifierTest {
                 "}").isEmpty());
     }
 
+    @Test
+    void readsAMemberCalledThroughOurOwnSubclass() throws Exception {
+        Collection<String> missing = check("class Subject extends Thread {",
+                "    void own() { }",
+                "    void f() { own(); start(); setDaemon(true); }",
+                "}");
+        assertEquals(1, missing.size(), missing.toString());
+        assertTrue(missing.iterator().next().contains("Subject.setDaemon(Z)V"), missing.toString());
+    }
+
+    @Test
+    void reportsAClassNamedByAParentACatchALiteralOrAnArray() throws Exception {
+        assertEquals(1, check("abstract class Subject implements java.io.Flushable { }").size());
+        assertEquals(1, check("class Subject { void f() { try { hashCode(); } catch (IllegalStateException e) { } } }").size());
+        assertEquals(1, check("class Subject { Object f() { return java.util.BitSet.class; } }").size());
+        assertEquals(1, check("class Subject { Object f() { return new java.util.BitSet[1][2]; } }").size());
+        assertEquals(1, check("class Subject { Object f(Object o) { return (java.util.BitSet[]) o; } }").size());
+    }
+
+    @Test
+    void tellsAStaticMemberFromAnInstanceOne() throws Exception {
+        // The library here has valueOf, as a method of an instance.
+        assertEquals(1, check("class Subject { String f(Object o) { return String.valueOf(o); } }").size());
+    }
+
+    @Test
+    void checksEachPortWithTheCoreAndNotWithAnotherPort() throws Exception {
+        Path core = compile("public class Shared { }");
+        Path one = compile("class Impl extends Shared { static int own() { return 1; } int f() { return own(); } }", core);
+        Path two = compile("class Impl { }");
+        Path library = library();
+        assertEquals(0, RuntimeApiVerifier.run(new String[] {"--runtime", library.toString(),
+                core.toString(), one.toString(), two.toString()}));
+        Path bad = compile("class Impl extends Shared { Object f() { return new java.util.BitSet(); } }", core);
+        assertEquals(1, RuntimeApiVerifier.run(new String[] {"--runtime", library.toString(),
+                core.toString(), bad.toString()}));
+        assertEquals(2, RuntimeApiVerifier.run(new String[] {"--runtime", library.toString(),
+                core.toString(), Files.createDirectories(dir.resolve("empty")).toString()}));
+        assertEquals(2, RuntimeApiVerifier.run(new String[] {"--runtime", core.toString(), core.toString()}));
+    }
+
     private Collection<String> check(String... lines) throws Exception {
-        Path library = dir.resolve("library" + System.nanoTime());
+        Path classes = compile(String.join("\n", lines));
+        return new RuntimeApiVerifier(library().toFile(), Collections.singletonList(classes.toFile()))
+                .check(classes.toFile());
+    }
+
+    private Path compile(String source, Path... classPath) throws Exception {
+        Path classes = Files.createTempDirectory(dir, "classes");
+        String name = source.replaceAll("(?s)^.*?class (\\w+).*$", "$1");
+        Path file = classes.resolve(name + ".java");
+        Files.write(file, source.getBytes(StandardCharsets.UTF_8));
+        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null, "-nowarn",
+                "-cp", classPath.length == 0 ? classes.toString() : classPath[0].toString(),
+                "-d", classes.toString(), file.toString()));
+        return classes;
+    }
+
+    private Path library() throws Exception {
+        Path library = Files.createTempDirectory(dir, "library");
         // Written as class files: javac refuses a source in package java.lang.
         type(library, "java/lang/Object", null, "<init>()V", "hashCode()I", "clone()Ljava/lang/Object;");
         type(library, "java/lang/Comparable", "java/lang/Object", "compareTo(Ljava/lang/Object;)I");
-        type(library, "java/lang/String", "java/lang/Object", "length()I", "compareTo(Ljava/lang/String;)I");
-        Path classes = Files.createDirectories(dir.resolve("classes" + System.nanoTime()));
-        Path source = classes.resolve("Subject.java");
-        Files.write(source, String.join("\n", lines).getBytes(StandardCharsets.UTF_8));
-        assertEquals(0, ToolProvider.getSystemJavaCompiler().run(null, null, null,
-                "-nowarn", "-d", classes.toString(), source.toString()));
-        return new RuntimeApiVerifier(library.toFile()).check(classes.toFile());
+        type(library, "java/lang/String", "java/lang/Object", "length()I", "compareTo(Ljava/lang/String;)I",
+                "valueOf(Ljava/lang/Object;)Ljava/lang/String;");
+        type(library, "java/lang/Thread", "java/lang/Object", "<init>()V", "start()V");
+        return library;
     }
 
     private static void type(Path library, String name, String parent, String... methods) throws Exception {

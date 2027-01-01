@@ -97,7 +97,11 @@ static void cn1TitleEnable(gboolean enabled) {
     if (visible) {
         // A hidden window comes back at its default size, not at the one the user
         // gave it: changing the title bar between two forms undid every resize.
-        if (!gtk_window_is_maximized(GTK_WINDOW(cn1Window))) {
+        // The size of a maximized or full screen window is the screen's, and would
+        // become what the window is restored to.
+        GdkWindow* native = gtk_widget_get_window(cn1Window);
+        if (native && !(gdk_window_get_state(native)
+                & (GDK_WINDOW_STATE_MAXIMIZED | GDK_WINDOW_STATE_FULLSCREEN))) {
             int width, height;
             gtk_window_get_size(GTK_WINDOW(cn1Window), &width, &height);
             gtk_window_set_default_size(GTK_WINDOW(cn1Window), width, height);
