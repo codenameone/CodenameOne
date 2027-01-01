@@ -255,7 +255,7 @@ That finds `The [guest] [house] near the [river] has two rooms`. The query never
 
 Give it vectors from an embedding model and it searches by meaning as well, so "place to sleep" finds the guest house.
 
-Shared text, undo, offline, and search. That's most of a notes app. Somebody reading this should build it.
+Shared text, undo, offline, and search. That's most of an app for taking notes. Somebody reading this should build it.
 
 ## Which one do I need?
 

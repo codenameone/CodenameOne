@@ -55,7 +55,7 @@ form.show()
 
 **[Open it in the Playground](/playground/?lang=python&code=ZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEudWkgaW1wb3J0IEJ1dHRvbiwgQ29udGFpbmVyLCBGb3JtLCBMYWJlbCwgVGV4dEZpZWxkCmZyb20gamF2YS5jb20uY29kZW5hbWUxLnVpLmxheW91dHMgaW1wb3J0IEJveExheW91dCwgR3JpZExheW91dAoKZm9ybSA9IEZvcm0oIlNwbGl0IHRoZSBiaWxsIiwgQm94TGF5b3V0LnkoKSkKYmlsbCA9IFRleHRGaWVsZCgiODYuNTAiLCAiQmlsbCIpCnBlb3BsZSA9IDQKdG90YWwgPSBMYWJlbCgiIikKZWFjaCA9IExhYmVsKCIiKQoKCmRlZiBzaG93KHBlcmNlbnQpOgogICAgYW1vdW50ID0gZmxvYXQoYmlsbC5nZXRUZXh0KCkgb3IgMCkgKiAoMSArIHBlcmNlbnQgLyAxMDApCiAgICB0b3RhbC5zZXRUZXh0KGYiV2l0aCB7cGVyY2VudH0lOiAke2Ftb3VudDouMmZ9IikKICAgIGVhY2guc2V0VGV4dChmIkVhY2ggb2Yge3Blb3BsZX0gcGF5cyAke2Ftb3VudCAvIHBlb3BsZTouMmZ9IikKICAgIGZvcm0ucmV2YWxpZGF0ZSgpCgoKcm93ID0gQ29udGFpbmVyKEdyaWRMYXlvdXQoMSwgMykpCmZvciBwZXJjZW50IGluICgxMCwgMTUsIDIwKToKICAgIGJ1dHRvbiA9IEJ1dHRvbihmIntwZXJjZW50fSUiKQogICAgYnV0dG9uLnNldFVJSUQoIlJhaXNlZEJ1dHRvbiIpCiAgICBidXR0b24uYWRkQWN0aW9uTGlzdGVuZXIobGFtYmRhIGUsIHA9cGVyY2VudDogc2hvdyhwKSkKICAgIHJvdy5hZGQoYnV0dG9uKQoKZm9ybS5hZGRBbGwoTGFiZWwoIkJpbGwiKSwgYmlsbCwgcm93LCB0b3RhbCwgZWFjaCkKc2hvdygxNSkKZm9ybS5zaG93KCkK)** and make it yours. Add a field for the number of people. Round up, because nobody has 87 cents. It takes five minutes, and at the end you've written a mobile app.
 
-If you've used Python before, nothing in there needs explaining. Functions, f-strings, a lambda, a loop. The widgets come from `java.com.codename1`, which is the same API that Java apps use, so the whole framework is available to you.
+If you've used Python before, nothing in this code needs explaining. Functions, f-strings, a lambda, a loop. The widgets come from `java.com.codename1`, which is the same API that Java apps use, so the whole framework is available to you.
 
 ## When you get it wrong
 
@@ -89,7 +89,7 @@ Press **Share** and the program goes into the link itself. Send it to a friend a
 
 Press **Download** and you get a project that you can run, debug, and build.
 
-All of this works in Java as well, and the Java snippets in our [developer guide](/developer-guide/) have a *Try it* button that runs them on the page. We also gave the Playground and the [Skin Designer](/skindesigner/) the new look that the Initializr got last week.
+All of this works in Java as well, and the Java snippets in our [developer guide](/developer-guide/) run on the page when you press *Try it*. We also gave the Playground and the [Skin Designer](/skindesigner/) the new look that the Initializr got last week.
 
 ## Now put it on your phone
 

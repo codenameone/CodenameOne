@@ -79,7 +79,7 @@ Use it for what your server shouldn't be able to read: messages between users, b
 
 ## Sign a contract that outlives the computer
 
-A signature on a ten year lease has to be worth something in year ten. `HybridSignature` signs with Ed25519 and ML-DSA-65, and both have to verify:
+A signature on a ten-year lease has to be worth something in year ten. `HybridSignature` signs with Ed25519 and ML-DSA-65, and both have to verify:
 
 {{< code-langs >}}
 ```java {class="cn1-no-try"}

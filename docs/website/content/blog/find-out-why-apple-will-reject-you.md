@@ -47,7 +47,7 @@ A report with forty lines is homework. This one comes with an editor.
 
 ![A suggested permission text above the editor with the settings file](/blog/media-0101/app-advisor-fix.png)
 
-Some fixes need nothing from you, such as a misspelled build hint, and those have a *Fix it* button. Others need your words. The advisor can suggest a sentence about the contacts prompt, but you know what your app does with them, so you finish it.
+Some fixes need nothing from you, such as a misspelled build hint, and *Fix it* repairs those in one press. Others need your words. The advisor can suggest a sentence about the contacts prompt, but you know what your app does with them, so you finish it.
 
 Press *Save and check*. The advisor compiles the change and reviews the app again. The cross turns into a check mark when the rule passes, and you get confetti. You've earned it.
 
@@ -108,6 +108,6 @@ Update to this week's release and run `mvn cn1:advisor` on the app you plan to s
 
 Then tell me in the comments what it found. I bet there's at least one permission you can't explain.
 
-If you want real people to try the app before the store does, {{< post-link path="/blog/hand-out-a-link-approve-beta-testers-later" text="hand out a beta link" >}}. And to see your own code on your own iPhone without any store at all, **[join the Instant beta](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y)**.
+To let real people try the app before the store does, you can {{< post-link path="/blog/hand-out-a-link-approve-beta-testers-later" text="hand out a beta link" >}}. And to see your own code on your own iPhone without any store at all, **[join the Instant beta](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y)** today.
 
 Tomorrow we go underground: {{< post-link path="/blog/your-app-should-work-in-a-basement" text="Your App Should Work in a Basement" >}}.

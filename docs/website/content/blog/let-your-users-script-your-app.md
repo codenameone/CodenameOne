@@ -205,7 +205,7 @@ When did you last see a phone app with a breakpoint in a macro?
 
 The interpreters are plain Java, with no reflection and no native code, so a script gives the same result on iOS, Android, the desktop and the web.
 
-They cover the language people use for this: functions, closures, exceptions, f-strings, comprehensions, arrow functions, template literals, and `math`, `json` and `random` in Python. There are no classes or generators, and nobody needs those in a discount rule. Use them for short scripts. If you want to write the whole app in Python, {{< post-link path="/blog/and-now-for-something-completely-different" text="we compile that to native code" >}}.
+They cover the language people use for this: functions, closures, exceptions, f-strings, comprehensions, arrow functions, template literals, and `math`, `json` and `random` in Python. There are no classes or generators, and nobody needs those in a discount rule. Use them for short scripts. A whole app written in Python is another story: {{< post-link path="/blog/and-now-for-something-completely-different" text="we compile that to native code" >}}.
 
 The [scripting chapter](/developer-guide/scripting/) lists everything that's supported. And if you want to see a script run on an actual iPhone tonight, **[get the Instant beta](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y)** and push the sample above.
 

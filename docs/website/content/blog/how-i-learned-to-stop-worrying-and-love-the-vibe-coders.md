@@ -68,7 +68,7 @@ flowchart LR
     E --> F["Your IDE, your Git, your server"]
 {{< /mermaid >}}
 
-Ask the other builders what you get when you leave. Some give you the front end and keep the back. Some give you a sample. {{< post-link path="/blog/we-looked-at-116-competitors" text="We spent December comparing" >}}, and the [app builder pages](/vs/#app-builders) have the answer for each one, with sources.
+Ask the other builders what you get when you leave. Some give you the front end and keep the back. Some give you a sample. Our [app builder pages](/vs/#app-builders) have the answer for each one, with sources.
 
 ## Your AI, and your bill
 
@@ -108,7 +108,7 @@ You can also ignore the AI. Press a headline and write over it. Swap a color, a 
 
 An app needs a server, and that's where the cheap tools get expensive. Give each small app its own machine or container and somebody pays for thousands of them to sit idle.
 
-Vibe apps share. One multi-tenant service runs many businesses, and the data of each is kept apart. It runs on our own backend, the one that {{< post-link path="/blog/we-looked-at-116-competitors" text="idles in 6.2 MB" >}} where Spring Boot takes 161.7. That's why the prices look like this:
+Vibe apps share. One multi-tenant service runs many businesses, and the data of each is kept apart. It runs on our own backend, which {{< post-link path="/blog/we-looked-at-116-competitors" text="idles at 6.2 MB" >}} where Spring Boot takes 161.7. That's why the prices look like this:
 
 | Plan | Price | What you get |
 |---|---:|---|
