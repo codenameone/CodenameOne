@@ -107,8 +107,9 @@ static CN1Graphics cn1WindowG;          /* the on-screen / headless back buffer 
  * on its own thread, while the event dispatch thread paints through cn1WindowG.cr
  * for the whole frame -- destroying the context or surface underneath it is a use
  * after free, not merely a torn frame. cn1OnConfigure records the new size and
- * flushGraphics applies it between frames, the same shape the secondary desktop
- * windows and the Windows port use. */
+ * the port applies it as a frame starts, the same shape the secondary desktop
+ * windows and the Windows port use. Never after one: the new buffer is blank, so
+ * swapping it in behind a finished frame throws that frame away. */
 static volatile int cn1PendingResize;
 static int cn1PendingW;
 static int cn1PendingH;
@@ -118,7 +119,7 @@ static pthread_mutex_t cn1BufferLock = PTHREAD_MUTEX_INITIALIZER;
 
 /* Applies a resize recorded by cn1OnConfigure. Must run on the drawing thread,
  * between frames. */
-static void cn1ApplyPendingResize(void);
+static int cn1ApplyPendingResize(void);
 static int cn1DisplayWidth = 800;
 static int cn1DisplayHeight = 600;
 static int cn1WindowOpen = 0;
@@ -287,9 +288,10 @@ static void cn1ResizeBackBuffer(int w, int h) {
     cairo_matrix_init_identity(&cn1WindowG.transform);
 }
 
-static void cn1ApplyPendingResize(void) {
+static int cn1ApplyPendingResize(void) {
+    int applied = 0;
     if (!cn1PendingResize) {
-        return;
+        return 0;
     }
     pthread_mutex_lock(&cn1BufferLock); // cn1-blocking: cn1BufferLock guards the window back buffer surface; holders never wait
     /* Re-checked under the lock: GTK can record another resize between the test
@@ -297,8 +299,10 @@ static void cn1ApplyPendingResize(void) {
     if (cn1PendingResize) {
         cn1ResizeBackBuffer(cn1PendingW, cn1PendingH);
         cn1PendingResize = 0;
+        applied = 1;
     }
     pthread_mutex_unlock(&cn1BufferLock);
+    return applied;
 }
 
 /* ------------------------------------------------------ GTK callbacks */
@@ -323,15 +327,17 @@ static gboolean cn1OnConfigure(GtkWidget* widget, GdkEventConfigure* e, gpointer
     (void) widget;
     (void) data;
     if (e->width != cn1DisplayWidth || e->height + cn1TitleHeight != cn1DisplayHeight) {
-        cn1DisplayWidth = e->width;
-        cn1DisplayHeight = e->height + cn1TitleHeight;
         /* Recorded, not applied: this is the GTK thread and the event dispatch
-         * thread may be part way through a frame on the current buffer. */
+         * thread may be part way through a frame on the current buffer. Before the
+         * size itself is published: a form laid out at the new size has to find the
+         * buffer waiting for it when it paints. */
         pthread_mutex_lock(&cn1BufferLock); // cn1-blocking: cn1BufferLock guards the window back buffer surface; holders never wait
-        cn1PendingW = cn1DisplayWidth;
-        cn1PendingH = cn1DisplayHeight;
+        cn1PendingW = e->width;
+        cn1PendingH = e->height + cn1TitleHeight;
         cn1PendingResize = 1;
         pthread_mutex_unlock(&cn1BufferLock);
+        cn1DisplayWidth = e->width;
+        cn1DisplayHeight = e->height + cn1TitleHeight;
         cn1LinuxPushEvent(CN1_EVENT_SIZE_CHANGED, cn1DisplayWidth, cn1DisplayHeight, 0);
     }
     return FALSE;
@@ -1199,11 +1205,12 @@ JAVA_VOID com_codename1_impl_linux_LinuxNative_flushGraphics___long_int_int_int_
         r->x = x; r->y = y; r->w = width; r->h = height;
         gdk_threads_add_idle(cn1QueueDrawIdle, r);
     }
-    /* The frame is finished and the next has not started, which is the only point
-     * on this thread where replacing the buffer cannot pull it out from under a
-     * paint in progress. Cairo is immediate mode, so there is no frame-open hook
-     * to hang this on the way the Direct2D port does. */
-    cn1ApplyPendingResize();
+}
+
+/* Called as a frame starts, on the drawing thread: nothing is painting, so the
+ * buffer can be replaced, and what is painted next lands in the new one. */
+JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_applyPendingResize___R_boolean(CODENAME_ONE_THREAD_STATE) {
+    return cn1ApplyPendingResize() ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_pollEvent___int_1ARRAY_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_OBJECT out) {

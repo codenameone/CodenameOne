@@ -46,6 +46,8 @@ typedef struct {
     volatile int done;
     /* How the edit ended when Tab ended it: 1 forwards, 2 backwards, else 0. */
     volatile int tab;
+    /* Enter ended the edit, which the port reports as the field's done event. */
+    volatile int entered;
     char* text;             /* latest committed/changed text (heap) */
     /* The window whose overlay hosts this editor, so teardown removes it from the
      * same place it was added. */
@@ -92,6 +94,10 @@ static void cn1EditActivate(GtkWidget* w, gpointer data) {
     (void) w;
     CN1Edit* e = (CN1Edit*) data;
     cn1EditCaptureText(e);
+    /* An edit the focus already ended stays that: Enter is not why it closed. */
+    if (!e->done) {
+        e->entered = 1;
+    }
     e->done = 1;
 }
 
@@ -233,6 +239,11 @@ JAVA_LONG com_codename1_impl_linux_LinuxNative_editStringAt___int_int_int_int_ja
 JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_editIsDone___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
     CN1Edit* e = (CN1Edit*) (intptr_t) peer;
     return (e && e->done) ? JAVA_TRUE : JAVA_FALSE;
+}
+
+JAVA_BOOLEAN com_codename1_impl_linux_LinuxNative_editEntered___long_R_boolean(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
+    CN1Edit* e = (CN1Edit*) (intptr_t) peer;
+    return (e && e->entered) ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_INT com_codename1_impl_linux_LinuxNative_editTabbed___long_R_int(CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {

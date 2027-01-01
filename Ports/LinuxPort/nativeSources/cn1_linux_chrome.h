@@ -94,7 +94,16 @@ static void cn1TitleEnable(gboolean enabled) {
     cn1TitlePointerButtons = 0;
     gboolean visible = gtk_widget_get_visible(cn1Window);
     // GTK requires titlebar changes before mapping for some window managers.
-    if (visible) gtk_widget_hide(cn1Window);
+    if (visible) {
+        // A hidden window comes back at its default size, not at the one the user
+        // gave it: changing the title bar between two forms undid every resize.
+        if (!gtk_window_is_maximized(GTK_WINDOW(cn1Window))) {
+            int width, height;
+            gtk_window_get_size(GTK_WINDOW(cn1Window), &width, &height);
+            gtk_window_set_default_size(GTK_WINDOW(cn1Window), width, height);
+        }
+        gtk_widget_hide(cn1Window);
+    }
     if (gtk_widget_get_realized(cn1Window)) gtk_widget_unrealize(cn1Window);
     if (enabled) {
         cn1TitleHeader = gtk_header_bar_new();

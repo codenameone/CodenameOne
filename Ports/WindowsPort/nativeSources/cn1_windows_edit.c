@@ -59,6 +59,7 @@ typedef struct CN1Edit {
     WCHAR* initialText;    /* owned; set on create then freed                    */
     WNDPROC origProc;      /* subclass chain                                     */
     volatile LONG done;    /* set when the user commits (Enter / focus loss)     */
+    volatile LONG entered; /* set when it was Enter: the field's done event      */
 } CN1Edit;
 
 /* The single active edit (Codename One edits one field at a time). Used by the
@@ -88,6 +89,11 @@ static LRESULT CALLBACK cn1EditSubclassProc(HWND h, UINT msg, WPARAM wp, LPARAM 
             return DLGC_WANTALLKEYS | CallWindowProcW(e->origProc, h, msg, wp, lp);
         case WM_KEYDOWN:
             if ((wp == VK_RETURN && e->singleLine) || wp == VK_ESCAPE) {
+                /* An edit the focus already ended stays that. Escape leaves the
+                 * field without saying Done. */
+                if (wp == VK_RETURN && !e->done) {
+                    InterlockedExchange(&e->entered, 1);
+                }
                 InterlockedExchange(&e->done, 1);
                 return 0;
             }
@@ -235,6 +241,12 @@ JAVA_LONG com_codename1_impl_windows_WindowsNative_editStringAt___int_int_int_in
     }
     PostMessageW(cn1Win.hwnd, WM_CN1_EDIT, CN1_EDIT_OP_CREATE, (LPARAM) e);
     return (JAVA_LONG) (intptr_t) e;
+}
+
+JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_editEntered___long_R_boolean(
+        CODENAME_ONE_THREAD_STATE, JAVA_LONG peer) {
+    CN1Edit* e = (CN1Edit*) (intptr_t) peer;
+    return (e != NULL && e->entered) ? JAVA_TRUE : JAVA_FALSE;
 }
 
 JAVA_BOOLEAN com_codename1_impl_windows_WindowsNative_editIsDone___long_R_boolean(
