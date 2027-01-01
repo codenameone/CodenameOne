@@ -116,7 +116,7 @@ Codename One has no separate focus outline. A component that has the focus is pa
 include::../demos/common/src/main/css/guide-snippets-theme.css[tag=css-focus-selected-style,indent=0]
 ----
 
-Keep the width of the border, the padding and the margin the same in both rules, or the layout moves when the focus does. A UIID without a `.selected` rule looks the same with and without the focus.
+Keep the width of the border, the padding and the margin the same in both rules, or the layout moves when the focus does. A UIID whose selected style resolves to the same look as its unselected one, whether from your CSS or from the native theme, shows no sign of the focus.
 
 What the user did last decides whether the focus shows:
 
@@ -135,6 +135,8 @@ What the user did last decides whether the focus shows:
 |===
 
 That's called pure touch, and it's the default on every platform. A phone shows no leftover focus after a tap, and the same app shows the focus when it's used with a mouse or a keyboard. Two cases always show it: a text component while it's being edited, and a device without a touch screen, such as a TV.
+
+The pressed style comes before the selected one, so a button that has it shows that while it's held down. A hover style does the same while the mouse is over the component.
 
 NOTE: The simulator is operated with a mouse, but with the skin of a phone or a tablet a click stands for a touch.
 

@@ -5369,7 +5369,18 @@ public class CSSTheme {
             if (this.isSelectedStyle() || this.isDisabledStyle() || this.isUnselectedStyle() || this.isHoverStyle()) {
                 self = this.parent;
             }
-            
+            // `X.selected { cn1-derive: X; }` made X its own parent, and everything that walks
+            // up the parents never ended. So did two selected styles that derive from each
+            // other. A style already below this one is not put above it as well. The style every
+            // other ends at is its own parent.
+            for (Element el = parentEl; el != null; el = el.parent) {
+                if (el == self) {
+                    return;
+                }
+                if (el == el.parent) {
+                    break;
+                }
+            }
             self.parent = parentEl;
         }
         

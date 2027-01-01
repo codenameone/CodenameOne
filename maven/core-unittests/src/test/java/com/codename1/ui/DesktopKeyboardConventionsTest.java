@@ -150,6 +150,41 @@ class DesktopKeyboardConventionsTest extends UITestBase {
         }
     }
 
+    /// A press beside everything leaves the focus where it is, so nothing else would paint its component again.
+    @FormTest
+    void whatHasTheFocusIsPaintedAgainWhenItsLookChanges() {
+        implementation.setDesktop(true);
+        final int[] painted = new int[1];
+        final boolean[] selected = new boolean[1];
+        Form f = new Form("Keys", new BoxLayout(BoxLayout.Y_AXIS));
+        Button one = new Button("One") {
+            @Override
+            public void paint(Graphics g) {
+                painted[0]++;
+                selected[0] = getStyle() == getSelectedStyle();
+                super.paint(g);
+            }
+        };
+        Label text = new Label("Text");
+        f.add(one).add(new Label("Between")).add(text);
+        f.show();
+        DisplayTest.flushEdt();
+        try {
+            press(f, one, PointerEvent.TYPE_MOUSE, true);
+            assertSame(one, f.getFocused());
+            assertTrue(selected[0], "after a click on it");
+            int before = painted[0];
+            press(f, text, PointerEvent.TYPE_TOUCH, true);
+            assertSame(one, f.getFocused());
+            assertTrue(painted[0] > before && !selected[0], "after a touch elsewhere");
+            before = painted[0];
+            press(f, text, PointerEvent.TYPE_MOUSE, true);
+            assertTrue(painted[0] > before && selected[0], "after a click elsewhere");
+        } finally {
+            implementation.resetPointerEventMetadata();
+        }
+    }
+
     /// Whether a component that has the focus is painted that way.
     private boolean shown(Form f, Component c) {
         f.setFocused(c);
