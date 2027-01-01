@@ -82,7 +82,7 @@ An app you build sends us nothing by default. It contacts us when its developer 
 | Service | What we receive |
 |---|---|
 | Analytics | Screens and events, a random number for the installation, the device model, system version, screen size, language, country and app version. Deleted after 30 days, 180 days or two years, depending on the plan. |
-| Crash protection | The error, where in the code it happened, and a part of the app's system log. In the error itself, email addresses are shortened and long numbers removed on the device. The log is sent as it is, so it holds whatever the app or the system wrote there. It's filed in the developer's own GitHub repository, and we keep the latest report of each error. |
+| Crash protection | The error, where in the code it happened, and a part of the app's system log. In the error itself, email addresses are shortened and long numbers removed on the device. The log is sent as it is, so it holds whatever the app or the system wrote there. A crash in native code is also sent the way the system describes it. It's filed in the developer's own GitHub repository, and we keep the latest report of each error. |
 | Sending a log | The log, and a registration of the device: the app, its version, the platform, the IP address and the browser type. |
 | Push notifications | The address of the device at Apple, Google or another push service, and the messages sent to it. |
 | Purchases | What was bought in the app, from the store's receipt, and the identifier the app gives the buyer. |
