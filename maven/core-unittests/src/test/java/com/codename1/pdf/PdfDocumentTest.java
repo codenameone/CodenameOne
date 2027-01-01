@@ -92,6 +92,17 @@ class PdfDocumentTest {
     }
 
     @Test
+    void aLetterWithMoreAccentsThanAnyWritingHasIsLeftAsItIs() {
+        StringBuilder text = new StringBuilder("e");
+        for (int i = 0; i < 30; i++) {
+            text.append('\u0301');
+        }
+        assertEquals('\u00e9', PdfFont.HELVETICA.composed(text.toString()).charAt(0));
+        String tooMany = text.append('\u0301').toString();
+        assertEquals(tooMany, PdfFont.HELVETICA.composed(tooMany));
+    }
+
+    @Test
     void controlCharactersAreSpacesAndLineEnds() throws Exception {
         PdfDocument doc = new PdfDocument();
         PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 40);
