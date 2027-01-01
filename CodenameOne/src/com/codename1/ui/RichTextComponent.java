@@ -425,8 +425,12 @@ public class RichTextComponent extends Component {
     private void ensurePainter() {
         Style style = getStyle();
         Font f = style.getFont();
-        painter.setBaseSizePx(0);
-        painter.setBaseFont(f == null ? Font.getDefaultFont() : f);
+        Font base = f == null ? Font.getDefaultFont() : f;
+        // the size is restated on every pass: setBaseFont only derives it when the font
+        // changes, so resetting it to 0 and handing the same font back left every later
+        // layout at the painter's fallback size and the text shrank after the first pass
+        painter.setBaseFont(base);
+        painter.setBaseSizePx(base.getHeight());
         painter.setTextColor(style.getFgColor());
     }
 

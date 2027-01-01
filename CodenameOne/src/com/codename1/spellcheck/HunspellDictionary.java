@@ -490,6 +490,79 @@ public final class HunspellDictionary {
         return false;
     }
 
+    /// Whether the dictionary lists a word, or its lower case, in order to forbid it, or forbids
+    /// the word it is formed from.
+    boolean rejects(String word) {
+        String w = convert(iconv, word);
+        String l = lower(w);
+        String cap = l.equals(w) ? w : capitalize(l);
+        return rejectsAsWritten(w) || rejectsAsWritten(l) || rejectsAsWritten(cap);
+    }
+
+    private boolean rejectsAsWritten(String w) {
+        if (isForbidden(w) || isFormOfForbidden(w, null)) {
+            return true;
+        }
+        // a compound but for a part of it the list forbids; not a word that is listed whole, or that
+        // is made of allowed parts another way
+        return forbidden != null && !lookup(w) && compound(w, true);
+    }
+
+    // the forms simple() accepts, of a stem that has the flag `need` too, when there is one
+    private boolean isFormOfForbidden(String w, String need) {
+        for (Affix s : suffixes) {
+            if (forbidsWith(unSuffix(s, w), s.flag, need)) {
+                return true;
+            }
+        }
+        for (Affix p : prefixes) {
+            String rest = unPrefix(p, w);
+            if (rest == null) {
+                continue;
+            }
+            if (forbidsWith(rest, p.flag, need)) {
+                return true;
+            }
+            for (Affix s : suffixes) {
+                if (p.cross && s.cross && forbids(unSuffix(s, rest), p.flag, s.flag, need)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // whether a forbidden stem takes the affix, itself or through a suffix that takes it
+    private boolean forbidsWith(String stem, String flag, String need) {
+        if (stem == null) {
+            return false;
+        }
+        if (forbids(stem, flag, null, need)) {
+            return true;
+        }
+        for (Affix s : suffixes) {
+            if (has(s.cont, flag) && forbids(unSuffix(s, stem), s.flag, null, need)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // whether a stem is listed as forbidden, with the affixes a form of it takes
+    private boolean forbids(String stem, String flagA, String flagB, String need) {
+        List<String[]> list = stem == null || forbidden == null ? null : roots.get(stem);
+        if (list == null) {
+            return false;
+        }
+        for (String[] fl : list) {
+            if (has(fl, forbidden) && has(fl, flagA) && (flagB == null || has(fl, flagB))
+                    && (need == null || has(fl, need))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean isForbidden(String w) {
         List<String[]> list = roots.get(w);
         if (list == null || forbidden == null) {
@@ -532,7 +605,7 @@ public final class HunspellDictionary {
         if (w.length() == 0 || isForbidden(w)) {
             return false;
         }
-        return simple(w, null, false) || compound(w, 0, 0);
+        return simple(w, null, false) || compound(w, false);
     }
 
     private boolean simple(String w, String need, boolean inCompound) {
@@ -568,28 +641,67 @@ public final class HunspellDictionary {
         return false;
     }
 
-    private boolean part(String p, int pos) {
-        if (p.length() < compoundMin || isForbidden(p)) {
+    // Whether p can stand in a compound -- first (pos 0), between (1) or last (2) -- as a part
+    // the list allows, or as one it forbids.
+    private boolean part(String p, int pos, boolean asForbidden) {
+        if (p.length() < compoundMin) {
             return false;
         }
         String specific = pos == 0 ? compoundBegin : pos == 1 ? compoundMiddle : compoundEnd;
-        return compoundFlag != null && simple(p, compoundFlag, true)
+        if (isForbidden(p)) {
+            return asForbidden && (compoundFlag != null && forbids(p, compoundFlag, null, null)
+                    || specific != null && forbids(p, specific, null, null));
+        }
+        boolean allowed = compoundFlag != null && simple(p, compoundFlag, true)
                 || specific != null && simple(p, specific, true);
+        if (!asForbidden || allowed) {
+            return allowed && !asForbidden;
+        }
+        // or a form of a word it forbids
+        return compoundFlag != null && isFormOfForbidden(p, compoundFlag)
+                || specific != null && isFormOfForbidden(p, specific);
     }
 
-    private boolean compound(String w, int from, int count) {
-        if (compoundFlag == null && compoundBegin == null
-                || compoundWordMax > 0 && count >= compoundWordMax) {
+    // Whether w is a compound of allowed parts or, `withForbidden`, of parts of which the list
+    // forbids at least one. Every place a part can end is looked at once, with the fewest parts
+    // that reach it: trying each way there again took a second on a word of one repeated part.
+    private boolean compound(String w, boolean withForbidden) {
+        if (compoundFlag == null && compoundBegin == null) {
             return false;
         }
-        for (int i = from + compoundMin; i <= w.length() - compoundMin; i++) {
-            if (!part(w.substring(from, i), count == 0 ? 0 : 1)) {
-                continue;
+        int n = w.length();
+        // a place is where the next part starts, twice, plus 1 once a part was a forbidden one
+        boolean[] seen = null;
+        ArrayList<Integer> places = new ArrayList<Integer>();
+        places.add(Integer.valueOf(0));
+        for (int count = 0; !places.isEmpty() && (compoundWordMax <= 0 || count + 2 <= compoundWordMax); count++) {
+            ArrayList<Integer> next = new ArrayList<Integer>();
+            for (Integer place : places) {
+                int from = place.intValue() / 2;
+                boolean had = place.intValue() % 2 != 0;
+                for (int i = from + Math.max(1, compoundMin); i <= n - compoundMin; i++) {
+                    String p = w.substring(from, i);
+                    boolean bad = withForbidden && part(p, count == 0 ? 0 : 1, true);
+                    if (!bad && !part(p, count == 0 ? 0 : 1, false)) {
+                        continue;
+                    }
+                    bad |= had;
+                    int to = i * 2 + (bad ? 1 : 0);
+                    if (seen == null) {
+                        seen = new boolean[n * 2 + 2];
+                    }
+                    if (seen[to]) {
+                        continue;
+                    }
+                    seen[to] = true;
+                    String rest = w.substring(i);
+                    if ((bad || !withForbidden) && part(rest, 2, false) || withForbidden && part(rest, 2, true)) {
+                        return true;
+                    }
+                    next.add(Integer.valueOf(to));
+                }
             }
-            boolean lastOk = compoundWordMax == 0 || count + 2 <= compoundWordMax;
-            if (lastOk && part(w.substring(i), 2) || compound(w, i, count + 1)) {
-                return true;
-            }
+            places = next;
         }
         return false;
     }
@@ -630,6 +742,20 @@ public final class HunspellDictionary {
     public void setSplitWords(Set<String> leading, Set<String> trailing) {
         leadingWords = leading == null ? new HashSet<String>() : leading;
         trailingWords = trailing == null ? new HashSet<String>() : trailing;
+    }
+
+    /// True when the language's letters are plain Latin -- its TRY set has no accented
+    /// letter -- as in English, where an accent is borrowed and optional.
+    boolean isPlainLatin() {
+        if (tryChars.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < tryChars.length(); i++) {
+            if (tryChars.charAt(i) > 0x7f) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /// Is the word correct? A capitalized or all capitals word is also accepted in lower case

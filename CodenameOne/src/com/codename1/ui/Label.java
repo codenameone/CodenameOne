@@ -123,6 +123,12 @@ public class Label extends Component implements IconHolder, TextHolder {
     private Font font;
     private char fontIcon;
     private float fontIconSize = -1;
+    private Font staticIconFont;
+    private char staticIcon;
+    private float staticIconSize = -1;
+    private String staticIconUiid;
+    private Image staticIconImage;
+    private Image[] staticStateIcons;
     private boolean glyphRefresh;
     private String badgeText;
     private Component badgeStyleComponent;
@@ -558,6 +564,18 @@ public class Label extends Component implements IconHolder, TextHolder {
     /// remembered; any other `setIcon` call replaces it for good.
     private void reapplyGlyph() {
         if (materialIcon == 0 && fontIcon == 0) {
+            // Only in the UIID it was drawn in: a static helper draws in the style of the moment,
+            // and a UIID given to the label afterwards never recoloured the icon.
+            if (staticIcon != 0 && getIcon() == staticIconImage //NOPMD CompareObjectsWithEquals - still the icon the static helper made
+                    && staticIconUiid != null && staticIconUiid.equals(getUIID())) {
+                // set through FontImage.setMaterialIcon(label, ...): the icon was drawn in the old
+                // theme's colour, so a light/dark switch left it dark on dark
+                // An image the application gave a button's state itself stays.
+                Image[] now = stateIcons();
+                Image[] drawn = staticStateIcons;
+                FontImage.setFontIcon(this, staticIconFont, staticIcon, staticIconSize);
+                restoreStateIcons(now, drawn);
+            }
             return;
         }
         glyphRefresh = true;
@@ -569,6 +587,47 @@ public class Label extends Component implements IconHolder, TextHolder {
             }
         } finally {
             glyphRefresh = false;
+        }
+    }
+
+    /// Remembers an icon `FontImage`'s static helpers drew for this label, so a theme
+    /// refresh redraws it in the new style's colours while it is still the label's icon.
+    void rememberStaticFontIcon(Font f, char c, float size) {
+        staticIconFont = f;
+        staticIcon = c;
+        staticIconSize = size;
+        staticIconUiid = getUIID();
+        staticIconImage = getIcon();
+        staticStateIcons = stateIcons();
+    }
+
+    // The images of a button's states: rollover, pressed, pressed while rolled over, disabled.
+    private Image[] stateIcons() {
+        if (!(this instanceof SelectableIconHolder)) {
+            return null;
+        }
+        SelectableIconHolder b = (SelectableIconHolder) this;
+        return new Image[] {b.getRolloverIcon(), b.getPressedIcon(), b.getRolloverPressedIcon(), b.getDisabledIcon()};
+    }
+
+    // Puts back the state images that are not the ones the static helper drew: the application
+    // gave the button its own, or took the state's image away.
+    private void restoreStateIcons(Image[] now, Image[] drawn) {
+        if (now == null || drawn == null) {
+            return;
+        }
+        SelectableIconHolder b = (SelectableIconHolder) this;
+        if (now[0] != drawn[0]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setRolloverIcon(now[0]);
+        }
+        if (now[1] != drawn[1]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setPressedIcon(now[1]);
+        }
+        if (now[2] != drawn[2]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setRolloverPressedIcon(now[2]);
+        }
+        if (now[3] != drawn[3]) { //NOPMD CompareObjectsWithEquals - the very image it drew
+            b.setDisabledIcon(now[3]);
         }
     }
 

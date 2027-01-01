@@ -23,6 +23,7 @@
 
 package com.codename1.ui;
 
+import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.editor.EditorHost;
 import com.codename1.ui.editor.EditorView;
 import com.codename1.ui.events.ActionEvent;
@@ -287,6 +288,31 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
         return super.handleTypedText(text);
     }
 
+    // the text a cancelled composition replaced is going back
+    private boolean restoring;
+
+    /// Whatever way the text arrives, a single-line field takes no line break. Text it was set to
+    /// can have one, and has it back when the composition that replaced it is cancelled.
+    @Override
+    protected void replaceRange(int start, int end, String text, boolean record) {
+        super.replaceRange(start, end, singleLine && !restoring && text != null ? stripLineBreaks(text) : text, record);
+    }
+
+    @Override
+    public void setComposingText(String text, int relativeCaret) {
+        super.setComposingText(singleLine && text != null ? stripLineBreaks(text) : text, relativeCaret);
+    }
+
+    @Override
+    public void cancelComposing() {
+        restoring = true;
+        try {
+            super.cancelComposing();
+        } finally {
+            restoring = false;
+        }
+    }
+
     private static String stripLineBreaks(String text) {
         StringBuilder sb = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
@@ -343,6 +369,8 @@ public class EditField extends EditorView implements EditorHost, TextHolder, Act
     /// - `constraint`: a `TextArea` constraint constant
     public void setConstraint(int constraint) {
         this.constraint = constraint;
+        // a screen reader is told that a password is typed here, and never what it is
+        accessibilityChanged(AccessibilityManager.CHANGE_STATE);
     }
 
     /// Returns the input constraint.

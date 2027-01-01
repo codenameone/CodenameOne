@@ -14,6 +14,8 @@ HtmlImporter |  | com.codename1.ui.editor.HtmlImporter | Parses an HTML string i
 HtmlSerializer |  | com.codename1.ui.editor.HtmlSerializer | Serializes the pure rich text editor model (text + InlineStyles + RichBlocks) back into an HTML string for RichTextArea#getHtml. | 
 InlineStyles |  | com.codename1.ui.editor.InlineStyles | The per character inline style model for the pure rich text editor. | 
 LanguageDef |  | com.codename1.ui.editor.LanguageDef | Describes the lexical rules of a programming language for the pure code editor's tokenizer: its keyword set, comment styles, string delimiters and number syntax. | 
+LatexSyntax |  | com.codename1.ui.editor.LatexSyntax | Highlighting and validation for LaTeX source in a CodeEditor. | 
+MarkupSyntax |  | com.codename1.ui.editor.MarkupSyntax | Highlighting and validation for Markdown and AsciiDoc source in a CodeEditor. | 
 PureEditor |  | com.codename1.ui.editor.PureEditor | The pure Codename One editor backend. | 
 RichBlocks |  | com.codename1.ui.editor.RichBlocks | The per paragraph block attribute model for the pure rich text editor. | 
 RichPureEditor |  | com.codename1.ui.editor.RichPureEditor | The pure rich text editor backend. | 

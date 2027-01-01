@@ -67,6 +67,7 @@ public class GridColumn {
     private float maxWidthMM = 120;
     private int flex;
     private int alignment = -1;
+    private int headerAlignment = -1;
     private boolean sortable = true;
     private boolean resizable = true;
     private boolean movable = true;
@@ -75,6 +76,7 @@ public class GridColumn {
     private GridCellRenderer renderer;
     private GridCellEditor editor;
     private GridFormatter formatter;
+    private GridCellStyler styler;
     private Comparator<Object> comparator;
     private GridAggregate aggregate;
     private Object[] choices;
@@ -174,6 +176,27 @@ public class GridColumn {
     /// numbers, centres check boxes and left aligns the rest.
     public GridColumn setAlignment(int alignment) {
         this.alignment = alignment;
+        return this;
+    }
+
+    /// The alignment of the title in the header; -1, the default, follows the
+    /// values' alignment.
+    public int getHeaderAlignment() {
+        return headerAlignment;
+    }
+
+    /// Sets the alignment of the title in the header, apart from the values': a
+    /// spreadsheet centres its column letters over numbers aligned right.
+    ///
+    /// #### Parameters
+    ///
+    /// - `alignment`: `Component.LEFT`, `CENTER` or `RIGHT`, or -1 to follow the values
+    ///
+    /// #### Returns
+    ///
+    /// this column
+    public GridColumn setHeaderAlignment(int alignment) {
+        this.headerAlignment = alignment;
         return this;
     }
 
@@ -301,6 +324,29 @@ public class GridColumn {
         return this;
     }
 
+    /// What gives single cells of this column a look of their own.
+    ///
+    /// #### Returns
+    ///
+    /// the styler, or null when every cell is painted in its row's style
+    public GridCellStyler getStyler() {
+        return styler;
+    }
+
+    /// Sets what gives single cells of this column a look of their own.
+    ///
+    /// #### Parameters
+    ///
+    /// - `styler`: the styler, or null to paint every cell in its row's style
+    ///
+    /// #### Returns
+    ///
+    /// this column
+    public GridColumn setStyler(GridCellStyler styler) {
+        this.styler = styler;
+        return this;
+    }
+
     /// The text a value is shown as.
     public String format(Object value) {
         if (formatter != null) {
@@ -386,6 +432,11 @@ public class GridColumn {
     void resizedTo(int w) {
         width = w;
         resized = true;
+    }
+
+    // Whether the user dragged this column to its width.
+    boolean resized() {
+        return resized;
     }
 
     boolean measured() {

@@ -26,6 +26,7 @@ import com.codename1.ui.Button;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.FontImage;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
@@ -214,6 +215,22 @@ public class Chip extends Container {
     public Chip setRemovable(boolean removable) {
         this.removable = removable;
         removeButton.setHidden(!removable);
+        // The close icon has no listener of its own: a tap reaches the text, which removes
+        // when it lands on the icon. A screen reader presses the chip, not a point on it, so
+        // without this it could select a removable chip and never remove it.
+        text.getSemantics().removeAction(AccessibilityAction.DISMISS);
+        if (removable) {
+            // named, because Android and the web list it with the chip's other actions by name
+            text.getSemantics().addAction(new AccessibilityAction(AccessibilityAction.DISMISS,
+                    getUIManager().localize("Chip.remove", "Remove"),
+                    new AccessibilityAction.Handler() {
+                        @Override
+                        public boolean perform(Component component, Object argument) {
+                            remove(null);
+                            return true;
+                        }
+                    }));
+        }
         applyLook();
         return this;
     }

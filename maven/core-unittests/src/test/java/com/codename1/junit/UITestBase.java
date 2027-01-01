@@ -183,6 +183,9 @@ public abstract class UITestBase {
         // the singleton reset above cannot reach.
         resetDisplayBooleanArrayField("selectionPressed");
         resetDisplayIntField("dragPathLength", 0);
+        // A mouse press shows the focus until a touch hides it again, and a scrollbar does
+        // not fade while the focus is shown.
+        resetDisplayBooleanField("focusShown", false);
         resetNetworkErrorListeners();
     }
 

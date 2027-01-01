@@ -6939,6 +6939,7 @@ public final class FontImage extends Image {
     /// use `float)` instead
     public static void setFontIcon(Label l, Font font, char icon, float size) {
         setIcon(l, font, icon, size);
+        l.rememberStaticFontIcon(font, icon, size);
     }
 
     /// Applies an icon from the font to the given label using the

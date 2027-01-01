@@ -387,6 +387,61 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/g
 Replace the list whenever a compiler, linter, or language server publishes a newer analysis. Passing an
 empty list clears the current diagnostics.
 
+==== Hover documentation and signature help
+
+A `CodeHoverProvider` supplies the text shown when the mouse rests on a word, or when a word is
+long-pressed on a touch screen. A `CodeSignatureHelpProvider` supplies the line shown above the caret
+while it's between the parentheses of a call, and it's told which argument the caret is in:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/editor/CodeEditorSnippets.java[tag=code-editor-help,indent=0]
+----
+
+All three providers, completion included, work the same way. The editor numbers each request, and only
+the answer to the newest one is shown, so a slow language server can't bring up help for a word the
+user has already left.
+
+.How a provider's answer reaches the editor
+image::img/code-editor-providers.svg["The editor sends a numbered request to the provider, the provider answers through its callback at once or later, and the editor shows the answer to the newest request and drops the others",scaledwidth=90%]
+
+==== Breakpoints and the caret
+
+`addBreakpointListener` reports a click or tap on a line number. The editor keeps no breakpoints of its
+own. Store them where your debugger needs them and mark their lines with `setLineHighlights`:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/editor/CodeEditorSnippets.java[tag=code-editor-breakpoints,indent=0]
+----
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/editor/CodeEditorSnippets.java[tag=code-editor-toggle,indent=0]
+----
+
+.A breakpoint on the fourth line
+image::img/generated/code-editor-breakpoint.png["A Python function in the code editor with line numbers and the fourth line marked in red",scaledwidth=70%]
+
+The `ScriptDebugger` described in <<Scripting>> takes the same line numbers, so the two make a small
+debugger. `addCaretListener` reports each move of the caret, and `getSelection` answers the selected
+range and its text. To keep a second view beside the source in step, use `revealOffset`, which scrolls
+without moving the caret, and `setGhostCaret`, which marks the position the other view is at.
+
+==== Markdown, AsciiDoc, and LaTeX sources
+
+`MarkupSyntax` and `LatexSyntax` add these languages to the editor. Call `register()` once, then use the
+language like any other. `validate` finds the mistakes that change how a document renders, such as a
+listing that's never closed, and returns them as diagnostics:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/editor/CodeEditorSnippets.java[tag=code-editor-markup,indent=0]
+----
+
+.An AsciiDoc source whose listing is never closed
+image::img/generated/code-editor-markup.png["AsciiDoc source in the code editor with the line that opens a listing underlined and marked beside its number",scaledwidth=70%]
+
 === Port integration checklist
 
 The pure engine drives the editors on every platform, so a port must implement the low-level

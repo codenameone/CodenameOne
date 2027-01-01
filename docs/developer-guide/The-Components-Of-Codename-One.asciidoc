@@ -303,6 +303,21 @@ the border with nothing to paint.
 
 Then style the `PopupDialog` UIID with the image for the `Dialog` itself.
 
+==== Popup menu
+
+On a desktop, a button that shows the current choice opens its menu over itself, with the current item where the button's text was. `showPopupMenu` places a dialog that way. When the menu doesn't fit there, it opens below the button. It always stays inside the window, and scrolls when it's taller than the window:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/dialogs/PopupMenuSnippet.java[tag=popup-menu,indent=0]
+----
+
+A click outside the menu or the Escape key closes it, and the call returns `null`. Pass `null` as the second argument to open the menu below the button.
+
+==== Dialog buttons on a desktop
+
+The commands of a dialog are separate buttons at the trailing edge on a desktop, with the default one accented. On a phone they keep the layout of the theme. Set the theme constant `dlgDesktopButtonsBool` to `false` to use the theme's layout on a desktop too.
+
 === InteractionDialog
 
 Dialogs in Codename One can be modal or modeless, the former blocks the calling thread and the latter doesn't.

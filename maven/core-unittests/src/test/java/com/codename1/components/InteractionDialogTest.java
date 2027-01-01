@@ -27,6 +27,7 @@ import com.codename1.junit.UITestBase;
 import com.codename1.ui.Button;
 import com.codename1.ui.Command;
 import com.codename1.ui.Container;
+import com.codename1.ui.Display;
 import com.codename1.ui.DisplayTest;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
@@ -204,6 +205,50 @@ class InteractionDialogTest extends UITestBase {
         assertNotNull(getPrivateField(dialog, "pressedListener", Object.class));
         assertNotNull(getPrivateField(dialog, "releasedListener", Object.class));
         dialog.dispose();
+    }
+
+    /// A pop-up a press outside closes -- a menu, a combo box's list -- hides the screen under
+    /// it from a screen reader, which otherwise swiped past the pop-up's last item into
+    /// controls it covered. One that leaves the screen usable leaves it readable too.
+    @FormTest
+    void aPopupAnOutsidePressClosesIsReadAloneUntilItCloses() {
+        Form form = new Form(new BorderLayout());
+        form.add(BorderLayout.CENTER, new Button("Behind"));
+        form.show();
+        InteractionDialog dialog = new InteractionDialog(new BorderLayout());
+        dialog.add(BorderLayout.CENTER, new Button("Inside"));
+        dialog.setAnimateShow(false);
+        dialog.setDisposeWhenPointerOutOfBounds(true);
+        dialog.showPopupDialog(new Rectangle(10, 10, 50, 50));
+        form.revalidate();
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot open =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(open, "Inside"), "the pop-up is read");
+        assertFalse(hasLabel(open, "Behind"), "what it covers is not");
+        dialog.dispose();
+        form.revalidate();
+        assertTrue(hasLabel(com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form), "Behind"),
+                "closed, the screen is read again");
+
+        InteractionDialog palette = new InteractionDialog(new BorderLayout());
+        palette.add(BorderLayout.CENTER, new Button("Tool"));
+        palette.setAnimateShow(false);
+        palette.showPopupDialog(new Rectangle(10, 10, 50, 50));
+        form.revalidate();
+        com.codename1.ui.accessibility.AccessibilityTreeSnapshot beside =
+                com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form);
+        assertTrue(hasLabel(beside, "Tool"));
+        assertTrue(hasLabel(beside, "Behind"), "a pop-up beside a usable screen hides nothing");
+        palette.dispose();
+    }
+
+    private static boolean hasLabel(com.codename1.ui.accessibility.AccessibilityTreeSnapshot tree, String label) {
+        for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (label.equals(n.getLabel())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @FormTest
@@ -977,5 +1022,73 @@ class InteractionDialogTest extends UITestBase {
                 "the window belonged to that showing, so it goes with it");
     }
 
+    /// A keyboard opening shrinks the form under a popup, and closing it grows the form back.
+    /// The popup was placed by margins against the size it opened at, so a shorter form kept
+    /// the old bottom margin and left the popup no height at all: a rename popover vanished
+    /// the moment its field brought the keyboard up, with the native editor floating where
+    /// the field had been. A taller form stretched the popup by the difference instead.
+    @Test
+    void aPopupKeepsItsPlaceAndSizeWhenTheFormResizesUnderIt() {
+        implementation.setDisplaySize(480, 800);
+        implementation.setPortrait(true);
+        Form form = new Form(new BorderLayout());
+        implementation.setCurrentForm(form);
+        InteractionDialog dialog = new InteractionDialog();
+        dialog.setAnimateShow(false);
+        dialog.addComponent(new Label("Name"));
+        dialog.showPopupDialog(new Rectangle(140, 30, 200, 40));
+        DisplayTest.flushEdt();
+        int top = dialog.getAbsoluteY();
+        int left = dialog.getAbsoluteX();
+        int width = dialog.getWidth();
+        int height = dialog.getHeight();
+        assertTrue(height > 0 && top >= 70, "the popup opens under its anchor: " + top + " " + height);
 
+        Display.getInstance().sizeChanged(480, 492);
+        DisplayTest.flushEdt();
+        assertEquals(492, form.getHeight(), "the form took the keyboard's size");
+        assertEquals(height, dialog.getHeight(), "the popup keeps its height over a shorter form");
+        assertEquals(top, dialog.getAbsoluteY(), "and its place under the anchor");
+        assertEquals(left, dialog.getAbsoluteX());
+        assertEquals(width, dialog.getWidth());
+
+        Display.getInstance().sizeChanged(480, 800);
+        DisplayTest.flushEdt();
+        assertEquals(800, form.getHeight());
+        assertEquals(height, dialog.getHeight(), "a taller form does not stretch it either");
+        assertEquals(top, dialog.getAbsoluteY());
+
+        dialog.dispose();
+        DisplayTest.flushEdt();
+        Display.getInstance().sizeChanged(480, 600);
+        DisplayTest.flushEdt();
+        assertFalse(dialog.isShowing(), "a disposed popup stays disposed when the form resizes");
+    }
+
+    @Test
+    void aPopupKeepsItsPlaceRightToLeftToo() {
+        implementation.setDisplaySize(480, 800);
+        implementation.setPortrait(true);
+        com.codename1.ui.plaf.UIManager.getInstance().getLookAndFeel().setRTL(true);
+        try {
+            Form form = new Form(new BorderLayout());
+            implementation.setCurrentForm(form);
+            InteractionDialog dialog = new InteractionDialog();
+            dialog.setAnimateShow(false);
+            dialog.addComponent(new Label("Name"));
+            dialog.showPopupDialog(new Rectangle(140, 30, 60, 40));
+            DisplayTest.flushEdt();
+            int left = dialog.getAbsoluteX();
+            int width = dialog.getWidth();
+            assertTrue(width > 0 && left + width <= 400, "it fits the narrower form: " + left + " " + width);
+            Display.getInstance().sizeChanged(400, 800);
+            DisplayTest.flushEdt();
+            assertEquals(left, dialog.getAbsoluteX());
+            assertEquals(width, dialog.getWidth());
+            dialog.dispose();
+            DisplayTest.flushEdt();
+        } finally {
+            com.codename1.ui.plaf.UIManager.getInstance().getLookAndFeel().setRTL(false);
+        }
+    }
 }

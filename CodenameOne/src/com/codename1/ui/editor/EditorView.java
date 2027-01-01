@@ -43,6 +43,9 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.WheelEvent;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityManager;
+import com.codename1.ui.accessibility.AccessibilityRole;
 
 /// The pure Codename One text editing surface. It renders a plain text `EditorDocument` with its own
 /// `Graphics` code, owns the caret and selection, handles pointer and keyboard interaction, and captures
@@ -52,7 +55,7 @@ import com.codename1.ui.TopLevelContainer;
 /// This class provides the shared editing behavior. Feature layers (syntax highlighting, the gutter,
 /// styled rich text) subclass it and override `#paintContent(Graphics, int, int, int, int)` and the
 /// document/measurement hooks.
-public class EditorView extends Component implements TextInputClient, TextInputClient.CompositionCancellation, com.codename1.ui.TextInputGeometry.Provider {
+public class EditorView extends Component implements TextInputClient, TextInputClient.CompositionCancellation, com.codename1.ui.TextInputGeometry.Provider, com.codename1.ui.TextHolder {
     /// The key code a port delivers to a focused editor for F4. Function keys have no code of
     /// their own in Codename One, and a desktop key code for one is a printable character
     /// (F4 is 115, an `s`), so a port that has a keyboard uses this code instead.
@@ -109,6 +112,10 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         this.codeMode = codeMode;
         setFocusable(true);
         setGrabsPointerEvents(true);
+        // The text is drawn, so a screen reader is told this is a field to type into; what it
+        // holds is its value (getText). Without it an editor had no node at all.
+        getSemantics().setRole(AccessibilityRole.TEXT_FIELD);
+        getSemantics().addAction(new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextAsUser()));
         // own the arrow / enter / tab keys so the form's focus traversal does not steal them
         setHandlesInput(true);
         // handle the mouse wheel / trackpad (shift = horizontal) ourselves so scrolling works without a
@@ -234,6 +241,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
     }
 
     /// Replaces the whole document text and resets the caret and history.
+    @Override
     public void setText(String text) {
         doc.setText(text);
         caret = 0;
@@ -255,7 +263,60 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         onDocumentChanged();
     }
 
+    // A screen reader's or voice control's replacement of the text is the user's edit, not the
+    // application's setText: it can be undone, and changes nothing that may not be edited.
+    private static final class SetTextAsUser implements AccessibilityAction.Handler {
+        @Override
+        public boolean perform(Component source, Object argument) {
+            return argument instanceof String && source instanceof EditorView
+                    && ((EditorView) source).replaceAllAsUser((String) argument);
+        }
+    }
+
+    private boolean replaceAllAsUser(String text) {
+        if (!isEditableState()) {
+            return false;
+        }
+        finishComposing();
+        String now = getText();
+        String value = EditorDocument.normalizeText(text);
+        // only what differs, so that text around it that is locked is no obstacle
+        int max = Math.min(now.length(), value.length());
+        int start = 0;
+        while (start < max && now.charAt(start) == value.charAt(start)) {
+            start++;
+        }
+        int tail = 0;
+        while (tail < max - start && now.charAt(now.length() - 1 - tail) == value.charAt(value.length() - 1 - tail)) {
+            tail++;
+        }
+        int end = now.length() - tail;
+        int stop = value.length() - tail;
+        if (start == end && start == stop) {
+            return true;
+        }
+        // The same change can often be made a little earlier: a line added above a locked region is
+        // a break at the end of the line before it as well as one at the region's start.
+        while (!mayEdit(start, end) && start > 0 && now.charAt(start - 1) == now.charAt(end - 1)
+                && value.charAt(start - 1) == value.charAt(stop - 1)) {
+            start--;
+            end--;
+            stop--;
+        }
+        if (!isEditAllowed(start, end)) {
+            return false;
+        }
+        replaceRange(start, end, value.substring(start, stop), true);
+        return true;
+    }
+
+    // What isEditAllowed answers, asked without the host being told of a refusal.
+    boolean mayEdit(int start, int end) {
+        return true;
+    }
+
     /// Returns the whole document text.
+    @Override
     public String getText() {
         return doc.getText();
     }
@@ -266,6 +327,12 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             return;
         }
         this.editable = editable;
+        getSemantics().setReadOnly(editable ? null : Boolean.TRUE);
+        if (editable) {
+            getSemantics().addAction(new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextAsUser()));
+        } else {
+            getSemantics().removeAction(AccessibilityAction.SET_TEXT);
+        }
         // keep the platform session in step: a read-only editor must not hold the soft
         // keyboard open, and re-enabling while focused should bring it back
         if (!editable) {
@@ -273,6 +340,31 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         } else if (hasFocus()) {
             startInput();
         }
+    }
+
+    /// The name a screen reader gives the field: the name of the editor component it is the view of,
+    /// as `CodeEditor.setAccessibilityText`, before anything of its own.
+    ///
+    /// #### Returns
+    ///
+    /// the name, or what the view would be called by itself
+    @Override
+    public String getAccessibilityText() {
+        com.codename1.ui.Container owner = getParent();
+        if (owner instanceof com.codename1.ui.AbstractEditorComponent) {
+            String named = owner.getAccessibilityText();
+            if (named != null && named.length() > 0) {
+                return named;
+            }
+        }
+        String own = super.getAccessibilityText();
+        // the view is a TextHolder for tools that read its text, and a TextHolder with no
+        // name is named by its text; an editor's text is a whole document, which is the
+        // field's value and never its name
+        if (own != null && own.equals(getText())) {
+            return null;
+        }
+        return own;
     }
 
     /// True when editing is enabled.
@@ -328,9 +420,13 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         cachedFrom = sf;
         Font result = sf;
-        if (fontSizeOverridePx > 0 && sf.isTTFNativeFont()) {
+        if (fontSizeOverridePx > 0) {
             try {
-                result = sf.derive(fontSizeOverridePx, Font.STYLE_PLAIN);
+                // a size can only be derived from a TrueType font; a bitmap or system
+                // style font gives way to the platform's main face
+                Font ttf = sf.isTTFNativeFont() || !Font.isTrueTypeFileSupported()
+                        ? sf : Font.createTrueTypeFont("native:MainRegular");
+                result = ttf.isTTFNativeFont() ? ttf.derive(fontSizeOverridePx, Font.STYLE_PLAIN) : sf;
             } catch (Throwable t) {
                 result = sf;
             }
@@ -678,7 +774,130 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             paintComposingUnderline(g, ln, text, lineStart, lineEnd, tx, ly, lh, f);
         }
         paintCaret(g, tx, originY, f);
+        paintGhostCaret(g, tx, originY, f);
         g.popClip();
+    }
+
+    // the mirrored caret of another view of the same text, or -1
+    private int ghostCaret = -1;
+    private int ghostColor;
+    // the caret offset last reported through the host, so moves are reported once
+    private int reportedCaret = -1;
+
+    /// Shows a second, passive caret at `offset`: a thin translucent bar that does not blink,
+    /// for the position another view of the same text is at.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset, or -1 to hide it
+    ///
+    /// - `color`: the bar's RGB colour
+    public void setGhostCaret(int offset, int color) {
+        if (offset != ghostCaret || color != ghostColor) {
+            ghostCaret = offset;
+            ghostColor = color;
+            repaint();
+        }
+    }
+
+    /// The offset of the passive caret, or -1 when none shows.
+    ///
+    /// #### Returns
+    ///
+    /// the offset
+    public int getGhostCaret() {
+        return ghostCaret;
+    }
+
+    private void paintGhostCaret(Graphics g, int originX, int originY, Font f) {
+        if (ghostCaret < 0) {
+            return;
+        }
+        int at = doc.clamp(ghostCaret);
+        int cl = doc.lineOfOffset(at);
+        String line = doc.getLineText(cl);
+        int col = Math.min(line.length(), at - doc.getLineStart(cl));
+        int cx = originX + lineContentOffsetX(cl) + measureColumnX(cl, line, col, f);
+        int cy = originY + lineTopContent(cl);
+        int alpha = g.getAlpha();
+        g.setColor(ghostColor);
+        g.setAlpha(alpha * 140 / 255);
+        g.fillRect(cx, cy, Math.max(2, f.getHeight() / 10), lineHeightAt(cl));
+        g.setAlpha(alpha);
+    }
+
+    /// Scrolls the least distance that brings `offset` into view with a line of margin, and
+    /// not at all while it is already in view. The caret does not move.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset
+    public void revealOffset(int offset) {
+        if (contentHeight() <= 0) {
+            return;
+        }
+        int cl = doc.lineOfOffset(doc.clamp(offset));
+        int lh = lineHeightAt(cl);
+        int margin = Math.min(lh, contentHeight() / 4);
+        int top = lineTopContent(cl);
+        int bottom = top + lh;
+        int y = scrollY;
+        if (top < scrollY) {
+            y = top - margin;
+        } else if (bottom > scrollY + contentHeight()) {
+            y = bottom - contentHeight() + margin;
+        }
+        y = clampInt(y, 0, maxScroll());
+        String line = doc.getLineText(cl);
+        int col = Math.min(line.length(), doc.clamp(offset) - doc.getLineStart(cl));
+        int at = lineContentOffsetX(cl) + measureColumnX(cl, line, col, getEditorFont());
+        int side = Math.min(getEditorFont().charWidth('m') * 2, contentWidth() / 4);
+        int x = scrollX;
+        if (at < scrollX) {
+            x = at - side;
+        } else if (at + caretWidth(getEditorFont()) > scrollX + contentWidth()) {
+            x = at - contentWidth() + side;
+        }
+        x = clampInt(x, 0, Math.max(maxScrollX(), scrollX));
+        if (y != scrollY || x != scrollX) {
+            scrollY = y;
+            scrollX = x;
+            repaint();
+        }
+    }
+
+    /// The vertical scroll position, in pixels.
+    ///
+    /// #### Returns
+    ///
+    /// the scroll
+    public int getEditorScrollY() {
+        return scrollY;
+    }
+
+    /// Sets the vertical scroll position, clamped to the content.
+    ///
+    /// #### Parameters
+    ///
+    /// - `y`: the position in pixels
+    public void setEditorScrollY(int y) {
+        int v = clampInt(y, 0, Math.max(0, maxScroll()));
+        if (v != scrollY) {
+            scrollY = v;
+            repaint();
+        }
+    }
+
+    private void reportCaret() {
+        if (host != null && caret != reportedCaret) {
+            reportedCaret = caret;
+            host.fireEditorEvent("caret", String.valueOf(caret));
+            caretMoved();
+        }
+    }
+
+    // Told once per change of the caret's place, by a key, a tap or an edit.
+    void caretMoved() {
     }
 
     /// Draws the IME composition (marked text) underline for the portion of the active composing range
@@ -789,9 +1008,12 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         int cx = originX + lineContentOffsetX(cl) + measureColumnX(cl, line, col, f);
         int cy = originY + lineTopContent(cl);
-        int cw = Math.max(1, f.getHeight() / 16);
         g.setColor(fgColor);
-        g.fillRect(cx, cy, cw, lineHeightAt(cl));
+        g.fillRect(cx, cy, caretWidth(f), lineHeightAt(cl));
+    }
+
+    private static int caretWidth(Font f) {
+        return Math.max(1, f.getHeight() / 16);
     }
 
     private static int clampInt(int v, int lo, int hi) {
@@ -1145,6 +1367,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             host.editorChanged();
         }
         pushInputState();
+        accessibilityChanged(AccessibilityManager.CHANGE_VALUE | AccessibilityManager.CHANGE_CONTENT);
         repaint();
     }
 
@@ -1499,9 +1722,11 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         inputHandle = null;
         inputActive = false;
+        lateKey = 0;
     }
 
     private void pushInputState() {
+        reportCaret();
         if (host != null && inputActive) {
             host.updateTextInputState(inputHandle, getEditingState());
         }
@@ -1585,6 +1810,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             loupeOffset = caret;
             resetBlink();
             scrollCaretVisible();
+            reportCaret();
             repaint();
             return;
         }
@@ -1594,6 +1820,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             loupeOffset = caret;
             resetBlink();
             scrollCaretVisible();
+            reportCaret();
             repaint();
             return;
         }
@@ -1605,6 +1832,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 touchScrolling = true;
                 caret = pointerPressCaret;
                 anchor = pointerPressAnchor;
+                reportCaret();
                 scrollX = clampInt(pointerPressScrollX - dx, 0, maxScrollX());
                 scrollY = clampInt(pointerPressScrollY - dy, 0, maxScroll());
                 clickCount = 0;
@@ -1619,6 +1847,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         caret = offsetAtPoint(x, y);
         resetBlink();
         scrollCaretVisible();
+        reportCaret();
         repaint();
     }
 
@@ -1891,8 +2120,34 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         repaint();
     }
 
+    // The last key typed by isLateKey, whose release is then not typed again.
+    private int lateKey;
+
+    // A key that reaches the view through the key pipeline while a session is bound. Every port
+    // hands a typed key to the session once one is bound and to the pipeline only before that,
+    // deciding as the key arrives; the session is bound on an EDT cycle after the focus arrives,
+    // so the keys typed just before -- the rest of a word whose first letter opened this editor
+    // in a grid cell -- were queued for the pipeline and are delivered here with the session
+    // already up. Ignoring them lost them ("Revenue" became "R"), and they cannot come through
+    // the session as well, so they are typed here. On the press: Android hands the release of
+    // such a key to the session instead.
+    private boolean isLateKey(int keyCode) {
+        if (!inputActive || !editable || keyCode < 32 || keyCode == 127 || keyCode >= 0xFFFF
+                || isPrimaryModifierDown() || Display.getInstance().isAltKeyDown()) {
+            return false;
+        }
+        int action = Display.getInstance().getGameAction(keyCode);
+        return action != Display.GAME_UP && action != Display.GAME_DOWN && action != Display.GAME_LEFT
+                && action != Display.GAME_RIGHT && action != Display.GAME_FIRE;
+    }
+
     @Override
     public void keyPressed(int keyCode) {
+        if (isLateKey(keyCode)) {
+            lateKey = keyCode;
+            insertText(String.valueOf((char) keyCode));
+            return;
+        }
         if (!inputActive && editable) {
             if (handleShortcut(keyCode)) {
                 return;
@@ -1914,6 +2169,10 @@ public class EditorView extends Component implements TextInputClient, TextInputC
 
     @Override
     public void keyReleased(int keyCode) {
+        if (lateKey != 0 && keyCode == lateKey) {
+            lateKey = 0;
+            return;
+        }
         if (!inputActive && editable) {
             if (isPrimaryModifierDown() || Display.getInstance().isAltKeyDown()) {
                 // modifier combos are handled in keyPressed; never type the raw character
@@ -2016,6 +2275,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 host.editorChanged();
             }
             pushInputState();
+            accessibilityChanged(AccessibilityManager.CHANGE_VALUE | AccessibilityManager.CHANGE_CONTENT);
             repaint();
         }
     }
@@ -2430,6 +2690,8 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         resetBlink();
         scrollCaretVisible();
         repaint();
+        // the platform chose it, so it is told the application and not the platform
+        reportCaret();
     }
 
     @Override
