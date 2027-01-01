@@ -56,7 +56,18 @@ class MCPServerTest extends UITestBase {
         close.addActionListener(e -> dialog.dispose());
         dialog.add(close);
         Button open = new Button("Open test dialog");
-        open.addActionListener(e -> dialog.showPacked("Center", true));
+        open.addActionListener(e -> {
+            // Keeps the EDT flush that comes before the dialog going, so a tool that answers
+            // from inside it, or a next request served there, sees a screen without the dialog
+            Display.getInstance().callSerially(() -> {
+                try {
+                    Thread.sleep(50);
+                } catch (InterruptedException ex) {
+                    throw new RuntimeException(ex);
+                }
+            });
+            dialog.showPacked("Center", true);
+        });
         form.add(open);
         form.show();
         DisplayTest.flushEdt();
@@ -70,6 +81,8 @@ class MCPServerTest extends UITestBase {
                             "{\"nodeId\":" + openId + "}"));
                     assertTrue(asBool(result.get("pending")));
                     assertNull(result.get("success"), "pending is not a completed successful action");
+                    assertTrue(String.valueOf(result.get("snapshot")).contains("Close test dialog"),
+                            "the answer shows the dialog the action opened");
                     String snapshot = callTool(server, "ui_snapshot", "{}");
                     assertTrue(snapshot.contains("Close test dialog"));
                     long closeId = firstNodeWithAction(snapshot, "activate");
