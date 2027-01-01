@@ -55,9 +55,9 @@ With Vibe, they find a normal Codename One project. Screens, server, database an
 ./build.sh ios_cloud  # builds the iPhone app, no Mac needed
 ```
 
-Open it in IntelliJ, VS Code, Eclipse or NetBeans. Set a breakpoint. Hand it to Claude Code. It builds without Vibe, the framework under it is open source, and the download is on **every plan, including the free one**.
+Open it in IntelliJ, VS Code, Eclipse, or NetBeans. Set a breakpoint. Hand it to Claude Code. It builds without Vibe, the framework under it is open source, and the download is on **every plan, including the free one**.
 
-From there you have the whole framework: native code, maps, payments, 3D games, watches and TVs. The app that came out of a sentence already runs on iPhone, Android, Windows, Mac, Linux and the web, because that's what every Codename One app does.
+From there you have the whole framework: native code, maps, payments, 3D games, watches, and TVs. The app that came out of a sentence already runs on iPhone, Android, Windows, Mac, Linux and the web, because that's what every Codename One app does.
 
 {{< mermaid >}}
 flowchart LR
@@ -220,6 +220,8 @@ Scripts can be JavaScript or Python, and they arrive while the app is running. T
 codename1.arg.install.slug=orbit
 codename1.arg.install.appstore=https://apps.apple.com/app/id1234567890
 codename1.arg.install.play=https://play.google.com/store/apps/details?id=com.example.orbit
+codename1.arg.install.flathub=https://flathub.org/apps/com.example.orbit
+codename1.arg.install.windows=https://example.com/downloads/orbit-setup.exe
 ```
 
 {{< guide-block >}}

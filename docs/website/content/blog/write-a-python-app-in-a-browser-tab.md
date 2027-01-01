@@ -87,7 +87,7 @@ It's the same transpiler your real build uses. That's why this is more than a to
 
 Press **Share** and the program goes into the link itself. Send it to a friend and they open your app, with the code next to it. That makes it a great way to ask a question, answer one, or teach a class where nobody can install anything on the school's laptops.
 
-Press **Download** and you get a project that you can run, debug and build.
+Press **Download** and you get a project that you can run, debug, and build.
 
 All of this works in Java as well, and the Java snippets in our [developer guide](/developer-guide/) have a *Try it* button that runs them on the page. We also gave the Playground and the [Skin Designer](/skindesigner/) the new look that the Initializr got last week.
 

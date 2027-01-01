@@ -15,7 +15,7 @@ Boilers live in basements. So do electrical panels, server rooms and half the pa
 
 They don't try again. They write it on paper, type it in at home, and hate your app.
 
-Everybody knows offline is the right answer, and almost everybody postpones it, because the honest version is a monster. You need a local copy, a queue of edits, retries that don't send things twice, rules for who may see what, and a plan for when the office changed the same job. We built that monster so you can add it with an annotation.
+Everybody knows offline is the right answer, and almost everybody postpones it, because the real thing is a monster. You need a local copy, a queue of edits, retries that don't send things twice, rules for who may see what, and a plan for when the office changed the same job. We built that monster so you can add it with an annotation.
 
 ## One annotation
 
@@ -255,7 +255,7 @@ That finds `The [guest] [house] near the [river] has two rooms`. The query never
 
 Give it vectors from an embedding model and it searches by meaning as well, so "place to sleep" finds the guest house.
 
-Shared text, undo, offline and search. That's most of a notes app. Somebody reading this should build it.
+Shared text, undo, offline, and search. That's most of a notes app. Somebody reading this should build it.
 
 ## Which one do I need?
 

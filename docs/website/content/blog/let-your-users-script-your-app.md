@@ -11,7 +11,7 @@ series: ["release-2027-01-01"]
 
 ![Let your users script your app](/blog/let-your-users-script-your-app.jpg)
 
-Your biggest customer wants ten percent off from ten units up, except for the Denver branch, and only until March. Your second biggest wants something else.
+Your biggest customer wants a discount from ten units up, except for the Denver branch, and only until March. Your second biggest wants something else.
 
 You can add a settings screen with forty checkboxes. You can ship a release for each of them. Or you can do what Excel did forty years ago and let them write the rule themselves. People have run whole companies on spreadsheets their vendor never heard of, and they'd never give them up.
 
@@ -107,7 +107,7 @@ Line 1: NameError: name 'open' is not defined (line 1)
 Line 1: ModuleNotFoundError: No module named 'os' (line 1)
 ```
 
-An endless loop gets stopped. Files, the network and Java classes don't exist in there. The steps count honestly as well: repeating a huge string or sorting a giant list costs what it costs, so one clever call can't hide the work.
+An endless loop gets stopped. Files, the network and Java classes don't exist in there. Work hidden inside one call counts too: repeating a huge string or sorting a giant list uses up steps like any loop would.
 
 When a script should reach something in your app, you decide what, name by name. Here a macro can read cells of a sheet and can't change them:
 

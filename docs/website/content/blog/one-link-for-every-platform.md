@@ -70,7 +70,7 @@ Short names won't last. Go and get yours.
 
 ## Invites use it too
 
-{{< post-link path="/blog/be-the-only-choice-in-a-small-store" text="Invites" >}} can use the same address. Set `invite.domain` to `cn1.co` and `invite.slug` to the slug from your invite settings, and your users share `cn1.co/orbit/X7K2` with their friends. On Google Play the code survives the installation, so you know who brought whom. On an iPhone the App Clip carries it, once you've registered the address in App Store Connect. The [guide has the steps](/developer-guide/app-store-submission/#install-link).
+The same address works for {{< post-link path="/blog/be-the-only-choice-in-a-small-store" text="invites" >}}. Set `invite.domain` to `cn1.co` and `invite.slug` to the slug from your invite settings, and your users share `cn1.co/orbit/X7K2` with their friends. On Google Play the code survives the installation, so you know who brought whom. On an iPhone the App Clip carries it, once you've registered the address in App Store Connect. The [guide has the steps](/developer-guide/app-store-submission/#install-link).
 
 Short links get shared more than long ones. They also survive being read out loud, which is how most recommendations still happen.
 
