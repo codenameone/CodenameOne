@@ -1658,7 +1658,8 @@ public class Chart extends Component {
         int gap = a instanceof CategoryAxis ? Math.min(mm(2), Math.max(2, fh / 2)) : mm(2);
         int max = Math.max(2, length / Math.max(1, a instanceof CategoryAxis ? gap + fh / 2 : fh * 3));
         // shrink the tick count until the measured labels fit side by side
-        for (int attempt = 0; attempt < 12; attempt++) {
+        int attempts = a instanceof CategoryAxis ? Math.max(12, max) : 12;
+        for (int attempt = 0; attempt < attempts; attempt++) {
             double[] t = a.ticks(max);
             double step = t.length > 1 ? Math.abs(t[1] - t[0]) : 0;
             String[] l = new String[t.length];
@@ -1674,10 +1675,16 @@ public class Chart extends Component {
             if (widest + gap <= slot || t.length <= 2 && !(a instanceof CategoryAxis) || max <= 1) {
                 break;
             }
-            int fit = Math.max(1, length / (widest + gap));
-            max = Math.min(max - 1, fit);
-            if (a instanceof CategoryAxis && t.length <= 1) {
-                break;
+            if (a instanceof CategoryAxis) {
+                if (t.length <= 1) {
+                    break;
+                }
+                // To the next step and no further: the widest name may be one that step leaves
+                // out, and then the rest have room.
+                double names = Math.floor(a.getVisibleMax()) - Math.ceil(a.getVisibleMin()) + 1;
+                max = Math.max(1, Math.min(max - 1, (int) Math.ceil(names / step) - 1));
+            } else {
+                max = Math.min(max - 1, Math.max(1, length / (widest + gap)));
             }
         }
         // whatever still does not fit its slot is shortened, never overlapped

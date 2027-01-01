@@ -26,8 +26,10 @@ import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.Container;
+import com.codename1.ui.Font;
 import com.codename1.ui.Image;
 import com.codename1.ui.chart.axis.Axis;
+import com.codename1.ui.chart.axis.CategoryAxis;
 import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.series.BarSeries;
 import com.codename1.ui.chart.series.LineSeries;
@@ -333,5 +335,41 @@ public class ChartColumnSelectionTest extends UITestBase {
         c.getAllStyles().setBgTransparency(51);
         c.getAllStyles().setBgColor(0);
         assertEquals(0xcccccc, paint(c).getBackgroundColor(), "a fifth of black over white");
+    }
+
+    /// The widest name was measured with the others and cost a chart a second name that had room.
+    @FormTest
+    public void aWideNameThatIsLeftOutTakesNoRoom() {
+        boolean between = false;
+        for (int width = 60; width < 400; width += 4) {
+            Chart c = new Chart().setXAxis(new CategoryAxis(Axis.BOTTOM, "Start", "Sales", "Returned goods", "Costs", "Tax", "Net"));
+            c.addSeries(new BarSeries("b").setData(null, new double[]{5, 6, 1, 4, 2, 3}));
+            c.setAnimationDuration(0);
+            c.setWidth(width);
+            c.setHeight(300);
+            implementation.setRecordDrawnStrings(true);
+            try {
+                c.paint(Image.createImage(width, 300).getGraphics());
+                List<String> drawn = new ArrayList<String>();
+                for (Object[] d : implementation.getDrawnStrings()) {
+                    if (Character.isLetter(((String) d[0]).charAt(0))) {
+                        drawn.add((String) d[0]);
+                    }
+                }
+                Font f = c.getLastContext().getFont();
+                int gap = Math.max(2, f.getHeight() / 2);
+                int half = c.getLastContext().getPlotWidth() / 2;
+                int costs = f.stringWidth("Costs");
+                // the first name is moved in from the edge, towards the other one
+                int from = c.getLastContext().getPlotWidth() * 7 / 12 - costs / 2;
+                if (half >= Math.max(f.stringWidth("Start"), costs) + gap && from >= f.stringWidth("Start") + 2 * gap) {
+                    assertTrue(drawn.size() > 1, width + " wide shows " + drawn);
+                    between |= half < f.stringWidth("Returned goods") + gap;
+                }
+            } finally {
+                implementation.setRecordDrawnStrings(false);
+            }
+        }
+        assertTrue(between, "no width had room for the short names alone");
     }
 }
