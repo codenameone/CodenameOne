@@ -36,7 +36,7 @@ The comment stands at the end of the line or on a line of its own above it. One 
 so it goes when the code does.
 
 A fixture is scripts/review-rules/fixtures/<path in the tree>.txt, read as if it were at that path. Every line
-that ends in "// BAD Rule" must be found by that rule, and nothing else in the fixture by any rule named there.
+that ends in "// BAD Rule" must be found by that rule, and nothing else in any fixture.
 """
 import argparse
 import collections
@@ -170,15 +170,15 @@ def self_test(home):
             groups[source_root(top, f)].append(f)
         lines += [line(top, [top + "/" + r] + [TOP + "/" + c for c in COMMON], fs, "test") for r, fs in groups.items()]
         rules = {w[2] for w in want}
-        got = {(x[1], int(x[2]), x[3]) for x in judge(home, lines, 4) if x[0] == "test" and x[3] in rules}
+        got = {(x[1], int(x[2]), x[3]) for x in judge(home, lines, 4) if x[0] == "test"}
     for w in sorted(want - got):
         print("MISSED  %s:%d %s" % w)
     for w in sorted(got - want):
         print("EXTRA   %s:%d %s" % w)
     comments = excuse_test()
-    missing = sorted(set(GATE) - rules)
+    missing = sorted(set(GATE) ^ rules)
     if missing:
-        print("in the gate and in no fixture: " + " ".join(missing))
+        print("not both in GATE and in a fixture: " + " ".join(missing))
     good = want and got == want and comments and not missing
     print("%d rules, %d places%s" % (len(rules), len(want), "" if good else ": FAILED"))
     return 0 if good else 1
@@ -261,7 +261,7 @@ def main():
         return self_test(home)
     modules = units(TOP)
     found = judge(home, [line(TOP, [TOP + "/" + s for s in path], fs) for _, path, fs in modules], min(10, os.cpu_count() or 4))
-    found = [(x[1], int(x[2]), x[3], x[4]) for x in found if x[3] in GATE]
+    found = [(x[1], int(x[2]), x[3], x[4]) for x in found]
     left, excused, wrong = sort_out(TOP, [f for _, _, fs in modules for f in fs], found)
     if a.list:
         for x in sorted(left + excused):

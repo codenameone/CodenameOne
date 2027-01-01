@@ -35,8 +35,6 @@ final class Facts {
     static final class Method {
         final String key;
         final Set<String> calls = new HashSet<String>();
-        /// Those of the calls that do not depend on something optional being there.
-        final Set<String> always = new HashSet<String>();
         final Set<String> flags = new HashSet<String>();
         /// Parameter index to the "callee#argument" places it is handed on to.
         final Map<Integer, Set<String>> passes = new HashMap<Integer, Set<String>>();
@@ -60,8 +58,6 @@ final class Facts {
 
     /// What a type or a method is known to be, as "FLAG:key", without spreading to who calls it.
     final Set<String> marks = new HashSet<String>();
-    /// A lambda or a method of an anonymous class, and the "callee#argument" place it was handed to.
-    final Map<String, String> handed = new HashMap<String, String>();
     /// A method that code handed on calls with what it was itself given, and the places that code was handed to.
     final Map<String, Set<String>> answers = new HashMap<String, Set<String>>();
     /// Methods that a class written in the same file has, by the key of each of its constructors.

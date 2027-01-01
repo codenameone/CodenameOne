@@ -22,10 +22,8 @@
  */
 package reviewrules;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -36,8 +34,8 @@ import java.util.Set;
 final class Graph {
     /// A flag reaches the callers of a method through this many calls, and through an interface with at most
     /// this many implementations: beyond that everything reaches everything, and a finding says nothing.
-    private static final Map<String, Integer> DEPTH = Map.of("NOTIFIES", 3, "BLOCKS", 4, "REPAINTS", 6, "ILLEGAL", 1,
-            "CONSUMES", 1, "LATER", 8, "WRITES", 1, "REFUSES", 2, "SCANS_QUOTES", 0);
+    private static final Map<String, Integer> DEPTH = Map.of("NOTIFIES", 3, "LATER", 8, "WRITES", 1, "REFUSES", 2,
+            "SCANS_QUOTES", 0);
     private static final int IMPLEMENTATIONS = 3;
     private final Map<String, Facts.Method> methods = new HashMap<String, Facts.Method>();
     private final Map<String, Set<String>> held = new HashMap<String, Set<String>>();
@@ -72,7 +70,6 @@ final class Graph {
             }
         }
         later();
-        recursion();
         Set<String> looped = new HashSet<String>();
         for (Facts.Method m : methods.values()) {
             looped.addAll(m.inLoop);
@@ -86,16 +83,10 @@ final class Graph {
             }
         }
         held.put("SAME_TEXT", same);
-        Set<String> late = new HashSet<String>();
         Set<String> answered = new HashSet<String>();
         held.put("GETS_ANSWER", answered);
         Map<String, Set<String>> made = new HashMap<String, Set<String>>();
         for (Facts f : all) {
-            for (Map.Entry<String, String> h : f.handed.entrySet()) {
-                if (Known.isLater(h.getValue()) || held.get("LATER").contains(h.getValue())) {
-                    late.add(h.getKey());
-                }
-            }
             made.putAll(f.made);
             for (Map.Entry<String, Set<String>> h : f.answers.entrySet()) {
                 for (String place : h.getValue()) {
@@ -105,7 +96,6 @@ final class Graph {
                 }
             }
         }
-        held.put("RUNS_LATE", down(late, 2, Map.of()));
         Set<String> timed = new HashSet<String>();
         for (Facts.Method m : methods.values()) {
             if (m.flags.contains("HAS_DEADLINE")) {
@@ -160,7 +150,7 @@ final class Graph {
             List<String> next = new ArrayList<String>();
             for (String k : edge) {
                 for (String c : callers.getOrDefault(k, List.of())) {
-                    if (!methods.get(c).flags.contains("NOT_" + flag) && (!"REPAINTS".equals(flag) || methods.get(c).always.contains(k)) && has.add(c)) {
+                    if (has.add(c)) {
                         next.add(c);
                     }
                 }
@@ -186,72 +176,9 @@ final class Graph {
             for (Facts.Method m : methods.values()) {
                 for (Map.Entry<Integer, Set<String>> p : m.passes.entrySet()) {
                     for (String to : p.getValue()) {
-                        if ("now".equals(to) || has.contains(to) || Known.isLater(to)) {
-                            more |= !"now".equals(to) && has.add(m.key + "#" + p.getKey());
+                        if (has.contains(to) || Known.isLater(to)) {
+                            more |= has.add(m.key + "#" + p.getKey());
                         }
-                    }
-                }
-            }
-        }
-    }
-
-    /// Methods that can reach themselves, by Tarjan's algorithm without recursion.
-    private void recursion() {
-        Map<String, Integer> index = new HashMap<String, Integer>();
-        Map<String, Integer> low = new HashMap<String, Integer>();
-        Set<String> on = new HashSet<String>();
-        Deque<String> stack = new ArrayDeque<String>();
-        Set<String> loops = new HashSet<String>();
-        held.put("RECURSES", loops);
-        for (String root : methods.keySet()) {
-            if (index.containsKey(root)) {
-                continue;
-            }
-            Deque<Object[]> work = new ArrayDeque<Object[]>();
-            work.push(new Object[] {root, null});
-            while (!work.isEmpty()) {
-                Object[] at = work.peek();
-                String k = (String) at[0];
-                if (at[1] == null) {
-                    index.put(k, index.size());
-                    low.put(k, index.get(k));
-                    stack.push(k);
-                    on.add(k);
-                    at[1] = methods.get(k).calls.iterator();
-                }
-                @SuppressWarnings("unchecked")
-                java.util.Iterator<String> it = (java.util.Iterator<String>) at[1];
-                if (it.hasNext()) {
-                    String n = it.next();
-                    if (!methods.containsKey(n)) {
-                        continue;
-                    }
-                    if (!index.containsKey(n)) {
-                        work.push(new Object[] {n, null});
-                    } else if (on.contains(n)) {
-                        low.put(k, Math.min(low.get(k), index.get(n)));
-                    }
-                    continue;
-                }
-                work.pop();
-                if (!work.isEmpty()) {
-                    String up = (String) work.peek()[0];
-                    low.put(up, Math.min(low.get(up), low.get(k)));
-                }
-                if (low.get(k).equals(index.get(k))) {
-                    List<String> group = new ArrayList<String>();
-                    String n;
-                    do {
-                        n = stack.pop();
-                        on.remove(n);
-                        group.add(n);
-                    } while (!n.equals(k));
-                    boolean bounded = false;
-                    for (String g : group) {
-                        bounded |= methods.get(g).flags.contains("COUNTS_DEPTH");
-                    }
-                    if (!bounded && (group.size() > 1 || methods.get(k).calls.contains(k))) {
-                        loops.addAll(group);
                     }
                 }
             }
@@ -264,7 +191,7 @@ final class Graph {
             int colon = w.indexOf(':');
             String flag = w.substring(not ? 1 : 0, colon);
             String key = w.substring(colon + 1);
-            boolean is = held.getOrDefault(flag, Set.of()).contains(key) || "LATER".equals(flag) && Known.isLater(key);
+            boolean is = held.getOrDefault(flag, Set.of()).contains(key);
             if (is == not) {
                 return false;
             }

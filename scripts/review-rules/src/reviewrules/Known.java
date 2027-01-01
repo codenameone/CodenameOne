@@ -37,19 +37,8 @@ final class Known {
             + "|com\\.codename1\\.io\\.NetworkManager\\.add(Progress|Error)Listener"
             + "|android\\.os\\.Handler\\.post.*|android\\.app\\.Activity\\.runOnUiThread|.*\\.addOn(Success|Failure|Complete)Listener"
             + "|org\\.teavm\\.jso\\.browser\\.Window\\.(setTimeout|setInterval|requestAnimationFrame))\\(.*\\)#\\d+");
-    private static final Pattern BLOCKS = Pattern.compile("(java\\.lang\\.Thread\\.(sleep|join)|java\\.lang\\.Object\\.wait"
-            + "|java\\.util\\.concurrent\\..*\\.(await|get|take|acquire|invokeAll|awaitTermination)"
-            + "|java\\.lang\\.Process\\.waitFor|java\\.net\\..*\\.(connect|accept|getInputStream|getResponseCode|openStream)"
-            + "|com\\.codename1\\.io\\.NetworkManager\\.addToQueueAndWait|com\\.codename1\\.ui\\.(Display|CN)\\.(invokeAndBlock|callSeriallyAndWait)"
-            + "|com\\.codename1\\.io\\.ConnectionRequest\\.(get|post|getResponse.*|fetchJSON.*)|com\\.codename1\\.util\\.AsyncResource\\.(get|await))\\(.*");
-    static final Pattern WAITS = Pattern.compile("(java\\.lang\\.Thread\\.(sleep|<init>|start)|java\\.lang\\.Object\\.wait\\(\\)|java\\.util\\.Timer\\..*"
-            + "|java\\.util\\.concurrent\\.Executor.*|com\\.codename1\\.io\\.NetworkManager\\.addToQueue.*).*");
     /// Names that say a class tells somebody else's code.
     static final Pattern LISTENER = Pattern.compile("(?i).*(listener|callback|observer|hook)$");
-    /// Results that say whether the work was done.
-    static final Pattern OUTCOME = Pattern.compile("(java\\.io\\.File\\.(delete|renameTo|createNewFile|setLastModified|setExecutable)"
-            + "|java\\.util\\.concurrent\\..*\\.(tryLock|tryAcquire|offer|await|awaitTermination)|java\\.lang\\.Process\\.waitFor\\(long.*"
-            + "|java\\.io\\.\\w*InputStream\\.(read|skip))\\(.*|java\\.io\\.\\w*InputStream\\.(read|skip)\\(.*");
     /// Collections and fields that keep state between calls.
     static final Set<String> CHANGES = Set.of("put", "add", "remove", "clear", "addAll", "removeAll", "putAll", "poll", "push", "pop", "offer");
 
@@ -58,9 +47,5 @@ final class Known {
 
     static boolean isLater(String place) {
         return place.startsWith("sdk.") || LATER.matcher(place).matches();
-    }
-
-    static boolean isBlocking(String method) {
-        return BLOCKS.matcher(method).matches();
     }
 }
