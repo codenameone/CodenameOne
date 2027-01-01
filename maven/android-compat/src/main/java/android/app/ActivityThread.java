@@ -397,7 +397,11 @@ public final class ActivityThread {
                             return;
                         }
                     }
-                    STACK.remove(target);
+                    if (!STACK.remove(target)) {
+                        // onPause() of the one on top finished it: a new
+                        // instance is started below.
+                        break;
+                    }
                     STACK.add(target);
                     target.activity.onNewIntent(intent);
                     if (!isLive(target) || top() != target) {

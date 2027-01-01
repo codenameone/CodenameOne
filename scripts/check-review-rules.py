@@ -35,6 +35,9 @@ A finding is fixed, or excused where it is, with the reason why the code is righ
 The comment stands at the end of the line or on a line of its own above it. One that excuses nothing fails too,
 so it goes when the code does.
 
+Not read: test resources, sources that must not compile, and the files of other projects, which are those that
+scripts/copyright-header-exclusions.txt names. The last line of a run says how many that were.
+
 A fixture is scripts/review-rules/fixtures/<path in the tree>.txt, read as if it were at that path. Every line
 that ends in "// BAD Rule" must be found by that rule, and nothing else in any fixture.
 """
@@ -49,6 +52,7 @@ import tempfile
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULES = os.path.join(TOP, "scripts/review-rules")
+THIRD_PARTY = os.path.join(TOP, "scripts/copyright-header-exclusions.txt")
 CLASSES = os.path.join(RULES, "target/classes")
 EXPORTS = ["--add-exports=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED" % p for p in ("api", "tree", "code", "util")]
 COMMON = ["CodenameOne/src", "vm/backend/src", "vm/backend/impl/javase"]
@@ -83,14 +87,19 @@ def jdk():
 def build(home):
     src = os.path.join(RULES, "src/reviewrules")
     files = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith(".java")]
-    newest = max(os.path.getmtime(f) for f in files)
-    main = os.path.join(CLASSES, "reviewrules/Main.class")
-    if os.path.exists(main) and os.path.getmtime(main) >= newest:
-        return
-    os.makedirs(CLASSES, exist_ok=True)
+    made = "\n".join([home] + ["%s %d" % (f, os.stat(f).st_mtime_ns) for f in files])
+    stamp = os.path.join(CLASSES, "made-from")
+    if os.path.exists(stamp):
+        with open(stamp) as f:
+            if f.read() == made:
+                return
+    shutil.rmtree(CLASSES, ignore_errors=True)
+    os.makedirs(CLASSES)
     r = subprocess.run([home + "/bin/javac", *EXPORTS, "-nowarn", "-d", CLASSES, *files], capture_output=True, text=True)
     if r.returncode:
         sys.exit(r.stderr)
+    with open(stamp, "w") as f:
+        f.write(made)
 
 
 def source_root(top, path):
@@ -118,7 +127,7 @@ def units(top):
     roots, modules = collections.defaultdict(list), collections.defaultdict(list)
     for f in files:
         r = source_root(top, f)
-        if "/" in r and "/resources" not in r and "negative" not in r:
+        if "/test/resources" not in r and "/tests/negative" not in r:
             roots[r].append(f)
     for r in roots:
         modules[module(r)].append(r)
@@ -138,7 +147,7 @@ def judge(home, lines, threads):
         with open(d + "/list", "w") as f:
             f.write("\n".join(lines) + "\n")
         r = subprocess.run([home + "/bin/java", *EXPORTS, "-Xmx6g", "-XX:-OmitStackTraceInFastThrow", "-Xss16m", "-cp", CLASSES, "reviewrules.Main", d + "/list", d + "/out", str(threads),
-                            TOP + "/scripts/copyright-header-exclusions.txt"], capture_output=True, text=True)
+                            THIRD_PARTY], capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stderr[-3000:])
         with open(d + "/out") as f:
@@ -274,7 +283,11 @@ def main():
         return 0
     for x in sorted(left + wrong):
         print("%s:%d: %s: %s" % x)
-    print("%d open, %d excused, %d comments to correct" % (len(left), len(excused), len(wrong)))
+    with open(THIRD_PARTY) as f:
+        others = {l.split(" | ")[0] for l in f if " | " in l and not l.startswith("#")}
+    read = {f for _, _, fs in modules for f in fs}
+    print("%d open, %d excused, %d comments to correct; %d files read, %d more are of other projects" % (
+        len(left), len(excused), len(wrong), len(read - others), len(read & others)))
     if left:
         print("Fix each, or excuse it on its line: // cn1-rule: <Rule> - <why the code is right>")
     return 1 if left or wrong else 0

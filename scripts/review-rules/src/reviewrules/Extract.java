@@ -33,6 +33,9 @@ import com.sun.tools.javac.code.Type;
 import com.sun.tools.javac.code.Types;
 import com.sun.tools.javac.tree.JCTree;
 import com.sun.tools.javac.tree.TreeInfo;
+import com.sun.tools.javac.tree.TreeMaker;
+import com.sun.tools.javac.util.Context;
+import com.sun.tools.javac.util.Names;
 import java.util.*;
 
 /// Reads one attributed source file: what each method does. The groups say what is wrong with it.
@@ -46,12 +49,18 @@ final class Extract extends TreePathScanner<Void, Void> {
     Facts.Method method;
     MethodTree methodTree;
     private final List<Group> groups;
+    private final TreeMaker maker;
+    private final Names names;
+    private final com.sun.tools.javac.code.Symtab known;
     private final Contracts contracts;
 
-    Extract(CompilationUnitTree unit, SourcePositions places, Types types, String path, Facts out) {
+    Extract(CompilationUnitTree unit, SourcePositions places, Types types, Context context, String path, Facts out) {
         this.unit = unit;
         this.places = places;
         this.types = types;
+        this.maker = TreeMaker.instance(context);
+        this.names = Names.instance(context);
+        this.known = com.sun.tools.javac.code.Symtab.instance(context);
         this.path = path;
         this.out = out;
         this.test = path.contains("/test/") || path.endsWith("Test.java");
@@ -255,6 +264,57 @@ final class Extract extends TreePathScanner<Void, Void> {
         method = before;
         methodTree = treeBefore;
         return null;
+    }
+
+    /// Code of a class that is in none of its methods, read as if it were one: an initializer, and a function that
+    /// a field starts with.
+    private void asMethod(BlockTree body, List<? extends VariableTree> given) {
+        if (!(symbol(owner()) instanceof Symbol.ClassSymbol c)) {
+            return;
+        }
+        JCTree.JCBlock b = (JCTree.JCBlock) body;
+        com.sun.tools.javac.util.List<JCTree.JCVariableDecl> params = com.sun.tools.javac.util.List.nil();
+        com.sun.tools.javac.util.List<Type> types = com.sun.tools.javac.util.List.nil();
+        for (VariableTree g : given) {
+            JCTree.JCVariableDecl p = (JCTree.JCVariableDecl) g;
+            params = params.append(p);
+            types = types.append(p.type == null ? known.errType : p.type);
+        }
+        com.sun.tools.javac.util.Name name = names.fromString("init" + places.getStartPosition(unit, body));
+        Type.MethodType type = new Type.MethodType(types, known.voidType, com.sun.tools.javac.util.List.nil(), known.methodClass);
+        JCTree.JCMethodDecl m = maker.at(b.pos).MethodDef(maker.Modifiers(Flags.PRIVATE), name, maker.TypeIdent(com.sun.tools.javac.code.TypeTag.VOID),
+                com.sun.tools.javac.util.List.nil(), params, com.sun.tools.javac.util.List.nil(), b, null);
+        m.sym = new Symbol.MethodSymbol(Flags.PRIVATE, name, type, c);
+        scan(m, null);
+    }
+
+    private Tree owner() {
+        TreePath p = getCurrentPath();
+        while (p != null && !(p.getLeaf() instanceof ClassTree)) {
+            p = p.getParentPath();
+        }
+        return p == null ? null : p.getLeaf();
+    }
+
+    @Override
+    public Void visitBlock(BlockTree t, Void v) {
+        if (getCurrentPath().getParentPath().getLeaf() instanceof ClassTree) {
+            asMethod(t, List.of());
+            return null;
+        }
+        return super.visitBlock(t, v);
+    }
+
+    @Override
+    public Void visitVariable(VariableTree t, Void v) {
+        if (t.getInitializer() != null && getCurrentPath().getParentPath().getLeaf() instanceof ClassTree) {
+            for (LambdaExpressionTree l : all(t.getInitializer(), LambdaExpressionTree.class, false)) {
+                if (l.getBody() instanceof BlockTree b) {
+                    asMethod(b, l.getParameters());
+                }
+            }
+        }
+        return super.visitVariable(t, v);
     }
 
     @Override

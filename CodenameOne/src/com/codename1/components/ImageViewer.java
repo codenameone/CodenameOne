@@ -368,7 +368,8 @@ public class ImageViewer extends Component {
         } else {
             image.lock();
         }
-        if (image.isAnimation()) {
+        // a zoom that was under way when this left the form goes on
+        if (image.isAnimation() || zooming) {
             registerForAnimation();
         }
         eagerLock();

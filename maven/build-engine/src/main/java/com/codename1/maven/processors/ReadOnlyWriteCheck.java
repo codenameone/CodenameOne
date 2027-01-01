@@ -667,13 +667,15 @@ final class ReadOnlyWriteCheck {
             int depth = 0;
             for (; j < n; j++) {
                 char c = text.charAt(j);
-                if (c == '"') {
+                if (c == '"' || c == '\'') {
                     // a parenthesis in a text closes nothing
-                    for (j++; j < n && text.charAt(j) != '"'; j++) {
+                    String end = text.startsWith("\"\"\"", j) ? "\"\"\"" : String.valueOf(c);
+                    for (j += end.length(); j < n && !text.startsWith(end, j); j++) {
                         if (text.charAt(j) == '\\') {
                             j++;
                         }
                     }
+                    j += end.length() - 1;
                 } else if (c == '(') {
                     depth++;
                 } else if (c == ')' && --depth == 0) {

@@ -153,7 +153,7 @@ public final class Main {
             Types t = Types.instance(task.getContext());
             for (CompilationUnitTree u : units) {
                 String p = Paths.get(u.getSourceFile().toUri()).toString();
-                new Extract(u, trees.getSourcePositions(), t, p.startsWith(top) ? p.substring(top.length()) : p, out).run();
+                new Extract(u, trees.getSourcePositions(), t, task.getContext(), p.startsWith(top) ? p.substring(top.length()) : p, out).run();
             }
         }
         return out;

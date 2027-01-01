@@ -56,6 +56,9 @@ final class MigrationIndexes {
     private static final Pattern COLUMN_KEY = Pattern.compile("^\\s*" + ID + "\\s+[^,]*?\\b(?:UNIQUE|PRIMARY\\s+KEY)\\b",
             Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern NOT_CODE = Pattern.compile("(?s)/\\*.*?\\*/|(?:--|#)[^\\n]*|'(?:[^'\\\\]|\\\\.)*+'"
+            + "|(\"\\w+\")|\"[^\"\\n]*\"");
+
     private final Map<String, Set<String>> leading = new HashMap<String, Set<String>>();
 
     void read(String sql) {
@@ -168,7 +171,13 @@ final class MigrationIndexes {
     }
 
     /// The statements without comments and without what stands in quotes, either of which may hold a parenthesis.
+    /// A name in double quotes stays.
     private static String bare(String sql) {
-        return sql.replaceAll("(?s)/\\*.*?\\*/|(?:--|#)[^\\n]*|'[^']*'", " ");
+        Matcher m = NOT_CODE.matcher(sql);
+        StringBuffer out = new StringBuffer();
+        while (m.find()) {
+            m.appendReplacement(out, m.group(1) != null ? "$1" : " ");
+        }
+        return m.appendTail(out).toString();
     }
 }

@@ -199,6 +199,15 @@ class DbModelTest {
     }
 
     @Test
+    void anEscapedApostropheAndOneInANameHideNoIndex() {
+        MigrationIndexes ix = new MigrationIndexes();
+        ix.read("CREATE TABLE a (n int, k int, m varchar(9) DEFAULT 'it\\'s', KEY ix_n (n), o varchar(9) DEFAULT 'x');\n"
+                + "CREATE TABLE b (n int COMMENT \"user's\", KEY ix_n (n), o varchar(9) DEFAULT 'x');");
+        assertTrue(ix.leads("a", "n"));
+        assertTrue(ix.leads("b", "n"));
+    }
+
+    @Test
     void engineScopedRulesFollowTheTargets() throws Exception {
         DbModel model = analyze(compile(shop()), "sqlite,postgresql", null);
         assertNoRule(model, "XDB-EMPTY-STRING-NULL");

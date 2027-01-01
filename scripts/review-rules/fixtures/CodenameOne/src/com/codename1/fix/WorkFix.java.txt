@@ -83,4 +83,30 @@ class WorkFix {
         }
         return false;
     }
+
+    static String first;
+
+    static {
+        try {
+            byte[] b = new byte[9];
+            java.io.InputStream in = WorkFix.class.getResourceAsStream("a");
+            int n = in.read(b); // BAD ReadsOnce
+            first = new String(b, 0, n);
+        } catch (java.io.IOException err) {
+            first = "";
+        }
+    }
+
+    private final java.util.concurrent.Callable<String> later = () -> {
+        byte[] b = new byte[9];
+        java.io.InputStream in = WorkFix.class.getResourceAsStream("a");
+        int n = in.read(b); // BAD ReadsOnce
+        return new String(b, 0, n);
+    };
+
+    int inMemory(byte[] b) throws java.io.IOException {
+        java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(b));
+        in.skipBytes(4);
+        return in.readInt();
+    }
 }

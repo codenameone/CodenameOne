@@ -204,7 +204,8 @@ own above it, why it is right:
 n = in.read(b); // cn1-rule: ReadsOnce - any part will do, the caller comes back for the rest
 ```
 
-There is no list of exceptions elsewhere, and a comment that excuses nothing fails too. When you fix a
+There is no list of exceptions elsewhere, and a comment that excuses nothing fails too. Files of other projects
+(`scripts/copyright-header-exclusions.txt`) and test resources are not read. When you fix a
 review finding that is right, ask which rule would have found it. Widen that rule or add one in
 `scripts/review-rules/src`, put the code as it was into a fixture with `// BAD <Rule>` on the line, name
 the rule in `GATE`, and fix or excuse whatever else it finds.

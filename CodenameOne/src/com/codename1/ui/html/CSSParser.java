@@ -179,6 +179,15 @@ class CSSParser {
             }
             currentToken.append(c);
 
+            if (c == '\\' && segment != '\0') {
+                // an escaped quote does not end the segment
+                c = r.readCharFromReader();
+                if (c != (char) -1) {
+                    currentToken.append(c);
+                    c = r.readCharFromReader();
+                }
+                continue;
+            }
             if (c == '(') {
                 segment = ')';
             } else if ((segment == '\0') && ((c == '\"') || (c == '\''))) { //Note - This keeps track of one segment only, while in fact there can be "nested" segments - i.e. ("...") which is common in URLs, though not sure it is critical as such pattern works correctly even now
@@ -387,7 +396,7 @@ class CSSParser {
         DocumentInfo docInfo = null;
         String encoding = htmlC.getDocumentInfo() != null ? htmlC.getDocumentInfo().getEncoding() : null;
         String token = nextToken(r, true, false, true, false);
-        while (token.startsWith("@")) {
+        while (token != null && token.startsWith("@")) {
             if ("@import".equals(token)) {
                 token = nextToken(r, true, true, true, true);
                 String url = getImportURLByMediaType(token);

@@ -199,6 +199,18 @@ final class Work implements Group {
     }
 
     /// A file can be skipped past its end without a word.
+    /// Whether a stream is made here over bytes that are all there, which skips no further than they go.
+    private static boolean inMemory(MethodTree t, MethodInvocationTree m) {
+        Symbol on = m.getMethodSelect() instanceof MemberSelectTree o ? Extract.symbol(o.getExpression()) : null;
+        for (VariableTree v : Extract.all(t.getBody(), VariableTree.class, false)) {
+            if (on != null && Extract.symbol(v) == on && v.getInitializer() instanceof NewClassTree n && n.getArguments().size() == 1
+                    && n.getArguments().get(0) instanceof NewClassTree b && Extract.typeName(b).equals("java.io.ByteArrayInputStream")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void skips(MethodTree t) {
         for (MethodInvocationTree m : Extract.all(t.getBody(), MethodInvocationTree.class, false)) {
             String k = x.key(Extract.symbol(m));
@@ -206,7 +218,7 @@ final class Work implements Group {
                 return;
             }
             String on = m.getMethodSelect() instanceof MemberSelectTree o ? Extract.typeName(o.getExpression()) : "";
-            if (on.matches("java\\.io\\.(Data|File|Buffered)InputStream") && k != null && k.matches("java\\.io\\.\\w*InputStream\\.(skip\\(long,|skipBytes\\(int,)\\)")) {
+            if (!inMemory(t, m) && on.matches("java\\.io\\.(Data|File|Buffered)InputStream") && k != null && k.matches("java\\.io\\.\\w*InputStream\\.(skip\\(long,|skipBytes\\(int,)\\)")) {
                 x.say("SkipsPastTheEnd", m, "a file input stream skips past its end and says it did; read a byte to know");
             }
         }

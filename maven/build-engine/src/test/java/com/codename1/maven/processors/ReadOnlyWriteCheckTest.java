@@ -160,6 +160,17 @@ public class ReadOnlyWriteCheckTest {
     }
 
     @Test
+    public void aQuoteAsACharacterDoesNotHideTheSuppression() throws Exception {
+        assertEquals(Collections.emptyList(), check("@interface Mark { char value(); String note(); }\n"
+                + "@Component public class Service {\n"
+                + "    @Autowired Writer w;\n"
+                + "    @Mark(value = '\"', note = \")\") int count;\n"
+                + "    @SuppressWarnings(\"" + ReadOnlyWriteCheck.SUPPRESS_KEY + "\")\n"
+                + "    @Transactional(readOnly = true) public void get() { w.write(); }\n"
+                + "}\n"));
+    }
+
+    @Test
     public void repositoryThroughAnIntermediateInterfaceFails() throws Exception {
         Map<String, String> extra = new LinkedHashMap<String, String>();
         extra.put("com.example.BaseRepo", PKG

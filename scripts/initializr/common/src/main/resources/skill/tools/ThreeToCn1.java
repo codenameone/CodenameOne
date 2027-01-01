@@ -309,15 +309,31 @@ public class ThreeToCn1 {
                 if (depth == 0) {
                     return i;
                 }
-            } else if (c == '\'' || c == '"' || c == '`') {
-                int j = s.indexOf(c, i + 1);
-                if (j < 0) {
-                    return -1;
-                }
-                i = j;
+            } else {
+                i = skipText(s, i);
             }
         }
         return -1;
+    }
+
+    /// The last character of the text or the comment that starts at i, or i when none does.
+    private static int skipText(String s, int i) {
+        char c = s.charAt(i);
+        if (c == '/' && (s.startsWith("//", i) || s.startsWith("/*", i))) {
+            int end = s.startsWith("//", i) ? s.indexOf('\n', i) : s.indexOf("*/", i + 2);
+            return end < 0 ? s.length() - 1 : s.charAt(end) == '*' ? end + 1 : end;
+        }
+        if (c != '\'' && c != '"' && c != '`') {
+            return i;
+        }
+        for (int j = i + 1; j < s.length() && (c == '`' || s.charAt(j) != '\n'); j++) {
+            if (s.charAt(j) == '\\') {
+                j++;
+            } else if (s.charAt(j) == c) {
+                return j;
+            }
+        }
+        return i;
     }
 
     private static String removeCall(String s, String prefix) {
@@ -335,6 +351,8 @@ public class ThreeToCn1 {
                         end = k;
                         break;
                     }
+                } else {
+                    k = skipText(s, k);
                 }
             }
             if (end < 0) {
@@ -429,6 +447,8 @@ public class ThreeToCn1 {
             } else if (c == ',' && depth == 0) {
                 parts.add(body.substring(start, i));
                 start = i + 1;
+            } else {
+                i = skipText(body, i);
             }
         }
         parts.add(body.substring(start));
