@@ -32,11 +32,27 @@ package com.codename1.impl.pdf;
 /// application that never reads a PDF; a resource would ship in every one.
 @com.codename1.impl.SharedWithBackend
 final class CidToUnicode {
-    private static final String[] NAMES = {"Japan1", "GB1", "CNS1", "Korea1"};
-    // Filled on first use and published whole per collection.
-    private static final int[][] TABLES = new int[4][];
-    private static byte[] data;
-    private static boolean loaded;
+    // Each in a class of its own, which the runtime makes on first use, once and whole for every
+    // thread. A plain array filled on first use could reach another thread half filled.
+    private static final class Japan {
+        static final int[] TABLE = load("Adobe-Japan1");
+    }
+
+    private static final class Gb {
+        static final int[] TABLE = load("Adobe-GB1");
+    }
+
+    private static final class Cns {
+        static final int[] TABLE = load("Adobe-CNS1");
+    }
+
+    private static final class Korea {
+        static final int[] TABLE = load("Adobe-Korea1");
+    }
+
+    private static final class Data {
+        static final byte[] BYTES = read();
+    }
 
     private CidToUnicode() {
     }
@@ -44,25 +60,25 @@ final class CidToUnicode {
     /// The Unicode value of `cid` in the collection whose `Ordering` is
     /// `ordering` (for example `Japan1`), or 0.
     static int lookup(String ordering, int cid) {
-        int index = -1;
-        for (int i = 0; i < NAMES.length; i++) {
-            if (NAMES[i].equals(ordering)) {
-                index = i;
-            }
+        int[] t = table(ordering);
+        return cid >= 0 && cid < t.length ? t[cid] : 0;
+    }
+
+    private static int[] table(String ordering) {
+        if ("Japan1".equals(ordering)) {
+            return Japan.TABLE;
         }
-        if (index < 0 || cid < 0) {
-            return 0;
+        if ("GB1".equals(ordering)) {
+            return Gb.TABLE;
         }
-        int[] t = TABLES[index];
-        if (t == null) {
-            t = load("Adobe-" + NAMES[index]);
-            TABLES[index] = t;
+        if ("CNS1".equals(ordering)) {
+            return Cns.TABLE;
         }
-        return cid < t.length ? t[cid] : 0;
+        return "Korea1".equals(ordering) ? Korea.TABLE : new int[0];
     }
 
     private static int[] load(String name) {
-        byte[] d = read();
+        byte[] d = Data.BYTES;
         if (d == null || d.length == 0) {
             return new int[0];
         }
@@ -123,9 +139,6 @@ final class CidToUnicode {
     }
 
     private static byte[] read() {
-        if (loaded) {
-            return data;
-        }
         byte[] packed = new byte[CidToUnicodeData.LENGTH];
         int o = 0;
         int acc = 0;
@@ -142,8 +155,6 @@ final class CidToUnicode {
                 }
             }
         }
-        data = PdfFilters.inflate(packed);
-        loaded = true;
-        return data;
+        return PdfFilters.inflate(packed);
     }
 }

@@ -33,6 +33,7 @@ import com.codenameone.examples.tells.domain.RunTicket;
 public interface RunTicketRepository extends CrudRepository<RunTicket, String> {
     /// Marks a ticket used, once: answers 1 for the request that wins and 0 for
     /// a second submit racing it.
+    // cn1-rule: KeepsOldRows - the ticket in hand is only read for what never changes
     @Modifying
     @Query("update RunTicket t set t.used = true where t.token = :token and t.used = false")
     int use(@Param("token") String token);

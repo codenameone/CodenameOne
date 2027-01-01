@@ -1030,6 +1030,8 @@ final class JavascriptBundleWriter {
             return false;
         }
         int depth = 0;
+        // cn1-rule: BracketsByHand - the brackets are those of a parameter list of our own output, which has no
+        // defaults
         while (k >= 0) {
             char d = src.charAt(k);
             if (d == ')') {

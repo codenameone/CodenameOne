@@ -547,6 +547,8 @@ public class ViewPager extends ViewGroup {
             }
             requestLayout();
         } else {
+            // cn1-rule: RemovesThenRefuses - populate settles on an item that is there, and keeps the pages it
+            // still needs
             populate(item);
             scrollToItem(item, smoothScroll, velocity, dispatchSelected);
         }

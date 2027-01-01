@@ -139,9 +139,7 @@ public class AndroidOptionalSdkStubTest {
         try (java.io.InputStream in = AndroidOptionalSdkStubTest.class.getResourceAsStream(
                 "/com/codename1/android/optional/taptopay/AndroidTapToPay.java.txt")) {
             assertTrue(in != null, "codenameone-android does not package the Tap to Pay implementation");
-            byte[] b = new byte[8192];
-            int n = in.read(b);
-            assertTrue(new String(b, 0, Math.max(n, 0), StandardCharsets.UTF_8).contains("com.stripe.stripeterminal"));
+            assertTrue(new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next().contains("com.stripe.stripeterminal"));
         }
     }
 

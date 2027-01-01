@@ -85,16 +85,16 @@ final class Evaluator {
         boolean savedArray = arrayFormula;
         int savedDepth = argDepth;
         boolean savedSpread = spread;
-        spread = false;
         Object[][] savedMatrix = matrixResult;
-        matrixResult = null;
         int savedLets = letNames.size();
-        sheet = inSheet;
-        row = inRow;
-        col = inCol;
-        arrayFormula = asArrayFormula;
-        argDepth = 0;
         try {
+            spread = false;
+            matrixResult = null;
+            sheet = inSheet;
+            row = inRow;
+            col = inCol;
+            arrayFormula = asArrayFormula;
+            argDepth = 0;
             return result(eval(formula));
         } catch (EvalError e) {
             return e.error; //NOPMD UnnecessaryLocalBeforeReturn - the caught error carries the value

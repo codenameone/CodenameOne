@@ -125,6 +125,7 @@ final class RuntimeIndex {
         }
         if (info.interfaces != null) {
             for (String i : info.interfaces) {
+                // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
                 if (has(i, member)) {
                     return true;
                 }

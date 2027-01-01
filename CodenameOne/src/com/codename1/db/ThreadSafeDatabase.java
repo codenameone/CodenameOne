@@ -335,6 +335,22 @@ public class ThreadSafeDatabase extends Database {
         });
     }
 
+    /// In one hand-off, so that no statement of another thread comes between this one and its counts.
+    @Override
+    public int executeStatus(final String sql, final Object[] params, final long[] counts) {
+        try {
+            return ((Integer) invokeWithException(new RunnableWithResponseOrIOException() {
+                @Override
+                public Object run() throws IOException {
+                    int code = underlying.executeStatus(sql, params, counts);
+                    return Integer.valueOf(code == 0 ? 0 : failStatus(underlying.getStatusMessage(), code));
+                }
+            })).intValue();
+        } catch (IOException err) {
+            return failStatus(err.getMessage(), 1);
+        }
+    }
+
     @Override
     public long changes() throws IOException {
         return ((Long) invokeWithException(new RunnableWithResponseOrIOException() {

@@ -167,6 +167,7 @@ public final class Universe {
         }
         for (CilType i : def.interfaces) {
             String name = i.typeName();
+            // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
             if (name != null && derivesFrom(name, ancestor)) {
                 return true;
             }

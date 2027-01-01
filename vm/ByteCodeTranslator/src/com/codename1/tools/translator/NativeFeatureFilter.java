@@ -284,6 +284,8 @@ final class NativeFeatureFilter {
 
     private static boolean balanced(String s) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - the text is the condition of an #if over our own switches, which holds no
+        // texts
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == '(') {

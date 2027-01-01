@@ -35,7 +35,7 @@ public interface TradeQuoteRepository extends CrudRepository<TradeQuote, String>
     List<TradeQuote> findByCompanyIdOrderByCreatedAtDesc(String companyId);
 
     /// Moves a quote from `from` to `to` only while it is still at `from`.
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update TradeQuote q set q.status = :to, q.updatedAt = :at where q.id = :id and q.status = :from")
     int move(@Param("id") String id, @Param("from") String from, @Param("to") String to,
             @Param("at") Instant at);

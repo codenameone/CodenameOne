@@ -1,0 +1,150 @@
+package com.codename1.fix;
+
+class TextFix {
+    static class Piece {
+        String text = "";
+    }
+
+    Piece last = new Piece();
+
+    int statement(String line) {
+        boolean text = false;
+        int start = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '"') {
+                text = !text; // BAD QuotesByHand
+            } else if (c == ';' && !text) {
+                start = i;
+            }
+        }
+        return start;
+    }
+
+    int escaped(String line) {
+        boolean text = false;
+        int start = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == '\\') {
+                i++;
+            } else if (c == '"') {
+                text = !text;
+            } else if (c == ';' && !text) {
+                start = i;
+            }
+        }
+        return start;
+    }
+
+    int name(String sql) {
+        for (int i = 0; i < sql.length(); i++) {
+            char c = sql.charAt(i);
+            if (c == '"') {
+                i = sql.indexOf(c, i + 1); // BAD QuotesByHand
+            }
+        }
+        return 0;
+    }
+
+    int window(String line, int at) {
+        return statement(line.substring(Math.max(0, at - 300), at)); // BAD ClippedBeforeQuotes
+    }
+
+    int whole(String line, int at) {
+        return statement(line.substring(0, at));
+    }
+
+    int close(String s) {
+        int depth = 0;
+        for (int i = 0; i < s.length(); i++) { // BAD BracketsByHand
+            char c = s.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+            }
+        }
+        return depth;
+    }
+
+    int closeQuoted(String s) {
+        int depth = 0;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '\\' || c == '"') {
+                i++;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+            }
+        }
+        return depth;
+    }
+
+    int word(String s, int from) {
+        while (from > 0 && Character.isLetterOrDigit(s.charAt(from - 1))) { // BAD NameWithoutUnderscore
+            from--;
+        }
+        return from;
+    }
+
+    int wordWhole(String s, int from) {
+        while (from > 0 && (Character.isLetterOrDigit(s.charAt(from - 1)) || s.charAt(from - 1) == '_')) {
+            from--;
+        }
+        return from;
+    }
+
+    int indexOfWord(String s, String w) {
+        return s.indexOf(w);
+    }
+
+    int types(String source) {
+        int n = 0;
+        for (String k : new String[] {"class", "interface"}) {
+            n += indexOfWord(source, k); // BAD KeywordsByHand
+        }
+        for (String k : new String[] {"red", "green"}) {
+            n += indexOfWord(source, k);
+        }
+        return n;
+    }
+
+    static int column(String src, int pos) {
+        return pos - src.lastIndexOf('\n', pos - 1); // BAD LineStartEveryTime
+    }
+
+    static int columnOfError(String src, int pos) {
+        return pos - src.lastIndexOf('\n', pos - 1);
+    }
+
+    int tokens(String src) {
+        int n = 0;
+        for (int i = 0; i < src.length(); i++) {
+            n += column(src, i);
+            if (n < 0) {
+                throw new IllegalStateException("at " + columnOfError(src, i));
+            }
+        }
+        return n;
+    }
+
+    void add(String text) {
+        text = last.text + text; // BAD GrowsPieceByPiece
+        last.text = text;
+    }
+
+    void addOnce(String text) {
+        text = last.text + text;
+        last.text = text;
+    }
+
+    void all(String[] words) {
+        addOnce("x");
+        for (String w : words) {
+            add(w);
+        }
+    }
+}

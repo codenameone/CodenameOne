@@ -355,15 +355,7 @@ public class GenerateGrpcMojo extends AbstractMojo {
             // Skip field options `[deprecated = true, ...]`.
             skipWhitespaceAndComments();
             if (pos < src.length() && src.charAt(pos) == '[') {
-                int depth = 1;
-                pos++;
-                while (pos < src.length() && depth > 0) {
-                    char c = src.charAt(pos);
-                    if (c == '[') depth++;
-                    else if (c == ']') depth--;
-                    if (c == '\n') line++;
-                    pos++;
-                }
+                skipBlock('[', ']');
             }
             expect(';');
             return f;
@@ -386,15 +378,7 @@ public class GenerateGrpcMojo extends AbstractMojo {
                 // Skip value options [...].
                 skipWhitespaceAndComments();
                 if (pos < src.length() && src.charAt(pos) == '[') {
-                    int depth = 1;
-                    pos++;
-                    while (pos < src.length() && depth > 0) {
-                        char c = src.charAt(pos);
-                        if (c == '[') depth++;
-                        else if (c == ']') depth--;
-                        if (c == '\n') line++;
-                        pos++;
-                    }
+                    skipBlock('[', ']');
                 }
                 expect(';');
                 e.values.add(v);
@@ -447,15 +431,7 @@ public class GenerateGrpcMojo extends AbstractMojo {
             skipWhitespaceAndComments();
             // Optional `{ option ... }` body.
             if (pos < src.length() && src.charAt(pos) == '{') {
-                int depth = 1;
-                pos++;
-                while (pos < src.length() && depth > 0) {
-                    char c = src.charAt(pos);
-                    if (c == '{') depth++;
-                    else if (c == '}') depth--;
-                    if (c == '\n') line++;
-                    pos++;
-                }
+                skipBlock('{', '}');
             } else if (pos < src.length() && src.charAt(pos) == ';') {
                 pos++;
             }
@@ -491,12 +467,34 @@ public class GenerateGrpcMojo extends AbstractMojo {
         }
 
         private void consumeToSemicolon() {
-            while (pos < src.length()) {
-                char c = src.charAt(pos);
-                if (c == '\n') line++;
-                pos++;
-                if (c == ';') return;
+            while (true) {
+                skipWhitespaceAndComments();
+                if (pos >= src.length() || next() == ';') return;
             }
+        }
+
+        /** Passes over the block that opens here. A bracket in a string or a comment opens and closes nothing. */
+        private void skipBlock(char open, char close) {
+            int depth = 0;
+            while (true) {
+                skipWhitespaceAndComments();
+                if (pos >= src.length()) return;
+                char c = next();
+                if (c == open) depth++;
+                else if (c == close && --depth == 0) return;
+            }
+        }
+
+        /** One character, or a whole string, of which the opening quote is answered. */
+        private char next() {
+            char c = src.charAt(pos++);
+            if (c == '"' || c == '\'') {
+                while (pos < src.length() && src.charAt(pos) != c) {
+                    pos += src.charAt(pos) == '\\' ? 2 : 1;
+                }
+                pos = Math.min(pos + 1, src.length());
+            }
+            return c;
         }
 
         private String readIdent() {

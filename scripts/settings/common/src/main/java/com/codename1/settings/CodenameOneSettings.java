@@ -1276,6 +1276,8 @@ public class CodenameOneSettings extends Lifecycle {
             }
             final List<ExtensionDescriptor> catalog = mergeCatalogs(loaded);
             CN.callSerially(() -> {
+                // cn1-rule: OlderReplacesNewer - one thread puts both lists in line, the one that came with the
+                // program first
                 extensionCatalog = catalog;
                 renderExtensionList(results);
             });

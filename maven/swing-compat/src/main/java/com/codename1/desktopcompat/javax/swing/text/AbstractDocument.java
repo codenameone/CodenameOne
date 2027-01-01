@@ -92,7 +92,7 @@ public abstract class AbstractDocument implements Document {
         if (length < 0) {
             throw new BadLocationException("Length must be positive", length);
         }
-        if (offset < 0 || offset + length > text.length()) {
+        if (offset < 0 || length > text.length() - offset) {
             throw new BadLocationException("Invalid location", offset < 0 ? offset : offset + length);
         }
         return text.substring(offset, offset + length);
@@ -184,7 +184,7 @@ public abstract class AbstractDocument implements Document {
         if (len <= 0) {
             return;
         }
-        if (offs < 0 || offs + len > text.length()) {
+        if (offs < 0 || len > text.length() - offs) {
             throw new BadLocationException("Invalid remove", offs < 0 ? offs : offs + len);
         }
         DefaultDocumentEvent e = new DefaultDocumentEvent(offs, len, DocumentEvent.EventType.REMOVE);

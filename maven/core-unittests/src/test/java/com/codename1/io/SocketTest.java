@@ -99,6 +99,7 @@ class SocketTest extends UITestBase {
 
         socket.enqueue("hi".getBytes(StandardCharsets.UTF_8));
         byte[] buffer = new byte[4];
+        // cn1-rule: ReadsOnce - the test socket is a queue in memory and answers all of it
         int read = inputRef.get().read(buffer);
         assertEquals(2, read);
         assertArrayEquals(new byte[]{'h', 'i'}, Arrays.copyOf(buffer, read));

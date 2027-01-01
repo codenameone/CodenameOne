@@ -3074,6 +3074,7 @@ public class SelfTest {
                     }
                     ServerSocket.setTimeout(client, 5000);
                     byte[] in = new byte[4096];
+                    // cn1-rule: ReadsOnce - only the method is looked at, and it comes with the first bytes
                     int n = ServerSocket.read(client, in, 0, in.length);
                     String text = n > 0 ? new String(in, 0, n, "UTF-8") : "";
                     int space = text.indexOf(' ');
@@ -3436,10 +3437,19 @@ public class SelfTest {
                     }
                     ServerSocket.setTimeout(client, 5000);
                     byte[] in = new byte[8192];
-                    int n = ServerSocket.read(client, in, 0, in.length);
-                    String text = n > 0 ? new String(in, 0, n, "UTF-8") : "";
-                    atTarget[0] = text.indexOf("s3cret-payload") >= 0
-                            ? "the body arrived" : "a request arrived";
+                    String text = "";
+                    int n;
+                    boolean wait;
+                    do {
+                        n = ServerSocket.read(client, in, 0, in.length);
+                        text += n > 0 ? new String(in, 0, n, "UTF-8") : "";
+                        boolean arrived = text.indexOf("s3cret-payload") >= 0;
+                        atTarget[0] = arrived ? "the body arrived" : "a request arrived";
+                        // a body may come after the head, in a packet of its own
+                        wait = text.indexOf("\r\n\r\n") < 0 || !arrived
+                                && text.indexOf("Content-Length: ") >= 0
+                                && text.indexOf("Content-Length: 0") < 0;
+                    } while (n > 0 && wait);
                     byte[] ok = ("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n"
                             + "Connection: close\r\n\r\nok").getBytes("UTF-8");
                     ServerSocket.write(client, ok, 0, ok.length);
@@ -6387,6 +6397,7 @@ public class SelfTest {
      */
     private static byte[] pgRead(int fd) throws IOException {
         byte[] buffer = new byte[4096];
+        // cn1-rule: ReadsOnce - the client waits for an answer before it sends more, so a read is a whole message
         int got = ServerSocket.read(fd, buffer, 0, buffer.length);
         if(got <= 0) {
             return null;

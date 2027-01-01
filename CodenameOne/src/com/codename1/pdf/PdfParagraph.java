@@ -369,6 +369,7 @@ public final class PdfParagraph {
         if (n > 0 && line.fragments.get(n - 1).run == run) { // NOPMD CompareObjectsWithEquals - identity of a sentinel object is intended
             Fragment prev = line.fragments.remove(n - 1);
             line.width -= prev.width;
+            // cn1-rule: GrowsPieceByPiece - what grows is one printed line, a hundred characters or so
             text = prev.text + text;
         }
         Fragment f = new Fragment(run, text);

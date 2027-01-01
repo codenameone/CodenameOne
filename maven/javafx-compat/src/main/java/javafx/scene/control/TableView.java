@@ -632,6 +632,7 @@ public class TableView<S> extends Control {
                 sortOrder.setAll(java.util.Collections.<TableColumn<S, ?>>singletonList(column));
             }
         } else {
+            // cn1-rule: ActsOnOldAnswer - taken out by what it is, and gone already is as good
             sortOrder.remove(column);
         }
         sorting = false;

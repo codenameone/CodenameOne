@@ -538,6 +538,7 @@ public final class MarkdownSections {
     /** The index of the parenthesis closing the one at position 0, or -1. */
     private static int matchingParen(String text) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - the text is prose, where an apostrophe opens nothing
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '(') {

@@ -2193,7 +2193,11 @@ class CSSEngine {
             for (int i = 0; i < content.length(); i++) {
                 char c = content.charAt(i);
                 Label lbl = null;
-                if (c == '"') {
+                if (c == '\\' && segment && i + 1 < content.length()) {
+                    // an escaped quote is part of the text
+                    i++; //NOPMD AvoidReassigningLoopVariables - the escaped character goes with it
+                    str += content.charAt(i);
+                } else if (c == '"') {
                     segment = !segment;
                     if ((!segment) && (str.length() > 0)) {
                         lbl = new Label(str);

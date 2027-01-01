@@ -175,6 +175,8 @@ public final class HtmlText {
                 }
                 char q = html.charAt(p);
                 if (q == '"' || q == '\'') {
+                    // cn1-rule: QuotesByHand - an attribute of HTML has no escapes but entities, which hold no
+                    // quote
                     int close = html.indexOf(q, p + 1);
                     if (close < 0 || close > end) {
                         return null;

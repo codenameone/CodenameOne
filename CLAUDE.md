@@ -194,6 +194,27 @@ developer guide quality issues" step judge nothing.
 - **A script that reads source is a parser**: strings, comments, nesting, CRLF
   and an empty result each need a self-test case.
 
+### Review rules: what reviews kept finding
+
+`scripts/check-review-rules.py` (`source-gates.yml`) reads every Java source with javac's types and one
+call graph, and fails on any finding. Fix it, or read the code and say on the line, or on a line of its
+own above it, why it is right:
+
+```java
+n = in.read(b); // cn1-rule: ReadsOnce - any part will do, the caller comes back for the rest
+```
+
+There is no list of exceptions elsewhere, and a comment that excuses nothing fails too. When you fix a
+review finding that is right, ask which rule would have found it. Widen that rule or add one in
+`scripts/review-rules/src`, put the code as it was into a fixture with `// BAD <Rule>` on the line, name
+the rule in `GATE`, and fix or excuse whatever else it finds.
+
+```bash
+scripts/check-review-rules.py --self-test   # the fixtures, seconds
+scripts/check-review-rules.py               # the whole tree, about a minute; JDK 17
+scripts/check-review-rules.py --list RULE   # all that one rule says
+```
+
 ### Static Analysis Gates
 
 PR CI (`.github/workflows/pr.yml`, Java 8 leg) runs SpotBugs over

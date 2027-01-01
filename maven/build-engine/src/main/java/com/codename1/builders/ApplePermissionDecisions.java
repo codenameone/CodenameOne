@@ -1362,6 +1362,7 @@ abstract class ApplePermissionDecisions extends Executor {
                         || "true".equals(request.getArg("ios.documentProvider.enabled", "false")))
                 && !"false".equals(request.getArg("ios.documentProvider.extension", "true"));
         if (documentProviderEnabled && !usesDocuments) {
+            // cn1-rule: NotesOnlyFirst - the hint is named only where it is the cause
             trace.hinted("documents", "ios.documentProvider.enabled");
         }
         if (!documentProviderEnabled) {
@@ -3172,6 +3173,7 @@ abstract class ApplePermissionDecisions extends Executor {
         if (includePush || "true".equals(request.getArg("ios.delayPushCompletion", "false")) ||
                 "true".equals(request.getArg("delayPushCompletion", "false"))) {
             if (!includePush) {
+                // cn1-rule: NotesOnlyFirst - the hint is named only where it is the cause
                 trace.hinted("push", "true".equals(request.getArg("ios.delayPushCompletion", "false"))
                         ? "ios.delayPushCompletion" : "delayPushCompletion");
             }

@@ -239,9 +239,7 @@ class HttpStreamingTest {
         // header() still replaces.
         assertEquals(java.util.Collections.singletonList("second"), c.getHeaderFields().get("X-One"));
         InputStream in = c.getInputStream();
-        byte[] body = new byte[8];
-        int n = in.read(body);
-        assertEquals("ok", new String(body, 0, n, StandardCharsets.UTF_8));
+        assertEquals("ok", new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next());
         in.close();
     }
 

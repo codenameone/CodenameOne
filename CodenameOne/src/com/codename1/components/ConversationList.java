@@ -328,7 +328,7 @@ public class ConversationList extends Container {
         String name = c.getTitle() == null ? "" : c.getTitle();
         Avatar avatar = new Avatar(name, peer == null ? null : peer.getAvatar());
         if (peer != null && c.getKind() == ConversationKind.DIRECT
-                && peer.getPresence() != null && peer.getPresence() != Presence.UNKNOWN) {
+                && peer.getPresence() != Presence.UNKNOWN) {
             avatar.setStatusColor(peer.getPresence().getStatusColor());
         }
         row.add(BorderLayout.WEST, avatar);

@@ -583,6 +583,8 @@ final class ReadOnlyWriteCheck {
             if (!f.isFile()) {
                 continue;
             }
+            // cn1-rule: ReservedThenFails - what is noted is that the source is there, and one that cannot be read
+            // is warned about below
             sourceRead.add(rel);
             try {
                 String enc = ctx.getSourceEncoding();
@@ -665,7 +667,14 @@ final class ReadOnlyWriteCheck {
             int depth = 0;
             for (; j < n; j++) {
                 char c = text.charAt(j);
-                if (c == '(') {
+                if (c == '"') {
+                    // a parenthesis in a text closes nothing
+                    for (j++; j < n && text.charAt(j) != '"'; j++) {
+                        if (text.charAt(j) == '\\') {
+                            j++;
+                        }
+                    }
+                } else if (c == '(') {
                     depth++;
                 } else if (c == ')' && --depth == 0) {
                     return j + 1;

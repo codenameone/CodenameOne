@@ -472,6 +472,7 @@ final class TypeNames {
     /** Whether every parenthesis opened before this point has been closed. */
     private static boolean parenthesesBalanced(String text, int end) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - the text is prose, where an apostrophe opens nothing
         for (int i = 0; i < end; i++) {
             char c = text.charAt(i);
             if (c == '(') {

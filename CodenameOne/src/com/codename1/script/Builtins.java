@@ -304,6 +304,7 @@ final class Builtins {
             }
             return args;
         }
+        // cn1-rule: UnpaidOverload - the text is our own signature of the function, not the script's
         List<Object> names = found.length() == 0 ? new ArrayList<Object>() : split(found, ",", -1);
         int only = names.indexOf("*");
         if (only >= 0) {
@@ -311,6 +312,7 @@ final class Builtins {
         }
         int most = only >= 0 ? only : names.size();
         int least = 0;
+        // cn1-rule: NotCharged - the text is our own signature of the function, not the script's
         for (int i = 0; i < names.size(); i++) {
             String n = (String) names.get(i);
             if (n.endsWith("?")) {
@@ -329,6 +331,7 @@ final class Builtins {
             }
             return args;
         }
+        // cn1-rule: NotCharged - the text is our own signature of the function, not the script's
         for (int i = args.length; i < least; i++) {
             if (!in(kn, (String) names.get(i))) {
                 throw missing(c, name, (String) names.get(i), line);
@@ -587,12 +590,16 @@ final class Builtins {
             return out;
         }
         if (sep.length() == 0) {
+            // cn1-rule: NotCharged - the overload with a Ctx pays before it comes here, and bind splits our own
+            // signatures
             for (int i = 0; i < s.length(); i++) {
                 out.add(String.valueOf(s.charAt(i)));
             }
             return out;
         }
         int at = 0;
+        // cn1-rule: NotCharged - the overload with a Ctx pays before it comes here, and bind splits our own
+        // signatures
         for (int i = s.indexOf(sep); i >= 0 && (max < 0 || out.size() < max);
                 i = s.indexOf(sep, at)) {
             out.add(s.substring(at, i));
@@ -837,11 +844,13 @@ final class Builtins {
         }
         if (e < 0) {
             sb.append("0.");
+            // cn1-rule: NotCharged - a number has at most 100 digits here
             for (int i = -1; i > e; i--) {
                 sb.append('0');
             }
             return sb.append(s).toString();
         }
+        // cn1-rule: NotCharged - a number has at most 100 digits here
         for (int i = 0; i < Math.max(n, e + 1); i++) {
             if (i == e + 1) {
                 sb.append('.');
@@ -959,6 +968,7 @@ final class Builtins {
     /// in a formula or a macro does not fold.
     static String caseOf(String s, boolean upper) {
         StringBuilder sb = new StringBuilder(s.length());
+        // cn1-rule: NotCharged - upper and lower paid to read the text, and the other texts are numbers
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
             if (upper && ch == '\u00df') {
@@ -993,6 +1003,7 @@ final class Builtins {
             return to;
         }
         StringBuilder sb = new StringBuilder();
+        // cn1-rule: NotCharged - what is made here is at least half as long, and the caller pays for it
         for (int i = 0; i < to.length(); i++) {
             char n = i + 1 < to.length() ? to.charAt(i + 1) : 0;
             if (to.charAt(i) != '$' || "$&`'".indexOf(n) < 0) {
@@ -1057,7 +1068,7 @@ final class Builtins {
                         line));
             }
             if ("splitlines".equals(name)) {
-                List<Object> l = split(c, line, replaceAll(s, "\r\n", "\n"), "\n", -1);
+                List<Object> l = split(c, line, replaceAll(c, line, s, "\r\n", "\n"), "\n", -1);
                 if (!l.isEmpty() && "".equals(l.get(l.size() - 1))) {
                     l.remove(l.size() - 1);
                 }
@@ -1824,7 +1835,7 @@ final class Builtins {
                     throw c.error("ValueError", "int() base must be >= 2 and <= 36, or 0", line);
                 }
                 try {
-                    return Long.valueOf(Long.parseLong(replaceAll(t, "_", ""), base));
+                    return Long.valueOf(Long.parseLong(replaceAll(c, line, t, "_", ""), base));
                 } catch (NumberFormatException e) {
                     throw c.error("ValueError", "invalid literal for int(): " + Ops.repr(o, c), //NOPMD PreserveStackTrace - script error replaces it
                             line);
@@ -1849,6 +1860,7 @@ final class Builtins {
         if ("float".equals(name)) {
             Object o = arg(a, 0);
             if (o instanceof String) {
+                read(c, line, (String) o);
                 String t = strip((String) o, null, true, true);
                 if ("inf".equalsIgnoreCase(t) || "infinity".equalsIgnoreCase(t)
                         || "+inf".equalsIgnoreCase(t)) {
@@ -2766,6 +2778,7 @@ final class Builtins {
             // the zeros are part of the number, and are grouped with it
             int sign = body.length() > 0 && "-+ ".indexOf(body.charAt(0)) >= 0 ? 1 : 0;
             String percent = body.endsWith("%") ? "%" : "";
+            // cn1-rule: UnpaidOverload - the text is a number, of a few hundred digits at most
             String digits = replaceAll(body.substring(sign, body.length() - percent.length()), ",", "");
             Ops.chargeRepeat(c, line, 1, width - body.length());
             StringBuilder zeros = new StringBuilder();
@@ -2815,6 +2828,7 @@ final class Builtins {
         int width = 0;
         int digits = 0;
         int dot = size.indexOf('.');
+        // cn1-rule: NotCharged - the digits are part of a format, which was paid for as a whole
         for (int i = 0; i < size.length(); i++) {
             if (i < dot) {
                 width = decimal(width, size.charAt(i));
@@ -2846,6 +2860,7 @@ final class Builtins {
         int e = Math.max(num.indexOf('e'), num.indexOf('E'));
         int end = dot >= 0 ? dot : e >= 0 ? e : num.length();
         StringBuilder sb = new StringBuilder(num.substring(0, start));
+        // cn1-rule: NotCharged - the text is a number, and zeros put before it were paid for
         for (int i = start; i < end; i++) {
             if (i > start && (end - i) % 3 == 0) {
                 sb.append(',');
@@ -2859,6 +2874,7 @@ final class Builtins {
     private static Object field(String name, int auto, Object[] a, String[] kn, Object[] kv,
             Ctx c, int line) {
         int idx = name.length() == 0 ? auto : 0;
+        // cn1-rule: NotCharged - the name is part of a format, which was paid for as a whole
         for (int i = 0; i < name.length(); i++) {
             char ch = name.charAt(i);
             if (ch < '0' || ch > '9') {
@@ -2877,6 +2893,7 @@ final class Builtins {
 
     /// `"{} and {name}".format(...)` with positional and named fields and format specs.
     static String format(String s, Object[] a, String[] kn, Object[] kv, Ctx c, int line) {
+        read(c, line, s);
         StringBuilder sb = new StringBuilder();
         int auto = 0;
         for (int i = 0; i < s.length(); i++) {

@@ -304,7 +304,7 @@ public class Cipher {
 
     public final byte[] update(byte[] in, int offset, int len) {
         checkInit();
-        if (in == null || offset < 0 || len < 0 || offset + len > in.length) {
+        if (in == null || offset < 0 || len < 0 || len > in.length - offset) {
             throw new IllegalArgumentException("Bad arguments");
         }
         input.write(in, offset, len);

@@ -464,6 +464,7 @@ final class PythonRequirement {
             }
             char c = s.charAt(pos);
             if (c == '"' || c == '\'') {
+                // cn1-rule: QuotesByHand - a marker's text has no escapes in PEP 508
                 int end = s.indexOf(c, pos + 1);
                 if (end < 0) {
                     end = s.length();

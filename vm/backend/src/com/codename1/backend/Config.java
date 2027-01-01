@@ -784,6 +784,8 @@ public final class Config {
         int open = 0;
         boolean fallback = false;
         boolean pairs = false;
+        // cn1-rule: BracketsByHand - a quote means nothing in a placeholder, where JSON with its braces is a case
+        // of its own
         for (int iter = from ; iter < value.length() ; iter++) {
             char c = value.charAt(iter);
             char next = iter + 1 < value.length() ? value.charAt(iter + 1) : 0;
@@ -812,6 +814,8 @@ public final class Config {
     /// one outside a nested reference.
     private static int fallbackColon(String reference) {
         int open = 0;
+        // cn1-rule: BracketsByHand - a quote means nothing in a placeholder, where JSON with its braces is a case
+        // of its own
         for (int iter = 0 ; iter < reference.length() ; iter++) {
             char c = reference.charAt(iter);
             if (c == ':' && open == 0) {

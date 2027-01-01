@@ -338,10 +338,10 @@ public class SocketSample {
 
                 @Override
                 public void connectionEstablished(InputStream is, OutputStream os) {
-                    log("Connection established");
                     conn = this;
                     input = is;
                     output = os;
+                    log("Connection established");
                     onConnect();
                     try {
                         byte[] buffer = new byte[8192];

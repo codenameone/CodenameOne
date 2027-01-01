@@ -9903,7 +9903,17 @@ public class CSSTheme {
         int len = css.length();
         for (int i = openPos; i < len; i++) {
             char c = css.charAt(i);
-            if (c == '{') {
+            if (c == '/' && css.startsWith("/*", i)) {
+                // a brace in a comment or a text closes nothing
+                int end = css.indexOf("*/", i + 2);
+                i = end < 0 ? len : end + 1;
+            } else if (c == '"' || c == '\'') {
+                for (i++; i < len && css.charAt(i) != c; i++) {
+                    if (css.charAt(i) == '\\') {
+                        i++;
+                    }
+                }
+            } else if (c == '{') {
                 depth++;
             } else if (c == '}') {
                 depth--;

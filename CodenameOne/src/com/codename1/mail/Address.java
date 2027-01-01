@@ -104,7 +104,10 @@ public final class Address {
         int start = 0;
         for (int i = 0; i <= value.length(); i++) {
             char c = i < value.length() ? value.charAt(i) : ',';
-            if (c == '"' && !angle) {
+            if (c == '\\' && quoted && i + 1 < value.length()) {
+                // an escaped quote is part of the name
+                i++; //NOPMD AvoidReassigningLoopVariables - the escaped character goes with it
+            } else if (c == '"' && !angle) {
                 quoted = !quoted;
             } else if (c == '<' && !quoted) {
                 angle = true;

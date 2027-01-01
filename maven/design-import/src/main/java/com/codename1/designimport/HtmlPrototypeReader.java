@@ -774,6 +774,7 @@ public final class HtmlPrototypeReader {
         int n = 0;
         int depth = 0;
         boolean inToken = false;
+        // cn1-rule: BracketsByHand - the text is the list of columns the browser computed, which holds no texts
         for (int i = 0; i < gtc.length(); i++) {
             char c = gtc.charAt(i);
             if (c == '(' || c == '[') {

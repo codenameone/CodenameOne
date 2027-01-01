@@ -392,6 +392,7 @@ public class InterpAndroidLinker implements InterpLinker {
         } catch (NoSuchFieldException ignore) {
         }
         for (Class iface : c.getInterfaces()) {
+            // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
             Field f = resolveField(iface, name, expected);
             if (f != null) {
                 return f;

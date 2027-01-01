@@ -159,6 +159,7 @@ public class AppAdvisor extends Lifecycle {
                 // The window and an assistant can ask at once, and the later answer is already here.
                 return;
             }
+            // cn1-rule: OlderReplacesNewer - an answer older than the one shown was turned away just above
             shown = mine;
             failure = Data.error(answer);
             report = failure == null ? answer : null;

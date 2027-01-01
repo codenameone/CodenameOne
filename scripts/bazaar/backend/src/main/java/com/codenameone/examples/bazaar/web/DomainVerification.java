@@ -284,7 +284,9 @@ public class DomainVerification {
             boolean in = false;
             for (int iter = 0; iter < data.length(); iter++) {
                 char c = data.charAt(iter);
-                if (c == '"') {
+                if (c == '\\' && iter + 1 < data.length()) {
+                    b.append(data.charAt(++iter));
+                } else if (c == '"') {
                     in = !in;
                 } else if (in || data.indexOf('"') < 0) {
                     b.append(c);

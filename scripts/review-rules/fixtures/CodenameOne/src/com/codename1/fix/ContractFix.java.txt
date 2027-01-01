@@ -1,0 +1,203 @@
+package com.codename1.fix;
+
+import com.codename1.io.ConnectionRequest;
+import com.codename1.ui.Component;
+import com.codename1.ui.Form;
+import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
+import com.codename1.util.SuccessCallback;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
+
+class ContractFix {
+    enum State { UNSET, ON }
+
+    static class Mark {
+    }
+
+    static class Node {
+        private State state = State.UNSET;
+        private State other = State.UNSET;
+
+        State getState() {
+            return state;
+        }
+
+        void setState(State s) {
+            state = s == null ? State.UNSET : s;
+        }
+
+        State getOther() {
+            return other;
+        }
+
+        void setOther(State s) {
+            other = s;
+        }
+    }
+
+    WeakReference<String> held; // BAD DeviceLacks
+    boolean used;
+    Component field;
+    boolean editable;
+
+    void note(String cls) {
+        if (!used && cls.startsWith("a")) {
+            used = true;
+            saw(cls); // BAD NotesOnlyFirst
+        }
+        if (cls.startsWith("b")) {
+            saw(cls);
+        }
+    }
+
+    void saw(String cls) {
+    }
+
+    int ask(Node n) {
+        if (n.getState() == null) { // BAD NeverNull
+            return 1;
+        }
+        return n.getOther() == null ? 2 : 3;
+    }
+
+    List<Mark> compile() {
+        return new ArrayList<Mark>();
+    }
+
+    List<Mark> undo() {
+        compile(); // BAD DropsProblems
+        return compile();
+    }
+
+    boolean digits(String s) {
+        return s.matches("[0-9]+"); // BAD DeviceLacks
+    }
+
+    void edit(Component cmp) {
+        final boolean done = cmp.isEnabled();
+        if (field == null) { // BAD CapturedOnce
+            field = new Component() {
+            };
+            field.addPointerPressedListener(e -> used = done);
+        }
+    }
+
+    boolean isEditable() {
+        return editable;
+    }
+
+    void offer() {
+        if (isEditable()) {
+            field.addPointerPressedListener(new SetListener());
+            field.addPointerPressedListener(new AskListener());
+        }
+    }
+
+    class SetListener implements ActionListener<ActionEvent> {
+        @Override // BAD AllowedOnceAllowedAlways
+        public void actionPerformed(ActionEvent e) {
+            field.setName("x");
+        }
+    }
+
+    class AskListener implements ActionListener<ActionEvent> {
+        @Override
+        public void actionPerformed(ActionEvent e) {
+            if (isEditable()) {
+                field.setName("x");
+            }
+        }
+    }
+
+    static class Forgetful extends ConnectionRequest { // BAD NeverAnswers
+        SuccessCallback<String> callback;
+
+        @Override
+        protected void postResponse() {
+            callback.onSucess("x");
+        }
+    }
+
+    static class Lookup extends ConnectionRequest {
+        SuccessCallback<String> callback;
+
+        @Override
+        protected void postResponse() {
+            callback.onSucess("x");
+        }
+
+        @Override
+        protected void handleIOException(java.io.IOException e) {
+            callback.onSucess(null);
+        }
+    }
+
+    void look() {
+        Lookup r = new Lookup();
+        r.setFailSilently(true); // BAD SilentAndUnanswered
+        Lookup loud = new Lookup();
+        loud.setFailSilently(false);
+    }
+
+    static class Pulse extends Component {
+        void start(Form f) {
+            f.registerAnimated(this); // BAD AnimatesForever
+        }
+    }
+
+    static class PulseUntilRemoved extends Component {
+        void start(Form f) {
+            f.registerAnimated(this);
+        }
+
+        @Override
+        protected void deinitialize() {
+            getComponentForm().deregisterAnimated(this);
+        }
+    }
+
+    public static class Base {
+        public void a() {
+        }
+
+        public void b() {
+        }
+
+        public void c() {
+        }
+
+        public void d() {
+        }
+
+        public void both() { // BAD WrapperMissesThis
+            a();
+            b();
+        }
+    }
+
+    public static class Locked extends Base {
+        private Base inner;
+
+        @Override
+        public void a() {
+            inner.a();
+        }
+
+        @Override
+        public void b() {
+            inner.b();
+        }
+
+        @Override
+        public void c() {
+            inner.c();
+        }
+
+        @Override
+        public void d() {
+            inner.d();
+        }
+    }
+}

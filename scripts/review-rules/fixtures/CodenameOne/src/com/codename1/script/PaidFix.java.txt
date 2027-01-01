@@ -1,0 +1,29 @@
+package com.codename1.script;
+
+import java.util.ArrayList;
+import java.util.List;
+
+final class PaidFix {
+    static String join(Ctx c, List<Object> l) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < l.size(); i++) { // BAD NotCharged
+            sb.append(Ops.toStr(l.get(i), c.py, c)); // BAD NotCharged
+        }
+        return sb.toString();
+    }
+
+    static List<Object> concat(Ctx c, int line, List<Object> l) {
+        c.charge(l.size(), line);
+        return new ArrayList<Object>(l);
+    }
+
+    static void chargeRepeat(Ctx c, int line, int size, long n) {
+        if (n > 0 && size > 0) { // BAD ChargesNothing
+            c.charge(n * size, line);
+        }
+    }
+
+    static String show(Object v) {
+        return Ops.toStr(v, true); // BAD UnpaidOverload
+    }
+}

@@ -324,6 +324,7 @@ final class ClassModel implements Closeable {
             return true;
         }
         for (String i : info.interfaces) {
+            // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
             if (isAssignable(i, to)) {
                 return true;
             }

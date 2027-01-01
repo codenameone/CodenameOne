@@ -233,11 +233,16 @@ public final class PythonProjectImporter {
                         break;
                     }
                     if (c == '"' || c == '\'') {
-                        int end = project.indexOf(c, i + 1);
-                        if (end < 0) {
+                        // TOML escapes a quote inside "..." and nothing inside '...'
+                        int end = i + 1;
+                        while (end < project.length() && project.charAt(end) != c) {
+                            end += c == '"' && project.charAt(end) == '\\' ? 2 : 1;
+                        }
+                        if (end >= project.length()) {
                             break;
                         }
-                        out.add(project.substring(i + 1, end).trim());
+                        String spec = project.substring(i + 1, end).trim();
+                        out.add(c == '"' ? spec.replace("\\\"", "\"") : spec);
                         i = end;
                     }
                 }

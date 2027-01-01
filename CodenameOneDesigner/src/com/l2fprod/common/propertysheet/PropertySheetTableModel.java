@@ -288,6 +288,8 @@ public class PropertySheetTableModel
      // We are providing a toggleStates map - so by definition we must want to
      // store the toggle states
      setRestoreToggleStates(true);
+     // cn1-rule: RemovesThenRefuses - the states come from another model, and passing null is a mistake in the
+     // caller
      this.toggleStates.clear();
      this.toggleStates.putAll(toggleStates);
    }

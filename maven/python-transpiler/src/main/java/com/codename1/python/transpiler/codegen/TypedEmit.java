@@ -1963,12 +1963,13 @@ final class TypedEmit {
             }
         }
         boolean saved = inGen;
-        inGen = true;
-        hiddenLocals.clear();
         String step;
-        GenLowering g = new GenLowering(genTarget(), em.file(), sc);
-        g.plain = true;
+        GenLowering g;
         try {
+            inGen = true;
+            hiddenLocals.clear();
+            g = new GenLowering(genTarget(), em.file(), sc);
+            g.plain = true;
             step = g.step(f.def.body);
         } finally {
             inGen = saved;
@@ -2095,10 +2096,10 @@ final class TypedEmit {
     private String outOfStmt(java.util.function.Supplier<String> f) {
         StringBuilder savedPre = pre;
         Stmt savedStmt = curStmt;
-        pre = null;
-        curStmt = null;
-        forgetFlow();
         try {
+            pre = null;
+            curStmt = null;
+            forgetFlow();
             return f.get();
         } finally {
             pre = savedPre;
@@ -2232,14 +2233,14 @@ final class TypedEmit {
         int savedInd = preInd;
         boolean hoist = (s instanceof ExprStmt || s instanceof Assign || s instanceof AugAssign
                 || s instanceof Return || s instanceof If) && !hasWalrus(s);
-        pre = hoist ? new StringBuilder() : null;
-        preInd = ind;
         Stmt savedStmt = curStmt;
-        curStmt = s;
         boolean savedPure = stmtPure;
-        stmtPure = hoist && callsArePure(s instanceof If ? ((If) s).test : s);
         StringBuilder sb = new StringBuilder();
         try {
+            pre = hoist ? new StringBuilder() : null;
+            preInd = ind;
+            curStmt = s;
+            stmtPure = hoist && callsArePure(s instanceof If ? ((If) s).test : s);
             boolean r = stmt0(s, sb, ind);
             Emitter.lineMark(s.line, b, ind);
             if (pre != null) {
@@ -2808,10 +2809,10 @@ final class TypedEmit {
                 int savedInd = preInd;
                 boolean savedPure = stmtPure;
                 boolean lower = !hasWalrus(w.test);
-                pre = lower ? new StringBuilder() : null;
-                preInd = ind + 1;
-                stmtPure = lower && callsArePure(w.test);
                 try {
+                    pre = lower ? new StringBuilder() : null;
+                    preInd = ind + 1;
+                    stmtPure = lower && callsArePure(w.test);
                     test = testExpr(w.test);
                     head = pre;
                 } finally {

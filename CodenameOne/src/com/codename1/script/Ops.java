@@ -433,6 +433,7 @@ final class Ops {
 
     /// What a repeat builds is charged before it is built: the count is the script's.
     static void chargeRepeat(Ctx c, int line, int size, long n) {
+        // cn1-rule: ChargesNothing - no copies or an empty text make nothing, and there is nothing to pay for
         if (n > 0 && size > 0) {
             c.charge(n > Long.MAX_VALUE / size ? Long.MAX_VALUE : n * size, line);
         }
@@ -898,6 +899,7 @@ final class Ops {
     static String quote(String s, char q) {
         StringBuilder sb = new StringBuilder(s.length() + 2);
         sb.append(q);
+        // cn1-rule: NotCharged - repr pays before it comes here, and without a Ctx no script is running
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
             if (ch == q || ch == '\\') {
@@ -1056,6 +1058,8 @@ final class Ops {
         if (s.length() == 0 || s.length() > 1 && s.charAt(0) == '0') {
             return false;
         }
+        // cn1-rule: NotCharged - one look over the text, as hashing it for a map takes, and nobody is charged for
+        // that
         for (int i = 0; i < s.length(); i++) {
             if (s.charAt(i) < '0' || s.charAt(i) > '9') {
                 return false;

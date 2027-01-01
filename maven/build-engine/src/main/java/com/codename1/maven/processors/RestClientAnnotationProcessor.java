@@ -606,6 +606,7 @@ public final class RestClientAnnotationProcessor extends AbstractAnnotationProce
     private static int matchingParen(String s, int open) {
         if (open < 0) return -1;
         int depth = 0;
+        // cn1-rule: BracketsByHand - the text is a signature out of a class file, which holds no quotes
         for (int i = open; i < s.length(); i++) {
             char c = s.charAt(i);
             if (c == '(') depth++;

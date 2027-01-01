@@ -570,6 +570,8 @@ public class SpanLabel extends Container implements IconHolder, TextHolder {
     ///
     /// - `t`: position either North/South/East/West
     public void setIconPosition(String t) {
+        // cn1-rule: RemovesThenRefuses - an unknown position is a mistake in the program, and the exception says
+        // so
         removeComponent(iconWrapper);
         addComponent(t, iconWrapper);
         updateGap();

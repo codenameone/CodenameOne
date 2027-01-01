@@ -106,6 +106,7 @@ public class IOUtil {
     public static Object readObject(Object lock, DataInputStream dis) throws IOException, ClassNotFoundException {
         synchronized(lock) {
             int len = dis.readInt();
+            // cn1-rule: SizeFromInput - a sample that reads back what its own writeObject wrote
             byte[] buf = new byte[len];
             dis.readFully(buf);
             ByteArrayInputStream bais = new ByteArrayInputStream(buf);

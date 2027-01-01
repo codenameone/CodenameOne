@@ -223,21 +223,21 @@ public final class Emitter {
         String[] savedLazy = lazyIndex;
         boolean savedFast = inRegionFast;
         Set<String> savedRecycled = recycled;
-        frame = (Frame) f;
-        sc = fs;
-        inlineParams = names;
-        inlineScope = fs;
-        gen = null;
-        selfLocal = null;
-        selfCls = null;
-        selfTyped = null;
-        shadowVar = new HashMap<String, String>();
-        shadowCls = new HashMap<String, Layouts.Cls>();
-        carried = null;
-        lazyIndex = null;
-        inRegionFast = false;
-        recycled = java.util.Collections.<String>emptySet();
         try {
+            frame = (Frame) f;
+            sc = fs;
+            inlineParams = names;
+            inlineScope = fs;
+            gen = null;
+            selfLocal = null;
+            selfCls = null;
+            selfTyped = null;
+            shadowVar = new HashMap<String, String>();
+            shadowCls = new HashMap<String, Layouts.Cls>();
+            carried = null;
+            lazyIndex = null;
+            inRegionFast = false;
+            recycled = java.util.Collections.<String>emptySet();
             String r = code.get();
             int id = id(fs);
             // A cell (c<id>_name) is the typed version's too: it makes

@@ -35,6 +35,7 @@ public interface JourneyNodeStatRepository extends CrudRepository<JourneyNodeSta
 
     JourneyNodeStat findByJourneyIdAndNodeId(String journeyId, String nodeId);
 
+    // cn1-rule: KeepsOldRows - nobody reads the count after adding to it
     @Modifying
     @Query("update JourneyNodeStat s set s.passed = s.passed + 1 where s.id = :id")
     int bump(@Param("id") String id);

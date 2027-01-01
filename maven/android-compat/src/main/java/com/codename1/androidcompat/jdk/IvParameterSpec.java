@@ -34,7 +34,7 @@ public class IvParameterSpec implements java.security.spec.AlgorithmParameterSpe
         if (iv == null) {
             throw new IllegalArgumentException("IV missing");
         }
-        if (offset < 0 || len < 0 || offset + len > iv.length) {
+        if (offset < 0 || len < 0 || len > iv.length - offset) {
             throw new IllegalArgumentException("Invalid offset/length");
         }
         this.iv = new byte[len];

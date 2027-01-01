@@ -230,6 +230,8 @@ public class SecureStorage {
     /// #### Returns
     ///
     /// the value now stored, which may be another caller's, or null if the store cannot say
+    // cn1-rule: WrapperMissesThis - another process can come between the steps in any case, and reading back
+    // settles on what won
     public String setIfAbsent(String account, String value) {
         if (account == null || value == null) {
             return null;

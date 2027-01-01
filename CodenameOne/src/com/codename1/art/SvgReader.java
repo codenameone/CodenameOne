@@ -610,6 +610,7 @@ public final class SvgReader {
         List<String> out = new ArrayList<String>();
         int depth = 0;
         int st = 0;
+        // cn1-rule: BracketsByHand - a filter list is functions of plain numbers, and holds no texts
         for (int i = 0; i <= s.length(); i++) {
             char c = i < s.length() ? s.charAt(i) : ' ';
             if (c == '(') {

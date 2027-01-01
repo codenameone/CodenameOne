@@ -190,6 +190,15 @@ class DbModelTest {
     }
 
     @Test
+    void aParenthesisInATextClosesNothing() {
+        MigrationIndexes ix = new MigrationIndexes();
+        ix.read("CREATE TABLE face (id int, smile varchar(9) DEFAULT ':)', url varchar(90) DEFAULT 'a--b',\n"
+                + "  KEY ix_smile (smile), KEY ix_url (url));");
+        assertTrue(ix.leads("face", "smile"));
+        assertTrue(ix.leads("face", "url"));
+    }
+
+    @Test
     void engineScopedRulesFollowTheTargets() throws Exception {
         DbModel model = analyze(compile(shop()), "sqlite,postgresql", null);
         assertNoRule(model, "XDB-EMPTY-STRING-NULL");

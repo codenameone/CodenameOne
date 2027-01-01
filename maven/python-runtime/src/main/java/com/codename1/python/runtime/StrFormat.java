@@ -36,6 +36,7 @@ final class StrFormat {
         int auto = 0;
         boolean manual = false;
         int n = fmt.length();
+        // cn1-rule: BracketsByHand - Python gives a quote no meaning between the braces of a format
         for (int i = 0; i < n; i++) {
             char c = fmt.charAt(i);
             if (c == '}') {
@@ -67,6 +68,7 @@ final class StrFormat {
             }
             int depth = 1;
             int j = i + 1;
+            // cn1-rule: BracketsByHand - Python gives a quote no meaning between the braces of a format
             while (j < n && depth > 0) {
                 char d = fmt.charAt(j);
                 if (d == '{') {
@@ -171,6 +173,7 @@ final class StrFormat {
 
     private static int indexOutsideBrackets(String s, char c) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - Python gives a quote no meaning between the braces of a format
         for (int i = 0; i < s.length(); i++) {
             char d = s.charAt(i);
             if (d == '[') {

@@ -72,6 +72,8 @@ public final class SharedText extends SharedSequence {
         CollabDocument doc = getDocument();
         doc.beginGroupInternal();
         try {
+            // cn1-rule: RemovesThenRefuses - remove refuses a bad range before it changes anything, and text fits
+            // wherever that range began
             remove(index, count);
             insert(index, text);
         } finally {

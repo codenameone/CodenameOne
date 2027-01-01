@@ -2857,6 +2857,7 @@ public class EditableResources extends Resources implements TreeModel {
         int dpiCount = input.readInt();
         int bestFitOffset = 0;
         int bestFitDPI = 0;
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file of the project being built
         int[] lengths = new int[dpiCount];
         dpisLoaded = new int[dpiCount];
         widthForDPI = new int[dpiCount];

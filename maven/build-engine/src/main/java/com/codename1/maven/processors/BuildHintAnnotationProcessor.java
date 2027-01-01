@@ -637,6 +637,7 @@ public class BuildHintAnnotationProcessor extends AbstractAnnotationProcessor {
                                      boolean directOnly) {
         int depth = 0;
         int i = from;
+        // cn1-rule: BracketsByHand - blankNonCode took comments and texts out of the code before
         while (i < end && i < code.length()) {
             int escaped = escapedIdentifierEnd(code, i);
             if (escaped > i) {
@@ -812,6 +813,7 @@ public class BuildHintAnnotationProcessor extends AbstractAnnotationProcessor {
     private static int companionObjectAt(String code, int from, int end) {
         int depth = 0;
         int i = from;
+        // cn1-rule: BracketsByHand - blankNonCode took comments and texts out of the code before
         while (i < end && i < code.length()) {
             int escaped = escapedIdentifierEnd(code, i);
             if (escaped > i) {
@@ -873,6 +875,7 @@ public class BuildHintAnnotationProcessor extends AbstractAnnotationProcessor {
     private static int functionDeclarationOf(String code, String simple, int from, int end) {
         int depth = 0;
         int i = from;
+        // cn1-rule: BracketsByHand - blankNonCode took comments and texts out of the code before
         while (i < end && i < code.length()) {
             int escaped = escapedIdentifierEnd(code, i);
             if (escaped > i) {
@@ -920,6 +923,7 @@ public class BuildHintAnnotationProcessor extends AbstractAnnotationProcessor {
     /// The index just past the brace closing the one at `open`.
     private static int matchingBrace(String code, int open) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - blankNonCode took comments and texts out of the code before
         for (int i = open; i < code.length(); i++) {
             char c = code.charAt(i);
             if (c == '{') {

@@ -863,6 +863,8 @@ public final class InterpRuntime {
             // pending cancellation is not silently re-armed for a fresh
             // typed catch each time a nested callback returns.
             st.cancelCaughtOnce = false;
+            // cn1-rule: ChangedBeforeTry - a checkpoint that throws puts these back in its own finally, and the
+            // rest of the method in the one around the run
             st.hookStopped = false;
         }
         // Entering a method is progress too. A back edge is the usual place to
@@ -1987,6 +1989,8 @@ public final class InterpRuntime {
             // the rule for initializing an interface -- so the walk on the
             // class's behalf has to reach the ancestors itself, in the order
             // the JVM would.
+            // cn1-rule: VisitsAgain - interfaces nest a few deep, and one that is initialized already is not
+            // initialized again
             initializeDefaultBearingInterfaces(iface);
             if (declaresDefaultMethod(iface)) {
                 ensureInitialized(iface);
@@ -2285,6 +2289,7 @@ public final class InterpRuntime {
                 ensureInitialized(iface);
                 return iface;
             }
+            // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
             InterpClass deeper = findStaticInInterfaces(iface, name);
             if (deeper != null) {
                 return deeper;

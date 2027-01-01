@@ -194,6 +194,7 @@ public class VideoPlayerSample {
                     if (mp != null){
                         mp.getMedia().cleanup();
                     }
+                    // cn1-rule: OlderReplacesNewer - a sample that plays one video at a time
                     mp = new MediaPlayer(video);
                     mp.setAutoplay(true);
                     player.removeAll();

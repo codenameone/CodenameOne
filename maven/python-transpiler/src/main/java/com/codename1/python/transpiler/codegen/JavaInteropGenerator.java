@@ -948,6 +948,7 @@ public final class JavaInteropGenerator {
             }
         }
         for (String s : c.interfaces) {
+            // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost more
             if (hasAbstract(s)) {
                 return true;
             }

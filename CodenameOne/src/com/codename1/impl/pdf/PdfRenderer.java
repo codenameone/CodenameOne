@@ -751,21 +751,29 @@ public final class PdfRenderer {
             draw.run();
             return;
         }
-        layerDepth++;
-        gs.blend = PdfBlend.NORMAL;
-        gs.softMask = null;
         int[] layer;
-        dev.beginLayer(r[0], r[1], r[2], r[3]);
+        int[] m;
+        int[] back;
+        layerDepth++;
         try {
-            draw.run();
+            try {
+                gs.blend = PdfBlend.NORMAL;
+                gs.softMask = null;
+                dev.beginLayer(r[0], r[1], r[2], r[3]);
+                try {
+                    draw.run();
+                } finally {
+                    layer = dev.endLayer();
+                }
+            } finally {
+                gs.blend = mode;
+                gs.softMask = mask;
+            }
+            m = mask == null ? null : softMaskPixels(mask, maskCtm, gs, r);
+            back = mode == PdfBlend.NORMAL ? null : dev.pixels(r[0], r[1], r[2], r[3]);
         } finally {
-            layer = dev.endLayer();
-            gs.blend = mode;
-            gs.softMask = mask;
+            layerDepth--;
         }
-        int[] m = mask == null ? null : softMaskPixels(mask, maskCtm, gs, r);
-        int[] back = mode == PdfBlend.NORMAL ? null : dev.pixels(r[0], r[1], r[2], r[3]);
-        layerDepth--;
         int[] out = PdfBlend.composite(back, layer, m, mode, alpha, r[2], r[3]);
         dev.image(out, r[2], r[3], new double[] {1, 0, 0, 1, r[0], r[1]});
     }

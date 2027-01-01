@@ -1925,6 +1925,10 @@ public final class AccessibilityManager {
 
         @Override
         public boolean perform(Component source, Object argument) {
+            if (!slider.isEditable()) {
+                // it was when the action was offered
+                return false;
+            }
             int increment = Math.max(1, slider.getIncrements());
             int value = slider.getProgress() + direction * increment;
             slider.setProgress(Math.max(slider.getMinValue(), Math.min(slider.getMaxValue(), value)));

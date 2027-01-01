@@ -208,6 +208,7 @@ public class ProbeApi {
         StringBuilder sb = new StringBuilder(n);
         String pattern = "Codename One backend probe. ";
         while (sb.length() < n) {
+            // cn1-rule: AppendsPastTheEnd - setLength cuts off what is too much, a few bytes at most
             sb.append(pattern);
         }
         sb.setLength(n);

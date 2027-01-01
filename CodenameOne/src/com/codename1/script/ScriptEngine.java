@@ -177,15 +177,15 @@ public final class ScriptEngine {
         Object ret = ctx.ret;
         int depth = ctx.depth;
         ScriptDebugger dbg = outer ? ctx.debugger : null;
-        if (outer) {
-            running = true;
-            ctx.begin();
-        }
-        ctx.flow = Ctx.NORMAL;
-        if (dbg != null) {
-            dbg.begin(ctx, program != null);
-        }
         try {
+            if (outer) {
+                running = true;
+                ctx.begin();
+            }
+            ctx.flow = Ctx.NORMAL;
+            if (dbg != null) {
+                dbg.begin(ctx, program != null);
+            }
             if (program != null) {
                 return toHost(program.eval(ctx, globals));
             }

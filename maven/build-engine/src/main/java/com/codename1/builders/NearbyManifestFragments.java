@@ -347,6 +347,8 @@ final class NearbyManifestFragments {
                     if (scan < element.length()) {
                         char quote = element.charAt(scan);
                         if (quote == '"' || quote == '\'') {
+                            // cn1-rule: QuotesByHand - an attribute of XML has no escapes but entities, which hold
+                            // no quote
                             int close = element.indexOf(quote, scan + 1);
                             if (close > 0) {
                                 return new int[] {at, close + 1, scan + 1,

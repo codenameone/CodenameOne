@@ -49,6 +49,7 @@ public class CSSDarkModeMediaQueryTest {
             String css = "Button { color: #111111; }"
                     + "@media (prefers-color-scheme: dark) {"
                     + "  Button { color: #eeeeee; background-color: #000000; }"
+                    + "  /* } and it's not the end } */"
                     + "  Button.selected { color: #ff0000; }"
                     + "}";
             Files.write(cssFile, css.getBytes(StandardCharsets.UTF_8));

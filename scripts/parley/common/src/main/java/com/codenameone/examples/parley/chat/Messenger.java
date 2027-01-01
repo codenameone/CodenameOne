@@ -999,6 +999,7 @@ public final class Messenger implements LiveChannel.Handler {
         if (typingListener != null) {
             typingListener.typing(conversationId);
             final TypingListener told = typingListener;
+            // cn1-rule: TimerPastDeadline - nobody waits for it, it tidies up some time later
             CN.setTimeout(6500, () -> CN.callSerially(() -> told.typing(conversationId)));
         }
     }
@@ -1017,6 +1018,7 @@ public final class Messenger implements LiveChannel.Handler {
             return;
         }
         topUpPending = true;
+        // cn1-rule: TimerPastDeadline - nobody waits for it, it tidies up some time later
         CN.setTimeout(5000, () -> CN.callSerially(() -> {
             topUpPending = false;
             if (instance == this) {

@@ -280,7 +280,7 @@ final class IOSCarBridge implements CarBridge {
             sb.append('{');
             appendStrFirst(sb, "id", id);
             appendStr(sb, "title", a.getTitle());
-            appendStr(sb, "color", a.getBackgroundColor() == null ? null : a.getBackgroundColor().name());
+            appendStr(sb, "color", a.getBackgroundColor().name());
             appendImage(sb, "icon", a.getIcon(), c);
             sb.append('}');
         }

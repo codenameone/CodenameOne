@@ -29,6 +29,7 @@ class TarStreamTest extends UITestBase {
         assertEquals("sample.txt", read.getName().trim());
 
         byte[] buffer = new byte[(int) read.getSize()];
+        // cn1-rule: ReadsOnce - what a single read answers is what is tested, over an array in memory
         int len = tarIn.read(buffer, 0, buffer.length);
         assertEquals(buffer.length, len);
         assertEquals("hello tar", new String(buffer, "UTF-8"));

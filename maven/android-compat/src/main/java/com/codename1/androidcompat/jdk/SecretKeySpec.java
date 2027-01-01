@@ -41,7 +41,7 @@ public class SecretKeySpec implements java.security.spec.KeySpec, javax.crypto.S
         if (len == 0) {
             throw new IllegalArgumentException("Empty key");
         }
-        if (offset < 0 || len < 0 || offset + len > key.length) {
+        if (offset < 0 || len < 0 || len > key.length - offset) {
             throw new IllegalArgumentException("Invalid offset/length combination");
         }
         this.key = new byte[len];

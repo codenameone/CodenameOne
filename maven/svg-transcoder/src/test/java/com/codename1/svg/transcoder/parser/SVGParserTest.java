@@ -37,6 +37,15 @@ public class SVGParserTest {
     }
 
     @Test
+    public void aBraceInATextEndsNoMediaBlock() throws Exception {
+        SVGDocument d = parse("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'>"
+                + "<style>@media print { text::after { content: \"}}\"; } rect { fill: blue; } } .a { fill: red; }</style>"
+                + "<rect class='a' width='3' height='4'/></svg>");
+        SVGRect r = (SVGRect) d.getChildren().get(d.getChildren().size() - 1);
+        assertEquals(0xFFFF0000, r.getStyle().getFill().getColor());
+    }
+
+    @Test
     public void groupAndCircle() throws Exception {
         SVGDocument d = parse("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'>"
                 + "<g transform='translate(5,5)'>"

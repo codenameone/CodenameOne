@@ -58,15 +58,20 @@ public final class StandardFont extends PdfFont {
         return w;
     }
 
-    private static final int[][] TABLES = new int[14][];
+    // All of them, before anybody can ask: a table made on first use can reach
+    // another thread of a server before the widths in it do.
+    private static final int[][] TABLES = tables();
 
     /// The 256 widths, by WinAnsi code (built-in code for the symbolic
-    /// fonts), of standard font `index`. Benign race: every thread
-    /// computes the same table.
+    /// fonts), of standard font `index`.
     static int[] widthTable(int index) {
-        int[] w = TABLES[index];
-        if (w == null) {
-            w = new int[256];
+        return TABLES[index];
+    }
+
+    private static int[][] tables() {
+        int[][] all = new int[14][];
+        for (int index = 0; index < all.length; index++) {
+            int[] w = new int[256];
             String s = StandardFontMetrics.WIDTHS[index];
             int pos = 0;
             for (int i = 0; i < 256; i++) {
@@ -77,9 +82,9 @@ public final class StandardFont extends PdfFont {
                 w[i] = Integer.parseInt(s.substring(pos, end));
                 pos = end + 1;
             }
-            TABLES[index] = w;
+            all[index] = w;
         }
-        return w;
+        return all;
     }
 
     /// The byte that draws `c`, or -1.

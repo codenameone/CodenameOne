@@ -92,6 +92,7 @@ public class CardLayout implements LayoutManager2 {
                 if (comp.isVisible() && comp.getParent() != null) {
                     next(comp.getParent());
                 }
+                // cn1-rule: ActsOnOldAnswer - showing the next card takes none away, and the loop ends here
                 cards.remove(i);
                 names.remove(i);
                 break;

@@ -157,6 +157,8 @@ final class Types {
                     }
                 }
                 for (Type i : interfaces(c)) {
+                    // cn1-rule: VisitsAgain - interfaces nest a few deep, and a set for every question would cost
+                    // more
                     Type.ClassType r = asSuper(i, target);
                     if (r != null) {
                         return r;

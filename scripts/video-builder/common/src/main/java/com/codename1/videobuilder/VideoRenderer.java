@@ -315,6 +315,8 @@ public final class VideoRenderer {
                 FramePlan.Frame planned = plan.frames().get(assetIndex);
                 Display.getInstance().callSeriallyAndWait(() -> {
                     try {
+                        // cn1-rule: OlderReplacesNewer - the thread waits here for each frame, so they come one
+                        // after the other
                         tick(planned.positionMs());
                         saveFrame(paintFrame(), StagedVideoEncoder.asset(staging, assetIndex));
                     } catch (Throwable error) {

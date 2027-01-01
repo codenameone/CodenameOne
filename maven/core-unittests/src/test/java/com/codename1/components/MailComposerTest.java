@@ -47,6 +47,9 @@ class MailComposerTest extends UITestBase {
         assertEquals("jane@example.com", l.get(0).getSpec());
         assertEquals("bob@example.com", l.get(1).getSpec());
         assertTrue(Address.parseList(null).isEmpty());
+        List<Address> escaped = Address.parseList("\"Jane \\\"J, D\\\" Doe\" <jane@example.com>, bob@example.com");
+        assertEquals(2, escaped.size(), "a comma after an escaped quote is still quoted");
+        assertEquals("jane@example.com", escaped.get(0).getSpec());
     }
 
     @FormTest

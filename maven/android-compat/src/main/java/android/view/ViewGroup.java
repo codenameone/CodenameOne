@@ -488,6 +488,7 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
                 return;
             }
         }
+        // cn1-rule: ActsOnOldAnswer - the index was asked again after the cancel, just above
         mChildren.remove(index);
         View focused = child.findFocus();
         if (focused != null) {

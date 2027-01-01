@@ -1326,6 +1326,8 @@ public final class SyncStore {
             return row == null ? STORED : NOT_HELD;
         }
         String table = sql.quote(model.table());
+        // cn1-rule: ReservedThenFails - a name too many makes the application read those rows once more, and
+        // nothing else
         changed.add(model.type().getName());
         if (row == null) {
             sql.execute("DELETE FROM " + table + where, id);

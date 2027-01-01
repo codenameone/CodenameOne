@@ -132,6 +132,7 @@ final class ImapTokens {
     private String atom() {
         int start = pos;
         int depth = 0;
+        // cn1-rule: BracketsByHand - an atom of IMAP cannot hold a quote, so only the section's brackets count
         while (pos < line.length()) {
             char c = line.charAt(pos);
             if (c == '[') {

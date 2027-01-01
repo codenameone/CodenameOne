@@ -1027,6 +1027,8 @@ public final class RestControllerAnnotationProcessor extends AbstractAnnotationP
             route.slashed = true;
         }
         int depth = 0;
+        // cn1-rule: BracketsByHand - a route has no texts, and a regular expression in it has to balance its
+        // braces
         for (int c = 0; c < route.pattern.length(); c++) {
             char ch = route.pattern.charAt(c);
             depth += ch == '{' ? 1 : ch == '}' ? -1 : 0;

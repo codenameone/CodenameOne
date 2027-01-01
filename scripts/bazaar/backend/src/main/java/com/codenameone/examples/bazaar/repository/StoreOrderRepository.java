@@ -49,12 +49,12 @@ public interface StoreOrderRepository extends CrudRepository<StoreOrder, String>
     StoreOrder findFirstByStoreIdOrderByNumberDesc(String storeId);
 
     /// Moves an order from one status to another; 1 for the one caller that did.
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update StoreOrder o set o.status = :to where o.id = :id and o.status = :from")
     int claimStatus(@Param("id") String id, @Param("from") String from, @Param("to") String to);
 
     /// Moves an order's financial status; 1 for the one caller that did.
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update StoreOrder o set o.financial = :to where o.id = :id and o.financial = :from")
     int claimFinancial(@Param("id") String id, @Param("from") String from, @Param("to") String to);
 

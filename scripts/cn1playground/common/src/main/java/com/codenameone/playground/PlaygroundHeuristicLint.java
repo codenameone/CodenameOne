@@ -185,6 +185,7 @@ final class PlaygroundHeuristicLint {
         String text = PlaygroundJavaProgram.code(source);
         List<String> names = new ArrayList<String>();
         for (String keyword : new String[] {"class", "interface", "enum", "record"}) {
+            // cn1-rule: KeywordsByHand - code took the comments and texts out of the source
             for (int at = PlaygroundJavaProgram.indexOfWord(text, keyword, 0); at >= 0;
                     at = PlaygroundJavaProgram.indexOfWord(text, keyword, at + 1)) {
                 int start = at + keyword.length();

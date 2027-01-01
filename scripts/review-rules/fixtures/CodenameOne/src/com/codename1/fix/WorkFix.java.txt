@@ -1,0 +1,86 @@
+package com.codename1.fix;
+
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.List;
+import java.util.Set;
+
+class WorkFix {
+    List<String> list;
+    List<WorkFix> interfaces;
+
+    public void remove(int index, int count) {
+        if (index < 0 || index + count > list.size()) { // BAD SumOverflows
+            throw new IndexOutOfBoundsException();
+        }
+    }
+
+    public void removeSafely(int index, int count) {
+        if (index < 0 || index > list.size() || count > list.size() - index) {
+            throw new IndexOutOfBoundsException();
+        }
+    }
+
+    void attribute(DataInputStream in) throws IOException {
+        int len = in.readInt();
+        in.readFully(new byte[len]); // BAD SizeFromInput
+    }
+
+    void attributeWithin(DataInputStream in) throws IOException {
+        int len = in.readInt();
+        if (len > 1000) {
+            throw new IOException();
+        }
+        in.readFully(new byte[len]);
+    }
+
+    void attributeSkipped(DataInputStream in) throws IOException {
+        long n = in.skip(5); // BAD SkipsPastTheEnd
+        if (n < 5 && in.read() < 0) {
+            throw new IOException();
+        }
+    }
+
+    String request(InputStream in) throws IOException {
+        byte[] b = new byte[4096];
+        int n = in.read(b); // BAD ReadsOnce
+        return new String(b, 0, n);
+    }
+
+    int all(InputStream in) throws IOException {
+        byte[] b = new byte[4096];
+        int n = in.read(b);
+        while (n > 0) {
+            n = in.read(b);
+        }
+        return n;
+    }
+
+    String pad(String fill, int n) {
+        StringBuilder p = new StringBuilder();
+        while (p.length() < n) {
+            p.append(fill); // BAD AppendsPastTheEnd
+        }
+        p.setLength(n);
+        return p.toString();
+    }
+
+    boolean is(String name) {
+        for (WorkFix w : interfaces) {
+            if (w.is(name)) { // BAD VisitsAgain
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean isOnce(String name, Set<WorkFix> been) {
+        for (WorkFix w : interfaces) {
+            if (been.add(w) && w.isOnce(name, been)) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

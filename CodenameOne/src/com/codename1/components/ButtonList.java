@@ -435,6 +435,7 @@ public abstract class ButtonList extends Container implements DataChangedListene
                 break;
             case DataChangedListener.CHANGED: {
                 Component cmp = undecorateComponent(this.getComponentAt(index));
+                // cn1-rule: RemovesThenRefuses - the new one goes where the old one was, and that place is there
                 this.removeComponent(cmp);
                 this.addComponent(index, createComponent(model.getItemAt(index)));
                 break;

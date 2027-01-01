@@ -152,6 +152,7 @@ public class SwipeableContainer extends Container {
     @Override
     protected void deinitialize() {
         waitForRelease = false;
+        deregisterFromAnimation();
         // The top level rather than the form: getComponentForm() is null by design
         // inside a Window, so a swipeable there never released its listeners -- and
         // never installed them in the first place, in initComponent below.
@@ -169,6 +170,10 @@ public class SwipeableContainer extends Container {
     @Override
     protected void initComponent() {
         super.initComponent();
+        if (openCloseMotion != null) {
+            // it was taken off while it moved
+            registerForAnimation();
+        }
         TopLevelContainer top = this.getTopLevelContainer();
         if (top != null && swipeActivated) {
             Container c = top.asContainer();
@@ -196,13 +201,7 @@ public class SwipeableContainer extends Container {
 
         int topX = topWrapper.getX();
         openCloseMotion = Motion.createSplineMotion(topX, bottom.getWidth(), 300);
-        // The top level rather than the form: getComponentForm() is null
-        // by design inside a Window, so this both threw and left the
-        // animation unregistered there.
-        TopLevelContainer topLevel = getTopLevelContainer();
-        if (topLevel != null) {
-            topLevel.registerAnimated(this);
-        }
+        registerForAnimation();
         openCloseMotion.start();
         openedToRight = true;
         open = true;
@@ -226,13 +225,7 @@ public class SwipeableContainer extends Container {
 
         int topX = topWrapper.getX();
         openCloseMotion = Motion.createSplineMotion(-topX, bottom.getWidth(), 300);
-        // The top level rather than the form: getComponentForm() is null
-        // by design inside a Window, so this both threw and left the
-        // animation unregistered there.
-        TopLevelContainer topLevel = getTopLevelContainer();
-        if (topLevel != null) {
-            topLevel.registerAnimated(this);
-        }
+        registerForAnimation();
         openCloseMotion.start();
         openedToLeft = true;
         open = true;
@@ -252,7 +245,7 @@ public class SwipeableContainer extends Container {
                 int topX = topWrapper.getX();
                 openCloseMotion = Motion.createSplineMotion(-topX, 0, 300);
             }
-            f.registerAnimated(this);
+            registerForAnimation();
             openCloseMotion.start();
         }
         open = false;
@@ -280,7 +273,7 @@ public class SwipeableContainer extends Container {
             repaint();
             boolean finished = openCloseMotion.isFinished();
             if (finished) {
-                //getComponentForm().deregisterAnimated(this);
+                deregisterFromAnimation();
                 openCloseMotion = null;
                 if (!open) {
                     bottomRightWrapper.setVisible(false);

@@ -80,6 +80,7 @@ class BufferedInputStreamTest {
         BufferedInputStream bis = new BufferedInputStream(bais);
         byte[] buffer = new byte[5];
 
+        // cn1-rule: ReadsOnce - what a single read answers is what is tested, over an array in memory
         int count = bis.read(buffer, 0, 5);
 
         assertEquals(5, count);
@@ -93,6 +94,7 @@ class BufferedInputStreamTest {
         BufferedInputStream bis = new BufferedInputStream(bais);
         byte[] buffer = new byte[3];
 
+        // cn1-rule: ReadsOnce - what a single read answers is what is tested, over an array in memory
         int count = bis.read(buffer, 0, 3);
 
         assertEquals(3, count);
@@ -106,6 +108,7 @@ class BufferedInputStreamTest {
         BufferedInputStream bis = new BufferedInputStream(bais);
         byte[] buffer = new byte[10];
 
+        // cn1-rule: ReadsOnce - what a single read answers is what is tested, over an array in memory
         int count = bis.read(buffer, 5, 3);
 
         assertEquals(3, count);
@@ -121,6 +124,7 @@ class BufferedInputStreamTest {
         BufferedInputStream bis = new BufferedInputStream(bais);
         byte[] buffer = new byte[5];
 
+        // cn1-rule: ReadsOnce - what a single read answers is what is tested, over an array in memory
         int count = bis.read(buffer, 0, 0);
 
         assertEquals(0, count);
@@ -337,6 +341,7 @@ class BufferedInputStreamTest {
         BufferedInputStream bis = new BufferedInputStream(bais);
         byte[] buffer = new byte[5];
 
+        // cn1-rule: ReadsOnce - what a single read answers is what is tested, over an array in memory
         int count = bis.read(buffer);
 
         assertEquals(5, count);

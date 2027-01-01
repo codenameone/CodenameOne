@@ -1289,6 +1289,8 @@ public final class JavaEmitter {
         List<String> parts = new ArrayList<String>();
         int depth = 0;
         int start = 0;
+        // cn1-rule: BracketsByHand - the text is a Java type or a parameter list this class wrote, and holds no
+        // quotes
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
             if (ch == '<' || ch == '(') {
@@ -7405,17 +7407,17 @@ public final class JavaEmitter {
 
     private String emitMethodLikeScoped(Method m, Ctx ctx, boolean classIsAbstract) {
         java.util.Map<String, TypeRef> savedBounds = ctx.methodTypeParamBounds;
-        ctx.methodTypeParamBounds = m.typeParamBounds;
         java.util.Set<String> savedTps = ctx.methodTypeParams;
         boolean savedStatic = ctx.staticMember;
-        ctx.methodTypeParams = m.typeParams == null ? null : new HashSet<String>(m.typeParams);
-        ctx.staticMember = m.isStatic;
         java.util.Set<String> savedWl = ctx.witnessLocals;
-        ctx.witnessLocals = m.witnesses.isEmpty() ? null : new HashSet<String>(m.witnesses);
-        if (isWhereTypeOverride(m)) {
-            ctx.witnessLocals = new HashSet<String>(m.typeParams);
-        }
         try {
+            ctx.methodTypeParamBounds = m.typeParamBounds;
+            ctx.methodTypeParams = m.typeParams == null ? null : new HashSet<String>(m.typeParams);
+            ctx.staticMember = m.isStatic;
+            ctx.witnessLocals = m.witnesses.isEmpty() ? null : new HashSet<String>(m.witnesses);
+            if (isWhereTypeOverride(m)) {
+                ctx.witnessLocals = new HashSet<String>(m.typeParams);
+            }
             return emitMethodLikeBody(m, ctx, classIsAbstract);
         } finally {
             ctx.witnessLocals = savedWl;
@@ -28701,12 +28703,12 @@ public final class JavaEmitter {
                     if (!written.isEmpty() && written.size() == pc.typeParams.size()) {
                         ClassDecl savedOwner = ctx.ctorTypeOwner;
                         java.util.Map<String, TypeRef> savedSubst = ctx.ctorTypeSubst;
-                        ctx.ctorTypeOwner = pc;
-                        ctx.ctorTypeSubst = new java.util.HashMap<String, TypeRef>();
-                        for (int i = 0; i < pc.typeParams.size(); i++) {
-                            ctx.ctorTypeSubst.put(pc.typeParams.get(i), written.get(i));
-                        }
                         try {
+                            ctx.ctorTypeOwner = pc;
+                            ctx.ctorTypeSubst = new java.util.HashMap<String, TypeRef>();
+                            for (int i = 0; i < pc.typeParams.size(); i++) {
+                                ctx.ctorTypeSubst.put(pc.typeParams.get(i), written.get(i));
+                            }
                             na = canonicalArgs(named, pc, c.args, ctx);
                         } finally {
                             ctx.ctorTypeOwner = savedOwner;
@@ -31727,14 +31729,14 @@ public final class JavaEmitter {
                     // explicitly, and the arguments are emitted against the bound parameters.
                     ClassDecl savedOwner = ctx.ctorTypeOwner;
                     java.util.Map<String, TypeRef> savedSubst = ctx.ctorTypeSubst;
-                    ctx.ctorTypeOwner = pc;
-                    ctx.ctorTypeSubst = new java.util.HashMap<String, TypeRef>();
-                    StringBuilder ta = new StringBuilder("<");
-                    for (int i = 0; i < pc.typeParams.size(); i++) {
-                        ctx.ctorTypeSubst.put(pc.typeParams.get(i), contextArgs.get(i));
-                        ta.append(i > 0 ? ", " : "").append(javaType(boxType(contextArgs.get(i)), true, ctx));
-                    }
                     try {
+                        ctx.ctorTypeOwner = pc;
+                        ctx.ctorTypeSubst = new java.util.HashMap<String, TypeRef>();
+                        StringBuilder ta = new StringBuilder("<");
+                        for (int i = 0; i < pc.typeParams.size(); i++) {
+                            ctx.ctorTypeSubst.put(pc.typeParams.get(i), contextArgs.get(i));
+                            ta.append(i > 0 ? ", " : "").append(javaType(boxType(contextArgs.get(i)), true, ctx));
+                        }
                         String fa = canonicalArgs(ct, pc, args, ctx);
                         return new Out(jn + "." + ta.append('>') + "$create("
                                 + (fa.isEmpty() ? stripTrailingComma(twArgs) : twArgs + fa) + ")",
@@ -35333,15 +35335,15 @@ public final class JavaEmitter {
         // `(int x, {String? s}) {}` with no void context returns Null, as signClosure records
         // for a closure without optional parameters; the adapter is what carries its signature.
         boolean savedNullReturn = adapterNullReturn;
-        adapterNullReturn = (expected == null || expected.funcReturn == null && expected.funcParams == null
-                && typedefSig(expected.name) == null || expected.funcReturn != null
-                && (isDynamicType(expected.funcReturn) || expected.funcReturn.is("Object")))
-                && l.exprBody == null && !l.isAsync && !l.isSyncStar && !l.isAsyncStar && !returnsValue(l.body);
         // With no context return, Dart infers the closure's return from its body:
         // `([int? x]) => x` is an `([int?]) => int?`, not a dynamic-returning function.
         final boolean inferReturn = expected == null || expected.funcReturn == null
                 && expected.funcParams == null && typedefSig(expected.name) == null;
         try {
+            adapterNullReturn = (expected == null || expected.funcReturn == null && expected.funcParams == null
+                    && typedefSig(expected.name) == null || expected.funcReturn != null
+                    && (isDynamicType(expected.funcReturn) || expected.funcReturn.is("Object")))
+                    && l.exprBody == null && !l.isAsync && !l.isSyncStar && !l.isAsyncStar && !returnsValue(l.body);
             return tearOffAdapter(l.params, types, ret, names -> {
                 String fn = callable(emitExpr(inner, innerFt, ctx));
                 if (inferReturn) {
@@ -35995,9 +35997,9 @@ public final class JavaEmitter {
             }
             // the initializer's type names are written in the field's own library
             Library savedScope = typedefScope;
-            typedefScope = c.library();
             c.pushWriter(2);
             try {
+                typedefScope = c.library();
                 Out o = emitExpr(f.initializer, null, c);
                 t = o == null ? null : o.type;
             } finally {

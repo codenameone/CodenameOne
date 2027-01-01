@@ -391,6 +391,7 @@ public class HTML5Media extends AbstractMedia {
             Request previous = lastRequest;
             if (previous == null || previous.isDone()) {
                 lastRequest = this;
+                // cn1-rule: JoinsAfterTelling - it is in line before anybody is told, on the line above
                 runOnEdt();
             } else if (previous.getClass() == getClass()) {
                 // The same thing is under way: share its outcome.
@@ -700,6 +701,8 @@ public class HTML5Media extends AbstractMedia {
         if (closingSheet != null && closingSheet.getComponentForm() == CN.getCurrentForm()) {
             // A sheet that leaves empties the pane this one would be shown in, and as its parent
             // it would come back when this one closes.
+            // cn1-rule: TimerPastDeadline - it waits for a sheet to slide away, and whoever asked waits for a
+            // person anyway
             CN.setTimeout(100, new Runnable() {
                 @Override
                 public void run() {

@@ -188,6 +188,19 @@ class GenerateGrpcMojoTest {
     }
 
     @Test
+    void bracketsInTheTextOfAnOptionCloseNothing() {
+        GenerateGrpcMojo.ProtoFile parsed = parse(HELLOWORLD_PROTO
+                .replace("package helloworld;", "option (note) = \"a; } b\";\npackage helloworld;")
+                .replace("string name = 1;", "string name = 1 [(hint) = \"[a] ] \\\" ]\"];")
+                .replace("returns (HelloReply);", "returns (HelloReply) { option (path) = \"/v1/{name}}\"; /* } */ }"));
+        GenerateGrpcMojo.ProtoFile plain = parse(HELLOWORLD_PROTO);
+        assertEquals(plain.messages.size(), parsed.messages.size());
+        assertEquals(plain.messages.get(0).fields.size(), parsed.messages.get(0).fields.size());
+        assertEquals(plain.services.get(0).rpcs.size(), parsed.services.get(0).rpcs.size());
+        assertEquals(plain.enums.size(), parsed.enums.size());
+    }
+
+    @Test
     void snakeCaseFieldNameConversion() {
         assertEquals("emojiCode", GenerateGrpcMojo.Generator.javaName("emoji_code"));
         assertEquals("alreadyCamel", GenerateGrpcMojo.Generator.javaName("alreadyCamel"));

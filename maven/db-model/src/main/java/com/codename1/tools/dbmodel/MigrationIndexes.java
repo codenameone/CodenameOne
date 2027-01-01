@@ -59,7 +59,7 @@ final class MigrationIndexes {
     private final Map<String, Set<String>> leading = new HashMap<String, Set<String>>();
 
     void read(String sql) {
-        String text = stripComments(sql);
+        String text = bare(sql);
         Matcher m = CREATE_INDEX.matcher(text);
         while (m.find()) {
             add(m.group(2), m.group(3));
@@ -135,6 +135,7 @@ final class MigrationIndexes {
 
     private static int closing(String text, int open) {
         int depth = 0;
+        // cn1-rule: BracketsByHand - bare took comments and texts out of the statements before
         for (int i = open; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '(') {
@@ -150,6 +151,7 @@ final class MigrationIndexes {
         java.util.List<String> out = new java.util.ArrayList<String>();
         int depth = 0;
         int start = 0;
+        // cn1-rule: BracketsByHand - bare took comments and texts out of the statements before
         for (int i = 0; i < body.length(); i++) {
             char c = body.charAt(i);
             if (c == '(') {
@@ -165,7 +167,8 @@ final class MigrationIndexes {
         return out;
     }
 
-    private static String stripComments(String sql) {
-        return sql.replaceAll("(?s)/\\*.*?\\*/", " ").replaceAll("(?m)(--|#).*$", " ");
+    /// The statements without comments and without what stands in quotes, either of which may hold a parenthesis.
+    private static String bare(String sql) {
+        return sql.replaceAll("(?s)/\\*.*?\\*/|(?:--|#)[^\\n]*|'[^']*'", " ");
     }
 }

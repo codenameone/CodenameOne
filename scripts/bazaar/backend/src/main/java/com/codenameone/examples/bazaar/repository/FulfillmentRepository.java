@@ -40,7 +40,7 @@ public interface FulfillmentRepository extends CrudRepository<Fulfillment, Strin
 
     /// Moves a fulfilment from one status to the next only if nobody moved
     /// it first; answers the rows changed.
-    @Modifying
+    @Modifying(clearAutomatically = true)
     @Query("update Fulfillment f set f.status = :to where f.id = :id and f.status = :from")
     int claimStatus(@Param("id") String id, @Param("from") String from, @Param("to") String to);
 }

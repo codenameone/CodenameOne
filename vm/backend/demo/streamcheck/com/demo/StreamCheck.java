@@ -122,6 +122,7 @@ public class StreamCheck {
     private static void cancellation(String base) throws Exception {
         Web.Exchange down = Web.open("GET", base + "/endless", null, Web.NO_BODY);
         byte[] some = new byte[1024];
+        // cn1-rule: ReadsOnce - any part of an endless answer will do, the exchange is closed right after
         int got = down.getResponseBody().read(some);
         down.close();
         long deadline = System.currentTimeMillis() + 20000;

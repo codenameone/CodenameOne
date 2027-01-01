@@ -1,0 +1,54 @@
+package com.codename1.backend.fix;
+
+final class CacheFix {
+    private static final int[][] TABLES = new int[3][];
+
+    static int[] table(int i) {
+        int[] t = TABLES[i];
+        if (t == null) {
+            t = new int[i];
+            TABLES[i] = t; // BAD UnsafeCache
+        }
+        return t;
+    }
+
+    static synchronized int[] locked(int i) {
+        int[] t = TABLES[i];
+        if (t == null) {
+            t = new int[i];
+            TABLES[i] = t;
+        }
+        return t;
+    }
+
+    @interface Modifying {
+        boolean clearAutomatically() default false;
+    }
+
+    static class Row {
+    }
+
+    interface RowRepository {
+        Row findById(String id);
+
+        @Modifying // BAD KeepsOldRows
+        int limit(String id);
+
+        @Modifying(clearAutomatically = true)
+        int limitAndClear(String id);
+
+        @Modifying
+        int touch(String id);
+    }
+
+    static Row save(RowRepository rows, String id) {
+        Row r = rows.findById(id);
+        rows.limit(id);
+        rows.limitAndClear(id);
+        return r == null ? null : rows.findById(id);
+    }
+
+    static void touch(RowRepository rows, String id) {
+        rows.touch(id);
+    }
+}

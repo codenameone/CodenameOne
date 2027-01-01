@@ -31,6 +31,7 @@ public class LowLevelAnimationDemo implements Demo {
     private static class StatusComponent extends Label {
         private boolean userStatusPending = true;
         void onAddedToForm(Form myForm) {
+            // cn1-rule: AnimatesForever - the label stays on its form, and goes when the form does
             // tag::registerAnimated[]
             myForm.registerAnimated(this);
             // end::registerAnimated[]

@@ -1410,6 +1410,7 @@ public class Tabs extends Container {
             return;
         }
         this.tabPlacement = tabPlacement;
+        // cn1-rule: RemovesThenRefuses - every placement there is was checked above
         removeComponent(slotComponent);
 
         setTabsLayout(tabPlacement);
@@ -2526,19 +2527,19 @@ public class Tabs extends Container {
             Component c = tc.getComponentAt(i);
             Button b = c instanceof Button ? (Button) c : null;
             int oldState = b == null ? 0 : b.glassPaintState;
-            if (b != null) {
-                b.glassPaintState = state;
-            }
             boolean xf = scale != 1f && mg.isTransformSupported();
-            if (xf) {
-                float px = c.getX() + c.getWidth() / 2f;
-                float py = c.getY() + c.getHeight() / 2f;
-                Transform t = Transform.makeTranslation(px, py);
-                t.scale(scale, scale);
-                t.translate(-px, -py);
-                mg.setTransform(t);
-            }
             try {
+                if (b != null) {
+                    b.glassPaintState = state;
+                }
+                if (xf) {
+                    float px = c.getX() + c.getWidth() / 2f;
+                    float py = c.getY() + c.getHeight() / 2f;
+                    Transform t = Transform.makeTranslation(px, py);
+                    t.scale(scale, scale);
+                    t.translate(-px, -py);
+                    mg.setTransform(t);
+                }
                 mg.setClip(0, 0, tc.getWidth(), tc.getHeight());
                 c.paintInternal(mg, false);
             } finally {
@@ -2671,21 +2672,20 @@ public class Tabs extends Container {
             }
             Button b = c instanceof Button ? (Button) c : null;
             int oldState = b == null ? 0 : b.glassPaintState;
-            if (b != null) {
-                b.glassPaintState = state;
-            }
-            Transform saved = null;
             boolean xf = scale != 1f && g.isTransformSupported();
-            if (xf) {
-                saved = g.getTransform();
-                float px = c.getX() + c.getWidth() / 2f;
-                float py = c.getY() + c.getHeight() / 2f;
-                Transform t = Transform.makeTranslation(px, py);
-                t.scale(scale, scale);
-                t.translate(-px, -py);
-                g.transform(t);
-            }
+            Transform saved = xf ? g.getTransform() : null;
             try {
+                if (b != null) {
+                    b.glassPaintState = state;
+                }
+                if (xf) {
+                    float px = c.getX() + c.getWidth() / 2f;
+                    float py = c.getY() + c.getHeight() / 2f;
+                    Transform t = Transform.makeTranslation(px, py);
+                    t.scale(scale, scale);
+                    t.translate(-px, -py);
+                    g.transform(t);
+                }
                 c.paintInternal(Display.impl.getComponentScreenGraphics(tc, g), false);
             } finally {
                 if (xf) {

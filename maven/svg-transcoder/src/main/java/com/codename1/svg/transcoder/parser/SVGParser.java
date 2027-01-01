@@ -554,6 +554,8 @@ public final class SVGParser {
                 float outerHeight = viewportHeight;
                 if (symbol.getViewBoxWidth() > 0 && symbol.getViewBoxHeight() > 0) {
                     viewportWidth = symbol.getViewBoxWidth();
+                    // cn1-rule: ChangedBeforeTry - a document that cannot be read ends the parse, and the parser
+                    // was made for that document alone
                     viewportHeight = symbol.getViewBoxHeight();
                 }
                 Object[] font = enterFont(sa);
@@ -710,6 +712,8 @@ public final class SVGParser {
         // What is inside measures its percentages against this one.
         float outerWidth = viewportWidth;
         float outerHeight = viewportHeight;
+        // cn1-rule: ChangedBeforeTry - a document that cannot be read ends the parse, and the parser was made for
+        // that document alone
         viewportWidth = v.getViewBoxWidth() > 0 ? v.getViewBoxWidth() : v.getWidth();
         viewportHeight = v.getViewBoxHeight() > 0 ? v.getViewBoxHeight() : v.getHeight();
         Object[] font = enterFont(a);
@@ -1429,6 +1433,8 @@ public final class SVGParser {
                     // its own lists, until it ends.
                     // All but the turning, which a span that gives none
                     // goes on taking from what it is in.
+                    // cn1-rule: ChangedBeforeTry - a document that cannot be read ends the parse, and the parser
+                    // was made for that document alone
                     glyphLists = new float[][] {lengths(a.get("x"), true), lengths(a.get("y"), false),
                         lengths(a.get("dx"), true), lengths(a.get("dy"), false),
                         a.get("rotate") != null ? numbers(a.get("rotate")) : rotatesFrom(glyphLists[4], glyphIndex)};

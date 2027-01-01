@@ -709,6 +709,8 @@ public class UIBuilder { //implements Externalizable {
 
     private void readCommands(DataInputStream in, Component cmp, Resources res, boolean legacy) throws IOException {
         int commandCount = in.readInt();
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         final String[] commandActions = new String[commandCount];
         final Command[] commands = new Command[commandCount];
         final String[] commandArguments = new String[commandCount];

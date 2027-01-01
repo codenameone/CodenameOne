@@ -171,6 +171,8 @@ public final class ResTable {
         }
         ResTable t = new ResTable(d.readInt());
         int ns = d.readInt();
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         String[] strings = new String[ns];
         for (int i = 0; i < ns; i++) {
             byte[] b = new byte[d.readInt()];
@@ -178,11 +180,15 @@ public final class ResTable {
             strings[i] = new String(b, "UTF-8");
         }
         int nc = d.readInt();
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         ResConfigSpec[] configs = new ResConfigSpec[nc];
         for (int i = 0; i < nc; i++) {
             configs[i] = new ResConfigSpec(strings[d.readInt()]);
         }
         int nx = d.readInt();
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         XmlNode[] xmls = new XmlNode[nx];
         for (int i = 0; i < nx; i++) {
             xmls[i] = readNode(d, strings);
@@ -192,6 +198,8 @@ public final class ResTable {
             int id = d.readInt();
             String name = strings[d.readInt()];
             int nv = d.readInt();
+            // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+            // application
             ResConfigSpec[] cfgs = new ResConfigSpec[nv];
             Object[] items = new Object[nv];
             for (int v = 0; v < nv; v++) {
@@ -204,6 +212,8 @@ public final class ResTable {
                     case 1: {
                         int parent = d.readInt();
                         int n = d.readInt();
+                        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships
+                        // with the application
                         int[] keys = new int[n];
                         ResValue[] values = new ResValue[n];
                         for (int k = 0; k < n; k++) {
@@ -244,6 +254,8 @@ public final class ResTable {
         String tag = strings[d.readInt()];
         int line = d.readInt();
         int na = d.readInt();
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         int[] ids = new int[na];
         byte[] nss = new byte[na];
         String[] names = new String[na];
@@ -256,6 +268,8 @@ public final class ResTable {
         }
         int ti = d.readInt();
         int nch = d.readInt();
+        // cn1-rule: SizeFromInput - the size is our own resource compiler's, in a file that ships with the
+        // application
         XmlNode[] children = new XmlNode[nch];
         for (int i = 0; i < nch; i++) {
             children[i] = readNode(d, strings);

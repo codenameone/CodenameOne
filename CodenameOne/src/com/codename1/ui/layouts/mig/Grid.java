@@ -1186,6 +1186,8 @@ public final class Grid {
             checkSizeCalcs(bounds[2], bounds[3]);
         }
 
+        // cn1-rule: RemovesThenRefuses - every layout works the links out anew, so there is nothing of value to
+        // keep
         resetLinkValues(true, true);
 
         layoutInOneDim(bounds[2], alignX, false, pushXs);

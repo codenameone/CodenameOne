@@ -380,9 +380,13 @@ public final class ScriptDebugger {
     /// work to pay for.
     private String show(Object v) {
         if (v instanceof String) {
+            // cn1-rule: UnpaidOverload - the person at the debugger asked, and the script that was stopped does
+            // not pay for it
             return Ops.repr(v);
         }
         if (ctx == null) {
+            // cn1-rule: UnpaidOverload - the person at the debugger asked, and the script that was stopped does
+            // not pay for it
             return Ops.toStr(v, false);
         }
         long steps = ctx.steps;
