@@ -957,7 +957,11 @@ ListRenderer { cn1-derive: Label; padding: 2mm 3mm 2mm 3mm; }
 /* The focus, which a TV always shows. Without a style of its own it is an
    opaque white box: in dark mode, white text on white. */
 ListRenderer.selected { background-color: #e5e5ea; }
+/* The two below set up their own look only while a theme says nothing of them,
+   so the focus alone would leave them on a white box without it. */
+RangeSlider { color: var(--text-color, #000000); background-color: transparent; }
 RangeSlider.selected { background-color: #e5e5ea; }
+CircularProgress { color: var(--text-color, #000000); background-color: transparent; }
 CircularProgress.selected { background-color: #e5e5ea; }
 
 /* iOS Settings-style list row: translucent white surface, generous
@@ -1544,7 +1548,9 @@ PickerMaterialTab.pressed { color: var(--accent-color, #007aff); background-colo
     List { background-color: #000000; }
     ListRenderer { color: #ffffff; background-color: transparent; }
     ListRenderer.selected { color: #ffffff; background-color: #3a3a3c; }
+    RangeSlider { color: var(--text-color-dark, #ffffff); background-color: transparent; }
     RangeSlider.selected { color: #ffffff; background-color: #3a3a3c; }
+    CircularProgress { color: var(--text-color-dark, #ffffff); background-color: transparent; }
     CircularProgress.selected { color: #ffffff; background-color: #3a3a3c; }
     /* Dark grouped-list cell: ONE STEP LIGHTER than the #1c1c1e form (tertiary
        SystemGroupedBackground) so the white/light row text reads. Pure #000000
