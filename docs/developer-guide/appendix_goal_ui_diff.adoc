@@ -61,6 +61,11 @@ The goal also finds animations that are broken, even if the earlier revision has
 * *Nothing left to move*. The container was laid out before `animateLayout()`, so the animation starts where it ends, and the change appears at once. Remove the call to `revalidate()`.
 * *A jump at the end*. Only an inner container was animated, and what's around it takes its new place when that ends. Animate the container that holds both.
 
+Here a basket gets another row. The earlier revision animates the content pane, so the card grows and everything below it moves along. The change animates only the card's contents, `items.animateLayout(300)`: for 300 milliseconds nothing seems to happen, and then it all jumps. The report has such a picture for each animation that moves another way than before:
+
+.A jump at the end: the film before the change above, the one after it below
+image::img/ui-diff-frames.png[Frames of an animation before and after a change that broke it,scaledwidth=90%]
+
 Each of these names the line of your code, if the call came from there. A problem the earlier revision has too is listed, and isn't a change. A component that grows out of the corner, because it was new and had no place to start from, is a hint in the output of `show` and nothing more.
 
 The first two need a framework that can tell who laid out a component. If the earlier revision uses a release that can't, the report says that it doesn't know whether the problem is new, and `expect` fails on it. A release without an animation clock can't be filmed, and the same goes for it.
@@ -101,6 +106,9 @@ Hold the pointer over any component to read its type and style, and what happene
 ===== Playing an animation
 
 A screen that a `film` step leads to has a strip below the pictures. *Play* runs both films at the same time, and *Slow* makes that six times slower. Drag the slider or step from frame to frame to stop at any moment. Each problem has a button that goes to the moment it happens. The slider, the overlay, and the difference work on every frame. During a transition between two forms, the measuring tools are off. After the last frame comes the screen at rest, with its outlines.
+
+.Stopped at a problem: prices arrived during the animation, and `revalidate()` showed the final layout at 112 ms
+image::img/ui-diff-animation.png[The Screens view stopped at the moment an animation was interrupted,scaledwidth=90%]
 
 ===== Checking positions
 
