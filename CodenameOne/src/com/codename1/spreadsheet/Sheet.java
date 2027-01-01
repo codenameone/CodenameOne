@@ -358,8 +358,64 @@ public final class Sheet extends AbstractTableModel {
         }
     }
 
+    // What undoing an insertion or removal of rows or columns has to put back besides the cells,
+    // recorded ahead of the change so that it is put back after it. Called once the change is
+    // known to go ahead: a step recorded for a refused one would undo what never happened.
+    private void recordStructure(WorkbookHistory history, boolean byRow, int at, int count, boolean insert) {
+        if (history == null) {
+            return;
+        }
+        history.book(workbook);
+        history.charts(this);
+        if (!conditionals.isEmpty()) {
+            history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
+        }
+        if (!validations.isEmpty()) {
+            history.property(this, PROP_VALIDATION, -1, -1, validations);
+        }
+        if (!insert && byRow) {
+            // a hidden row that goes is hidden again when the removal is undone
+            for (Integer h : hiddenRows.keySet()) {
+                if (h.intValue() >= at && h.intValue() - at < count) {
+                    history.hidden(this, h.intValue(), -1, true);
+                }
+            }
+            // and one with a height or a style of its own gets it back
+            for (Map.Entry<Integer, Double> e : rowHeights.entrySet()) {
+                int h = e.getKey().intValue();
+                if (h >= at && h - at < count) {
+                    history.property(this, PROP_ROW_HEIGHT, h, -1, e.getValue());
+                }
+            }
+            for (Map.Entry<Integer, int[]> e : rowStyles.entrySet()) {
+                int h = e.getKey().intValue();
+                if (h >= at && h - at < count) {
+                    history.lineStyle(this, h, -1, e.getValue());
+                }
+            }
+        } else if (!insert) {
+            for (Integer c : columnWidths.keySet()) {
+                if (c.intValue() >= at && c.intValue() - at < count) {
+                    history.width(this, c.intValue());
+                }
+            }
+            for (Integer h : hiddenColumns.keySet()) {
+                if (h.intValue() >= at && h.intValue() - at < count) {
+                    history.hidden(this, -1, h.intValue(), true);
+                }
+            }
+            for (int[] s : columnStyles) {
+                for (int c = Math.max(s[0], at); c <= Math.min(s[1], at + count - 1); c++) {
+                    history.lineStyle(this, -1, c, new int[] {s[2], s[3]});
+                }
+            }
+        }
+        history.structure(this, byRow, at, count, insert);
+    }
+
     /// Ends every array formula of several cells that an insertion or removal of rows or
-    /// columns would cut through, keeping the values its cells show; one moved whole stays.
+    /// columns would cut through, keeping the values its cells show; one moved whole stays. The
+    /// cells a formula's result spilled into are emptied, for it to spill anew where it then is.
     private void dissolveCrossed(boolean byRow, int at, int count, boolean insert) {
         for (int r = 0; r < usedRows(); r++) {
             Cell[] cells = rowCells(r);
@@ -367,13 +423,16 @@ public final class Sheet extends AbstractTableModel {
                 continue;
             }
             for (Cell c : cells) {
-                if (c == null || c.formula == null || !c.arrayFormula || c.arrayRows * c.arrayCols <= 1) {
+                if (c == null || c.formula == null || !c.arrayFormula && !c.dynamic
+                        || c.arrayRows * c.arrayCols <= 1) {
                     continue;
                 }
                 int first = byRow ? c.row : c.col;
                 int last = first + (byRow ? c.arrayRows : c.arrayCols) - 1;
                 boolean crossed = insert ? at > first && at <= last : at <= last && at + count - 1 >= first;
-                if (crossed) {
+                if (crossed && c.dynamic) {
+                    workbook.unspill(c);
+                } else if (crossed) {
                     dissolve(c, false);
                 }
             }
@@ -481,6 +540,7 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// a `Double`, `String`, `Boolean`, [CellError] or `Date`, or null for an empty cell
     public Object getCellValue(int row, int column) {
+        workbook.settleSpills();
         Cell c = cell(row, column);
         if (c == null) {
             return null;
@@ -648,6 +708,8 @@ public final class Sheet extends AbstractTableModel {
                 // the cells the old result filled were emptied; the new one fills them now,
                 // since asking one of them no longer reaches this formula
                 workbook.valueOf(c);
+            } else if (Workbook.mayFill(node, 0)) {
+                workbook.awaitSpill(c);
             }
     
         } finally {
@@ -669,6 +731,7 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// the text, empty for an empty cell
     public String getCellText(int row, int column) {
+        workbook.settleSpills();
         Cell c = cell(row, column);
         if (c == null) {
             return "";
@@ -1304,7 +1367,7 @@ public final class Sheet extends AbstractTableModel {
 
     @Override
     public boolean isCellEditable(int row, int column) {
-        return editable && !protectedSheet;
+        return editable && (!protectedSheet || !getCellStyle(row + offset(), column).isLocked());
     }
 
     @Override
@@ -1367,6 +1430,7 @@ public final class Sheet extends AbstractTableModel {
 
     /// Tells the listeners about a cell of the sheet.
     void fire(int row, int col) {
+        workbook.valueVersion++;
         if (!dispatcher.hasListeners()) {
             return;
         }
@@ -1380,6 +1444,7 @@ public final class Sheet extends AbstractTableModel {
     }
 
     void fireAll() {
+        workbook.valueVersion++;
         if (dispatcher.hasListeners()) {
             dispatcher.fireDataChangeEvent(Integer.MIN_VALUE, Integer.MIN_VALUE);
         }
@@ -1468,31 +1533,22 @@ public final class Sheet extends AbstractTableModel {
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {
-            if (history != null) {
-                history.charts(this);
-                if (!conditionals.isEmpty()) {
-                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
-                }
-                if (!validations.isEmpty()) {
-                    history.property(this, PROP_VALIDATION, -1, -1, validations);
-                }
-                history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), true);
-            }
             if (count < 0 || row < 0 || row > Node.MAX_ROW) {
                 throw new IllegalArgumentException("Not a row of the sheet, or a negative count: " + row + ", " + count);
             }
             if (count == 0) {
                 return;
             }
-            dissolveCrossed(true, row, count, true);
             // no more than reach the edge of the grid, so that no position overflows
             count = Math.min(count, Node.MAX_ROW + 1 - row);
+            if (row < rows.size() && (long) rows.size() - 1 + count > Node.MAX_ROW) {
+                // the last row of data would leave the grid, where no reference can reach it
+                throw new IllegalArgumentException("Inserting " + count + " rows pushes row " + rows.size()
+                        + " past the last row of a sheet, " + (Node.MAX_ROW + 1));
+            }
+            recordStructure(history, true, row, count, true);
+            dissolveCrossed(true, row, count, true);
             if (row < rows.size()) {
-                if ((long) rows.size() - 1 + count > Node.MAX_ROW) {
-                    // the last row of data would leave the grid, where no reference can reach it
-                    throw new IllegalArgumentException("Inserting " + count + " rows pushes row " + rows.size()
-                            + " past the last row of a sheet, " + (Node.MAX_ROW + 1));
-                }
                 // one move of the rows under the insertion, however many rows go in
                 ArrayList<Cell[]> empty = new ArrayList<Cell[]>(count);
                 for (int i = 0; i < count; i++) {
@@ -1525,7 +1581,6 @@ public final class Sheet extends AbstractTableModel {
                 }
             }
             workbook.restructured(this, true, row, count);
-    
         } finally {
             if (history != null) {
                 history.leave(opened);
@@ -1588,7 +1643,86 @@ public final class Sheet extends AbstractTableModel {
                 throw new IllegalArgumentException("A null table");
             }
         }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.book(workbook);
+            }
+            tables = next;
+            workbook.sheetsChanged();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    // a reader's tables: no step to undo and nobody told, as for the cells it reads
+    void loadTables(List<TableDefinition> list) {
+        tables = new ArrayList<TableDefinition>(list);
+    }
+
+    // rows or columns moved under the tables; the history recorded them before
+    void shiftTables(boolean byRows, int at, int delta) {
+        ArrayList<TableDefinition> next = new ArrayList<TableDefinition>(tables.size());
+        for (TableDefinition t : tables) {
+            TableDefinition moved = t.shifted(byRows, at, delta);
+            if (moved != null) {
+                next.add(moved);
+            }
+        }
         tables = next;
+    }
+
+    // what the history keeps of this sheet besides its cells: what refers to cells by place
+    Object[] placed() {
+        return new Object[] {new ArrayList<TableDefinition>(tables), new ArrayList<DataValidation>(validations),
+            new ArrayList<SheetSparkline>(sparklines)};
+    }
+
+    // whether `placed` would hold anything
+    boolean hasPlaced() {
+        return !tables.isEmpty() || !validations.isEmpty() || !sparklines.isEmpty();
+    }
+
+    void restorePlaced(Object[] was) {
+        ArrayList<TableDefinition> t = new ArrayList<TableDefinition>();
+        for (Object o : (List<?>) was[0]) {
+            t.add((TableDefinition) o);
+        }
+        ArrayList<DataValidation> v = new ArrayList<DataValidation>();
+        for (Object o : (List<?>) was[1]) {
+            v.add((DataValidation) o);
+        }
+        ArrayList<SheetSparkline> p = new ArrayList<SheetSparkline>();
+        for (Object o : (List<?>) was[2]) {
+            p.add((SheetSparkline) o);
+        }
+        tables = t;
+        validations = v;
+        if (!p.equals(sparklines)) {
+            sparklines = p;
+            chartsTouched |= !p.isEmpty();
+            workbook.chartsChanged(this);
+        }
+    }
+
+    // the sheet `old` is called `next` now: what names it by text follows
+    void sheetRenamed(String old, String next) {
+        ArrayList<SheetSparkline> p = new ArrayList<SheetSparkline>(sparklines.size());
+        for (SheetSparkline s : sparklines) {
+            p.add(s.renamed(old, next));
+        }
+        sparklines = p;
+        ArrayList<DataValidation> v = new ArrayList<DataValidation>(validations.size());
+        for (DataValidation d : validations) {
+            v.add(d.withSource(workbook.renamedSource(d, old, next)));
+        }
+        if (!v.equals(validations)) {
+            xlsxDvSource = null;
+            validations = v;
+        }
     }
 
     /// The table of the given name on this sheet, ignoring case as Excel does.
@@ -1869,24 +2003,24 @@ public final class Sheet extends AbstractTableModel {
         if (d == null || d.getType() != DataValidation.LIST) {
             return new ArrayList<String>();
         }
+        List<String> out = choices(d, row, column, 1000);
+        return out == null ? new ArrayList<String>() : out;
+    }
+
+    // the choices of a list rule at a cell, no more than `limit`; null when its source cannot be
+    // read: a reference to a cell that is gone, or a formula this package does not calculate
+    private List<String> choices(DataValidation d, int row, int column, int limit) {
         if (!d.isRangeSource()) {
             return d.getInlineChoices();
         }
+        Object[][] m = workbook.sourceValues(d, this, row, column);
+        if (m == null) {
+            return null; //NOPMD ReturnEmptyCollectionRatherThanNull - no source is not an empty one
+        }
         ArrayList<String> out = new ArrayList<String>();
-        String src = d.getSource();
-        if (src.startsWith("=")) {
-            src = src.substring(1);
-        }
-        int colon = src.indexOf(':');
-        int[] a = parseAddress(src.substring(0, colon));
-        int[] b = parseAddress(src.substring(colon + 1));
-        if (a.length < 2 || b.length < 2) {
-            return out;
-        }
-        for (int r = Math.min(a[0], b[0]); r <= Math.max(a[0], b[0]) && out.size() < 1000; r++) {
-            for (int c = Math.min(a[1], b[1]); c <= Math.max(a[1], b[1]); c++) {
-                Object v = getCellValue(r, c);
-                if (v != null && String.valueOf(v).length() > 0) {
+        for (Object[] line : m) {
+            for (Object v : line) {
+                if (out.size() < limit && v != null && String.valueOf(v).length() > 0) {
                     out.add(v instanceof Double ? DataValidation.fmt(((Double) v).doubleValue()) : String.valueOf(v));
                 }
             }
@@ -1918,7 +2052,12 @@ public final class Sheet extends AbstractTableModel {
             return d.refuseBounded(typed);
         }
         String t = typed.trim();
-        for (String choice : getValidationChoices(row, column)) {
+        List<String> choices = choices(d, row, column, Integer.MAX_VALUE);
+        if (choices == null) {
+            // a list nobody can read refuses nothing, as in Excel
+            return null;
+        }
+        for (String choice : choices) {
             if (choice.equalsIgnoreCase(t)) {
                 return null;
             }
@@ -1944,8 +2083,11 @@ public final class Sheet extends AbstractTableModel {
     String xlsxDvSource;
     List<DataValidation> xlsxDvModel;
 
-    void shiftDataValidations(boolean byRows, int at, int delta) {
-        if (delta != 0) {
+    // rows or columns moved on `edited`: the rules of that sheet move with them, and a list
+    // read from its cells follows them, whichever sheet the rule is on
+    void shiftDataValidations(Sheet edited, boolean byRows, int at, int delta) {
+        boolean own = edited == this; //NOPMD CompareObjectsWithEquals - a sheet is an identity
+        if (own && delta != 0) {
             xlsxDvSource = null;
         }
         if (validations.isEmpty() || delta == 0) {
@@ -1953,12 +2095,15 @@ public final class Sheet extends AbstractTableModel {
         }
         ArrayList<DataValidation> next = new ArrayList<DataValidation>(validations.size());
         for (DataValidation d : validations) {
-            DataValidation moved = d.shifted(byRows, at, delta);
+            DataValidation moved = own ? d.shifted(byRows, at, delta) : d;
             if (moved != null) {
-                next.add(moved);
+                next.add(moved.withSource(moved.shiftedSource(own, edited.getName(), byRows, at, delta)));
             }
         }
-        validations = next;
+        if (!next.equals(validations)) {
+            xlsxDvSource = null;
+            validations = next;
+        }
     }
 
     void shiftConditionalFormats(boolean byRows, int at, int delta) {
@@ -2020,6 +2165,29 @@ public final class Sheet extends AbstractTableModel {
 
     // the numbers of a rule's rectangle, sorted ascending; only the rows and columns in use
     private double[] numbersOf(ConditionalFormat f) {
+        if (numbersVersion != workbook.valueVersion) {
+            ruleNumbers.clear();
+            numbersVersion = workbook.valueVersion;
+        }
+        for (Object[] known : ruleNumbers) {
+            if (known[0] == f) { //NOPMD CompareObjectsWithEquals - the rule object, which never changes
+                return (double[]) known[1];
+            }
+        }
+        double[] a = readNumbers(f);
+        if (numbersVersion == workbook.valueVersion) {
+            // unless reading them calculated something, which may have changed one already read
+            ruleNumbers.add(new Object[] {f, a});
+        }
+        return a;
+    }
+
+    // the sorted numbers each rule compares with, until a value of the workbook changes: a grid
+    // asks for the look of every cell it paints
+    private final ArrayList<Object[]> ruleNumbers = new ArrayList<Object[]>();
+    private int numbersVersion = -1;
+
+    private double[] readNumbers(ConditionalFormat f) {
         int lastRow = Math.min(f.getLastRow(), rows.size() - 1);
         int lastCol = Math.min(f.getLastColumn(), usedColumns - 1);
         DoubleList out = new DoubleList();
@@ -2084,7 +2252,7 @@ public final class Sheet extends AbstractTableModel {
         }
         ArrayList<SheetSparkline> sparks = new ArrayList<SheetSparkline>(sparklines.size());
         for (SheetSparkline p : sparklines) {
-            SheetSparkline moved = p.shifted(rows, at, delta);
+            SheetSparkline moved = p.shifted(getName(), rows, at, delta);
             if (moved != null) {
                 sparks.add(moved);
             }
@@ -2104,6 +2272,24 @@ public final class Sheet extends AbstractTableModel {
             charts = next;
             pictures = pics;
             sparklines = sparks;
+            workbook.chartsChanged(this);
+        }
+    }
+
+    // rows or columns moved on another sheet: the sparklines here that draw its cells follow
+    void shiftSparklineData(Sheet edited, boolean rows, int at, int delta) {
+        if (delta == 0 || sparklines.isEmpty()) {
+            return;
+        }
+        ArrayList<SheetSparkline> next = new ArrayList<SheetSparkline>(sparklines.size());
+        for (SheetSparkline p : sparklines) {
+            SheetSparkline moved = p.dataShifted(edited.getName(), rows, at, delta);
+            if (moved != null) {
+                next.add(moved);
+            }
+        }
+        if (!next.equals(sparklines)) {
+            sparklines = next;
             workbook.chartsChanged(this);
         }
     }
@@ -2149,6 +2335,9 @@ public final class Sheet extends AbstractTableModel {
         Node[][] formulas = new Node[n][cols];
         String[][] formats = new String[n][cols];
         CellStyle[][] styles = new CellStyle[n][cols];
+        // the notes and links of the rows, where there are any: a row moves whole
+        Object[][] notes = new Object[n][];
+        boolean noted = false;
         for (int i = 0; i < n; i++) {
             for (int c = 0; c < cols; c++) {
                 Cell cl = cell(firstRow + i, c);
@@ -2156,6 +2345,15 @@ public final class Sheet extends AbstractTableModel {
                 values[i][c] = getCellValue(firstRow + i, c);
                 formats[i][c] = getCellFormat(firstRow + i, c);
                 styles[i][c] = getCellStyle(firstRow + i, c);
+                if (cl != null && (cl.comment != null || cl.link != null)) {
+                    if (notes[i] == null) {
+                        notes[i] = new Object[cols * 3];
+                    }
+                    notes[i][c * 3] = cl.comment;
+                    notes[i][c * 3 + 1] = cl.liveThread();
+                    notes[i][c * 3 + 2] = cl.link;
+                    noted = true;
+                }
             }
         }
         WorkbookHistory history = workbook.history;
@@ -2182,6 +2380,14 @@ public final class Sheet extends AbstractTableModel {
                     }
                     if (!styles[src][c].equals(getCellStyle(row, c))) {
                         setCellStyle(row, c, styles[src][c]);
+                    }
+                    if (noted && (notes[i] != null || notes[src] != null)) {
+                        Object[] from = notes[src] == null ? new Object[cols * 3] : notes[src];
+                        threadComment(row, c, from[c * 3] instanceof String ? (String) from[c * 3] : null,
+                                from[c * 3 + 1] instanceof ThreadedComment[]
+                                ? (ThreadedComment[]) from[c * 3 + 1] : null);
+                        annotate(row, c, PROP_LINK, from[c * 3 + 2] instanceof String
+                                ? (String) from[c * 3 + 2] : null);
                     }
                 }
             }
@@ -2264,40 +2470,16 @@ public final class Sheet extends AbstractTableModel {
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {
-            if (history != null) {
-                history.charts(this);
-                if (!conditionals.isEmpty()) {
-                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
-                }
-                if (!validations.isEmpty()) {
-                    history.property(this, PROP_VALIDATION, -1, -1, validations);
-                }
-                if (count > 0 && row >= 0) {
-                    // a hidden row that goes is hidden again when the removal is undone
-                    for (Integer h : hiddenRows.keySet()) {
-                        if (h.intValue() >= row && h.intValue() - row < count) {
-                            history.hidden(this, h.intValue(), -1, true);
-                        }
-                    }
-                    // and one with a height of its own gets it back
-                    for (Map.Entry<Integer, Double> e : rowHeights.entrySet()) {
-                        int h = e.getKey().intValue();
-                        if (h >= row && h - row < count) {
-                            history.property(this, PROP_ROW_HEIGHT, h, -1, e.getValue());
-                        }
-                    }
-                }
-                history.structure(this, true, row, Math.min(count, Node.MAX_ROW + 1 - row), false);
-            }
             if (count < 0 || row < 0 || row > Node.MAX_ROW) {
                 throw new IllegalArgumentException("Not a row of the sheet, or a negative count: " + row + ", " + count);
             }
             if (count == 0) {
                 return;
             }
-            dissolveCrossed(true, row, count, false);
             // no more than reach the edge of the grid, so that no position overflows
             count = Math.min(count, Node.MAX_ROW + 1 - row);
+            recordStructure(history, true, row, count, false);
+            dissolveCrossed(true, row, count, false);
             for (int i = 0; i < count && row < rows.size(); i++) {
                 orphan(rows.remove(row));
             }
@@ -2316,7 +2498,6 @@ public final class Sheet extends AbstractTableModel {
                 m[2] = m[2] >= row + count ? m[2] - count : Math.min(m[2], row - 1);
             }
             workbook.restructured(this, true, row, -count);
-    
         } finally {
             if (history != null) {
                 history.leave(opened);
@@ -2339,29 +2520,20 @@ public final class Sheet extends AbstractTableModel {
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {
-            if (history != null) {
-                history.charts(this);
-                if (!conditionals.isEmpty()) {
-                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
-                }
-                if (!validations.isEmpty()) {
-                    history.property(this, PROP_VALIDATION, -1, -1, validations);
-                }
-                history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), true);
-            }
             if (count < 0 || column < 0 || column > Node.MAX_COL) {
                 throw new IllegalArgumentException("Not a column of the sheet, or a negative count: " + column + ", " + count);
             }
             if (count == 0) {
                 return;
             }
-            dissolveCrossed(false, column, count, true);
             // no more than reach the edge of the grid, so that no position overflows
             count = Math.min(count, Node.MAX_COL + 1 - column);
             if (column < usedColumns && (long) usedColumns - 1 + count > Node.MAX_COL) {
                 throw new IllegalArgumentException("Inserting " + count + " columns pushes column " + usedColumns
                         + " past the last column of a sheet, " + (Node.MAX_COL + 1));
             }
+            recordStructure(history, false, column, count, true);
+            dissolveCrossed(false, column, count, true);
             for (int r = 0; r < rows.size(); r++) {
                 Cell[] cells = rows.get(r);
                 if (cells == null || cells.length <= column) {
@@ -2392,7 +2564,6 @@ public final class Sheet extends AbstractTableModel {
                 }
             }
             workbook.restructured(this, false, column, count);
-    
         } finally {
             if (history != null) {
                 history.leave(opened);
@@ -2415,38 +2586,16 @@ public final class Sheet extends AbstractTableModel {
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {
-            if (history != null) {
-                history.charts(this);
-                if (!conditionals.isEmpty()) {
-                    history.property(this, PROP_CONDITIONAL, -1, -1, conditionals);
-                }
-                if (!validations.isEmpty()) {
-                    history.property(this, PROP_VALIDATION, -1, -1, validations);
-                }
-                if (count > 0 && column >= 0) {
-                    for (Integer c : columnWidths.keySet()) {
-                        int at = c.intValue();
-                        if (at >= column && at - column < count) {
-                            history.width(this, at);
-                        }
-                    }
-                    for (Integer h : hiddenColumns.keySet()) {
-                        if (h.intValue() >= column && h.intValue() - column < count) {
-                            history.hidden(this, -1, h.intValue(), true);
-                        }
-                    }
-                }
-                history.structure(this, false, column, Math.min(count, Node.MAX_COL + 1 - column), false);
-            }
             if (count < 0 || column < 0 || column > Node.MAX_COL) {
                 throw new IllegalArgumentException("Not a column of the sheet, or a negative count: " + column + ", " + count);
             }
             if (count == 0) {
                 return;
             }
-            dissolveCrossed(false, column, count, false);
             // no more than reach the edge of the grid, so that no position overflows
             count = Math.min(count, Node.MAX_COL + 1 - column);
+            recordStructure(history, false, column, count, false);
+            dissolveCrossed(false, column, count, false);
             // the cells go only as far as the data, but references move by the whole count
             int n = Math.max(0, Math.min(count, usedColumns - column));
             for (int r = 0; r < rows.size(); r++) {
@@ -2478,7 +2627,6 @@ public final class Sheet extends AbstractTableModel {
                 m[3] = m[3] >= column + count ? m[3] - count : Math.min(m[3], column - 1);
             }
             workbook.restructured(this, false, column, -count);
-    
         } finally {
             if (history != null) {
                 history.leave(opened);

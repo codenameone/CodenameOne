@@ -38,6 +38,8 @@ final class Node {
     static final int ARRAY = 10;
     static final int MISSING = 11;
     static final int PAREN = 12;
+    /// A call of what an expression gives: the function first, then its arguments.
+    static final int CALL = 13;
 
     static final int MAX_ROW = 1048575;
     static final int MAX_COL = 16383;

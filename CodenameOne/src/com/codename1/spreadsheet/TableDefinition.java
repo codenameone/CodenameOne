@@ -258,4 +258,48 @@ public final class TableDefinition {
         }
         return "Column" + (index + 1);
     }
+
+    // the table after rows or columns are inserted (delta > 0) or removed at `at`; null when
+    // the removal took all of it
+    TableDefinition shifted(boolean byRows, int at, int delta) {
+        int first = byRows ? firstRow : firstColumn;
+        int last = byRows ? lastRow : lastColumn;
+        int end = at - delta;
+        int f;
+        int l;
+        if (delta > 0) {
+            f = first >= at ? first + delta : first;
+            l = last >= at ? last + delta : last;
+        } else {
+            f = first < at ? first : first < end ? at : first + delta;
+            l = last < at ? last : last < end ? at - 1 : last + delta;
+        }
+        if (l < f || l > (byRows ? Node.MAX_ROW : Node.MAX_COL)) {
+            return null;
+        }
+        if (f == first && l == last) {
+            return this;
+        }
+        boolean header = headerRow && !(byRows && delta < 0 && first >= at && first < end);
+        if (byRows && header && l == f) {
+            // Excel keeps an empty row in a table whose records are all removed
+            l = f + 1;
+        }
+        TableDefinition t = byRows ? new TableDefinition(name, f, firstColumn, l, lastColumn)
+                : new TableDefinition(name, firstRow, f, lastRow, l);
+        ArrayList<String> named = new ArrayList<String>(columnNames);
+        if (!byRows && delta > 0 && at > first) {
+            for (int i = 0; i < delta && at - first <= named.size(); i++) {
+                named.add(at - first, "");
+            }
+        } else if (!byRows && delta < 0) {
+            for (int c = Math.min(last, end - 1); c >= Math.max(first, at); c--) {
+                if (c - first < named.size()) {
+                    named.remove(c - first);
+                }
+            }
+        }
+        return t.headerRow(header).autoFilter(header && autoFilter).styleName(styleName).rowStripes(rowStripes)
+                .columnNames(named);
+    }
 }

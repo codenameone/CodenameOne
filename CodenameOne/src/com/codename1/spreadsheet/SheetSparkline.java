@@ -210,7 +210,7 @@ public final class SheetSparkline {
 
     // after rows or columns at `at` moved by `delta` on this sheet: null when the cell it is
     // in, or all of its values, went away
-    SheetSparkline shifted(boolean byRows, int at, int delta) {
+    SheetSparkline shifted(String sheetName, boolean byRows, int at, int delta) {
         int place = byRows ? row : column;
         int moved;
         if (place < at) {
@@ -222,7 +222,7 @@ public final class SheetSparkline {
         }
         int f = byRows ? firstRow : firstColumn;
         int l = byRows ? lastRow : lastColumn;
-        if (dataSheet == null) {
+        if (dataSheet == null || dataSheet.equalsIgnoreCase(sheetName)) {
             int[] span = shiftSpan(f, l, at, delta);
             if (span == null) {
                 return null;
@@ -234,6 +234,25 @@ public final class SheetSparkline {
             return new SheetSparkline(type, moved, column, dataSheet, f, firstColumn, l, lastColumn, color, markers);
         }
         return new SheetSparkline(type, row, moved, dataSheet, firstRow, f, lastRow, l, color, markers);
+    }
+
+    // the same, for a move on the sheet of another name that the values may be on
+    SheetSparkline dataShifted(String sheetName, boolean byRows, int at, int delta) {
+        if (dataSheet == null || !dataSheet.equalsIgnoreCase(sheetName)) {
+            return this;
+        }
+        int[] span = shiftSpan(byRows ? firstRow : firstColumn, byRows ? lastRow : lastColumn, at, delta);
+        if (span == null) {
+            return null;
+        }
+        return byRows ? new SheetSparkline(type, row, column, dataSheet, span[0], firstColumn, span[1], lastColumn,
+                color, markers)
+                : new SheetSparkline(type, row, column, dataSheet, firstRow, span[0], lastRow, span[1], color, markers);
+    }
+
+    SheetSparkline renamed(String old, String next) {
+        return dataSheet == null || !dataSheet.equalsIgnoreCase(old) ? this
+                : new SheetSparkline(type, row, column, next, firstRow, firstColumn, lastRow, lastColumn, color, markers);
     }
 
     private static int[] shiftSpan(int first, int last, int at, int delta) {

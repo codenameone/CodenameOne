@@ -685,23 +685,41 @@ final class FormulaParser {
         if (ods) {
             name = Functions.fromOds(name);
         }
+        int opened = 0;
         functions++;
         if (functions > MAX_FUNCTIONS) {
             functions--;
             throw fail();
         }
         try {
-            return functionArgs(name);
+            Node n = counted(name, callArgs());
+            while (p < len && s.charAt(p) == '(') {
+                // what a function gives called in its turn: LAMBDA(x,x+1)(5)
+                p++;
+                functions++;
+                opened++;
+                if (functions > MAX_FUNCTIONS) {
+                    throw fail();
+                }
+                Node[] given = callArgs();
+                Node[] all = new Node[given.length + 1];
+                all[0] = n;
+                System.arraycopy(given, 0, all, 1, given.length);
+                n = new Node(Node.CALL, null, all);
+            }
+            return n;
         } finally {
+            functions -= opened;
             functions--;
         }
     }
 
-    private Node functionArgs(String name) {
+    // the arguments of a call, past its opening parenthesis
+    private Node[] callArgs() {
         ArrayList<Node> args = new ArrayList<Node>();
         ws();
         if (eat(')')) {
-            return counted(name, new Node[0]);
+            return new Node[0];
         }
         for (;;) {
             ws();
@@ -718,7 +736,7 @@ final class FormulaParser {
         }
         Node[] array = new Node[args.size()];
         args.toArray(array);
-        return counted(name, array);
+        return array;
     }
 
     /// A call, once its arguments are counted against what the function takes. A name this
@@ -1018,6 +1036,17 @@ final class FormulaParser {
                 sb.append(')');
                 break;
             }
+            case Node.CALL:
+                print(sb, n.args[0], ods, prefixes, scope);
+                sb.append('(');
+                for (int i = 1; i < n.args.length; i++) {
+                    if (i > 1) {
+                        sb.append(ods ? ';' : ',');
+                    }
+                    print(sb, n.args[i], ods, prefixes, scope);
+                }
+                sb.append(')');
+                break;
             case Node.BINARY:
                 // a chain of operators is walked and not recursed into: see Node.spine
                 Node[] spine = Node.spine(n);

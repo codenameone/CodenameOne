@@ -32,6 +32,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 
 /// A spreadsheet: sheets of cells that hold numbers, text, dates, logical values and
 /// formulas, read from and written to Excel (`.xlsx`), OpenDocument (`.ods`), CSV and TSV
@@ -416,6 +417,78 @@ public final class Workbook {
         }
     }
 
+    // formulas that may fill other cells once they are calculated, and were not yet: a cell one
+    // of them fills cannot tell that it is waiting for it
+    private ArrayList<Cell> unspilled;
+
+    void awaitSpill(Cell anchor) {
+        if (silent || anchor.formula == null) {
+            return;
+        }
+        if (unspilled == null) {
+            unspilled = new ArrayList<Cell>();
+        }
+        unspilled.add(anchor);
+    }
+
+    // calculates them before a cell is read from outside a calculation
+    void settleSpills() {
+        if (unspilled == null || calcNesting > 0) {
+            return;
+        }
+        ArrayList<Cell> waiting = unspilled;
+        unspilled = null;
+        for (Cell c : waiting) {
+            if (c.sheet != null && c.formula != null && c.state == Cell.DIRTY) {
+                valueOf(c);
+            }
+        }
+    }
+
+    // whether a formula's result may be more than one value; a range alone gives the one value
+    // in the formula's own row or column
+    static boolean mayFill(Node node, int depth) {
+        Node n = node;
+        if (depth > FormulaParser.MAX_DEPTH) {
+            return true;
+        }
+        // down the left of a chain of operators in a loop: see Node.spine
+        while (n.kind == Node.BINARY) {
+            if (mayFill(n.args[1], depth + 1)) {
+                return true;
+            }
+            n = n.args[0];
+        }
+        switch (n.kind) {
+            case Node.ARRAY:
+            case Node.NAME:
+            case Node.CALL:
+                return true;
+            case Node.FUNC:
+                int info = Functions.info(n.name());
+                if (info < 0 || (info & Functions.CATEGORY) == Functions.ARRAY) {
+                    return true;
+                }
+                // one that takes single values gives one for each it is given, and IF, LET and
+                // their like give what an argument is
+                if ((info & Functions.SCALAR) == 0 && (info & Functions.CATEGORY) != Functions.SPECIAL
+                        && (info & Functions.CATEGORY) != Functions.LOOKUP) {
+                    return false;
+                }
+                break;
+            default:
+                break;
+        }
+        if (n.args != null) {
+            for (Node a : n.args) {
+                if (mayFill(a, depth + 1)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /// Empties the cells a formula's earlier result spilled into.
     void unspill(Cell anchor) {
         if (!anchor.dynamic) {
@@ -423,6 +496,7 @@ public final class Workbook {
         }
         int rows = anchor.arrayRows;
         int cols = anchor.arrayCols;
+        awaitSpill(anchor);
         anchor.dynamic = false;
         anchor.arrayRows = 1;
         anchor.arrayCols = 1;
@@ -441,6 +515,7 @@ public final class Workbook {
     // a spilled cell's value changed by calculation: the formulas that read it are stale and
     // the sheet repaints it, but nobody edited anything
     private void spillChanged(Sheet sheet, int row, int col) {
+        valueVersion++;
         if (silent) {
             return;
         }
@@ -1131,6 +1206,39 @@ public final class Workbook {
         }
     }
 
+    // the source of a list rule with the sheet `old` called `name`
+    String renamedSource(DataValidation d, String old, String name) {
+        Node n = d.sourceNode();
+        return n != null && renameRefs(n, old, name, 0) ? "=" + FormulaParser.print(n, false) : d.getSource();
+    }
+
+    // the values a list rule's source gives at a cell, null when it cannot be read. Its relative
+    // references are written for the first cell of the rule and move with the cell asked about.
+    Object[][] sourceValues(DataValidation d, Sheet sheet, int row, int col) {
+        Node n = d.sourceNode();
+        if (n == null) {
+            return null; //NOPMD ReturnEmptyCollectionRatherThanNull - no source is not an empty one
+        }
+        n = FormulaParser.shift(n, row - d.getFirstRow(), col - d.getFirstColumn());
+        if (calcNesting == 0) {
+            evaluator.resetBudget();
+        }
+        calcNesting++;
+        try {
+            Object v = evaluator.evaluate(n, sheet, row, col, true);
+            if (evaluator.lastMatrix != null) {
+                return evaluator.lastMatrix;
+            }
+            return v instanceof CellError ? null //NOPMD ReturnEmptyCollectionRatherThanNull - as above
+                    : new Object[][] {{v}};
+        } finally {
+            calcNesting--;
+        }
+    }
+
+    // counts the changes to what cells hold or show, for what is worked out from many of them
+    int valueVersion;
+
     private void rewriteSheetName(Sheet sheet, String old, String name) {
         for (Sheet each : sheets) {
             for (int r = 0; r < each.usedRows(); r++) {
@@ -1158,6 +1266,9 @@ public final class Workbook {
             }
         }
         sheet.rename(name);
+        for (Sheet each : sheets) {
+            each.sheetRenamed(old, name);
+        }
         structureChanged();
         sheetsChanged();
     }
@@ -1424,6 +1535,9 @@ public final class Workbook {
         odsNamedExpressions.remove(key);
         odsNameBase.remove(key);
         if (formula == null) {
+            if (nameFormulas.containsKey(key)) {
+                recordNames();
+            }
             if (nameNodes.remove(key) != null || nameFormulas.remove(key) != null) {
                 for (int i = 0; i < names.size(); i++) {
                     if (names.get(i).equalsIgnoreCase(name)) {
@@ -1449,6 +1563,7 @@ public final class Workbook {
                 // a name belongs to no sheet: a reference without one would follow no edit
                 throw new IllegalArgumentException("A reference in " + name + " has no sheet name: " + formula);
             }
+            recordNames();
             defineName(name, text, node);
         }
         structureChanged();
@@ -1472,6 +1587,78 @@ public final class Workbook {
     /// The base cell address an OpenDocument name kept as unread text ([#odsNameText]) was
     /// declared with, by key, so a save writes that text back where it was.
     final HashMap<String, String> odsNameBase = new HashMap<String, String>();
+
+    // a change to a name, recorded before it: a step of its own, or part of the one that is open
+    private void recordNames() {
+        if (history != null && !loading) {
+            boolean opened = history.enter();
+            try {
+                history.book(this);
+            } finally {
+                history.leave(opened);
+            }
+        }
+    }
+
+    /// What a structural edit changes besides cells, as one value the history puts back: the
+    /// defined names, and for every sheet its own names and what refers to cells by place.
+    /// Null when the workbook has none of it.
+    Object bookState() {
+        boolean any = !names.isEmpty();
+        for (Sheet s : sheets) {
+            any |= !s.localNames.isEmpty() || s.hasPlaced();
+        }
+        if (!any) {
+            return null;
+        }
+        List<Object[]> each = new ArrayList<Object[]>();
+        for (Sheet s : sheets) {
+            each.add(new Object[] {s, new ArrayList<String>(s.localNames), new HashMap<String, Node>(s.localNodes),
+                new HashMap<String, String>(s.localFormulas), s.placed()});
+        }
+        return new Object[] {new ArrayList<String>(names), new HashMap<String, Node>(nameNodes),
+            new HashMap<String, String>(nameFormulas), each};
+    }
+
+    @SuppressWarnings("unchecked")
+    void restoreBook(Object state) {
+        if (state == null) {
+            names.clear();
+            nameNodes.clear();
+            nameFormulas.clear();
+            for (Sheet s : sheets) {
+                s.localNames.clear();
+                s.localNodes.clear();
+                s.localFormulas.clear();
+                s.restorePlaced(new Object[] {new ArrayList<Object>(), new ArrayList<Object>(),
+                    new ArrayList<Object>()});
+            }
+        } else {
+            Object[] was = (Object[]) state;
+            putNames(names, nameNodes, nameFormulas, was, 0);
+            for (Object[] e : (List<Object[]>) was[3]) {
+                Sheet s = (Sheet) e[0];
+                putNames(s.localNames, s.localNodes, s.localFormulas, e, 1);
+                s.restorePlaced((Object[]) e[4]);
+            }
+        }
+        structureChanged();
+        markAllStale();
+        for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - a listener may add a sheet while they are told
+            sheets.get(s).fireAll();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void putNames(List<String> into, java.util.Map<String, Node> nodes,
+            java.util.Map<String, String> formulas, Object[] was, int at) {
+        into.clear();
+        into.addAll((List<String>) was[at]);
+        nodes.clear();
+        nodes.putAll((java.util.Map<String, Node>) was[at + 1]);
+        formulas.clear();
+        formulas.putAll((java.util.Map<String, String>) was[at + 2]);
+    }
 
     void defineName(String name, String text, Node node) {
         String key = FormulaParser.asciiUpper(name);
@@ -1549,6 +1736,9 @@ public final class Workbook {
         sheet.odsNameBase.remove(key);
         sheet.odsNameText.remove(key);
         if (formula == null) {
+            if (sheet.localFormulas.containsKey(key)) {
+                recordNames();
+            }
             if (sheet.localFormulas.remove(key) != null) {
                 sheet.localNodes.remove(key);
                 for (int i = 0; i < sheet.localNames.size(); i++) {
@@ -1574,6 +1764,7 @@ public final class Workbook {
                 FormulaParser.qualify(node, sheet.getName());
                 text = FormulaParser.print(node, false);
             }
+            recordNames();
             defineLocalName(sheet, name, text, node);
         }
         structureChanged();
@@ -1674,7 +1865,13 @@ public final class Workbook {
         restructureFormulas(edited, rows, at, delta);
         edited.shiftCharts(rows, at, delta);
         edited.shiftConditionalFormats(rows, at, delta);
-        edited.shiftDataValidations(rows, at, delta);
+        edited.shiftTables(rows, at, delta);
+        for (Sheet each : sheets) {
+            each.shiftDataValidations(edited, rows, at, delta);
+            if (each != edited) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+                each.shiftSparklineData(edited, rows, at, delta);
+            }
+        }
         if (!silent) {
             noteChange();
         }
@@ -1771,6 +1968,7 @@ public final class Workbook {
     }
 
     private void markAllStale() {
+        valueVersion++;
         for (Sheet sheet : sheets) {
             int rows = sheet.usedRows();
             for (int r = 0; r < rows; r++) {
@@ -2151,6 +2349,7 @@ public final class Workbook {
     /// calculated here: a stale cell is calculated when its value is asked for, which for a
     /// cell on screen is the repaint the event leads to.
     void cellChanged(Sheet sheet, int row, int col) {
+        valueVersion++;
         if (silent) {
             return;
         }

@@ -57,8 +57,9 @@ final class Evaluator {
     private Object[][] matrixResult;
     private int nameDepth;
     boolean skipSubtotals;
-    private final ArrayList<String> letNames = new ArrayList<String>();
-    private final ArrayList<Object> letValues = new ArrayList<Object>();
+    // the names LET and a function's parameters bind, innermost last
+    private ArrayList<String> letNames = new ArrayList<String>();
+    private ArrayList<Object> letValues = new ArrayList<Object>();
 
     Evaluator(Workbook workbook) {
         this.workbook = workbook;
@@ -88,7 +89,13 @@ final class Evaluator {
         spread = false;
         Object[][] savedMatrix = matrixResult;
         matrixResult = null;
-        int savedLets = letNames.size();
+        ArrayList<String> savedNames = letNames;
+        ArrayList<Object> savedValues = letValues;
+        if (!savedNames.isEmpty()) {
+            // another cell's formula, calculated on the way, sees none of this one's names
+            letNames = new ArrayList<String>();
+            letValues = new ArrayList<Object>();
+        }
         sheet = inSheet;
         row = inRow;
         col = inCol;
@@ -108,10 +115,8 @@ final class Evaluator {
             spread = savedSpread;
             lastMatrix = matrixResult;
             matrixResult = savedMatrix;
-            while (letNames.size() > savedLets) {
-                letNames.remove(letNames.size() - 1);
-                letValues.remove(letValues.size() - 1);
-            }
+            letNames = savedNames;
+            letValues = savedValues;
         }
     }
 
@@ -261,6 +266,8 @@ final class Evaluator {
                 return binary(n);
             case Node.FUNC:
                 return call(n);
+            case Node.CALL:
+                return callResult(n);
             default:
                 return CellError.VALUE;
         }
@@ -635,6 +642,19 @@ final class Evaluator {
         return CellError.VALUE;
     }
 
+    // a call of what an expression gives: LAMBDA(x,x+1)(5)
+    private Object callResult(Node n) {
+        Object f = eval(n.args[0]);
+        if (!(f instanceof Lambda)) {
+            return f instanceof CellError ? f : CellError.VALUE;
+        }
+        Object[] args = new Object[n.args.length - 1];
+        for (int i = 0; i < args.length; i++) {
+            args[i] = eval(n.args[i + 1]);
+        }
+        return invoke((Lambda) f, args);
+    }
+
     private Object call(Node n) {
         String name = n.name();
         int info = Functions.info(name);
@@ -934,14 +954,20 @@ final class Evaluator {
     static final class Lambda {
         final String[] params;
         final Node body;
+        // the names in force where the function was written, which are what its body means by
+        // them wherever it is called from
+        final ArrayList<String> names;
+        final ArrayList<Object> values;
 
-        Lambda(String[] params, Node body) {
+        Lambda(String[] params, Node body, ArrayList<String> names, ArrayList<Object> values) {
             this.params = params;
             this.body = body;
+            this.names = new ArrayList<String>(names);
+            this.values = new ArrayList<Object>(values);
         }
     }
 
-    private static Object lambda(Node[] a) {
+    private Object lambda(Node[] a) {
         if (a.length < 1) {
             return CellError.VALUE;
         }
@@ -952,7 +978,7 @@ final class Evaluator {
             }
             params[i] = a[i].name();
         }
-        return new Lambda(params, a[a.length - 1]);
+        return new Lambda(params, a[a.length - 1], letNames, letValues);
     }
 
     /// Calls `f` with `args` bound to its parameters; a parameter left out is omitted,
@@ -961,7 +987,10 @@ final class Evaluator {
         if (args.length > f.params.length || nameDepth > 64) {
             return CellError.VALUE;
         }
-        int mark = letNames.size();
+        ArrayList<String> savedNames = letNames;
+        ArrayList<Object> savedValues = letValues;
+        letNames = new ArrayList<String>(f.names);
+        letValues = new ArrayList<Object>(f.values);
         nameDepth++;
         try {
             for (int i = 0; i < f.params.length; i++) {
@@ -972,10 +1001,8 @@ final class Evaluator {
             return eval(f.body);
         } finally {
             nameDepth--;
-            while (letNames.size() > mark) {
-                letNames.remove(letNames.size() - 1);
-                letValues.remove(letValues.size() - 1);
-            }
+            letNames = savedNames;
+            letValues = savedValues;
         }
     }
 

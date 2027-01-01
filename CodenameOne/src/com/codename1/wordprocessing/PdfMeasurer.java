@@ -24,6 +24,8 @@ package com.codename1.wordprocessing;
 
 import com.codename1.pdf.PdfCanvas;
 import com.codename1.pdf.PdfFont;
+import com.codename1.pdf.PdfParagraph;
+import com.codename1.util.Bidi;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -141,8 +143,9 @@ public final class PdfMeasurer implements Measurer {
 
     /// Draws a string that may mix scripts: each word in `face` when it encodes it, else in
     /// the fallback font that does (see [#fontFor(PdfFont, String)]), words sharing a font
-    /// drawn as one run. Runs go left to right in the string's order, each reordered by the
-    /// canvas when it is right-to-left. Leaves the canvas set to the last run's font.
+    /// drawn as one run. Right-to-left and left-to-right parts are ordered as one line of text,
+    /// whichever fonts they are in, its direction taken from the first strong character. Leaves
+    /// the canvas set to the last run's font.
     ///
     /// #### Parameters
     ///
@@ -159,10 +162,37 @@ public final class PdfMeasurer implements Measurer {
     /// - `y`: its baseline
     public static void drawText(PdfCanvas c, PdfFont face, float size, String text, float x, float y) {
         List<Object> runs = runs(face, text);
+        if (runs.size() == 2) {
+            c.setFont((PdfFont) runs.get(0), size).drawText(text, x, y);
+            return;
+        }
+        if (runs.isEmpty()) {
+            return;
+        }
+        byte[] levels = Bidi.levels(text, Bidi.direction(text) == Bidi.RTL);
+        // pieces of one font and one direction, in the string's order
+        List<Object[]> pieces = new ArrayList<Object[]>();
+        int at = 0;
         for (int i = 0; i < runs.size(); i += 2) {
-            PdfFont f = (PdfFont) runs.get(i);
-            String t = (String) runs.get(i + 1);
-            c.setFont(f, size).drawText(t, x, y);
+            int end = at + ((String) runs.get(i + 1)).length();
+            while (at < end) {
+                int to = at + 1;
+                while (to < end && levels[to] == levels[at]) {
+                    to++;
+                }
+                pieces.add(new Object[] {runs.get(i), text.substring(at, to), Byte.valueOf(levels[at])});
+                at = to;
+            }
+        }
+        byte[] order = new byte[pieces.size()];
+        for (int i = 0; i < order.length; i++) {
+            order[i] = ((Byte) pieces.get(i)[2]).byteValue();
+        }
+        for (int i : Bidi.visualOrder(order)) {
+            PdfFont f = (PdfFont) pieces.get(i)[0];
+            String t = (String) pieces.get(i)[1];
+            c.setFont(f, size).drawText(t, x, y,
+                    (order[i] & 1) != 0 ? PdfParagraph.DIRECTION_RTL : PdfParagraph.DIRECTION_LTR);
             x += f.getStringWidth(t, size);
         }
     }

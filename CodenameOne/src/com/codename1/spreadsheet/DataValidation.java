@@ -170,7 +170,9 @@ public final class DataValidation {
         return lastColumn;
     }
 
-    /// A list rule's choices as written: comma separated, or a range.
+    /// A list rule's choices as written: comma separated, or where they are read from, which is a
+    /// range such as `E1:E9` or, after an equals sign, any formula that gives cells or values:
+    /// `=Prices!$A$1:$A$9`, `=Colors` for a defined name.
     ///
     /// #### Returns
     ///
@@ -220,13 +222,14 @@ public final class DataValidation {
         return row >= firstRow && row <= lastRow && column >= firstColumn && column <= lastColumn;
     }
 
-    /// True when the source names a range of cells rather than listing choices.
+    /// True when the source is a range of cells or a formula rather than a list of choices.
     ///
     /// #### Returns
     ///
     /// true for a range
     public boolean isRangeSource() {
-        return type == LIST && source.indexOf(',') < 0 && source.indexOf(':') > 0;
+        return type == LIST && !source.startsWith("\"")
+                && (source.startsWith("=") || source.indexOf(',') < 0 && source.indexOf(':') > 0);
     }
 
     /// The choices of a list whose source lists them, trimmed.
@@ -267,12 +270,12 @@ public final class DataValidation {
             return n >= minimum && n <= maximum ? null
                     : refusal("Enter text from " + fmt(minimum) + " to " + fmt(maximum) + " characters long");
         }
-        double v;
-        try {
-            v = Double.parseDouble(typed.trim());
-        } catch (NumberFormatException e) {
+        // as the cell itself reads what is typed
+        Double read = Values.parseNumber(typed);
+        if (read == null) {
             return refusal(type == WHOLE ? "Enter a whole number" : "Enter a number");
         }
+        double v = read.doubleValue();
         if (type == WHOLE && v != Math.floor(v)) {
             return refusal("Enter a whole number");
         }
@@ -312,6 +315,34 @@ public final class DataValidation {
         }
         return byRows ? new DataValidation(type, a, firstColumn, b, lastColumn, source, minimum, maximum, message)
                 : new DataValidation(type, firstRow, a, lastRow, b, source, minimum, maximum, message);
+    }
+
+    // the formula a list is read from, null for one written out and for text that is no formula
+    Node sourceNode() {
+        if (!isRangeSource()) {
+            return null;
+        }
+        try {
+            return FormulaParser.parse(source.startsWith("=") ? source.substring(1) : source, false);
+        } catch (FormulaSyntaxException e) {
+            return null;
+        }
+    }
+
+    // the source after rows or columns moved on the sheet `edited`, which is the rule's own
+    // when `own` is set
+    String shiftedSource(boolean own, String edited, boolean byRows, int at, int delta) {
+        Node n = sourceNode();
+        if (n == null) {
+            return source;
+        }
+        Node moved = FormulaParser.restructure(n, own, edited, byRows, at, delta);
+        return moved == n ? source : "=" + FormulaParser.print(moved, false); //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
+    }
+
+    DataValidation withSource(String next) {
+        return next.equals(source) ? this
+                : new DataValidation(type, firstRow, firstColumn, lastRow, lastColumn, next, minimum, maximum, message);
     }
 
     // the same rule over another range

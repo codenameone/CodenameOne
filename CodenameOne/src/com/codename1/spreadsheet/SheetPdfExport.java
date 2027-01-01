@@ -218,7 +218,22 @@ public final class SheetPdfExport {
 
     static float rowPoints(Sheet s, int r) {
         double h = s.getRowHeight(r);
-        return h > 0 ? (float) h : DEFAULT_ROW;
+        if (h > 0) {
+            return (float) h;
+        }
+        // a row with no height of its own is as tall as its wrapped cells need
+        float tall = DEFAULT_ROW;
+        Cell[] cells = s.rowCells(r);
+        for (int c = 0; cells != null && c < cells.length; c++) {
+            CellStyle st = cells[c] == null ? CellStyle.DEFAULT : s.getCellStyle(r, c);
+            if (st.isWrap() && st.getRotation() == 0 && !s.isColumnHidden(c) && s.findMergedRegion(r, c) < 0) {
+                PdfFont f = font(st);
+                float pt = points(st);
+                int n = lines(s.getCellText(r, c), true, f, pt, columnPoints(s, c) - 2 * PAD).size();
+                tall = Math.max(tall, n * f.getLineHeight(pt) + 2 * PAD);
+            }
+        }
+        return tall;
     }
 
     // runs of shown indexes, each fitting `room` points
@@ -390,7 +405,7 @@ public final class SheetPdfExport {
 
     private static void cell(PdfCanvas c, Sheet s, int r, int col, float x, float y, float w, float h,
             boolean grid) {
-        CellStyle st = s.getCellStyle(r, col);
+        CellStyle st = s.getEffectiveCellStyle(r, col);
         if (st.getFillColor() != CellStyle.NO_COLOR) {
             c.setFillColor(st.getFillColor()).fillRect(x, y, w, h);
         }
@@ -419,16 +434,11 @@ public final class SheetPdfExport {
             return;
         }
         PdfFont f = font(st);
-        float pt = st.getFontSize() > 0 ? st.getFontSize() : 10;
-        float tw = PdfMeasurer.stringWidth(f, pt, text);
+        float pt = points(st);
         int align = st.getAlignment();
         if (align == CellStyle.ALIGN_GENERAL) {
             align = generalAlignment(s.getCellValue(r, col), text);
         }
-        float tx = align == CellStyle.ALIGN_RIGHT ? x + w - PAD - tw
-                : align == CellStyle.ALIGN_CENTER ? x + (w - tw) / 2 : x + PAD;
-        // text sits on its baseline: centred by its ascent and descent
-        float ty = y + (h + f.getAscent(pt) - Math.abs(f.getDescent(pt))) / 2;
         c.save();
         c.rect(x, y, w, h).clip();
         // the colour the number format names, the red of a negative, over the font's
@@ -436,8 +446,116 @@ public final class SheetPdfExport {
         if (color < 0) {
             color = st.getTextColor() == CellStyle.NO_COLOR ? 0 : st.getTextColor();
         }
-        c.setFillColor(color);
-        PdfMeasurer.drawText(c, f, pt, text, tx, ty);
+        c.setFillColor(color).setStrokeColor(color);
+        int turn = st.getRotation();
+        if (turn == 0) {
+            lines(c, st, f, pt, lines(text, st.isWrap(), f, pt, w - 2 * PAD), align, x, y, w, h);
+        } else if (turn == CellStyle.ROTATION_STACKED) {
+            List<String> letters = new ArrayList<String>();
+            for (int i = 0; i < text.length();) {
+                int n = i + 1;
+                while (n < text.length() && (Character.isLowSurrogate(text.charAt(n))
+                        || com.codename1.util.Bidi.isMark(text.charAt(n)))) {
+                    n++;
+                }
+                letters.add(text.substring(i, n));
+                i = n;
+            }
+            lines(c, st, f, pt, letters, CellStyle.ALIGN_CENTER, x, y, w, h);
+        } else {
+            // turned about the middle of the cell, which is where the grid turns it
+            c.translate(x + w / 2, y + h / 2).rotate(-Math.toRadians(turn));
+            float tw = PdfMeasurer.stringWidth(f, pt, text);
+            List<String> one = new ArrayList<String>();
+            one.add(text);
+            lines(c, st, f, pt, one, CellStyle.ALIGN_CENTER, -tw / 2, -pt, tw, 2 * pt);
+        }
         c.restore();
+    }
+
+    private static float points(CellStyle st) {
+        return st.getFontSize() > 0 ? st.getFontSize() : 10;
+    }
+
+    // draws lines of text in a cell's box, one under the other
+    private static void lines(PdfCanvas c, CellStyle st, PdfFont f, float pt, List<String> lines, int align,
+            float x, float y, float w, float h) {
+        float step = f.getLineHeight(pt);
+        float all = step * (lines.size() - 1);
+        int v = lines.size() == 1 && h <= 2 * step ? CellStyle.VALIGN_MIDDLE : st.getVerticalAlignment();
+        float ascent = f.getAscent(pt);
+        float descent = Math.abs(f.getDescent(pt));
+        // text sits on its baseline: centred by its ascent and descent
+        float ty = v == CellStyle.VALIGN_TOP ? y + PAD + ascent
+                : v == CellStyle.VALIGN_MIDDLE ? y + (h - all + ascent - descent) / 2 : y + h - PAD - descent - all;
+        for (String line : lines) {
+            float tw = PdfMeasurer.stringWidth(f, pt, line);
+            float tx = align == CellStyle.ALIGN_RIGHT ? x + w - PAD - tw
+                    : align == CellStyle.ALIGN_CENTER ? x + (w - tw) / 2 : x + PAD;
+            PdfMeasurer.drawText(c, f, pt, line, tx, ty);
+            c.setLineWidth(Math.max(0.5f, pt / 16));
+            if (st.isUnderline()) {
+                c.drawLine(tx, ty + pt / 8, tx + tw, ty + pt / 8);
+            }
+            if (st.isStrikethrough()) {
+                c.drawLine(tx, ty - ascent / 3, tx + tw, ty - ascent / 3);
+            }
+            ty += step;
+        }
+    }
+
+    // the lines a cell's text is set in: cut at its line breaks and, where it wraps, between
+    // words once a line is full; a word longer than a line is cut where it ends
+    static List<String> lines(String text, boolean wrap, PdfFont f, float pt, float room) {
+        List<String> out = new ArrayList<String>();
+        if (!wrap) {
+            // one line, as a cell that does not wrap shows its line breaks as spaces
+            out.add(text.replace('\n', ' '));
+            return out;
+        }
+        int start = 0;
+        while (start <= text.length()) {
+            int stop = text.indexOf('\n', start);
+            stop = stop < 0 ? text.length() : stop;
+            int from = start;
+            int fits = start;
+            int i = start;
+            while (i < stop) {
+                int word = i;
+                while (word < stop && text.charAt(word) == ' ') {
+                    word++;
+                }
+                while (word < stop && text.charAt(word) != ' ') {
+                    word++;
+                }
+                if (PdfMeasurer.stringWidth(f, pt, text.substring(from, word)) <= room) {
+                    fits = word;
+                    i = word;
+                } else if (fits > from) {
+                    out.add(text.substring(from, fits));
+                    from = fits;
+                    while (from < stop && text.charAt(from) == ' ') {
+                        from++;
+                    }
+                    fits = from;
+                    i = from;
+                } else {
+                    int cut = from + 1;
+                    while (cut < word && (Character.isLowSurrogate(text.charAt(cut))
+                            || PdfMeasurer.stringWidth(f, pt, text.substring(from, cut + 1)) <= room)) {
+                        cut++;
+                    }
+                    out.add(text.substring(from, cut));
+                    from = cut;
+                    fits = from;
+                    i = from;
+                }
+            }
+            if (from < stop || from == start) {
+                out.add(text.substring(from, stop));
+            }
+            start = stop + 1;
+        }
+        return out;
     }
 }

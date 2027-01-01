@@ -61,6 +61,21 @@ public final class GoalSeek {
     /// the number the changed cell now holds, or null when none was found; the cell is
     /// then left as it was
     public static Double seek(Sheet sheet, int row, int column, double target, int changeRow, int changeColumn) {
+        // one step to undo, however many numbers are tried
+        WorkbookHistory history = sheet.getWorkbook().history;
+        if (history != null) {
+            history.beginGroup();
+        }
+        try {
+            return search(sheet, row, column, target, changeRow, changeColumn);
+        } finally {
+            if (history != null) {
+                history.endGroup();
+            }
+        }
+    }
+
+    private static Double search(Sheet sheet, int row, int column, double target, int changeRow, int changeColumn) {
         if (sheet.getCellFormula(row, column) == null || sheet.getCellFormula(changeRow, changeColumn) != null) {
             return null;
         }

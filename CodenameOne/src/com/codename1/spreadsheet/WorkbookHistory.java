@@ -41,7 +41,8 @@ import java.util.Set;
 ///
 /// Each public `Sheet` call is one step unless calls are grouped with
 /// `beginGroup` and `endGroup`. Removing rows or columns is undone exactly,
-/// including the formulas elsewhere that the removal turned into `#REF!`.
+/// including the formulas and defined names elsewhere that the removal turned into `#REF!`.
+/// Recording starts with the first call of `Workbook.getHistory()`: an edit before it is not a step.
 /// Column widths and merged regions are part of a step, as is the width of a removed column
 /// and a merge a structural change dropped, and hidden rows and columns; outline levels are not.
 public final class WorkbookHistory {
@@ -58,6 +59,7 @@ public final class WorkbookHistory {
     private static final int HIDDEN = 10;
     private static final int PROPERTY = 11;
     private static final int LINE_STYLE = 12;
+    private static final int BOOK = 13;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -102,6 +104,9 @@ public final class WorkbookHistory {
     private int auto;
     private boolean undoing;
     private boolean redoing;
+    // whether the open step has the names and the rest of Workbook.bookState already, as
+    // they were before its first change, and no structural change after them
+    private boolean bookSaved;
     private int limit = 200;
 
     WorkbookHistory() {
@@ -112,6 +117,7 @@ public final class WorkbookHistory {
         if (depth == 0) {
             step = new ArrayList<Change>();
             touched.clear();
+            bookSaved = false;
             if (!undoing && !redoing) {
                 // listeners hear of a change while its step is open, so the new state is
                 // taken before the first one
@@ -281,9 +287,16 @@ public final class WorkbookHistory {
         step.add(snapshot(s, row, col));
     }
 
+    // the value a cell holds of its own: one a formula elsewhere spilled into it is that
+    // formula's, and put back as a constant it would block the formula
+    private static Object ownValue(Sheet s, int row, int col) {
+        Cell c = s.cell(row, col);
+        return c != null && c.isArrayMember() && c.arrayAnchor.dynamic ? null : s.getCellValue(row, col);
+    }
+
     private static Change snapshot(Sheet s, int row, int col) {
         String f = s.getCellFormula(row, col);
-        Object v = f == null ? s.getCellValue(row, col) : null;
+        Object v = f == null ? ownValue(s, row, col) : null;
         return new Change(CELL, s, row, col, 0, v, f, s.getCellFormat(row, col), s.getCellStyle(row, col), null);
     }
 
@@ -315,7 +328,8 @@ public final class WorkbookHistory {
                         Cell gone = inside ? other.cell(r, c) : null;
                         if (gone != null && gone.comment != null) {
                             // put back after the structure: recorded ahead of it, undone after it
-                            notes.add(new Change(PROPERTY, other, r, c, Sheet.PROP_COMMENT, gone.comment, null, null, null, null));
+                            notes.add(new Change(PROPERTY, other, r, c, Sheet.PROP_COMMENT,
+                                    new Object[] {gone.comment, gone.liveThread()}, null, null, null, null));
                         }
                         if (gone != null && gone.link != null) {
                             notes.add(new Change(PROPERTY, other, r, c, Sheet.PROP_LINK, gone.link, null, null, null, null));
@@ -328,6 +342,16 @@ public final class WorkbookHistory {
         int kind = rows ? (insert ? INSERT_ROWS : REMOVE_ROWS) : (insert ? INSERT_COLUMNS : REMOVE_COLUMNS);
         step.add(new Change(kind, s, rows ? at : 0, rows ? 0 : at, count, null, null, null, null, saved));
         touched.clear();
+        bookSaved = false;
+    }
+
+    // the defined names, tables, rules and sparklines of the workbook before a change to them
+    void book(Workbook w) {
+        if (step == null || bookSaved) {
+            return;
+        }
+        bookSaved = true;
+        step.add(new Change(BOOK, null, 0, 0, 0, new Object[] {w, w.bookState()}, null, null, null, null));
     }
 
     // The charts of a sheet before a change to them, or before rows or columns move under
@@ -361,6 +385,7 @@ public final class WorkbookHistory {
         if (step == null) {
             return;
         }
+        bookSaved = false;
         step.add(new Change(SHEET_NAME, s, 0, 0, 0, s.getName(), null, null, null, null));
     }
 
@@ -473,6 +498,12 @@ public final class WorkbookHistory {
                     ch.sheet.restoreMerges((List<?>) ch.value);
                 }
                 break;
+            case BOOK:
+                Object[] was = (Object[]) ch.value;
+                Workbook of = (Workbook) was[0];
+                book(of);
+                of.restoreBook(was[1]);
+                break;
             case CHARTS:
                 if (ch.value instanceof List) {
                     ch.sheet.restoreCharts((List<?>) ch.value);
@@ -494,9 +525,13 @@ public final class WorkbookHistory {
     }
 
     private static void restore(Change c) {
+        String formula = c.sheet.getCellFormula(c.row, c.col);
+        Object own = formula == null ? ownValue(c.sheet, c.row, c.col) : null;
         if (c.formula != null) {
-            c.sheet.setCellFormula(c.row, c.col, c.formula);
-        } else {
+            if (!c.formula.equals(formula)) {
+                c.sheet.setCellFormula(c.row, c.col, c.formula);
+            }
+        } else if (formula != null || (c.value == null ? own != null : !c.value.equals(own))) {
             c.sheet.setCellValue(c.row, c.col, c.value);
         }
         if (!c.format.equals(c.sheet.getCellFormat(c.row, c.col))) {

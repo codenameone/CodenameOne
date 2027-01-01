@@ -2663,7 +2663,7 @@ final class XlsxReader {
             }
         }
         if (!found.isEmpty()) {
-            sheet.setTables(found);
+            sheet.loadTables(found);
         }
     }
 

@@ -1003,6 +1003,25 @@ public final class SheetTable {
     ///
     /// - `book`: the workbook holding the table's sheet
     public void save(Workbook book) {
+        // one step to undo, and none that keeps half of the definition
+        WorkbookHistory history = book.history;
+        if (history != null) {
+            history.beginGroup();
+        }
+        try {
+            store(book);
+        } finally {
+            if (history != null) {
+                history.endGroup();
+            }
+        }
+    }
+
+    // The most characters Excel takes in a list of choices written in its rule; it refuses to
+    // open a file with more.
+    private static final int MAX_LISTED = 255;
+
+    private void store(Workbook book) {
         int last = headerRow + Math.max(1, getRowCount());
         int lastCol = firstColumn + columns.size() - 1;
         String ref = quoteSheet(sheet.getName()) + "!$" + columnLetters(firstColumn) + "$" + (headerRow + 1)
@@ -1036,19 +1055,26 @@ public final class SheetTable {
             DataValidation rule = null;
             if (c.type == CHOICE && !c.choices.isEmpty()) {
                 StringBuilder b = new StringBuilder();
+                boolean listed = true;
                 for (int k = 0; k < c.choices.size(); k++) {
                     if (k > 0) {
                         b.append(',');
                     }
-                    b.append(c.choices.get(k));
+                    String choice = c.choices.get(k);
+                    // a rule's list is parted at commas: a choice holding one would be read as two
+                    listed &= choice.indexOf(',') < 0 && choice.indexOf('"') < 0;
+                    b.append(choice);
                 }
-                rule = DataValidation.list(headerRow + 1, col, validRows, col, b.toString());
+                if (listed && b.length() <= MAX_LISTED) {
+                    rule = DataValidation.list(headerRow + 1, col, validRows, col, '"' + b.toString() + '"');
+                }
             } else if (c.type == NUMBER && (c.minimum != null || c.maximum != null)) {
                 rule = DataValidation.between(DataValidation.DECIMAL, headerRow + 1, col, validRows, col,
                         c.minimum == null ? -1e300 : c.minimum.doubleValue(),
                         c.maximum == null ? 1e300 : c.maximum.doubleValue());
             }
-            if (rule != null) {
+            if (rule != null || c.type == CHOICE || c.type == NUMBER) {
+                // a rule an earlier save wrote goes, whether or not another takes its place
                 List<DataValidation> keep = new ArrayList<DataValidation>();
                 List<DataValidation> old = sheet.getDataValidations();
                 for (DataValidation item : old) {
@@ -1057,7 +1083,9 @@ public final class SheetTable {
                         keep.add(d);
                     }
                 }
-                keep.add(rule);
+                if (rule != null) {
+                    keep.add(rule);
+                }
                 sheet.setDataValidations(keep);
             }
         }
@@ -1242,13 +1270,37 @@ public final class SheetTable {
         if (t.size() < 5 || !"T".equals(t.get(0))) {
             return null;
         }
+        String name = unesc(t.get(1));
         Sheet s = book.getSheet(unesc(t.get(2)));
         Double hr = parseNumber(t.get(3));
         Double fc = parseNumber(t.get(4));
-        if (s == null || hr == null || fc == null) {
+        if (hr == null || fc == null) {
             return null;
         }
-        SheetTable table = new SheetTable(unesc(t.get(1)), s, hr.intValue(), fc.intValue());
+        int top = hr.intValue();
+        int left = fc.intValue();
+        // where the table is now: rows, columns and the sheet's name may have changed since it
+        // was saved, which the table and the name of its range follow and this text does not
+        boolean found = false;
+        for (int i = 0; i < book.getSheetCount() && !found; i++) {
+            TableDefinition d = book.getSheet(i).getTable(name);
+            if (d != null && d.hasHeaderRow()) {
+                s = book.getSheet(i);
+                top = d.getFirstRow();
+                left = d.getFirstColumn();
+                found = true;
+            }
+        }
+        Node range = found ? null : book.definedNameNode(name);
+        if (range != null && range.kind == Node.REF && range.sheet != null && book.getSheet(range.sheet) != null) {
+            s = book.getSheet(range.sheet);
+            top = range.r1;
+            left = range.c1;
+        }
+        if (s == null) {
+            return null;
+        }
+        SheetTable table = new SheetTable(name, s, top, left);
         // the view and the submit macro, absent from a definition written before them
         if (t.size() >= 7) {
             table.defaultView = nullIfEmpty(unesc(t.get(5)));
