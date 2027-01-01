@@ -39,7 +39,7 @@ product:
     - title: It runs without us
       text: "The project is a [Codename One](/introduction/) app with its server. You or a developer can run it anywhere."
     - title: Nothing vanishes when you stop paying
-      text: "Your app goes back to the free plan, and what's in it stays. We only clear away free apps nobody uses: after 90 days without a visit we write to you, and if nobody opens the app in the 30 days after that, it is deleted. Opening it once keeps it."
+      text: "Your app goes back to the free plan, and what's in it stays. If you have more than one online, the one you choose stays open, and the others close with everything in them kept. We only clear away free apps nobody uses: after 90 days without a visit we write to you, and if nobody opens the app in the 30 days after that, it is deleted. Opening it once keeps it."
   - kind: cards
     id: help
     eyebrow: Help
