@@ -74,7 +74,7 @@ Ask the other builders what you get when you leave. Some give you the front end 
 
 Most of these tools resell you an AI by the credit. You pay when it gets things right, you pay when it gets them wrong, and you pay again when you ask it to fix what it broke.
 
-Vibe plugs into the AI you already have. Claude works on its free plan. So do ChatGPT Business, Claude Code, Codex, Cursor, Gemini CLI, Ollama, LM Studio or your own API key. We charge **nothing** for AI, because we don't sell any.
+Vibe plugs into the AI you already have. With Claude, the free plan is enough. ChatGPT Business, Claude Code, Codex, Cursor, Gemini CLI, Ollama, and LM Studio work too, and so does your own API key. We charge **nothing** for AI, because we don't sell any.
 
 ![Vibe connected to Claude Code, with the book club app it made from one sentence](/blog/media-0101/vibe-assistant.png)
 
