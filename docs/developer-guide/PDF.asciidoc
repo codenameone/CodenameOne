@@ -18,7 +18,7 @@ The canvas covers what a page needs: paths with lines, curves, rectangles, round
 
 ==== Fonts
 
-The 14 standard PDF fonts (Helvetica, Times, Courier with their bold and italic variants, Symbol and Zapf Dingbats) are constants of `PdfFont`. They cost nothing to use, since every PDF reader has them, but they cover only Western European characters: any other character drawn in one of them comes out as a question mark.
+The 14 standard PDF fonts (Helvetica, Times, Courier with their bold and italic variants, Symbol and Zapf Dingbats) are constants of `PdfFont`. They cost nothing to use, since every PDF reader has them, but they cover only Western European characters: any other character drawn in one of them comes out as a question mark, and `PdfFont.canDisplay` tells you before. Symbol and Zapf Dingbats take codes of their own instead of Unicode text. A letter followed by its accent as a character of its own is drawn as the one letter where the font has it.
 
 For any other text, load a TrueType or OpenType font with `PdfFont.loadTrueType(byte[])`. Only the glyphs the document uses are embedded, together with a map from each glyph back to its text, so readers can search and copy the text.
 
@@ -43,7 +43,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/pdf/PdfSni
 ----
 
 * A `PdfParagraph` is made of runs, each with its own font, size and color, or a link. It wraps at word boundaries and aligns left, right, centered, justified, or to the start side of its direction.
-* A `PdfTable` divides the content width between its columns by weight. Cells hold text or paragraphs, can span columns and have backgrounds. A row that doesn't fit on the page carries over to the next one, and the header rows repeat at the top of each page.
+* A `PdfTable` divides the content width between its columns by weight. A column with the weight 0 is as wide as its longest line, which suits numbers. The other columns keep a fifth of the width at least: when the columns with the weight 0 need more than the rest, they shrink in proportion and their text wraps. When all weights are 0, the columns fill the width in proportion to their longest lines. Cells hold text or paragraphs, can span columns and have backgrounds. A row that doesn't fit on the page carries over to the next one, and the header rows repeat at the top of each page.
+* `setKeepRowsTogether(true)` moves a row to the next page instead of splitting it, and `setKeepTogether(true)` does so for a whole table, such as the sums of an invoice. For anything else, `PdfLayout` tells you the height of a table or paragraph with `getHeight`, and the room left on the page with `getRemainingHeight`.
 * The `PageDecorator` runs once per page after `finish()`, when the page count is known, which is what a "Page 3 of 7" footer needs.
 
 === On the server

@@ -177,7 +177,7 @@ public final class RichRunPainter {
         }
         int style = (bold ? Font.STYLE_BOLD : 0) | (italic ? Font.STYLE_ITALIC : 0);
         try {
-            f = baseFont.derive(px, style);
+            f = baseFont.deriveNativeFace(px, style);
         } catch (Throwable t) {
             f = baseFont;
         }

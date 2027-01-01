@@ -43,6 +43,7 @@ public final class LanguageDef {
     private final boolean templateString;
     private final boolean plain;
     private final int grammar;
+    private boolean basic;
 
     private LanguageDef(String[] keywords, boolean lineCommentSlash, boolean lineCommentHash,
                         boolean blockComment, boolean templateString, boolean plain, int grammar) {
@@ -65,7 +66,32 @@ public final class LanguageDef {
 
     /// True when `word` is a keyword in this language.
     public boolean isKeyword(String word) {
-        return keywords.contains(word);
+        return keywords.contains(basic ? asciiLower(word) : word);
+    }
+
+    /// True for Basic (VBA, StarBasic): keywords match in any case, and `'` or `Rem` starts a
+    /// comment.
+    ///
+    /// #### Returns
+    ///
+    /// whether this is a Basic dialect
+    public boolean isBasic() {
+        return basic;
+    }
+
+    /// Folds ASCII letters to lower case; locale independent, as a keyword match must be.
+    static String asciiLower(String s) {
+        StringBuilder b = null;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 'A' && c <= 'Z') {
+                if (b == null) {
+                    b = new StringBuilder(s);
+                }
+                b.setCharAt(i, (char) (c + 32));
+            }
+        }
+        return b == null ? s : b.toString();
     }
 
     /// True when `//` starts a line comment.
@@ -127,6 +153,19 @@ public final class LanguageDef {
         "absolute", "relative", "fixed", "static"
     };
 
+    // lower case: Basic keywords are matched case insensitively
+    private static final String[] VB = {
+        "and", "andalso", "as", "boolean", "byref", "byte", "byval", "call", "case", "class", "const",
+        "currency", "date", "declare", "dim", "do", "double", "each", "else", "elseif", "empty", "end",
+        "enum", "erase", "error", "event", "exit", "explicit", "false", "for", "function", "get",
+        "global", "gosub", "goto", "if", "implements", "in", "integer", "is", "let", "lib", "like",
+        "long", "loop", "me", "mod", "new", "next", "not", "nothing", "null", "object", "on",
+        "option", "optional", "or", "orelse", "paramarray", "preserve", "private", "property",
+        "ptrsafe", "public", "redim", "resume", "select", "set", "single", "static", "step", "stop",
+        "string", "sub", "then", "to", "true", "type", "until", "variant", "wend", "while", "with",
+        "xor"
+    };
+
     private static final String[] JSON = {"true", "false", "null"};
 
     private static final String[] XML = {};
@@ -145,11 +184,21 @@ public final class LanguageDef {
     private static final LanguageDef DEF_JSON = new LanguageDef(JSON, false, false, false, false, false, JSON_GRAMMAR);
     private static final LanguageDef DEF_XML = new LanguageDef(XML, false, false, false, false, false, XML_GRAMMAR);
     private static final LanguageDef DEF_C = new LanguageDef(C, true, false, true, false, false, GENERIC);
+    private static final LanguageDef DEF_VB = basicDef();
     private static final LanguageDef DEF_TEXT = new LanguageDef(XML, false, false, false, false, true, GENERIC);
+
+    private static LanguageDef basicDef() {
+        LanguageDef d = new LanguageDef(VB, false, false, false, false, false, GENERIC);
+        d.basic = true;
+        return d;
+    }
 
     /// Returns the language definition for the given language id, defaulting to a plain text definition
     /// (no highlighting) for unknown ids.
     public static LanguageDef forName(String language) {
+        if ("vb".equals(language) || "vba".equals(language) || "basic".equals(language)) {
+            return DEF_VB;
+        }
         if ("java".equals(language)) {
             return DEF_JAVA;
         }

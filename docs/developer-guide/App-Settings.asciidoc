@@ -47,6 +47,40 @@ The screen lists the settings by group, with a control for each type and a searc
 .The generated settings screen
 image::img/generated/settings-screen.png[The generated settings screen with Display and Sync groups,scaledwidth=30%]
 
+=== Choose a layout
+
+`SettingsForm` shows a `SettingsPanel`, a component you can also place in a dialog, a
+window or a form of your own. The panel presents the same settings in three ways:
+
+* `LIST`, the default, shows every group one after another.
+* `TABS` shows a bar of icons and only the chosen group under it, like the settings
+  window of a desktop application.
+* `NAVIGATION` shows a list of the groups, each opening a page of its own.
+
+Give each group an icon for the last two. A choice with two to four short labels can be
+a segmented control instead of a picker:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/settings/SettingsLayouts.java[tag=settings-sections,indent=0]
+----
+
+.The groups as tabs
+image::img/generated/settings-tabs.png[A settings panel with General and Sync tabs over the General settings and a segmented Theme choice,scaledwidth=30%]
+
+.The groups as a list to open
+image::img/generated/settings-navigation.png[A settings panel listing General and Sync with an icon and an arrow each,scaledwidth=30%]
+
+This shows the tabs in a dialog that resizes with the group it shows:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/settings/SettingsLayouts.java[tag=settings-panel,indent=0]
+----
+
+A change is stored the moment it's made, so there's no save button in any layout.
+`setFilter` searches all the groups at once and shows the matches in one list.
+
 === Hidden debug settings
 
 A setting with `SettingVisibility.DEBUG` (or declared after `debug()`) isn't shown until debug settings are unlocked. The `DebugUnlock` policy decides how:

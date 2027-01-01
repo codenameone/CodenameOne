@@ -4498,6 +4498,21 @@ public class Component implements Animation, StyleListener, Editable {
         return false;
     }
 
+    /// Whether this component, holding the focus, takes a Tab for itself: a grid moves to its
+    /// next cell. The form moves the focus to the next component otherwise. Answer false once
+    /// there is nowhere further to go, or the keyboard can't leave the component.
+    ///
+    /// #### Parameters
+    ///
+    /// - `backwards`: true for Shift and Tab
+    ///
+    /// #### Returns
+    ///
+    /// true to receive the key
+    protected boolean consumesTab(boolean backwards) {
+        return false;
+    }
+
     /// Returns true if the component has focus
     ///
     /// #### Returns
@@ -10426,6 +10441,15 @@ public class Component implements Animation, StyleListener, Editable {
             String t = ((TextHolder) this).getText();
             if (t != null && t.length() > 0) {
                 return t;
+            }
+        }
+        // An empty field is named by its hint, as a placeholder names an empty field on the
+        // web: a search box showing only "Search files" was read as "text field" and nothing
+        // else. A hint is never a secret, so a password field is named by it too.
+        if (this instanceof TextArea) {
+            String hint = getHint();
+            if (hint != null && hint.length() > 0) {
+                return hint;
             }
         }
         return null;

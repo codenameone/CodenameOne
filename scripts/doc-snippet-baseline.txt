@@ -84,7 +84,6 @@ CodenameOne/src/com/codename1/contacts/package-info.java#738f0693054d
 CodenameOne/src/com/codename1/continuity/Continuity.java#d88df6bed149
 CodenameOne/src/com/codename1/continuity/RestStateRelay.java#a3abe842254c
 CodenameOne/src/com/codename1/continuity/StateProvider.java#a1026ac4d884
-CodenameOne/src/com/codename1/db/Cursor.java#a1147da6c8aa
 CodenameOne/src/com/codename1/db/CursorExt.java#4eb47ad56194
 CodenameOne/src/com/codename1/db/DatabaseConfig.java#9a1176c00450
 CodenameOne/src/com/codename1/db/DatabaseEncryptionException.java#de42e7cacbed

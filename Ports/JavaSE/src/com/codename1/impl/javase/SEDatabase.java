@@ -651,11 +651,13 @@ public class SEDatabase extends Database {
             // Last, not first: until the driver has let the file go this connection still holds
             // and locks it, and giving the claim back sooner lets another connection start
             // rewriting it underneath a rollback that has not finished.
-            if (registered) {
-                // Anything this connection attached goes with it: SQLite drops attachments when the
+            //
+            // Anything this connection attached goes with it: SQLite drops attachments when the
             // connection closes, so the registrations taken for them have to go at the same moment.
+            // A database in memory has none of its own, and can have attached files.
             noteConnectionClosed();
-            releaseOpenDatabase(openKey);
+            if (registered) {
+                releaseOpenDatabase(openKey);
             }
         }
     }

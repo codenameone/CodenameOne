@@ -134,6 +134,8 @@ public final class DataGridFigures {
             g.scrollToCell(500000, 0);
             g.setSelectedRow(500002);
         }));
+        v.add(wide("datagrid-cells", grid("Budget", DataGridSnippets::sheet), (form, g) -> g.selectCells(3, 1, 5, 2)));
+        v.add(wide("datagrid-zoom", grid("Budget", DataGridSnippets::sheet), (form, g) -> g.setZoom(1.5f)));
         v.add(wide("datagrid-appearance", grid(DataGridSnippets::appearance), null));
         v.add(new FigureVariant(new Fig("datagrid-css", grid(DataGridSnippets::styled), null, true),
                 FigureDevice.ANDROID, false, true, "datagrid-css.png"));
@@ -235,7 +237,7 @@ public final class DataGridFigures {
         settle();
     }
 
-    private static void settle() {
+    static void settle() {
         for (int i = 0; i < 3; i++) {
             // a block that takes a moment, so the EDT runs what is queued while it waits
             Display.getInstance().invokeAndBlock(() -> {

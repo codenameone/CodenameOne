@@ -23,6 +23,7 @@
 package com.codename1.ui.chart;
 
 import com.codename1.ui.Graphics;
+import com.codename1.ui.plaf.UIManager;
 
 /// One data series. A series owns its data, its colour and how it paints itself; there is
 /// no separate renderer object to keep in step with it.
@@ -33,6 +34,8 @@ import com.codename1.ui.Graphics;
 public abstract class Series {
     private String name;
     private Integer color;
+    private String uiid;
+    private Integer styleColor;
     private boolean visible = true;
     private boolean secondaryAxis;
     private boolean showValues;
@@ -69,6 +72,13 @@ public abstract class Series {
         if (color != null) {
             return color.intValue();
         }
+        if (uiid != null) {
+            if (styleColor == null) {
+                UIManager ui = chart == null ? UIManager.getInstance() : chart.getUIManager();
+                styleColor = Integer.valueOf(ui.getComponentStyle(uiid).getFgColor());
+            }
+            return styleColor.intValue();
+        }
         if (chart != null) {
             return chart.getTheme().getSeriesColor(chart.indexOf(this));
         }
@@ -80,6 +90,24 @@ public abstract class Series {
         color = Integer.valueOf(rgb);
         repaintChart();
         return this;
+    }
+
+    /// Takes the colour from the `color` of a style in `theme.css`, which can have another one for dark
+    /// mode, instead of from the theme palette. A colour set with `#setColor(int)` comes first.
+    ///
+    /// #### Parameters
+    ///
+    /// - `uiid`: the name of the style, or null for the theme palette
+    public Series setUIID(String uiid) {
+        this.uiid = uiid;
+        styleColor = null;
+        repaintChart();
+        return this;
+    }
+
+    // the theme or dark mode changed
+    void styleChanged() {
+        styleColor = null;
     }
 
     /// False while the user has hidden it from the legend or the app hid it.

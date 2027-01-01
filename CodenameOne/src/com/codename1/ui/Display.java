@@ -8968,7 +8968,7 @@ public final class Display extends CN1Constants {
 
     /// Whether `#openInMemoryDatabase()` is supported on this platform.
     public boolean isInMemoryDatabaseSupported() {
-        return impl.isInMemoryDatabaseSupported();
+        return databasePort().isInMemoryDatabaseSupported();
     }
 
     /// Opens a new private database held in memory, gone once closed.
@@ -8977,8 +8977,27 @@ public final class Display extends CN1Constants {
     ///
     /// - `IOException`: where the platform has no in-memory databases
     public Database openInMemoryDatabase() throws IOException {
-        return impl.openInMemoryDB();
+        return databasePort().openInMemoryDB();
     }
+
+    // An in-memory database needs no window, storage or EDT: a plain unit test of a class that
+    // keeps its data in one runs without the app.
+    private CodenameOneImplementation databasePort() {
+        if (impl != null) {
+            return impl;
+        }
+        synchronized (DATABASE_PORT_LOCK) {
+            if (databasePort == null) {
+                databasePort = (CodenameOneImplementation) ImplementationFactory.getInstance().createImplementation();
+            }
+            return databasePort;
+        }
+    }
+
+    private static final Object DATABASE_PORT_LOCK = new Object();
+
+    /// The port that opens in-memory databases while there is no application.
+    private CodenameOneImplementation databasePort;
 
     /// Opens an encrypted database or creates one if it does not exist.
     ///
@@ -9008,7 +9027,7 @@ public final class Display extends CN1Constants {
     ///
     /// true if encrypted databases are supported
     public boolean isDatabaseEncryptionSupported() {
-        return impl.isDatabaseEncryptionSupported();
+        return databasePort().isDatabaseEncryptionSupported();
     }
 
     /// Opens a plaintext database through an engine able to encrypt it in place.
@@ -9072,7 +9091,7 @@ public final class Display extends CN1Constants {
     ///
     /// the key it is registered under
     public String databaseRegistryIdentity(String databaseName) {
-        return impl.databaseRegistryIdentity(databaseName);
+        return databasePort().databaseRegistryIdentity(databaseName);
     }
 
     /// See `com.codename1.impl.CodenameOneImplementation#isRelativeAttachmentNameResolvable()`.
@@ -9081,7 +9100,7 @@ public final class Display extends CN1Constants {
     ///
     /// whether a relative attachment name resolves to the database this port would open
     public boolean isRelativeAttachmentNameResolvable() {
-        return impl.isRelativeAttachmentNameResolvable();
+        return databasePort().isRelativeAttachmentNameResolvable();
     }
 
     /// See `com.codename1.impl.CodenameOneImplementation#databaseIdentityForEngineFile(String)`.
@@ -9094,7 +9113,7 @@ public final class Display extends CN1Constants {
     ///
     /// the registry identity for it
     public String databaseIdentityForEngineFile(String engineFile) {
-        return impl.databaseIdentityForEngineFile(engineFile);
+        return databasePort().databaseIdentityForEngineFile(engineFile);
     }
 
     /// See `com.codename1.impl.CodenameOneImplementation#openDatabaseConnections(String)`.
@@ -9107,11 +9126,11 @@ public final class Display extends CN1Constants {
     ///
     /// the number of connections the port has open on it
     public int openDatabaseConnections(String databaseName) {
-        return impl.openDatabaseConnections(databaseName);
+        return databasePort().openDatabaseConnections(databaseName);
     }
 
     public int isDatabaseFileEncrypted(String databaseName) {
-        return impl.isDatabaseFileEncrypted(databaseName);
+        return databasePort().isDatabaseFileEncrypted(databaseName);
     }
 
     /// Indicates whether `byte[]` values may be used as query parameters.
@@ -9129,7 +9148,7 @@ public final class Display extends CN1Constants {
     ///
     /// true if custom database paths are supported
     public boolean isDatabaseCustomPathSupported() {
-        return impl.isDatabaseCustomPathSupported();
+        return databasePort().isDatabaseCustomPathSupported();
     }
 
     /// Deletes database

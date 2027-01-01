@@ -15485,6 +15485,21 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     @Override
+    public boolean isInMemoryDatabaseSupported() {
+        return true;
+    }
+
+    @Override
+    public Database openInMemoryDB() throws IOException {
+        try {
+            // No file, so there is no connection slot to take or to give back.
+            return new AndroidDB(SQLiteDatabase.create(null), null);
+        } catch (RuntimeException didNotOpen) {
+            throw new IOException("An in-memory database could not be opened: " + didNotOpen.getMessage(), didNotOpen);
+        }
+    }
+
+    @Override
     public Database openOrCreateDB(String databaseName, com.codename1.db.DatabaseConfig config) throws IOException {
         if (config == null || !config.isEncrypted()) {
             return openOrCreateDB(databaseName);

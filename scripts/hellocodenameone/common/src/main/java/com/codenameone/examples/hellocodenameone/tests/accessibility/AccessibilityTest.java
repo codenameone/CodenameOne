@@ -142,7 +142,7 @@ public class AccessibilityTest extends BaseTest {
 
         Container semanticDialog = add(form, new Container(), 10, 710, 300, 90);
         semanticDialog.getSemantics().setRole(AccessibilityRole.DIALOG).setLabel("Confirm deletion")
-                .setPaneTitle("Confirmation").setModal(true);
+                .setPaneTitle("Confirmation");
 
         Container virtualHost = add(form, new Container(), 10, 810, 300, 100);
         virtualHost.getSemantics().setRole(AccessibilityRole.LIST).setLabel("Virtual results")
@@ -220,7 +220,6 @@ public class AccessibilityTest extends BaseTest {
         assertEqual(AccessibilityRole.TAB, tabNode.getRole(), "tab role");
         assertEqual(Boolean.TRUE, tabNode.getSelected(), "selected tab state");
         assertEqual(AccessibilityRole.DIALOG, dialogNode.getRole(), "dialog role");
-        assertTrue(dialogNode.isModal(), "modal dialog state");
         assertEqual("Confirmation", dialogNode.getPaneTitle(), "pane transition title");
         assertEqual(Boolean.FALSE, find(first, disabled).getEnabled(), "disabled state");
         assertEqual(1, virtualHostNode.getChildIds().size(), "virtual accessibility descendant");
@@ -250,6 +249,14 @@ public class AccessibilityTest extends BaseTest {
         assertTrue(json.indexOf("\"role\":\"HEADING\"") >= 0, "serialized role");
         assertTrue(json.indexOf("\"liveRegion\":\"ASSERTIVE\"") >= 0, "serialized live region");
         assertTrue(json.indexOf("\"collection\"") >= 0, "serialized collection metadata");
+
+        // A modal layer is the whole tree while it is up: the reader must not walk into what it covers.
+        semanticDialog.getSemantics().setModal(true);
+        AccessibilityTreeSnapshot modal = AccessibilityInspector.snapshot(form);
+        assertTrue(find(modal, semanticDialog).isModal(), "modal dialog state");
+        assertTrue(findOrNull(modal, save) == null, "components under a modal layer are not exposed");
+        assertTrue(findOrNull(modal, form) != null, "the screen keeps its own node");
+        semanticDialog.getSemantics().setModal(false);
 
         long stableSaveId = saveNode.getId();
         notifications.setSelected(false);

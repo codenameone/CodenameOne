@@ -643,9 +643,7 @@ public class Dialog extends Form implements AbstractDialog {
                 text = (String) o;
             }
         }
-        TextArea t = new TextArea(text, 3, 30);
-        t.setUIID("DialogBody");
-        t.setEditable(false);
+        TextArea t = messageText(text);
         return show(title, t, defaultCommand, cmds, type, icon, timeout, transition);
     }
 
@@ -704,9 +702,7 @@ public class Dialog extends Form implements AbstractDialog {
     ///
     /// the command pressed by the user
     public static Command show(String title, String body, Command... cmds) {
-        TextArea t = new TextArea(body, 3, 30);
-        t.setUIID("DialogBody");
-        t.setEditable(false);
+        TextArea t = messageText(body);
         return show(title, t, cmds);
     }
 
@@ -1831,6 +1827,31 @@ public class Dialog extends Form implements AbstractDialog {
         }
     }
 
+    // The message of a dialog. On a desktop the first button takes the focus, unless the message is
+    // too long to show (MessageText); elsewhere it keeps the focus, which is how arrow keys scroll it.
+    static TextArea messageText(String text) {
+        TextArea t = new MessageText(text);
+        t.setUIID("DialogBody");
+        t.setEditable(false);
+        t.setFocusable(!Display.getInstance().isDesktop());
+        t.getSemantics().setRole(com.codename1.ui.accessibility.AccessibilityRole.STATIC_TEXT);
+        return t;
+    }
+
+    // The words of a message dialog. One too long for its window can always take the focus: a text
+    // area that cannot is not scrolled, by the wheel either.
+    private static final class MessageText extends TextArea {
+        MessageText(String text) {
+            super(text, 3, 30);
+        }
+
+        @Override
+        public boolean isFocusable() {
+            return super.isFocusable() || isEnabled() && isVisible() && getHeight() > 0
+                    && getScrollDimension().getHeight() > getHeight();
+        }
+    }
+
     private void addButtonBar(Container c) {
         super.getContentPane().addComponent(BorderLayout.SOUTH, c);
     }
@@ -1845,10 +1866,121 @@ public class Dialog extends Form implements AbstractDialog {
     ///
     /// this method shouldn't be invoked externally, it should have been private
     public void placeButtonCommands(Command[] cmds) {
+        placeButtonCommandsImpl(cmds);
+        styleDefaultButton();
+    }
+
+    /// On a desktop, the button of the default command (the one Enter fires) is styled
+    /// `DialogDefaultButton` when the theme defines it and `RaisedButton` otherwise, the
+    /// way a native message box accents its default button.
+    private void styleDefaultButton() {
+        styleDefaultButtonImpl();
+    }
+
+    /// Whether the buttons of this dialog follow the desktop convention: a row of
+    /// separate buttons at the trailing edge, the default one accented, in place of the
+    /// theme's phone layout (`dlgCommandGridBool`, the separator lines). True on a
+    /// desktop unless the theme constant `dlgDesktopButtonsBool` is false, which gives a
+    /// desktop application the layout its theme describes for every other device.
+    private boolean desktopButtons() {
+        return Display.getInstance().isDesktop()
+                && getUIManager().isThemeConstant("dlgDesktopButtonsBool", true);
+    }
+
+    private void styleDefaultButtonImpl() {
+        if (!desktopButtons() || buttonCommands == null) {
+            return;
+        }
+        // the default command can be set more than once: the button accented for the
+        // last one goes back to the style it had, or two buttons read as the default
+        boolean restored = accentedButton != null;
+        if (restored) {
+            accentedButton.setUIID(accentedOldUiid);
+            accentedButton = null;
+            accentedOldUiid = null;
+        }
+        Command def = getDefaultCommand();
+        Container area = findButtonArea();
+        if (area == null) {
+            return;
+        }
+        if (def == null) {
+            if (restored) {
+                evenButtonWidths(area);
+            }
+            return;
+        }
+        String uiid = getUIManager().isThemeStyleDefined("DialogDefaultButton") ? "DialogDefaultButton"
+                : getUIManager().isThemeStyleDefined("RaisedButton") ? "RaisedButton" : null;
+        if (uiid == null) {
+            return;
+        }
+        boolean restyled = false;
+        for (int i = 0; i < area.getComponentCount(); i++) {
+            Component c = area.getComponentAt(i);
+            if (!restyled && c instanceof Button && ((Button) c).getCommand() == def) { //NOPMD CompareObjectsWithEquals
+                accentedButton = (Button) c;
+                accentedOldUiid = c.getUIID();
+                c.setUIID(uiid);
+                restyled = true;
+            }
+        }
+        evenButtonWidths(area);
+    }
+
+    private void evenButtonWidths(Container area) {
+        // The buttons were given one width, measured in the plain button style. The default
+        // style is often bolder and more padded, so a lone "OK" kept the narrower width and
+        // painted as "O": measure them again in the styles they now have, from the floor
+        // the theme sets for a dialog button.
+        int largest = Integer.parseInt(getUIManager().getThemeConstant("dlgCommandButtonSizeInt", "0"));
+        for (int i = 0; i < area.getComponentCount(); i++) {
+            Component c = area.getComponentAt(i);
+            if (c instanceof Button) {
+                c.setPreferredSize(null);
+                largest = Math.max(largest, c.getPreferredW());
+            }
+        }
+        for (int i = 0; i < area.getComponentCount(); i++) {
+            Component c = area.getComponentAt(i);
+            if (c instanceof Button) {
+                c.setPreferredW(largest);
+            }
+        }
+    }
+
+    private Button accentedButton;
+    private String accentedOldUiid;
+
+    private Container findButtonArea() {
+        Container cp = super.getContentPane();
+        for (int i = 0; i < cp.getComponentCount(); i++) {
+            Component c = cp.getComponentAt(i);
+            if (c instanceof Container && "DialogCommandArea".equals(c.getUIID())) {
+                return (Container) c;
+            }
+        }
+        return null;
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public void setDefaultCommand(Command defaultCommand) {
+        super.setDefaultCommand(defaultCommand);
+        styleDefaultButton();
+    }
+
+    private void placeButtonCommandsImpl(Command[] cmds) {
         buttonCommands = cmds;
         Container buttonArea;
-        boolean commandGrid = getUIManager().isThemeConstant("dlgCommandGridBool", false);
-        if (commandGrid) {
+        // A desktop message box is a row of separate rounded buttons at the trailing edge,
+        // in the order they were given and the default one accented, never the phone theme's edge-to-edge
+        // button grid with hairline separators.
+        boolean desktop = desktopButtons();
+        boolean commandGrid = !desktop && getUIManager().isThemeConstant("dlgCommandGridBool", false);
+        if (desktop) {
+            buttonArea = new Container(new FlowLayout(RIGHT));
+        } else if (commandGrid) {
             buttonArea = new Container(new GridLayout(1, cmds.length));
         } else {
             buttonArea = new Container(new FlowLayout(CENTER));
@@ -1871,7 +2003,7 @@ public class Dialog extends Form implements AbstractDialog {
                     Boolean.TRUE.equals(Display.getInstance().isDarkMode())
                             ? "dlgInvisibleButtonsDark" : "dlgInvisibleButtons",
                     getUIManager().getThemeConstant("dlgInvisibleButtons", null));
-            if (cmds.length > 3) {
+            if (cmds.length > 3 || desktop) {
                 lineColor = null;
             }
             int largest = Integer.parseInt(getUIManager().getThemeConstant("dlgCommandButtonSizeInt", "0"));
@@ -1882,7 +2014,7 @@ public class Dialog extends Form implements AbstractDialog {
                 }
 
                 // special case for dialog butons uppercase on Android
-                if (Button.isCapsTextDefault()) {
+                if (Button.isCapsTextDefault() && !desktop) {
                     b.setCapsText(true);
                 }
 
@@ -2752,6 +2884,7 @@ public class Dialog extends Form implements AbstractDialog {
     /// Written three times before this existed, which is how the three drifted apart: add a
     /// fourth entry point and the next one is written a fourth time.
     void cancel() {
+        cancelled = true;
         Command back = getBackCommand();
         if (back != null) {
             // The guard first, exactly as Form.escapePressed does it. dispatchCommand runs the
@@ -2760,12 +2893,19 @@ public class Dialog extends Form implements AbstractDialog {
             // guard existed to protect. This path is shared by Escape, the native window close
             // request and the hosted back action, so all three were affected.
             if (!checkPopGuard(com.codename1.router.PopReason.HARDWARE_BACK)) {
+                cancelled = false;
                 return;
             }
             ActionEvent ev = new ActionEvent(back, ActionEvent.Type.Command);
             back.actionPerformed(ev);
-            if (!ev.isConsumed()) {
+            if (ev.isConsumed()) {
+                cancelled = false;
+            } else {
                 actionCommandImpl(back, ev);
+                if (ev.isConsumed() && !isDisposed()) {
+                    // a command listener took it, and the menu is still open for a choice
+                    cancelled = false;
+                }
             }
             return;
         }
@@ -3125,7 +3265,7 @@ public class Dialog extends Form implements AbstractDialog {
     ///
     /// - `host`: the window that owns focus
     private void focusFirstFocusable(Window host) {
-        Component first = findFirstFocusable(getDialogComponent());
+        Component first = initialFocus != null ? initialFocus : findFirstFocusable(getDialogComponent());
         if (first != null) {
             host.setFocused(first);
         }
@@ -3423,6 +3563,145 @@ public class Dialog extends Form implements AbstractDialog {
         }
     }
 
+    /// Shows this dialog as a desktop popup menu for `anchor`, the way a macOS
+    /// `NSPopUpButton` or a Windows combo box opens one: over the anchor, with `current` --
+    /// the item for the value the anchor shows -- lined up with the anchor's text and the
+    /// menu's right edge on the anchor's. When the menu would not fit the window there, it
+    /// drops below the anchor instead, and it is always kept inside the window, scrolling
+    /// when it is taller than the window. A click outside it or Escape dismisses it.
+    ///
+    /// The items are expected to be in the content pane, top to bottom.
+    ///
+    /// #### Parameters
+    ///
+    /// - `anchor`: the button the menu belongs to
+    ///
+    /// - `current`: the item to align with the anchor, or null to open below it
+    ///
+    /// #### Returns
+    ///
+    /// the command picked, if the items are commands
+    public Command showPopupMenu(Component anchor, Component current) {
+        // placed over its anchor, which a window of the operating system could not be
+        inPopupShow = true;
+        try {
+            return showPopupMenuImpl(anchor, current);
+        } finally {
+            inPopupShow = false;
+        }
+    }
+
+    // Stands for "dismissed" when the application gave no back command. Kept, because the
+    // dialog keeps it: a second showing would take it for the application's own.
+    private Command popupBack;
+
+    // Whether the user closed the dialog with no answer, which an application's own back
+    // command does not tell from a command picked in it.
+    private boolean cancelled;
+
+    // the item of a popup menu the keyboard starts on
+    private Component initialFocus;
+
+    private Command showPopupMenuImpl(Component anchor, Component current) {
+        if ("Dialog".equals(getDialogUIID())) {
+            setDialogUIID("PopupDialog");
+            getContentPane().setUIID("PopupContentPane");
+        }
+        disposeWhenPointerOutOfBounds = true;
+        disposeOnRotation = true;
+        if (getBackCommand() == null) {
+            popupBack = new Command("Back");
+            setBackCommand(popupBack);
+        }
+        if (getTitle() == null || getTitle().length() == 0) {
+            getTitleArea().setVisible(false);
+            getTitleArea().setPreferredSize(new Dimension(0, 0));
+        }
+        inferHost(anchor.getTopLevelContainer());
+        Container cp = getContentPane();
+        if (!(cp.getLayout() instanceof BorderLayout)) {
+            // more items than the window is high are reached by scrolling
+            cp.setScrollableY(true);
+        }
+        revalidate();
+        Rectangle a = anchor.getSelectedRect();
+        a.setX(a.getX() - anchor.getScrollX());
+        a.setY(a.getY() - anchor.getScrollY());
+        Style ds = getDialogStyle();
+        // the whole dialog: its padding, a title and the margins around the items
+        Container body = super.getContentPane();
+        int availW = hostWidth();
+        int availH = hostHeight();
+        int w = Math.min(body.getPreferredW(), availW);
+        // the height is that of the items at this width, which can wrap them (see showPackedImpl)
+        body.setWidth(w);
+        body.setHeight(availH);
+        layoutTree(body);
+        body.setShouldCalcPreferredSize(true);
+        int h = body.getPreferredH();
+        int above = h - ds.getVerticalPadding() - cp.getOuterPreferredH();
+        if (body.getLayout() instanceof BorderLayout) {
+            // a command bar is part of the height, but lies below the items
+            Component bar = ((BorderLayout) body.getLayout()).getSouth();
+            above -= bar == null ? 0 : bar.getOuterPreferredH();
+        }
+        int[] pos = popupMenuPosition(a, w, h, availW, availH, currentOffset(cp, current, ds.getPaddingTop() + above));
+        // a form shown with no margins at all keeps those of its last showing
+        applyDialogMargins(0, 0, 0, 0, false);
+        cancelled = false;
+        initialFocus = current != null && current.isFocusable() && current.isEnabled() && contains(current) ? current : null;
+        if (initialFocus != null) {
+            // the choice the anchor shows, so that Enter keeps it
+            setFocused(initialFocus);
+        }
+        Command result = show(pos[1], availH - pos[3] - pos[1], pos[0], availW - pos[2] - pos[0], false, true);
+        initialFocus = null;
+        return cancelled || result == popupBack ? null : result; //NOPMD CompareObjectsWithEquals
+    }
+
+    // where the middle of `current` lies below the top of the menu, or -1
+    private static int currentOffset(Container cp, Component current, int top) {
+        if (current == null || current.getParent() != cp) { //NOPMD CompareObjectsWithEquals
+            return -1;
+        }
+        int y = top + cp.getStyle().getPaddingTop() + cp.getStyle().getMarginTop();
+        for (Component c : cp) {
+            if (c == current) { //NOPMD CompareObjectsWithEquals
+                return y + c.getStyle().getMarginTop() + c.getPreferredH() / 2;
+            }
+            y += c.getOuterPreferredH();
+        }
+        return -1;
+    }
+
+    /// Places a popup menu of `w` by `h` for the anchor `a` in an area of `availW` by
+    /// `availH`: over the anchor with the point `offset` below its top on the anchor's middle
+    /// and its right edge on the anchor's, otherwise below the anchor, inside the area.
+    ///
+    /// #### Returns
+    ///
+    /// x, y, width and height
+    static int[] popupMenuPosition(Rectangle a, int w, int h, int availW, int availH, int offset) {
+        w = Math.min(w, availW);
+        h = Math.min(h, availH);
+        int x = a.getX() + a.getWidth() - w;
+        x = Math.max(0, Math.min(x, availW - w));
+        int y = -1;
+        if (offset >= 0) {
+            y = a.getY() + a.getHeight() / 2 - offset;
+            if (y < 0 || y + h > availH) {
+                y = -1;
+            }
+        }
+        if (y < 0) {
+            y = a.getY() + a.getHeight();
+            if (y + h > availH) {
+                y = Math.max(0, availH - h);
+            }
+        }
+        return new int[] {x, y, w, h};
+    }
+
     /// The body of `#showPopupDialog(Rectangle)`.
     ///
     /// Split out so the popup flag is cleared however the showing ends. An anchored
@@ -3703,6 +3982,26 @@ public class Dialog extends Form implements AbstractDialog {
         return new Dimension(prefWidth, prefHeight);
     }
 
+    // Lays out a container and every container under it. One level was not enough: the body
+    // of a message dialog is a TextArea two containers down, it kept the width it was first
+    // given, wrapped into fewer rows than the card had room for, and an About box on a
+    // desktop showed half its text in a box that scrolled.
+    private static void layoutTree(Container c) {
+        // doLayout, not layoutContainer: the tree was laid out once already, at the host's
+        // width, and layoutContainer does nothing for a container that thinks it is current
+        c.doLayout();
+        for (int i = 0; i < c.getComponentCount(); i++) {
+            Component k = c.getComponentAt(i);
+            if (k instanceof Container) {
+                layoutTree((Container) k);
+            } else {
+                // a leaf's size is not invalidated by its container's; text measured at the
+                // old width would keep its old height
+                k.setShouldCalcPreferredSize(true);
+            }
+        }
+    }
+
     /// Convenience method to show a dialog sized to match its content.
     ///
     /// #### Parameters
@@ -3746,7 +4045,6 @@ public class Dialog extends Form implements AbstractDialog {
         //    on very wide low-density screens (NOTE: CN1's convertToPixels treats its
         //    unit as millimetres, so this is physical, not iOS-point, width).
         // Unset (0) keeps the legacy full-width behaviour.
-        int origPrefWidth = prefWidth;
         // Both caps exist so that text wraps. Content that cannot wrap -- the
         // Material pickers' calendar and clock face -- would only be cut off
         // by them (a headline ending in "..." and month arrows on top of each
@@ -3764,19 +4062,20 @@ public class Dialog extends Form implements AbstractDialog {
                 prefWidth = Math.min(prefWidth, maxWidthPx);
             }
         }
-        if (prefWidth < origPrefWidth) {
-            // Re-measure at the capped width so the wrapped body reports its true
-            // (taller) height. Merely invalidating preferred sizes is NOT enough:
-            // a TextArea derives its preferred height from rows wrapped at its
-            // CURRENT width, and the children still hold their stale (uncapped)
-            // widths -- reporting the unwrapped, shorter height and clipping the
-            // body behind the commands wherever the cap binds. Lay the content
-            // out at the capped width first so nested text actually wraps.
-            contentPane.setWidth(prefWidth);
-            contentPane.setHeight(height);
-            ((Container) contentPane).layoutContainer();
-            contentPane.setShouldCalcPreferredSize(true);
-        }
+        // Re-measure at the final width so the wrapped body reports its true
+        // height. Merely invalidating preferred sizes is NOT enough: a TextArea
+        // derives its preferred height from rows wrapped at its CURRENT width, and
+        // the children still hold stale widths -- reporting a shorter height and
+        // clipping the body behind the commands. This runs whether or not a cap
+        // bound: on a first showing the body was never laid out at the card's width.
+        // It costs one layout of the dialog's tree per show -- the same pass showing the
+        // form makes anyway -- and nothing per frame.
+        // Stretched along the top or the bottom it is shown as wide as its host.
+        boolean hostWide = stretch && (BorderLayout.NORTH.equals(position) || BorderLayout.SOUTH.equals(position));
+        contentPane.setWidth(hostWide ? width : prefWidth);
+        contentPane.setHeight(height);
+        layoutTree((Container) contentPane);
+        contentPane.setShouldCalcPreferredSize(true);
         int prefHeight = contentPane.getPreferredH();
         if (contentPaneStyle.getBorder() != null) {
             prefWidth = Math.max(contentPaneStyle.getBorder().getMinimumWidth(), prefWidth);
@@ -4112,6 +4411,11 @@ public class Dialog extends Form implements AbstractDialog {
     /// Allows a dialog component to grow or shrink to its new preferred size
     public void growOrShrink() {
         getDialogComponent().setShouldCalcPreferredSize(true);
+        Window w = nativeWindow;
+        if (w != null && !w.isWindowDisposed()) {
+            sizeAndPlaceNativeWindow(w, resolveHost());
+            return;
+        }
         growOrShrinkImpl(hostWidth(), hostHeight());
         forceRevalidate();
     }

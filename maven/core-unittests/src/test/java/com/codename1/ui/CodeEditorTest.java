@@ -153,6 +153,54 @@ class CodeEditorTest extends UITestBase {
     }
 
     @FormTest
+    void testGutterTapFiresBreakpointToggleForThatLine() {
+        implementation.setEditorNativePeerSupported(false);
+        CodeEditor editor = new CodeEditor("java", "a\nbb\nccc\ndddd\n");
+        Form f = new Form("code", new BorderLayout());
+        f.add(BorderLayout.CENTER, editor);
+        f.show();
+        pump();
+        com.codename1.ui.editor.CodeView view = (com.codename1.ui.editor.CodeView) editor.getComponentAt(0);
+        final java.util.List<Integer> lines = new java.util.ArrayList<Integer>();
+        editor.addBreakpointListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                lines.add(Integer.valueOf(evt.getKeyEvent()));
+            }
+        });
+        int gx = view.getAbsoluteX() + view.getStyle().getPaddingLeftNoRTL() + 1;
+        // walking down the gutter visits every line in order, starting with the first
+        int last = 0;
+        for (int y = view.getAbsoluteY() + view.getStyle().getPaddingTop() + 1;
+                y < view.getAbsoluteY() + 2000 && last < 3; y++) {
+            int before = lines.size();
+            view.pointerPressed(gx, y);
+            view.pointerReleased(gx, y);
+            pump();
+            assertEquals(before + 1, lines.size(), "every gutter tap toggles");
+            int line = lines.get(lines.size() - 1).intValue();
+            assertTrue(line == last || line == last + 1, "lines in order, got " + line + " after " + last);
+            last = line;
+        }
+        assertEquals(1, lines.get(0).intValue());
+        assertEquals(3, last);
+        // a tap in the text places the caret and toggles nothing
+        int count = lines.size();
+        int tx = view.getAbsoluteX() + 300;
+        view.pointerPressed(tx, view.getAbsoluteY() + 2);
+        view.pointerReleased(tx, view.getAbsoluteY() + 2);
+        pump();
+        assertEquals(count, lines.size());
+        // hiding the gutter turns the gesture off
+        editor.setShowLineNumbers(false);
+        pump();
+        view.pointerPressed(gx, view.getAbsoluteY() + 2);
+        view.pointerReleased(gx, view.getAbsoluteY() + 2);
+        pump();
+        assertEquals(count, lines.size());
+    }
+
+    @FormTest
     void testReadOnlyMapsToEditable() {
         CodeEditor editor = showNativeEditor();
         editor.setReadOnly(true);
@@ -381,5 +429,66 @@ class CodeEditorTest extends UITestBase {
         AtomicReference<Integer> cursor = new AtomicReference<Integer>();
         editor.getCursorPosition(cursor::set);
         assertEquals(Integer.valueOf(7), cursor.get());
+    }
+
+    /// Dictating over the text is the user's edit: a locked region stays, and it can be undone.
+    @FormTest
+    void aScreenReaderSetsTheTextAsTheUserWould() {
+        implementation.setEditorNativePeerSupported(false);
+        String source = "// <lock>\ngenerated();\n// </lock>\nmine();\n";
+        CodeEditor editor = new CodeEditor("java", source);
+        Form form = new Form("code", new BorderLayout());
+        form.add(BorderLayout.CENTER, editor);
+        form.show();
+        pump();
+        editor.setProtectedRegionMarkers("// <lock>", "// </lock>");
+        com.codename1.ui.editor.EditorView view =
+                (com.codename1.ui.editor.EditorView) editor.getComponentAt(0);
+        com.codename1.ui.accessibility.AccessibilityAction set = setText(form, view);
+        assertFalse(set.perform(view, source.replace("generated", "changed")));
+        assertEquals(source, view.getText(), "the locked region stays");
+        String edited = source.replace("mine", "yours");
+        assertTrue(set.perform(view, edited));
+        assertEquals(edited, view.getText());
+        view.performUndo();
+        assertEquals(source, view.getText(), "undone like typing");
+        view.setEditableState(false);
+        assertFalse(set.perform(view, edited), "read-only since it was offered");
+        assertNull(setText(form, view), "and no longer offered");
+        assertEquals(source, view.getText());
+        view.setEditableState(true);
+        assertNotNull(setText(form, view));
+    }
+
+    /// A line added or removed right above a locked region leaves the region as it was.
+    @FormTest
+    void aScreenReaderEditsTheLineAboveALockedRegion() {
+        implementation.setEditorNativePeerSupported(false);
+        String locked = "// <lock>\ngenerated();\n// </lock>\n";
+        CodeEditor editor = new CodeEditor("java", "a();\n" + locked);
+        Form form = new Form("code", new BorderLayout());
+        form.add(BorderLayout.CENTER, editor);
+        form.show();
+        pump();
+        editor.setProtectedRegionMarkers("// <lock>", "// </lock>");
+        com.codename1.ui.editor.EditorView view =
+                (com.codename1.ui.editor.EditorView) editor.getComponentAt(0);
+        com.codename1.ui.accessibility.AccessibilityAction set = setText(form, view);
+        assertTrue(set.perform(view, "a();\nb();\n" + locked));
+        assertEquals("a();\nb();\n" + locked, view.getText());
+        assertTrue(set.perform(view, "a();\n" + locked));
+        assertEquals("a();\n" + locked, view.getText());
+        assertFalse(set.perform(view, "a();\n"), "the region itself cannot go");
+    }
+
+    private static com.codename1.ui.accessibility.AccessibilityAction setText(Form form, Component view) {
+        for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n
+                : com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form).getNodes().values()) {
+            if (n.getComponent() == view) {
+                return n.getAction(com.codename1.ui.accessibility.AccessibilityAction.SET_TEXT);
+            }
+        }
+        fail("the editor has no node");
+        return null;
     }
 }

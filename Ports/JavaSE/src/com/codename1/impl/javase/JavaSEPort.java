@@ -5915,6 +5915,52 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
         }
 
+        // F2's virtual key code, 113, is also a lowercase q and the right soft key; a grid
+        // takes it as "edit the selected cell", as a spreadsheet does
+        private int gridKeyCode(KeyEvent e, int code) {
+            if (e.getKeyCode() == KeyEvent.VK_F2) {
+                if (isGridFocused()) {
+                    return com.codename1.ui.table.DataGrid.KEY_CODE_F2;
+                }
+            }
+            if (isGridPageKey(e) && isGridFocused()) {
+                // Home, End and the page keys have no character, so their codes were their
+                // virtual key codes -- Home's 36 is a '$', typed into the selected cell. The grid
+                // takes them negated, the code the browser port delivers too.
+                return -e.getKeyCode();
+            }
+            return code;
+        }
+
+        private boolean isGridFocused() {
+            com.codename1.ui.TopLevelContainer f = canvasTopLevel();
+            return f != null && f.getFocused() instanceof com.codename1.ui.table.DataGrid;
+        }
+
+        private boolean isGridPageKey(KeyEvent e) {
+            int vk = e.getKeyCode();
+            return vk == KeyEvent.VK_HOME || vk == KeyEvent.VK_END || vk == KeyEvent.VK_PAGE_UP
+                    || vk == KeyEvent.VK_PAGE_DOWN;
+        }
+
+        // A grid's arrows, Home and End with Control or Command held go to the edge of the
+        // data, as a spreadsheet's do, so they are not blocked as other modified keys are
+        // Whether this is the release of an arrow or page key whose press was delivered.
+        private boolean isPressedNavigation(KeyEvent e, Integer pressedCode) {
+            int vk = e.getKeyCode();
+            return pressedCode != null && (isGridPageKey(e) || vk == KeyEvent.VK_UP || vk == KeyEvent.VK_DOWN
+                    || vk == KeyEvent.VK_LEFT || vk == KeyEvent.VK_RIGHT);
+        }
+
+        // The modifiers are read from the port's last event when the press is dispatched, as
+        // every shortcut of this port reads them: Display queues a key as its code alone.
+        private boolean isGridNavigationChord(KeyEvent e) {
+            int vk = e.getKeyCode();
+            boolean nav = isGridPageKey(e) || vk == KeyEvent.VK_UP || vk == KeyEvent.VK_DOWN
+                    || vk == KeyEvent.VK_LEFT || vk == KeyEvent.VK_RIGHT;
+            return nav && !e.isAltDown() && !e.isAltGraphDown() && isGridFocused();
+        }
+
         private int getCode(java.awt.event.KeyEvent evt) {
             int code = evt.getKeyCode();
             switch (code) {
@@ -5967,7 +6013,8 @@ public class JavaSEPort extends CodenameOneImplementation {
         // does not change with the modifiers. A release delivers the code its press did: the
         // key character is read when the key comes up, so Shift let go before T released a
         // 't' after pressing a 'T', and Codename One -- which drops a release whose press it
-        // did not see, and enters characters on the release -- lost the capital letter.
+        // did not see, and enters characters on the release -- lost the capital letter. The focus
+        // may also have left a grid in between, and an arrow whose release is dropped repeats.
         private final HashMap<Integer, Integer> pressedKeyCodes = new HashMap<Integer, Integer>();
         private boolean isShortcutKeysFocused() {
             com.codename1.ui.TopLevelContainer f = canvasTopLevel();
@@ -6080,7 +6127,8 @@ public class JavaSEPort extends CodenameOneImplementation {
             lastInputEvent = e;
             // block key combos that might generate unreadable events, unless a pure editor is focused and
             // wants the modifier combos (word / line navigation, clipboard shortcuts)
-            if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())) {
+            if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())
+                    && !isGridNavigationChord(e)) {
                 ignorePressedKeys.add(e.getKeyCode());
                 // A component that asked for shortcut keys (the "cn1$shortcutKeys" client
                 // property: NodeGraph, KanbanBoard) gets the plain letter of a Ctrl or Cmd
@@ -6126,6 +6174,7 @@ public class JavaSEPort extends CodenameOneImplementation {
                     code = 27;
                 }
             }
+            code = gridKeyCode(e, code);
             if (e.getKeyCode() != KeyEvent.VK_UNDEFINED) {
                 pressedKeyCodes.put(e.getKeyCode(), code);
             }
@@ -6152,7 +6201,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                 return;
             }
             // block key combos that might generate unreadable events, unless a pure editor is focused
-            if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())) {
+            // (a grid's navigation was pressed with them, and an arrow whose release is dropped
+            // repeats, also when the grid has lost the focus since)
+            if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())
+                    && !isGridNavigationChord(e) && !isPressedNavigation(e, pressedCode)) {
                 return;
             }
             if (editorFocused && !editorHandlesKey(e)) {
@@ -6172,6 +6224,8 @@ public class JavaSEPort extends CodenameOneImplementation {
             }
             if (pressedCode != null) {
                 code = pressedCode.intValue();
+            } else {
+                code = gridKeyCode(e, code);
             }
             if (testRecorder != null) {
                 testRecorder.eventKeyReleased(code);
@@ -22509,12 +22563,43 @@ public class JavaSEPort extends CodenameOneImplementation {
     }
 
     @Override
-    public Database openOrCreateDB(String databaseName, DatabaseConfig config) throws IOException {
+    public boolean isInMemoryDatabaseSupported() {
+        return true;
+    }
+
+    // DriverManager finds the driver by itself only when the system class loader has it, which is
+    // not the one the simulator runs the port in.
+    private static void loadDatabaseDriver() {
         try {
-            // Load the sqlite database Engine JDBC driver
             Class.forName("org.sqlite.JDBC");
         } catch (ClassNotFoundException ex) {
+            // getConnection() then fails and says that there is no driver
         }
+    }
+
+    @Override
+    public Database openInMemoryDB() throws IOException {
+        loadDatabaseDriver();
+        java.sql.Connection conn = null;
+        try {
+            SQLiteConfig plain = new SQLiteConfig();
+            plain.enableLoadExtension(true);
+            conn = DriverManager.getConnection("jdbc:sqlite::memory:", plain.toProperties());
+            disableForeignKeyEnforcement(conn);
+            // This constructor sees that no file is behind the connection and registers none.
+            Database result = new SEDatabase(conn);
+            conn = null;
+            return result;
+        } catch (SQLException ex) {
+            throw new IOException(ex.getMessage(), ex);
+        } finally {
+            closeQuietly(conn);
+        }
+    }
+
+    @Override
+    public Database openOrCreateDB(String databaseName, DatabaseConfig config) throws IOException {
+        loadDatabaseDriver();
         java.sql.Connection conn = null;
         String openKey = null;
         try {

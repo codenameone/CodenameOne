@@ -23,6 +23,8 @@
 
 package com.codenameone.developerguide.screenshots;
 
+import com.codename1.settings.SettingsPanel;
+
 /// The figures this repository generates, and the file each one lands in.
 ///
 /// This list is the manifest. The workflow compares the generated directory
@@ -84,6 +86,14 @@ public final class GuideFigures {
                     "settings-screen.png"),
             new FigureVariant(new SettingsFigure(true), FigureDevice.ANDROID, false,
                     "settings-debug-unlocked.png"),
+            new FigureVariant(new SettingsLayoutFigure(SettingsPanel.TABS), FigureDevice.ANDROID, false,
+                    "settings-tabs.png"),
+            new FigureVariant(new SettingsLayoutFigure(SettingsPanel.NAVIGATION), FigureDevice.ANDROID, false,
+                    "settings-navigation.png"),
+            new FigureVariant(new CodeEditorFigure(false), FigureDevice.ANDROID, false, true,
+                    "code-editor-breakpoint.png"),
+            new FigureVariant(new CodeEditorFigure(true), FigureDevice.ANDROID, false, true,
+                    "code-editor-markup.png"),
             new FigureVariant(new SpanLabelFigure(), FigureDevice.ANDROID, false,
                     "components-spanlabel.png"),
             new FigureVariant(new L10nBasicFigure(), FigureDevice.ANDROID, false, "l10n-basic.png"),

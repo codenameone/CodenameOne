@@ -768,6 +768,9 @@ class JavaScriptRuntimeFacadeTest {
         assertEquals(-92, t.invoke(null, 40, -1, 0, 0, true));
         assertEquals(127, t.invoke(null, 46, -1, 0, 0, true), "Delete is the desktop's 127, not '.'");
         assertEquals(-0xF2, t.invoke(null, 113, -3, 0, 0, true), "F2 edits the cell (DataGrid.KEY_CODE_F2)");
+        String grid = new String(Files.readAllBytes(Paths.get("..", "..", "CodenameOne", "src", "com",
+                "codename1", "ui", "table", "DataGrid.java")), StandardCharsets.UTF_8);
+        assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
         int f2Elsewhere = (Integer) t.invoke(null, 113, -3, 0, 0, false);
         assertTrue(f2Elsewhere < 0, "F2 is never the letter q");
         assertTrue((Integer) t.invoke(null, 116, -1, 0, 0, true) < 0, "F5 is never the letter t");

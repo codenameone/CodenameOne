@@ -44,7 +44,8 @@ public final class StandardFont extends PdfFont {
         this.index = index;
     }
 
-    private boolean isSymbolic() {
+    /// True for Symbol and ZapfDingbats, whose characters are codes of their own.
+    public boolean isSymbolic() {
         return index >= 12;
     }
 
@@ -89,6 +90,16 @@ public final class StandardFont extends PdfFont {
         if (c >= 0x20 && c < 0x7f || c >= 0xa0 && c <= 0xff) {
             return c;
         }
+        switch (c) {
+            case 0x2011: // a hyphen that does not break
+                return '-';
+            case 0x202f: // the narrow space within a French amount, which does not break
+                return 0xa0;
+            case 0x2009: // a thin space
+                return ' ';
+            default:
+                break;
+        }
         for (int i = 0; i < WIN_ANSI_80.length; i++) {
             if (WIN_ANSI_80[i] == c) {
                 return 0x80 + i;
@@ -109,11 +120,12 @@ public final class StandardFont extends PdfFont {
 
     @Override
     public float getStringWidth(String text, float size) {
+        String drawn = composed(text);
         int[] w = widths();
         int total = 0;
-        int len = text.length();
+        int len = drawn.length();
         for (int i = 0; i < len; i++) {
-            total += w[codeOrFallback(text.charAt(i))];
+            total += w[codeOrFallback(drawn.charAt(i))];
         }
         return total * size / 1000f;
     }

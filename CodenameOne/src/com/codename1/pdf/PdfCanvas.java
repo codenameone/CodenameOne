@@ -436,6 +436,7 @@ public final class PdfCanvas {
         if (font == null) {
             setFont(PdfFont.HELVETICA, 12);
         }
+        text = font.composed(text);
         boolean rtl = direction == PdfParagraph.DIRECTION_RTL
                 || direction == PdfParagraph.DIRECTION_AUTO && Bidi.direction(text) == Bidi.RTL;
         if (Bidi.isLeftToRight(text, rtl)) {

@@ -26,6 +26,7 @@ import com.codename1.impl.pdf.FontState;
 import com.codename1.impl.pdf.StandardFont;
 import com.codename1.impl.pdf.TrueTypeFont;
 import java.io.IOException;
+import java.text.Normalizer;
 
 /// A font text is drawn and measured with.
 ///
@@ -33,8 +34,11 @@ import java.io.IOException;
 /// their styles, plus [#SYMBOL] and [#ZAPF_DINGBATS]) are built into every
 /// reader and add nothing to the file, but they cover only the Western
 /// European characters of WinAnsiEncoding; any other character is drawn as
-/// `?`. For any other script, load a TrueType font with
-/// [#loadTrueType(byte[])]: only the glyphs a document uses are embedded.
+/// `?`, and [#canDisplay(char)] tells. [#SYMBOL] and [#ZAPF_DINGBATS] take
+/// codes of their own instead of Unicode. For any other text, load a TrueType
+/// font with [#loadTrueType(byte[])]: only the glyphs a document uses are
+/// embedded. A letter and an accent that is a character of its own, as in text
+/// from a Mac, are drawn as the one letter where the font has it.
 ///
 /// ```java
 /// PdfDocument doc = new PdfDocument();
@@ -113,6 +117,58 @@ public abstract class PdfFont {
 
     /// True when the font can draw `c` with a glyph of its own.
     public abstract boolean canDisplay(char c);
+
+    /// `text` with each letter and the accents after it as one character, where
+    /// this font has it. Text is drawn and measured this way. Each letter is
+    /// decided by itself, so a part of a text comes out as it does in the whole.
+    /// Internal.
+    protected final String composed(String text) {
+        if (hasOwnCodes()) {
+            return text;
+        }
+        int length = text.length();
+        StringBuilder out = null;
+        int from = 0;
+        while (from < length) {
+            int end = from + 1;
+            while (end < length && isAccent(text.charAt(end))) {
+                end++;
+            }
+            char base = text.charAt(from);
+            boolean letter = end > from + 1 && !isAccent(base) && (base < 0xd800 || base > 0xdfff);
+            if (letter && out == null) {
+                out = new StringBuilder(length).append(text, 0, from);
+            }
+            if (letter) {
+                out.append(composedLetter(text.substring(from, end)));
+            } else if (out != null) {
+                out.append(text, from, end);
+            }
+            from = end;
+        }
+        return out == null ? text : out.toString();
+    }
+
+    /// True when the characters of a text are codes of this font and not Unicode.
+    final boolean hasOwnCodes() {
+        return this instanceof StandardFont && ((StandardFont) this).isSymbolic();
+    }
+
+    private static boolean isAccent(char c) {
+        return c >= 0x300 && c < 0x370;
+    }
+
+    private String composedLetter(String letter) {
+        String one = Normalizer.normalize(letter, Normalizer.Form.NFC);
+        for (int i = 0; i < one.length(); i++) {
+            char c = one.charAt(i);
+            // the accents that are left were in the text before
+            if (!isAccent(c) && letter.indexOf(c) < 0 && !canDisplay(c)) {
+                return letter;
+            }
+        }
+        return one;
+    }
 
     /// Creates the per-document state that tracks which glyphs a document
     /// uses and writes the font objects. Internal.

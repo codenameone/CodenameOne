@@ -4234,6 +4234,11 @@
         "status": "submitted",
         "published": false,
         "syndicated_at": "2027-01-01T01:01:37+00:00"
+      },
+      "devto": {
+        "id": 5432520,
+        "url": "https://dev.to/codenameone/we-looked-at-116-competitors-and-heres-why-were-better-4ap1",
+        "syndicated_at": "2027-01-01T14:15:24+00:00"
       }
     }
   }

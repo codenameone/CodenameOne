@@ -406,4 +406,39 @@ class EditorViewInputTest extends UITestBase {
         assertEquals("original", v.getText());
     }
 
+    @FormTest
+    void aCancelledCompositionGivesAFieldItsLineBreakBack() {
+        com.codename1.ui.EditField v = new com.codename1.ui.EditField("a\nb");
+        Form f = new Form("cancel", new BorderLayout());
+        f.add(BorderLayout.NORTH, v);
+        f.show();
+        flushSerialCalls();
+        v.setSelectionRange(0, 3);
+        v.setComposingText("z", 1);
+        v.cancelComposing();
+        assertEquals("a\nb", v.getText());
+        v.setSelectionRange(0, 3);
+        v.commitText("c\nd");
+        assertEquals("cd", v.getText(), "new text takes no line break still");
+    }
+
+    @FormTest
+    void aCompositionIsHeardByAReader() {
+        final int[] heard = new int[1];
+        EditorView v = new EditorView(new NoopHost(), true) {
+            @Override
+            public void accessibilityChanged(int changeType) {
+                heard[0] |= changeType;
+                super.accessibilityChanged(changeType);
+            }
+        };
+        v.setText("abc");
+        v.setSelectionRange(3, 3);
+        heard[0] = 0;
+        v.setComposingText("d", 1);
+        v.finishComposing();
+        assertEquals("abcd", v.getText());
+        assertTrue((heard[0] & com.codename1.ui.accessibility.AccessibilityManager.CHANGE_VALUE) != 0,
+                "a reader went on with the text before it");
+    }
 }

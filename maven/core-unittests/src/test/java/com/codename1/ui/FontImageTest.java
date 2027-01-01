@@ -166,4 +166,41 @@ class FontImageTest extends UITestBase {
             throw new AssertionError(e);
         }
     }
+
+    /// An icon the static helper put on a label follows a theme switch: redrawn in the
+    /// new colour on refreshTheme, and left alone once the label has another icon.
+    @FormTest
+    void staticMaterialIconIsRedrawnOnThemeRefresh() {
+        java.util.Hashtable<String, Object> light = new java.util.Hashtable<String, Object>();
+        light.put("IconTestLabel.fgColor", "000000");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(light);
+        Label l = new Label("x", "IconTestLabel");
+        FontImage.setMaterialIcon(l, FontImage.MATERIAL_SETTINGS, 4);
+        FontImage before = (FontImage) l.getIcon();
+        assertEquals(0x000000, inkOf(before));
+
+        java.util.Hashtable<String, Object> dark = new java.util.Hashtable<String, Object>();
+        dark.put("IconTestLabel.fgColor", "ffffff");
+        com.codename1.ui.plaf.UIManager.getInstance().setThemeProps(dark);
+        l.refreshTheme(false);
+        FontImage after = (FontImage) l.getIcon();
+        assertNotSame(before, after);
+        assertEquals(0xffffff, inkOf(after));
+
+        Image mine = Image.createImage(4, 4);
+        l.setIcon(mine);
+        l.refreshTheme(false);
+        assertSame(mine, l.getIcon(), "an icon set afterwards is the label's own");
+    }
+
+    // the colour the icon was drawn in
+    private static int inkOf(Image img) {
+        try {
+            Field f = FontImage.class.getDeclaredField("color");
+            f.setAccessible(true);
+            return ((Integer) f.get(img)).intValue() & 0xffffff;
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 }
