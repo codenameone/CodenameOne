@@ -44,6 +44,8 @@ import java.util.List;
 /// ```
 public final class SheetPdfExport {
     private static final float MARGIN = 36;
+    // less than a point of a cell on each page would make a page of nearly nothing, and many
+    private static final float MIN_ROOM = 1;
     private static final float POINTS_PER_CHARACTER = 5.25f;
     private static final float DEFAULT_COLUMN = 48;
     private static final float DEFAULT_ROW = 15;
@@ -123,7 +125,8 @@ public final class SheetPdfExport {
         ///
         /// #### Parameters
         ///
-        /// - `size`: the page size
+        /// - `size`: the page size. Writing throws `IllegalArgumentException` for one with no room
+        ///   left between the margins, half an inch on each side, and beside the headings
         ///
         /// #### Returns
         ///
@@ -306,6 +309,10 @@ public final class SheetPdfExport {
         float headH = o.headings ? DEFAULT_ROW : 0;
         float w = o.size.getWidth() - 2 * MARGIN;
         float h = o.size.getHeight() - 2 * MARGIN;
+        if (w - headW < MIN_ROOM || h - headH < MIN_ROOM) {
+            throw new IllegalArgumentException("No room for cells on a page of " + o.size.getWidth() + " by "
+                    + o.size.getHeight() + " points: " + MARGIN + " on each side are its margin");
+        }
         double[] xs = places(s, c0, cols, false);
         double[] ys = places(s, r0, rows, true);
         float scale = 1;

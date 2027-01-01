@@ -1191,6 +1191,11 @@ public final class Workbook {
     private void putSheet(Sheet s, int at) {
         sheets.add(at, s);
         structureChanged();
+        if (sheets.size() > 1) {
+            // a formula that names the sheet finds it now; before anyone is told, as a listener
+            // reads what the formulas give with the sheet there
+            markAllStale();
+        }
         sheetsChanged();
     }
 
@@ -1203,10 +1208,11 @@ public final class Workbook {
         if (there) {
             h.sheetAdded(s);
             putSheet(s, Math.min(at, sheets.size()));
-            markAllStale();
         } else {
             h.sheetRemoved(s, now);
-            removeSheet(now);
+            // and not removeSheet, which shortens the spans of sheets that end at this one: they
+            // named it before it was added
+            takeOut(now);
         }
     }
 
@@ -1244,6 +1250,10 @@ public final class Workbook {
                 }
             }
         }
+        takeOut(index);
+    }
+
+    private void takeOut(int index) {
         sheets.remove(index);
         structureChanged();
         // what was read from the sheet is an error now, and nothing else would say so

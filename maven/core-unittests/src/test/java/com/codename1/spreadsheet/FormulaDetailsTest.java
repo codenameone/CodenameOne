@@ -284,4 +284,19 @@ class FormulaDetailsTest extends UITestBase {
         book.addSheet("Data").setCellValue("A1", n(8));
         assertEquals(n(8), s.getCellValue("B1"));
     }
+
+    // each call gives a text of its own, and an array holds no more of them than it does elsewhere
+    @Test
+    void theTextsAFunctionGivesAreLimited() {
+        s.setCellValue("A1", "x");
+        String big = "REPT(\"x\",32767)";
+        for (String f : new String[] {"MAKEARRAY(200,1,LAMBDA(r,c," + big + "))", "MAP(SEQUENCE(200),LAMBDA(a," + big + "))",
+            "SCAN(\"\",SEQUENCE(200),LAMBDA(a,b," + big + "))", "BYROW(SEQUENCE(200),LAMBDA(a," + big + "))",
+            "BYCOL(SEQUENCE(1,200),LAMBDA(a," + big + "))",
+            "ROWS(REDUCE(\"\",SEQUENCE(200),LAMBDA(a,b,VSTACK(a," + big + "))))"}) {
+            assertEquals(CellError.VALUE, eval(f), f);
+        }
+        assertEquals(n(32767), eval("LEN(REDUCE(\"\",SEQUENCE(200),LAMBDA(a,b," + big + ")))"));
+        assertEquals(n(100), eval("ROWS(MAKEARRAY(100,1,LAMBDA(r,c," + big + ")))"));
+    }
 }

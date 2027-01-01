@@ -1098,6 +1098,23 @@ final class Evaluator {
         return v instanceof Object[][] && (((Object[][]) v).length > 1 || width((Object[][]) v) > 1);
     }
 
+    // counts the text of one more element of a result into `held`, and answers whether the result
+    // holds more than an array may: each call gives a new text, and no other limit counts it
+    private static boolean tooMuchText(long[] held, Object v) {
+        if (v instanceof String) {
+            held[0] += ((String) v).length();
+        } else if (v instanceof Object[][]) {
+            for (Object[] line : (Object[][]) v) {
+                for (Object o : line) {
+                    if (o instanceof String) {
+                        held[0] += ((String) o).length();
+                    }
+                }
+            }
+        }
+        return held[0] > MAX_ARRAY_TEXT;
+    }
+
     private Object lambdaHelper(String name, Node[] a) {
         if (a.length < 2) {
             return CellError.VALUE;
@@ -1112,6 +1129,7 @@ final class Evaluator {
             // a call may leave arguments out, but these call it with a fixed number of them
             return CellError.VALUE;
         }
+        long[] held = new long[1];
         if ("MAKEARRAY".equals(name)) {
             if (a.length != 3) {
                 return CellError.VALUE;
@@ -1125,6 +1143,9 @@ final class Evaluator {
             for (int r = 0; r < rows; r++) {
                 for (int c = 0; c < cols; c++) {
                     out[r][c] = element(invoke(f, new Object[] {Double.valueOf(r + 1), Double.valueOf(c + 1)}));
+                    if (tooMuchText(held, out[r][c])) {
+                        return CellError.VALUE;
+                    }
                 }
             }
             return out;
@@ -1149,6 +1170,9 @@ final class Evaluator {
                         args[i] = element(in[i], r, c);
                     }
                     out[r][c] = element(invoke(f, args));
+                    if (tooMuchText(held, out[r][c])) {
+                        return CellError.VALUE;
+                    }
                 }
             }
             return out;
@@ -1175,6 +1199,9 @@ final class Evaluator {
                 }
                 Object v = invoke(f, new Object[] {line});
                 v = several(v) ? CellError.CALC : element(v);
+                if (tooMuchText(held, v)) {
+                    return CellError.VALUE;
+                }
                 if (byRow) {
                     out[i][0] = v;
                 } else {
@@ -1200,6 +1227,13 @@ final class Evaluator {
             for (int c = 0; c < cols; c++) {
                 acc = invoke(f, new Object[] {acc, m[r][c]});
                 acc = !scan && several(acc) ? matrix(acc) : element(acc);
+                if (!scan) {
+                    // only the last total is kept
+                    held[0] = 0;
+                }
+                if (tooMuchText(held, acc)) {
+                    return CellError.VALUE;
+                }
                 if (scan) {
                     out[r][c] = acc;
                 }

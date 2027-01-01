@@ -547,6 +547,15 @@ class SpreadsheetFileDetailsTest extends UITestBase {
         assertEquals(4, across);
         assertEquals(4, SheetPdfExport.toPdf(b, new SheetPdfExport.Options().headings(true)).getPageCount());
         assertTrue(SheetPdfExport.toPdf(b, new SheetPdfExport.Options().fitTo(1, 0)).getPageCount() == 1);
+        // each page shows the part after the one before, moved back by what those showed
+        String wide = content(SheetPdfExport.toPdf(b));
+        java.util.List<Integer> moved = new java.util.ArrayList<Integer>();
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?m)^1 0 0 1 (-[0-9.]+) -?0 cm").matcher(wide);
+        while (m.find()) {
+            moved.add(Integer.valueOf(Math.round(Float.parseFloat(m.group(1)))));
+        }
+        // the width of A4 without its margins
+        assertEquals(java.util.Arrays.asList(-523, -1047), moved, wide);
         StringBuilder text = new StringBuilder();
         for (int i = 0; i < 120; i++) {
             text.append(i == 0 ? "" : "\n").append("line").append(i);
@@ -711,5 +720,32 @@ class SpreadsheetFileDetailsTest extends UITestBase {
                     .getSheet(0).getCharts().get(0);
             assertNotNull(read.xlsxSource, swap[0] + swap[1]);
         }
+    }
+
+    @Test
+    void aPageWithNoRoomIsRefused() {
+        Workbook b = new Workbook();
+        b.addSheet("S").setCellValue(0, 0, "x");
+        final Workbook book = b;
+        for (float[] size : new float[][] {{60, 100}, {100, 60}, {72, 200}}) {
+            assertThrows(IllegalArgumentException.class, () -> SheetPdfExport.toPdf(book,
+                    new SheetPdfExport.Options().size(new com.codename1.pdf.PdfPageSize(size[0], size[1]))));
+        }
+        assertThrows(IllegalArgumentException.class, () -> SheetPdfExport.toPdf(book, new SheetPdfExport.Options().headings(true)
+                .size(new com.codename1.pdf.PdfPageSize(80, 200))));
+        assertEquals(1, SheetPdfExport.toPdf(book, new com.codename1.pdf.PdfPageSize(200, 200)).getPageCount());
+    }
+
+    @Test
+    void spacesOfAChoiceInAnExcelList() throws IOException {
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        s.setDataValidations(java.util.Arrays.asList(DataValidation.list(0, 0, 0, 0, "={\"a\",\" b \",\"\"}"),
+                DataValidation.list(1, 0, 1, 0, "={\"   \"}"), DataValidation.list(2, 0, 2, 0, "={\"\"}")));
+        Sheet read = Workbook.read(new ByteArrayInputStream(written(b, Workbook.Format.XLSX)), Workbook.Format.XLSX).getSheet(0);
+        assertEquals(1, read.getDataValidations().size());
+        assertEquals(java.util.Arrays.asList("a", "b"), read.getValidationChoices(0, 0));
+        assertNull(read.refusal(0, 0, " b "));
+        assertNull(read.refusal(1, 0, "   "));
     }
 }

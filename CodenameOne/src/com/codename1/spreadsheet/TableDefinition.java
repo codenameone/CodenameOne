@@ -373,9 +373,10 @@ public final class TableDefinition {
         if (formula == null) {
             return null;
         }
+        ArrayList<String> kept = new ArrayList<String>();
         try {
-            Node n = FormulaParser.parse(formula, false);
-            return book.renameRefs(n, old, next, 0) ? FormulaParser.print(n, false) : formula;
+            Node n = FormulaParser.parse(withoutColumns(formula, kept), false);
+            return book.renameRefs(n, old, next, 0) ? withColumns(FormulaParser.print(n, false), kept) : formula;
         } catch (FormulaSyntaxException e) {
             // kept as the file has it
             return formula;
@@ -418,18 +419,98 @@ public final class TableDefinition {
         return a == null ? b == null : a.equals(b);
     }
 
-    // a column's formula after the move; one that names columns and no cells stays, and one
-    // that cannot be read goes, as it may name cells that are others now
-    private static String movedFormula(String text, boolean own, String edited, boolean byRows, int at, int delta) {
-        if (text == null || text.indexOf('[') >= 0) {
-            return text;
+    private static final String PLACE = "cn1_columns_";
+
+    // The formula with each reference to columns of a table, `T[Qty]`, which the parser does not
+    // read, as a name that stands for it; `kept` gets what each stands for.
+    private static String withoutColumns(String f, List<String> kept) {
+        if (f.indexOf('[') < 0 || f.indexOf(PLACE) >= 0) {
+            return f;
         }
-        try {
-            Node n = FormulaParser.parse(text, false);
-            Node moved = FormulaParser.restructure(n, own, edited, byRows, at, delta);
-            return moved == n ? text : FormulaParser.print(moved, false); //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
-        } catch (FormulaSyntaxException e) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < f.length(); i++) {
+            char ch = f.charAt(i);
+            if (ch == '"' || ch == '\'') {
+                // a text or the quoted name of a sheet
+                int end = f.indexOf(ch, i + 1);
+                if (end < 0) {
+                    return f;
+                }
+                b.append(f, i, end + 1);
+                i = end;
+                continue;
+            }
+            if (ch != '[') {
+                b.append(ch);
+                continue;
+            }
+            int end = closing(f, i);
+            if (end < 0) {
+                return f;
+            }
+            int from = b.length();
+            while (from > 0 && isNamePart(b.charAt(from - 1))) {
+                from--;
+            }
+            String table = b.substring(from);
+            b.setLength(from);
+            b.append(PLACE).append(kept.size()).append('_');
+            kept.add(table + f.substring(i, end + 1));
+            i = end;
+        }
+        return b.toString();
+    }
+
+    // where the bracket opened at `at` closes, or -1; an apostrophe makes the next character
+    // one of a column's name
+    private static int closing(String f, int at) {
+        int depth = 0;
+        for (int i = at; i < f.length(); i++) {
+            char ch = f.charAt(i);
+            if (ch == '\'') {
+                i++;
+            } else if (ch == '[') {
+                depth++;
+            } else if (ch == ']') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static boolean isNamePart(char ch) {
+        return ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '_' || ch == '.'
+                || ch == '\\' || ch > 127;
+    }
+
+    private static String withColumns(String f, List<String> kept) {
+        String out = f;
+        for (int i = 0; i < kept.size(); i++) {
+            String place = PLACE + i + "_";
+            int at = out.indexOf(place);
+            if (at >= 0) {
+                out = out.substring(0, at) + kept.get(i) + out.substring(at + place.length());
+            }
+        }
+        return out;
+    }
+
+    // a column's formula after the move; one that cannot be read goes, as it may name cells that
+    // are others now, unless it names columns of a table
+    private static String movedFormula(String text, boolean own, String edited, boolean byRows, int at, int delta) {
+        if (text == null) {
             return null;
+        }
+        ArrayList<String> kept = new ArrayList<String>();
+        try {
+            Node n = FormulaParser.parse(withoutColumns(text, kept), false);
+            Node moved = FormulaParser.restructure(n, own, edited, byRows, at, delta);
+            return moved == n ? text : withColumns(FormulaParser.print(moved, false), kept); //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
+        } catch (FormulaSyntaxException e) {
+            return text.indexOf('[') >= 0 ? text : null;
         }
     }
 }

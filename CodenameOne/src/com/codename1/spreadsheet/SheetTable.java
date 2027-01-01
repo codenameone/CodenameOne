@@ -399,6 +399,8 @@ public final class SheetTable {
     private int firstColumn;
     // the sheet's table as it was when this was last matched with it, null before it is saved
     private TableDefinition followed;
+    // a column of it was put in and its header has no text yet, so it is matched again
+    private boolean unnamed;
     private final List<String> followedNames = new ArrayList<String>();
     // columns taken out of the sheet, which undo may put back
     private final List<Column> gone = new ArrayList<Column>();
@@ -658,7 +660,7 @@ public final class SheetTable {
     // columns with their names; a column put in between becomes one here, and one taken out goes.
     private void follow() {
         TableDefinition d = followed == null ? null : sheet.getTable(name);
-        if (d == null || d == followed) { //NOPMD CompareObjectsWithEquals - a table is replaced and never changed
+        if (d == null || d == followed && !unnamed) { //NOPMD CompareObjectsWithEquals - a table is replaced and never changed
             return;
         }
         placeAt(d);
@@ -676,29 +678,22 @@ public final class SheetTable {
         List<String> names = d.getColumnNames();
         List<Column> left = new ArrayList<Column>(columns);
         Column[] now = new Column[n];
-        for (int i = 0; i < n; i++) {
-            // one put in has no name of its own yet, only the one its header is given
-            String id = i < names.size() && names.get(i) != null && names.get(i).length() > 0 ? names.get(i)
-                    : i < names.size() ? d.columnName(sheet, i) : null;
-            for (int k = 0; id != null && id.length() > 0 && now[i] == null && k < left.size(); k++) {
-                if (left.get(k).name.equalsIgnoreCase(id)) {
-                    now[i] = left.remove(k);
-                }
-            }
-            for (int k = 0; id != null && id.length() > 0 && now[i] == null && k < gone.size(); k++) {
-                if (gone.get(k).name.equalsIgnoreCase(id)) {
-                    now[i] = gone.remove(k);
-                }
-            }
+        unnamed = false;
+        // first the columns with names of their own, which one put in does not have yet: it has
+        // the one its header is given, and until then none that could be another's
+        for (int i = 0; i < 2 * n; i++) {
+            matchNamed(d, i % n, i < n, left, now);
         }
         for (int i = 0; i < n; i++) {
             String id = i < names.size() ? names.get(i) : "";
-            if (now[i] == null && n == columns.size() && !"".equals(id) && left.remove(columns.get(i))) {
+            boolean blank = isUnnamed(d, i);
+            unnamed |= blank;
+            if (now[i] == null && n == columns.size() && (blank || !"".equals(id)) && left.remove(columns.get(i))) {
                 // as many columns as before: this one was given another header
                 now[i] = columns.get(i);
             }
             if (now[i] == null) {
-                now[i] = new Column(d.columnName(sheet, i), TEXT);
+                now[i] = new Column(unusedName(d.columnName(sheet, i), now), TEXT);
             }
         }
         List<Column> next = new ArrayList<Column>();
@@ -720,6 +715,54 @@ public final class SheetTable {
         for (int i = followedNames.size() - 1; i >= n; i--) {
             followedNames.remove(i);
         }
+    }
+
+    // finds the column `i` was before, by the name the table has for it or, without one, by its
+    // header or the name it has by its place
+    private void matchNamed(TableDefinition d, int i, boolean byName, List<Column> left, Column[] now) {
+        List<String> names = d.getColumnNames();
+        boolean own = i < names.size() && names.get(i) != null && names.get(i).length() > 0;
+        if (i >= names.size() || own != byName || now[i] != null || isUnnamed(d, i)) {
+            return;
+        }
+        String id = own ? names.get(i) : d.columnName(sheet, i);
+        now[i] = taken(left, id);
+        if (now[i] == null) {
+            now[i] = taken(gone, id);
+        }
+    }
+
+    private static Column taken(List<Column> from, String id) {
+        for (int k = 0; k < from.size(); k++) {
+            if (from.get(k).name.equalsIgnoreCase(id)) {
+                return from.remove(k);
+            }
+        }
+        return null;
+    }
+
+    // a column just put in, whose header is still empty
+    private boolean isUnnamed(TableDefinition d, int i) {
+        List<String> names = d.getColumnNames();
+        return d.hasHeaderRow() && i < names.size() && (names.get(i) == null || names.get(i).length() == 0)
+                && sheet.getCellText(d.getFirstRow(), d.getFirstColumn() + i).length() == 0;
+    }
+
+    private static String unusedName(String wanted, Column[] now) {
+        String id = wanted;
+        for (int k = 1; isUsed(id, now); k++) {
+            id = "Column" + k;
+        }
+        return id;
+    }
+
+    private static boolean isUsed(String id, Column[] now) {
+        for (Column c : now) {
+            if (c != null && c.name.equalsIgnoreCase(id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void followed(TableDefinition d) {
@@ -1189,7 +1232,7 @@ public final class SheetTable {
         tables.add(real);
         sheet.setTables(tables);
         followed(sheet.getTable(name));
-        int validRows = Math.max(last, headerRow + 1000);
+        int validRows = Math.min(Node.MAX_ROW, Math.max(last, headerRow + 1000));
         for (int i = 0; i < columns.size(); i++) {
             Column c = columns.get(i);
             int col = firstColumn + i;

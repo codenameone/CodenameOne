@@ -36,7 +36,9 @@ import com.codename1.ui.table.GridColumn;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -677,17 +679,32 @@ class SpreadsheetGridTest extends UITestBase {
         assertTrue(linesIn(0x3366ff), "blue text");
         grid.setSelectedCell(0, 0);
         assertFalse(linesIn(0x3366ff), "blue text on the selection's blue");
+        // and the line under it is there, in the colour that the line under level text has
+        Set<Integer> stacked = lineColors();
+        sheet.setCellStyle(1, 0, blue.withRotation(0).withUnderline(false));
+        Set<Integer> others = lineColors();
+        sheet.setCellStyle(1, 0, blue.withRotation(0));
+        Set<Integer> level = lineColors();
+        level.removeAll(others);
+        assertEquals(1, level.size(), "one colour more with the underline");
+        assertTrue(stacked.containsAll(level), stacked + " without " + level);
         sheet.setCellStyle(1, 0, blue.withFillColor(0xffffff));
         assertTrue(linesIn(0x3366ff), "on a fill of its own the text keeps its colour");
     }
 
-    // whether the grid draws a line, as under the text above, in a colour
     private boolean linesIn(int color) {
+        return lineColors().contains(Integer.valueOf(color));
+    }
+
+    // the colours the grid draws lines in, as the one under the text above
+    private Set<Integer> lineColors() {
         implementation.setRecordDrawCalls(true);
         grid.paintComponent(com.codename1.ui.Image.createImage(1000, 1000).getGraphics());
-        boolean found = false;
+        Set<Integer> found = new HashSet<Integer>();
         for (Object[] call : implementation.getDrawCalls()) {
-            found |= "drawLine".equals(call[0]) && ((Integer) call[6]).intValue() == color;
+            if ("drawLine".equals(call[0])) {
+                found.add((Integer) call[6]);
+            }
         }
         implementation.setRecordDrawCalls(false);
         return found;

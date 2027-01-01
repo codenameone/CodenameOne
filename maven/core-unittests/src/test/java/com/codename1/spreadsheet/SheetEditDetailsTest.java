@@ -818,4 +818,145 @@ class SheetEditDetailsTest extends UITestBase {
         assertSame(added, book.getSheet(1));
         assertEquals(n(5), at("B1"));
     }
+
+    @Test
+    void aChoiceWithSpacesAroundItCanBeTyped() {
+        s.setCellValue(0, 5, " b ");
+        s.setDataValidations(Arrays.asList(DataValidation.list(0, 0, 0, 0, "={\" a \"}"), DataValidation.list(1, 0, 1, 0, "F1:F2")));
+        assertNull(s.refusal(0, 0, " a "));
+        assertNull(s.refusal(0, 0, "A"));
+        assertNull(s.refusal(1, 0, " b "));
+        assertNotNull(s.refusal(0, 0, "b"));
+    }
+
+    @Test
+    void howAFormulaIsEvaluatedCanBeRedone() {
+        s.loadFormula(0, 1, "ABS(A1:A2)", false, null, false, false);
+        s.cell(0, 1).implicit = true;
+        WorkbookHistory h = book.getHistory();
+        s.setCellFormula(0, 1, "ABS(A1:A2)");
+        assertFalse(s.cell(0, 1).implicit);
+        for (int i = 0; i < 3; i++) {
+            h.undo();
+            assertTrue(s.cell(0, 1).implicit);
+            assertTrue(h.canRedo());
+            h.redo();
+            assertFalse(s.cell(0, 1).implicit);
+        }
+    }
+
+    // a listener that asks for the columns before the new one has its header changes nothing
+    @Test
+    void aListenerThatReadsTheColumnsChangesNone() {
+        for (int listening = 0; listening < 2; listening++) {
+            Sheet on = book.addSheet("Items" + listening);
+            final SheetTable t = new SheetTable("Items" + listening, on, 0, 0);
+            t.addColumn(new SheetTable.Column("Name", SheetTable.TEXT));
+            SheetTable.Column number = new SheetTable.Column("Column2", SheetTable.NUMBER);
+            t.addColumn(number);
+            t.save(book);
+            t.append(row("Name", "x", "Column2", n(1)));
+            if (listening == 1) {
+                on.addDataChangeListener((type, index) -> t.getColumns());
+                book.addWorkbookListener(new WorkbookListener() {
+                    public void cellEdited(Sheet sheet, int row, int column) {
+                        t.getColumns();
+                    }
+
+                    public void structureChanged(Sheet sheet, boolean rows, int at, int delta) {
+                        t.getColumns();
+                    }
+                });
+            }
+            on.insertColumns(1, 2);
+            assertEquals(4, t.getColumns().size());
+            assertSame(number, t.getColumns().get(3));
+            assertEquals("Column1", t.getColumns().get(1).getName());
+            assertEquals("Column3", t.getColumns().get(2).getName());
+            assertSame(t.getColumns().get(1), t.getColumns().get(1));
+        }
+    }
+
+    @Test
+    void theRulesOfATableEndWithTheSheet() {
+        SheetTable t = new SheetTable("T", s, LAST_ROW - 1, 0);
+        t.addColumn(new SheetTable.Column("A", SheetTable.CHOICE).choices("x", "y"));
+        t.save(book);
+        assertEquals(1, s.getDataValidations().size());
+        assertEquals(LAST_ROW, s.getDataValidations().get(0).getLastRow());
+    }
+
+    @Test
+    void cellsNamedBesideColumnsOfATableAreFollowed() {
+        book.addSheet("Old");
+        TableDefinition t = new TableDefinition("T", 0, 0, 3, 1);
+        t.column(0).formula = "SUM(T[Qty])*Old!$A$1+T[[#This Row],[a']b]]&\"Old!A1[\"";
+        t.column(1).totalFormula = "SUM(T[Qty],'[1]Old'!A1,[2]Old!A1)+Old!B2";
+        s.setTables(Arrays.asList(t));
+        book.renameSheet(1, "New one");
+        assertEquals("SUM(T[Qty])*'New one'!$A$1+T[[#This Row],[a']b]]&\"Old!A1[\"", s.getTables().get(0).column(0).formula);
+        assertTrue(s.getTables().get(0).column(1).totalFormula.endsWith("[2]Old!A1)+'New one'!B2"),
+                s.getTables().get(0).column(1).totalFormula);
+        book.getSheet(1).insertRows(0, 2);
+        assertEquals("SUM(T[Qty])*'New one'!$A$3+T[[#This Row],[a']b]]&\"Old!A1[\"", s.getTables().get(0).column(0).formula);
+        assertTrue(s.getTables().get(0).column(1).totalFormula.endsWith("+'New one'!B4"));
+        t = new TableDefinition("U", 0, 0, 3, 1);
+        t.column(0).formula = "U[[x]]]:::'New one'!A1";
+        s.setTables(Arrays.asList(t));
+        book.renameSheet(1, "Z");
+        book.getSheet(1).insertRows(0, 2);
+        assertEquals("U[[x]]]:::'New one'!A1", s.getTables().get(0).column(0).formula, "what cannot be read stays");
+    }
+
+    @Test
+    void aSheetThatIsAddedIsSeen() {
+        s.setCellFormula("A1", "IFERROR(B!A1+1,-1)");
+        assertEquals(n(-1), at("A1"));
+        WorkbookHistory h = book.getHistory();
+        book.addSheet("B");
+        assertEquals(n(1), at("A1"));
+        h.undo();
+        assertEquals(n(-1), at("A1"));
+        final List<Object> seen = new ArrayList<Object>();
+        book.addLayoutListener(new SheetLayoutListener() {
+            public void columnWidthChanged(Sheet sheet, int column) {
+                seen.add(null);
+            }
+
+            public void mergesChanged(Sheet sheet) {
+                seen.add(null);
+            }
+
+            public void visibilityChanged(Sheet sheet) {
+                seen.add(null);
+            }
+
+            public void sheetsChanged(Workbook workbook) {
+                seen.add(at("A1"));
+            }
+        });
+        h.redo();
+        h.undo();
+        assertEquals(Arrays.<Object>asList(n(1), n(-1)), seen);
+    }
+
+    @Test
+    void aSpanOfSheetsOutlivesTheUndoOfItsLast() {
+        book.addSheet("B").setCellValue("B1", n(2));
+        s.setCellFormula("A1", "SUM(" + s.getName() + ":C!B1)");
+        book.setDefinedName("Span", "SUM(" + s.getName() + ":C!$B$1)");
+        WorkbookHistory h = book.getHistory();
+        book.addSheet("C").setCellValue("B1", n(5));
+        assertEquals(n(7), at("A1"));
+        String was = s.getCellFormula(0, 0);
+        h.undo();
+        h.undo();
+        assertEquals(was, s.getCellFormula(0, 0));
+        h.redo();
+        h.redo();
+        assertEquals(was, s.getCellFormula(0, 0));
+        assertEquals(n(7), at("A1"));
+        s.setCellFormula("A2", "Span");
+        assertEquals(n(7), at("A2"));
+    }
 }

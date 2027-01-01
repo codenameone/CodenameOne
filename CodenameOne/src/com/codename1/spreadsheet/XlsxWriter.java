@@ -994,10 +994,14 @@ final class XlsxWriter {
             StringBuilder b = new StringBuilder("\"");
             boolean said = true;
             for (String item : items) {
-                said &= item.indexOf(',') < 0;
-                b.append(b.length() == 1 ? "" : ",").append(item);
+                // Spaces around a choice are dropped by whoever reads the list, Excel too, and
+                // refuse nothing. A choice of nothing else would be gone.
+                said &= item.indexOf(',') < 0 && (item.length() == 0 || item.trim().length() > 0);
+                if (item.length() > 0) {
+                    b.append(b.length() == 1 ? "" : ",").append(item);
+                }
             }
-            if (said) {
+            if (said && b.length() > 1) {
                 list.add(d.withSource(b.append('"').toString()));
             }
         }

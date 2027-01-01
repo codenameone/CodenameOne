@@ -492,14 +492,26 @@ public final class Sheet extends AbstractTableModel {
         if (c == null || c.formula == null || c.isArrayMember() || c.arrayFormula == array && c.implicit == implicit) {
             return;
         }
-        workbook.unspill(c);
-        c.arrayFormula = array;
-        c.implicit = implicit;
-        c.spreadsKnown = false;
-        c.state = Cell.DIRTY;
-        workbook.cellChanged(this, row, column);
-        if (!array && workbook.mayFill(c.formula, this, 0)) {
-            workbook.awaitSpill(c);
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                // undo of the same formula set again changes nothing but this
+                history.cell(this, row, column);
+            }
+            workbook.unspill(c);
+            c.arrayFormula = array;
+            c.implicit = implicit;
+            c.spreadsKnown = false;
+            c.state = Cell.DIRTY;
+            workbook.cellChanged(this, row, column);
+            if (!array && workbook.mayFill(c.formula, this, 0)) {
+                workbook.awaitSpill(c);
+            }
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
         }
     }
 
@@ -2284,7 +2296,8 @@ public final class Sheet extends AbstractTableModel {
             return null;
         }
         for (String choice : choices) {
-            if (choice.equalsIgnoreCase(t)) {
+            // spaces around an entry are no part of it, and around a choice neither
+            if (choice.trim().equalsIgnoreCase(t)) {
                 return null;
             }
         }
