@@ -795,6 +795,9 @@ Charts read from a file are in `Sheet.getCharts()`. A `DataGrid` shows cells and
 doesn't draw charts. To show one in the application, take the values of its range
 to the charts package.
 
+Only XLSX files hold charts, tables, and sparklines. Save a workbook that has them as
+XLSX: an `.ods` file is written without them.
+
 ==== Undo
 
 A workbook remembers its changes from the first call to `getHistory`, whether they were

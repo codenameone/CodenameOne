@@ -63,6 +63,8 @@ public final class SheetTable {
     private static final String META = "CN1App.";
     /// Excel caps a text constant in a formula at 255 characters.
     private static final int CHUNK = 240;
+    // the most values a column may repeat and still be a choice of them
+    private static final int MAX_CHOICES = 8;
 
     /// Called after [#append(Map)] or [#update(int, Map)] wrote a row.
     public interface SubmitListener {
@@ -393,20 +395,29 @@ public final class SheetTable {
 
     private final String name;
     private final Sheet sheet;
-    private final int headerRow;
-    private final int firstColumn;
+    private int headerRow;
+    private int firstColumn;
+    // the sheet's table as it was when this was last matched with it, null before it is saved
+    private TableDefinition followed;
+    private final List<String> followedNames = new ArrayList<String>();
+    // columns taken out of the sheet, which undo may put back
+    private final List<Column> gone = new ArrayList<Column>();
     private final List<Column> columns = new ArrayList<Column>();
     private final List<Role> roles = new ArrayList<Role>();
     private final List<SubmitListener> listeners = new ArrayList<SubmitListener>();
     private String defaultView;
+    // the header's row was taken out of the sheet: what is above the first record is not one
+    private boolean headless;
     private String submitMacro;
 
     /// The sheet row of the header.
     ///
     /// #### Returns
     ///
-    /// the header row, zero based
+    /// the header row, zero based; once that row was removed from the sheet, the row above the
+    /// first record, which is -1 for a table at the top
     public int getHeaderRow() {
+        follow();
         return headerRow;
     }
 
@@ -416,6 +427,7 @@ public final class SheetTable {
     ///
     /// the first column, zero based
     public int getFirstColumn() {
+        follow();
         return firstColumn;
     }
 
@@ -526,7 +538,8 @@ public final class SheetTable {
                     || endsWithIgnoreCase(s, ".jpeg") || endsWithIgnoreCase(s, ".gif")) {
                 images++;
             }
-            if (!containsIgnoreCase(distinct, s)) {
+            // more than that is no choice, however many there are
+            if (distinct.size() <= MAX_CHOICES && !containsIgnoreCase(distinct, s)) {
                 distinct.add(s);
             }
         }
@@ -545,7 +558,7 @@ public final class SheetTable {
         if (images == n) {
             return IMAGE;
         }
-        if (n >= 3 && distinct.size() <= 8 && distinct.size() * 2 <= n) {
+        if (n >= 3 && distinct.size() <= MAX_CHOICES && distinct.size() * 2 <= n) {
             return CHOICE;
         }
         return TEXT;
@@ -561,6 +574,7 @@ public final class SheetTable {
     ///
     /// the column
     public Column addColumn(Column c) {
+        follow();
         columns.add(c);
         return c;
     }
@@ -621,6 +635,7 @@ public final class SheetTable {
     ///
     /// the columns
     public List<Column> getColumns() {
+        follow();
         return columns;
     }
 
@@ -634,8 +649,79 @@ public final class SheetTable {
     ///
     /// the column, or null
     public Column getColumn(String columnName) {
+        follow();
         int i = indexOf(columnName);
         return i < 0 ? null : columns.get(i);
+    }
+
+    // Where the table is now. Rows and columns put in or taken out move the sheet's table, and its
+    // columns with their names; a column put in between becomes one here, and one taken out goes.
+    private void follow() {
+        TableDefinition d = followed == null ? null : sheet.getTable(name);
+        if (d == null || d == followed) { //NOPMD CompareObjectsWithEquals - a table is replaced and never changed
+            return;
+        }
+        placeAt(d);
+        firstColumn = d.getFirstColumn();
+        match(d);
+    }
+
+    private void placeAt(TableDefinition d) {
+        headless = !d.hasHeaderRow();
+        headerRow = headless ? d.getFirstRow() - 1 : d.getFirstRow();
+    }
+
+    private void match(TableDefinition d) {
+        int n = d.getLastColumn() - d.getFirstColumn() + 1;
+        List<String> names = d.getColumnNames();
+        List<Column> left = new ArrayList<Column>(columns);
+        Column[] now = new Column[n];
+        for (int i = 0; i < n; i++) {
+            String id = i < names.size() ? names.get(i) : null;
+            for (int k = 0; id != null && id.length() > 0 && now[i] == null && k < left.size(); k++) {
+                if (left.get(k).name.equalsIgnoreCase(id)) {
+                    now[i] = left.remove(k);
+                }
+            }
+            for (int k = 0; id != null && id.length() > 0 && now[i] == null && k < gone.size(); k++) {
+                if (gone.get(k).name.equalsIgnoreCase(id)) {
+                    now[i] = gone.remove(k);
+                }
+            }
+        }
+        for (int i = 0; i < n; i++) {
+            String id = i < names.size() ? names.get(i) : "";
+            if (now[i] == null && n == columns.size() && !"".equals(id) && left.remove(columns.get(i))) {
+                // as many columns as before: this one was given another header
+                now[i] = columns.get(i);
+            }
+            if (now[i] == null) {
+                now[i] = new Column(d.columnName(sheet, i), TEXT);
+            }
+        }
+        List<Column> next = new ArrayList<Column>();
+        for (Column c : now) {
+            next.add(c);
+        }
+        for (Column c : left) {
+            // added here and not saved yet, as opposed to taken out of the sheet
+            if (!containsIgnoreCase(followedNames, c.name)) {
+                next.add(c);
+            } else {
+                gone.add(c);
+            }
+        }
+        columns.clear();
+        columns.addAll(next);
+        followed(d);
+    }
+
+    private void followed(TableDefinition d) {
+        followed = d;
+        followedNames.clear();
+        for (Column c : columns) {
+            followedNames.add(c.name);
+        }
     }
 
     private int indexOf(String columnName) {
@@ -671,6 +757,7 @@ public final class SheetTable {
     ///
     /// the record count
     public int getRowCount() {
+        follow();
         int r = headerRow + 1;
         int last = sheet.getRowCount();
         while (r < last && !emptyRow(r)) {
@@ -698,6 +785,7 @@ public final class SheetTable {
     ///
     /// the values in column order
     public Map<String, Object> getRow(int row) {
+        follow();
         Map<String, Object> m = new LinkedHashMap<String, Object>();
         for (int c = 0; c < columns.size(); c++) {
             m.put(columns.get(c).name, sheet.getCellValue(headerRow + 1 + row, firstColumn + c));
@@ -730,6 +818,7 @@ public final class SheetTable {
     ///
     /// the sections
     public List<String> getSections() {
+        follow();
         List<String> out = new ArrayList<String>();
         for (Column item : columns) {
             String s = item.section;
@@ -750,6 +839,7 @@ public final class SheetTable {
     ///
     /// one message per problem, empty when the record is valid
     public List<String> validate(Map<String, Object> values) {
+        follow();
         List<String> errors = new ArrayList<String>();
         for (Column item : columns) {
             Column c = item;
@@ -767,7 +857,7 @@ public final class SheetTable {
             switch (c.type) {
                 case NUMBER: {
                     Double d = v instanceof Number ? Double.valueOf(((Number) v).doubleValue()) : parseNumber(s);
-                    if (d == null) {
+                    if (d == null || Double.isNaN(d.doubleValue()) || Double.isInfinite(d.doubleValue())) {
                         errors.add(c.name + " must be a number");
                     } else if ((c.minimum != null && d.doubleValue() < c.minimum.doubleValue())
                             || (c.maximum != null && d.doubleValue() > c.maximum.doubleValue())) {
@@ -833,6 +923,7 @@ public final class SheetTable {
     }
 
     private void write(int row, Map<String, Object> values) {
+        follow();
         List<String> errors = validate(values);
         if (!errors.isEmpty()) {
             throw new IllegalArgumentException(errors.get(0));
@@ -895,6 +986,7 @@ public final class SheetTable {
     }
 
     private boolean matches(Map<String, Object> row, Role role, String query) {
+        follow();
         for (Column item : columns) {
             Column c = item;
             if ((role == null || role.canView(c.name)) && indexOfIgnoreCase(text(row.get(c.name)), query) >= 0) {
@@ -1021,20 +1113,51 @@ public final class SheetTable {
     // open a file with more.
     private static final int MAX_LISTED = 255;
 
-    // whether `d`, over a column's records, is the kind of rule a save writes for the column
-    private static boolean writes(Column c, DataValidation d) {
-        return c.type == CHOICE ? d.getType() == DataValidation.LIST && d.getSource().startsWith("\"")
-                : d.getType() == DataValidation.DECIMAL;
+    // the rule a save writes for a column, null for none
+    private static DataValidation ruleOf(Column c, int firstRow, int lastRow, int col) {
+        if (c.type == CHOICE && !c.choices.isEmpty()) {
+            StringBuilder b = new StringBuilder();
+            boolean listed = true;
+            for (int k = 0; k < c.choices.size(); k++) {
+                if (k > 0) {
+                    b.append(',');
+                }
+                String choice = c.choices.get(k);
+                // a rule's list is parted at commas: a choice holding one would be read as two
+                listed &= choice.indexOf(',') < 0 && choice.indexOf('"') < 0;
+                b.append(choice);
+            }
+            return listed && b.length() <= MAX_LISTED
+                    ? DataValidation.list(firstRow, col, lastRow, col, '"' + b.toString() + '"') : null;
+        }
+        if (c.type == NUMBER && (c.minimum != null || c.maximum != null)) {
+            return DataValidation.between(DataValidation.DECIMAL, firstRow, col, lastRow, col,
+                    c.minimum == null ? -1e300 : c.minimum.doubleValue(),
+                    c.maximum == null ? 1e300 : c.maximum.doubleValue());
+        }
+        return null;
+    }
+
+    // this table as the workbook holds it from an earlier save, null before the first one
+    private SheetTable saved(Workbook book) {
+        StringBuilder b = new StringBuilder();
+        for (int part = 0;; part++) {
+            String piece = book.getDefinedName(META + name + "." + part);
+            if (piece == null) {
+                break;
+            }
+            b.append(unquote(piece));
+        }
+        return b.length() == 0 ? null : decode(book, b.toString());
     }
 
     private void store(Workbook book) {
-        boolean saved = false;
-        for (String item : book.getDefinedNames()) {
-            saved |= startsWithIgnoreCase(item, META + name + ".");
-        }
+        follow();
+        SheetTable before = saved(book);
         int last = headerRow + Math.max(1, getRowCount());
         int lastCol = firstColumn + columns.size() - 1;
-        String ref = quoteSheet(sheet.getName()) + "!$" + columnLetters(firstColumn) + "$" + (headerRow + 1)
+        int top = headless ? headerRow + 1 : headerRow;
+        String ref = quoteSheet(sheet.getName()) + "!$" + columnLetters(firstColumn) + "$" + (top + 1)
                 + ":$" + columnLetters(lastCol) + "$" + (last + 1);
         book.setDefinedName(name, ref);
         // and as a real Excel table, which Excel shows with its filter buttons and banding and
@@ -1052,46 +1175,29 @@ public final class SheetTable {
         for (Column c : columns) {
             columnNames.add(c.name);
         }
-        TableDefinition real = new TableDefinition(name, headerRow, firstColumn, last, lastCol).columnNames(columnNames);
+        TableDefinition real = new TableDefinition(name, top, firstColumn, last, lastCol).headerRow(!headless)
+                .columnNames(columnNames);
         if (previous != null) {
             real.styleName(previous.getStyleName()).rowStripes(previous.hasRowStripes()).autoFilter(previous.hasAutoFilter());
         }
         tables.add(real);
         sheet.setTables(tables);
+        followed(sheet.getTable(name));
         int validRows = Math.max(last, headerRow + 1000);
         for (int i = 0; i < columns.size(); i++) {
             Column c = columns.get(i);
             int col = firstColumn + i;
-            DataValidation rule = null;
-            if (c.type == CHOICE && !c.choices.isEmpty()) {
-                StringBuilder b = new StringBuilder();
-                boolean listed = true;
-                for (int k = 0; k < c.choices.size(); k++) {
-                    if (k > 0) {
-                        b.append(',');
-                    }
-                    String choice = c.choices.get(k);
-                    // a rule's list is parted at commas: a choice holding one would be read as two
-                    listed &= choice.indexOf(',') < 0 && choice.indexOf('"') < 0;
-                    b.append(choice);
-                }
-                if (listed && b.length() <= MAX_LISTED) {
-                    rule = DataValidation.list(headerRow + 1, col, validRows, col, '"' + b.toString() + '"');
-                }
-            } else if (c.type == NUMBER && (c.minimum != null || c.maximum != null)) {
-                rule = DataValidation.between(DataValidation.DECIMAL, headerRow + 1, col, validRows, col,
-                        c.minimum == null ? -1e300 : c.minimum.doubleValue(),
-                        c.maximum == null ? 1e300 : c.maximum.doubleValue());
-            }
-            if (rule != null || saved && (c.type == CHOICE || c.type == NUMBER)) {
-                // a rule an earlier save wrote goes, whether or not another takes its place;
-                // one from elsewhere goes only for another
+            DataValidation rule = ruleOf(c, headerRow + 1, validRows, col);
+            // the one an earlier save wrote goes, whether or not another takes its place; one
+            // from elsewhere goes only for another
+            Column old = before == null ? null : before.getColumn(c.name);
+            DataValidation written = old == null ? null : ruleOf(old, headerRow + 1, validRows, col);
+            if (rule != null || written != null) {
                 List<DataValidation> keep = new ArrayList<DataValidation>();
-                List<DataValidation> old = sheet.getDataValidations();
-                for (DataValidation item : old) {
-                    DataValidation d = item;
-                    if (!(d.getFirstColumn() == col && d.getLastColumn() == col && d.getFirstRow() == headerRow + 1
-                            && (rule != null || writes(c, d)))) {
+                for (DataValidation d : sheet.getDataValidations()) {
+                    boolean here = d.getFirstColumn() == col && d.getLastColumn() == col
+                            && d.getFirstRow() == headerRow + 1;
+                    if (!here || rule == null && !d.withRange(written).equals(written)) {
                         keep.add(d);
                     }
                 }
@@ -1217,8 +1323,10 @@ public final class SheetTable {
                 if (!d.hasHeaderRow() || !isTableName(d.getName()) || find(out, d.getName()) != null) {
                     continue;
                 }
-                out.add(infer(d.getName(), s, d.getFirstRow(), d.getFirstColumn(), Math.max(d.getFirstRow() + 1, d.getLastRow()),
-                        d.getLastColumn()));
+                SheetTable guessed = infer(d.getName(), s, d.getFirstRow(), d.getFirstColumn(),
+                        Math.max(d.getFirstRow() + 1, d.getLastRow()), d.getLastColumn());
+                guessed.followed(d);
+                out.add(guessed);
             }
         }
         return out;
@@ -1296,9 +1404,9 @@ public final class SheetTable {
         boolean found = false;
         for (int i = 0; i < book.getSheetCount() && !found; i++) {
             TableDefinition d = book.getSheet(i).getTable(name);
-            if (d != null && d.hasHeaderRow()) {
+            if (d != null) {
                 s = book.getSheet(i);
-                top = d.getFirstRow();
+                top = d.hasHeaderRow() ? d.getFirstRow() : d.getFirstRow() - 1;
                 left = d.getFirstColumn();
                 found = true;
             }
@@ -1313,6 +1421,7 @@ public final class SheetTable {
             return null;
         }
         SheetTable table = new SheetTable(name, s, top, left);
+        table.headless = found && !s.getTable(name).hasHeaderRow();
         // the view and the submit macro, absent from a definition written before them
         if (t.size() >= 7) {
             table.defaultView = nullIfEmpty(unesc(t.get(5)));
@@ -1344,6 +1453,13 @@ public final class SheetTable {
                 r.ownerColumn = nullIfEmpty(unesc(f.get(4)));
                 table.roles.add(r);
             }
+        }
+        TableDefinition real = s.getTable(name);
+        if (real != null) {
+            for (Column c : table.columns) {
+                table.followedNames.add(c.name);
+            }
+            table.match(real);
         }
         return table;
     }
@@ -1517,7 +1633,10 @@ public final class SheetTable {
         }
         int m = (s.charAt(5) - '0') * 10 + s.charAt(6) - '0';
         int d = (s.charAt(8) - '0') * 10 + s.charAt(9) - '0';
-        return m >= 1 && m <= 12 && d >= 1 && d <= 31;
+        int y = (s.charAt(0) - '0') * 1000 + (s.charAt(1) - '0') * 100 + (s.charAt(2) - '0') * 10 + s.charAt(3) - '0';
+        int days = m == 2 ? y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) ? 29 : 28
+                : m == 4 || m == 6 || m == 9 || m == 11 ? 30 : 31;
+        return m >= 1 && m <= 12 && d >= 1 && d <= days;
     }
 
     static boolean containsIgnoreCase(List<String> l, String s) {

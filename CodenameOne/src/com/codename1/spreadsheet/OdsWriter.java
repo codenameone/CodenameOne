@@ -248,11 +248,13 @@ final class OdsWriter {
                             .attr("style:column-width", millimetres(w * MM_PER_CHARACTER)).raw("/></style:style>");
                 }
             }
-            // row heights, one style each
-            for (int r = 0; r < sheet.rowHeightExtent(); r++) {
+            // row heights, one style for each that differs
+            HashSet<String> heights = new HashSet<String>();
+            int tall = sheet.rowHeightExtent();
+            for (int r = 0; r < tall; r++) {
                 double h = sheet.getRowHeight(r);
-                if (h > 0) {
-                    x.raw("<style:style").attr("style:name", "ro" + s + "_" + r).raw(" style:family=\"table-row\">")
+                if (h > 0 && heights.add(rowStyleName(s, h))) {
+                    x.raw("<style:style").attr("style:name", rowStyleName(s, h)).raw(" style:family=\"table-row\">")
                             .raw("<style:table-row-properties")
                             .attr("style:row-height", millimetres(h * 25.4 / 72))
                             .raw(" style:use-optimal-row-height=\"false\"/></style:style>");
@@ -270,6 +272,16 @@ final class OdsWriter {
         for (int s = 0; s < book.getSheetCount(); s++) {
             Sheet sheet = book.getSheet(s);
             boolean header = sheet.isHeaderRow();
+            for (int[] span : sheet.columnStyleSpans()) {
+                collect(span[2], span[3], seen, used);
+            }
+            int styled = sheet.rowStyleExtent();
+            for (int r = 0; r < styled; r++) {
+                int[] own = sheet.rowStyle(r);
+                if (own != null) {
+                    collect(own[0], own[1], seen, used);
+                }
+            }
             for (int r = 0; r < sheet.usedRows(); r++) {
                 Cell[] cells = sheet.rowCells(r);
                 for (int c = 0; cells != null && c < cells.length; c++) {
@@ -418,6 +430,9 @@ final class OdsWriter {
         }
         x.raw(">");
         int columns = Math.max(1, Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent()));
+        for (int[] span : sheet.columnStyleSpans()) {
+            columns = Math.max(columns, span[1] + 1);
+        }
         int styleStart = 0;
         for (int c = 0; c < columns;) {
             double w = sheet.getColumnWidth(c);
@@ -425,8 +440,10 @@ final class OdsWriter {
             if (c == 0 || sheet.getColumnWidth(c - 1) != w) {
                 styleStart = c;
             }
+            int[] style = sheet.columnStyle(c);
             int end = c + 1;
-            while (end < columns && sheet.getColumnWidth(end) == w && sheet.isColumnHidden(end) == hidden) {
+            while (end < columns && sheet.getColumnWidth(end) == w && sheet.isColumnHidden(end) == hidden
+                    && sameStyle(style, sheet.columnStyle(end))) {
                 end++;
             }
             x.raw("<table:table-column");
@@ -439,10 +456,14 @@ final class OdsWriter {
             if (hidden) {
                 x.raw(" table:visibility=\"collapse\"");
             }
+            if (style != null) {
+                x.attr("table:default-cell-style-name", lineStyleName(style));
+            }
             x.raw("/>");
             c = end;
         }
-        int rows = Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()), sheet.rowHeightExtent());
+        int rows = Math.max(Math.max(sheet.usedRows(), sheet.outlineExtent()),
+                Math.max(sheet.rowHeightExtent(), sheet.rowStyleExtent()));
         anchors.clear();
         int[] lastAnchor = new int[0];
         for (int i = 0; i < sheet.getMergedRegionCount(); i++) {
@@ -486,15 +507,17 @@ final class OdsWriter {
         boolean header = sheet.isHeaderRow();
         int depth = 0;
         int emptyRows = 0;
-        for (int r = 0; r < rows; r++) {
+        for (int r = 0; r < rows; r++) { //NOPMD AvoidReassigningLoopVariables - a run of like rows is one step
             int level = sheet.getRowOutlineLevel(r);
             Cell[] cells = sheet.rowCells(r);
             // a merged region starts at a cell even when the cell is empty
-            int content = contentEnd(cells, r < lastAnchor.length ? lastAnchor[r] : -1);
+            int content = contentEnd(sheet, r, r < lastAnchor.length ? lastAnchor[r] : -1);
             int rule = lastValidated(sheet, r);
             int last = Math.max(content, rule);
             boolean hidden = sheet.isRowHidden(r);
-            boolean tall = sheet.getRowHeight(r) > 0;
+            double height = sheet.getRowHeight(r);
+            int[] style = sheet.rowStyle(r);
+            boolean tall = height > 0 || style != null;
             if (last < 0 && level == depth && !hidden && !tall) {
                 emptyRows++;
                 continue;
@@ -511,13 +534,28 @@ final class OdsWriter {
                 continue;
             }
             if (hidden || tall) {
+                int like = r + 1;
+                // rows of one height with nothing in them are written once
+                while (last < 0 && like < rows && like - r < Node.MAX_ROW && sheet.getRowHeight(like) == height
+                        && sameStyle(style, sheet.rowStyle(like)) && sheet.isRowHidden(like) == hidden
+                        && sheet.getRowOutlineLevel(like) == level && lastValidated(sheet, like) < 0
+                        && contentEnd(sheet, like, like < lastAnchor.length ? lastAnchor[like] : -1) < 0) {
+                    like++;
+                }
                 x.raw("<table:table-row");
-                if (tall) {
-                    x.attr("table:style-name", "ro" + index + "_" + r);
+                if (like - r > 1) {
+                    x.attr("table:number-rows-repeated", like - r);
+                }
+                if (height > 0) {
+                    x.attr("table:style-name", rowStyleName(index, height));
+                }
+                if (style != null) {
+                    x.attr("table:default-cell-style-name", lineStyleName(style));
                 }
                 x.raw(hidden ? " table:visibility=\"collapse\">" : ">");
                 if (last < 0) {
                     x.raw("<table:table-cell/></table:table-row>");
+                    r = like - 1;
                     continue;
                 }
             } else {
@@ -533,8 +571,8 @@ final class OdsWriter {
                 int[] region = anchors.isEmpty() ? null : anchors.get(key(r, c));
                 cellFrames = frames.isEmpty() ? null : frames.get(key(r, c));
                 cellValidation = validationName(sheet, index, r, c);
-                boolean empty = cell == null || cell.value == null && cell.formulaText == null && cell.style == 0
-                        && cell.comment == null && cell.link == null;
+                boolean empty = cell == null || cell.value == null && cell.formulaText == null && cell.style == 0 && cell.format == 0
+                        && cell.comment == null && cell.link == null && !sheet.standsOut(cell, r);
                 if (empty && region == null && cellFrames == null && cellValidation == null) {
                     emptyCells++;
                     continue;
@@ -559,11 +597,13 @@ final class OdsWriter {
     }
 
     // the last of a row's cells that holds something, or `anchor` when that is further
-    private static int contentEnd(Cell[] cells, int anchor) {
+    private static int contentEnd(Sheet sheet, int row, int anchor) {
+        Cell[] cells = sheet.rowCells(row);
         if (cells != null) {
             for (int c = cells.length - 1; c > anchor; c--) {
-                if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null || cells[c].style != 0
-                        || cells[c].comment != null || cells[c].link != null)) {
+                if (cells[c] != null && (cells[c].value != null || cells[c].formulaText != null || cells[c].style != 0 || cells[c].format != 0
+                        || cells[c].comment != null || cells[c].link != null
+                        || sheet.standsOut(cells[c], row))) {
                     return c;
                 }
             }
@@ -889,6 +929,27 @@ final class OdsWriter {
         sb.append(v);
     }
 
+    private static String rowStyleName(int sheet, double height) {
+        return "ro" + sheet + "_" + Math.round(height * 100);
+    }
+
+    // the style a row or a run of columns gives its cells
+    private static void collect(int format, int style, HashSet<String> seen, ArrayList<int[]> used) {
+        String name = cellStyleName(format, style, false);
+        if (name != null && seen.add(name)) {
+            used.add(new int[] {format, style, 0});
+        }
+    }
+
+    private static String lineStyleName(int[] style) {
+        String name = cellStyleName(style[0], style[1], false);
+        return name == null ? "Default" : name;
+    }
+
+    private static boolean sameStyle(int[] a, int[] b) {
+        return a == null || b == null ? a == b : a[0] == b[0] && a[1] == b[1]; //NOPMD CompareObjectsWithEquals - whether both are null
+    }
+
     private static String cellStyleName(Cell cell, boolean bold) {
         String name = cellStyleName(cell.format, cell.style, bold);
         return name == null ? "" : name;
@@ -1008,6 +1069,9 @@ final class OdsWriter {
         String styleName = cellStyleName(cell.format, cell.style, bold);
         if (styleName != null) {
             x.attr("table:style-name", styleName);
+        } else if (cell.sheet != null && cell.sheet.standsOut(cell, cell.row)) {
+            // a plain cell of a styled row or column says so, or it would take their style
+            x.raw(" table:style-name=\"Default\"");
         }
         spans(x, region);
         if (cell.formula != null) {

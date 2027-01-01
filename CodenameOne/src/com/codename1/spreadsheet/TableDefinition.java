@@ -282,7 +282,7 @@ public final class TableDefinition {
 
     // the table after rows or columns are inserted (delta > 0) or removed at `at`; null when
     // the removal took all of it
-    TableDefinition shifted(boolean byRows, int at, int delta) {
+    TableDefinition shifted(String own, boolean byRows, int at, int delta) {
         int first = byRows ? firstRow : firstColumn;
         int last = byRows ? lastRow : lastColumn;
         int end = at - delta;
@@ -301,10 +301,10 @@ public final class TableDefinition {
             return null;
         }
         if (f == first && l == last) {
-            return this;
+            return formulasMoved(true, own, byRows, at, delta);
         }
         boolean header = headerRow && !(byRows && delta < 0 && first >= at && first < end);
-        if (byRows && header && l == f) {
+        if (byRows && header && l == f && f < Node.MAX_ROW) {
             // Excel keeps an empty row in a table whose records are all removed
             l = f + 1;
         }
@@ -338,18 +338,67 @@ public final class TableDefinition {
             Column k = new Column();
             k.totalLabel = c.totalLabel;
             k.totalFunction = c.totalFunction;
-            // one that names cells by place and not by column would name others now
-            k.totalFormula = c.totalFormula != null && c.totalFormula.indexOf('[') >= 0 ? c.totalFormula : null;
+            k.totalFormula = movedFormula(c.totalFormula, true, own, byRows, at, delta);
             if (k.totalFormula == null && "custom".equals(k.totalFunction)) {
                 // which is to say that the formula is the total
                 k.totalFunction = null;
             }
-            k.formula = c.formula != null && c.formula.indexOf('[') >= 0 ? c.formula : null;
+            k.formula = movedFormula(c.formula, true, own, byRows, at, delta);
             k.filter = c.filter;
             t.columns.add(k);
         }
         t.totalsRows = byRows && delta < 0 && last >= at && last < end ? 0 : Math.min(totalsRows, l - f);
         return t.headerRow(header).autoFilter(header && autoFilter).styleName(styleName).rowStripes(rowStripes)
                 .columnNames(named);
+    }
+
+    // the table with the formulas of its columns following rows or columns moved on `edited`,
+    // the sheet it is on when `own` is set
+    TableDefinition formulasMoved(boolean own, String edited, boolean byRows, int at, int delta) {
+        boolean any = false;
+        ArrayList<Column> next = new ArrayList<Column>(columns.size());
+        for (Column c : columns) {
+            String total = movedFormula(c.totalFormula, own, edited, byRows, at, delta);
+            String each = movedFormula(c.formula, own, edited, byRows, at, delta);
+            if (same(total, c.totalFormula) && same(each, c.formula)) {
+                next.add(c);
+                continue;
+            }
+            any = true;
+            Column k = new Column();
+            k.totalLabel = c.totalLabel;
+            k.totalFunction = total == null && "custom".equals(c.totalFunction) ? null : c.totalFunction;
+            k.totalFormula = total;
+            k.formula = each;
+            k.filter = c.filter;
+            next.add(k);
+        }
+        if (!any) {
+            return this;
+        }
+        TableDefinition t = new TableDefinition(name, firstRow, firstColumn, lastRow, lastColumn);
+        t.columns.addAll(next);
+        t.totalsRows = totalsRows;
+        return t.headerRow(headerRow).autoFilter(autoFilter).styleName(styleName).rowStripes(rowStripes)
+                .columnNames(columnNames);
+    }
+
+    private static boolean same(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    // a column's formula after the move; one that names columns and no cells stays, and one
+    // that cannot be read goes, as it may name cells that are others now
+    private static String movedFormula(String text, boolean own, String edited, boolean byRows, int at, int delta) {
+        if (text == null || text.indexOf('[') >= 0) {
+            return text;
+        }
+        try {
+            Node n = FormulaParser.parse(text, false);
+            Node moved = FormulaParser.restructure(n, own, edited, byRows, at, delta);
+            return moved == n ? text : FormulaParser.print(moved, false); //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
+        } catch (FormulaSyntaxException e) {
+            return null;
+        }
     }
 }

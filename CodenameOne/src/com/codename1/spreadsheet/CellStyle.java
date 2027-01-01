@@ -125,6 +125,20 @@ public final class CellStyle {
     /// is written back as it was. Never copied by the `with` methods, so an edited look is
     /// written from the model alone; not part of [#equals(Object)].
     String[] xlsxSource;
+    private String sourceKey;
+
+    /// The look with what the source says beyond it. Two looks may be equal here and not be one in
+    /// the file, a red border and a blue one for instance, and a save has to keep them apart.
+    String sourceKey() {
+        if (sourceKey == null) {
+            StringBuilder b = new StringBuilder(toString());
+            for (int i = 0; xlsxSource != null && i < xlsxSource.length; i++) {
+                b.append('\n').append(i).append(xlsxSource[i] == null ? "" : xlsxSource[i]);
+            }
+            sourceKey = b.toString();
+        }
+        return sourceKey;
+    }
 
     /// A copy of this look that carries `source` markup.
     CellStyle sourced(String[] source) {

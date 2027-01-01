@@ -28,7 +28,8 @@ package com.codename1.spreadsheet;
 ///
 /// Arguments arrive evaluated: a single cell as its value (`Double`, `String`,
 /// `Boolean`, `CellError`, or null for an empty cell), a range as an `Object[][]` of
-/// such values. The result must be one of those value types, or an `Object[][]`.
+/// such values. The array ends at the last row and column of the sheet that hold
+/// anything, so `A:A` is as long as the data and not a million rows. The result must be one of those value types, or an `Object[][]`.
 public interface CustomFunctions {
     /// Whether `name` is a function here.
     ///

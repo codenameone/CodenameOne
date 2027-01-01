@@ -84,15 +84,16 @@ class XlsxChartSheetTest {
     }
 
     private static String part(byte[] file, String name) throws IOException {
-        ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file));
-        for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
-            if (name.equals(e.getName())) {
-                ByteArrayOutputStream b = new ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                for (int n = in.read(buf); n > 0; n = in.read(buf)) {
-                    b.write(buf, 0, n);
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file))) {
+            for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                if (name.equals(e.getName())) {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                        b.write(buf, 0, n);
+                    }
+                    return new String(b.toByteArray(), "UTF-8");
                 }
-                return new String(b.toByteArray(), "UTF-8");
             }
         }
         return null;

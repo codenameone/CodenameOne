@@ -318,11 +318,11 @@ final class TextFunctions {
         if (cols.length == 0 && rows.length == 0) {
             throw EvalError.VALUE;
         }
-        java.util.ArrayList<String> lines = splitOn(text, rows, anyCase, ignoreEmpty);
+        java.util.ArrayList<String> lines = splitOn(ev, text, rows, anyCase, ignoreEmpty);
         java.util.ArrayList<java.util.ArrayList<String>> cells = new java.util.ArrayList<java.util.ArrayList<String>>();
         int width = 0;
         for (int i = 0; i < lines.size(); i++) {
-            java.util.ArrayList<String> line = splitOn(lines.get(i), cols, anyCase, ignoreEmpty);
+            java.util.ArrayList<String> line = splitOn(ev, lines.get(i), cols, anyCase, ignoreEmpty);
             cells.add(line);
             width = Math.max(width, line.size());
         }
@@ -360,14 +360,15 @@ final class TextFunctions {
     }
 
     // `text` cut at every delimiter, the longest one where several match at a place
-    private static java.util.ArrayList<String> splitOn(String text, String[] delimiters, boolean anyCase,
-            boolean ignoreEmpty) {
+    private static java.util.ArrayList<String> splitOn(Evaluator ev, String text, String[] delimiters,
+            boolean anyCase, boolean ignoreEmpty) {
         java.util.ArrayList<String> out = new java.util.ArrayList<String>();
         int from = 0;
         int i = 0;
         while (i < text.length()) {
             int match = 0;
             for (String d : delimiters) {
+                ev.charge();
                 if (d.length() > match && text.regionMatches(anyCase, i, d, 0, d.length())) {
                     match = d.length();
                 }

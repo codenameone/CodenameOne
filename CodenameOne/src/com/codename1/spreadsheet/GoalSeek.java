@@ -131,7 +131,8 @@ public final class GoalSeek {
                     hi = next;
                 }
                 if (Math.abs(hi - lo) <= Math.max(1e-12, Math.abs(next) * 1e-15)) {
-                    return Double.valueOf(next);
+                    // a step of the formula lies here, and the target between its two sides
+                    break;
                 }
                 continue;
             }

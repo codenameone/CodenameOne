@@ -134,6 +134,32 @@ class FormulaEditingTest extends UITestBase {
         grid.refreshLayout();
     }
 
+    @FormTest
+    void theTextHasRoomUnderAThemeWithTallTextFields() {
+        java.util.Hashtable<String, Object> theme = new java.util.Hashtable<String, Object>();
+        theme.put("TextField.padding", "30,30,30,30");
+        theme.put("TextField.padUnit", new byte[] {0, 0, 0, 0});
+        com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(theme);
+        open();
+        FormulaEditing.CellEditor ed = edit(0, 3);
+        Display.getInstance().getCurrent().revalidate();
+        assertTrue(ed.getStyle().getPaddingTop() < 30);
+        Component inner = ed.getComponentAt(0);
+        assertTrue(inner.getHeight() > 0, "no room for the text");
+        assertTrue(inner.getWidth() > ed.getWidth() / 2);
+    }
+
+    @FormTest
+    void plainBlackTextTakesTheColorOfTheTheme() {
+        open();
+        int normal = new SheetCells.Styler(sheet).getTextColor(grid, 0, grid.getColumn(0));
+        sheet.setCellStyle(1, 0, CellStyle.DEFAULT.withTextColor(0));
+        assertEquals(-1, normal);
+        assertEquals(-1, new SheetCells.Styler(sheet).getTextColor(grid, 0, grid.getColumn(0)));
+        sheet.setCellStyle(1, 0, CellStyle.DEFAULT.withTextColor(0xc62828));
+        assertEquals(0xc62828, new SheetCells.Styler(sheet).getTextColor(grid, 0, grid.getColumn(0)));
+    }
+
     private FormulaEditing.CellEditor edit(int row, int column) {
         assertTrue(grid.editCellAt(row, column));
         FormulaEditing.CellEditor ed = find(Display.getInstance().getCurrent().getFormLayeredPane(DataGrid.class, true));

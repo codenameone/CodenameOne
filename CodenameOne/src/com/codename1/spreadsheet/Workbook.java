@@ -88,7 +88,8 @@ public final class Workbook {
     public enum Format {
         /// Excel's format, a zip of XML parts.
         XLSX,
-        /// The OpenDocument spreadsheet LibreOffice and others write.
+        /// The OpenDocument spreadsheet LibreOffice and others write. Charts, tables and
+        /// sparklines are neither read from it nor written to it.
         ODS,
         /// Text with a comma, or another separator that is detected, between values. One
         /// sheet, values only.
@@ -135,6 +136,10 @@ public final class Workbook {
             }
             if (ods) {
                 return ODS;
+            }
+            if (head == null && endsWith(name, ".xls")) {
+                // with its first bytes at hand, one without the signature is text under that name
+                return XLS;
             }
             if (endsWith(name, ".xlsx") || endsWith(name, ".xlsm")) {
                 return XLSX;
@@ -234,6 +239,8 @@ public final class Workbook {
     private final ArrayList<CellFormat> formats = new ArrayList<CellFormat>();
     private final ArrayList<CellStyle> styles = new ArrayList<CellStyle>();
     private final HashMap<CellStyle, Integer> styleIndex = new HashMap<CellStyle, Integer>();
+    // those with markup of their own, by what it says
+    private final HashMap<String, Integer> sourcedIndex = new HashMap<String, Integer>();
     private final HashMap<String, Integer> formatIndex = new HashMap<String, Integer>();
     private final Evaluator evaluator = new Evaluator(this);
     private ArrayList<Object[]> arraySpans;
@@ -302,6 +309,29 @@ public final class Workbook {
             }
         }
         arraySpans = null;
+    }
+
+    // an array formula made again by undo, its cells back as they were
+    void restoreArray(Sheet sheet, int row, int col, int[] size) {
+        Cell anchor = sheet.cell(row, col);
+        if (anchor == null || anchor.formula == null) {
+            return;
+        }
+        unspill(anchor);
+        anchor.arrayFormula = true;
+        anchor.implicit = false;
+        arraySpan(sheet, row, col, size[0], size[1]);
+        applyArraySpans();
+        for (int r = 0; r < anchor.arrayRows; r++) {
+            for (int c = 0; c < anchor.arrayCols; c++) {
+                Cell member = sheet.cell(row + r, col + c);
+                if (member != null) {
+                    member.state = Cell.DIRTY;
+                    cellChanged(sheet, row + r, col + c);
+                    member.state = Cell.DIRTY;
+                }
+            }
+        }
     }
 
     private static boolean spanFree(Sheet sheet, int row, int col, int rows, int cols) {
@@ -373,8 +403,11 @@ public final class Workbook {
                 if (r == 0 && c == 0) {
                     continue;
                 }
-                Cell member = claim ? anchor.sheet.ensure(anchor.row + r, anchor.col + c)
-                        : anchor.sheet.cell(anchor.row + r, anchor.col + c);
+                Cell member = anchor.sheet.cell(anchor.row + r, anchor.col + c);
+                if (member == null && claim) {
+                    member = anchor.sheet.ensure(anchor.row + r, anchor.col + c);
+                    member.filler = true;
+                }
                 if (member == null) {
                     continue;
                 }
@@ -412,6 +445,7 @@ public final class Workbook {
                 if (a.formula != null && a.state == Cell.CLEAN) {
                     a.state = Cell.DIRTY;
                     queue.add(a);
+                    awaitSpill(a);
                 }
             }
         }
@@ -420,6 +454,9 @@ public final class Workbook {
     // formulas that may fill other cells once they are calculated, and were not yet: a cell one
     // of them fills cannot tell that it is waiting for it
     private ArrayList<Cell> unspilled;
+    // no row and no column of them is before these
+    private int unspilledRow = Integer.MAX_VALUE;
+    private int unspilledColumn = Integer.MAX_VALUE;
 
     void awaitSpill(Cell anchor) {
         if (silent || anchor.formula == null) {
@@ -429,6 +466,20 @@ public final class Workbook {
             unspilled = new ArrayList<Cell>();
         }
         unspilled.add(anchor);
+        unspilledRow = Math.min(unspilledRow, anchor.row);
+        unspilledColumn = Math.min(unspilledColumn, anchor.col);
+    }
+
+    // before one cell is read: a value of its own can only be hidden by a formula above it and to
+    // its left, so typing beside a large SORT does not sort again for every cell
+    void settleSpills(Sheet sheet, int row, int col) {
+        if (unspilled == null) {
+            return;
+        }
+        Cell c = sheet.cell(row, col);
+        if (c != null && c.formula != null || row >= unspilledRow && col >= unspilledColumn) {
+            settleSpills();
+        }
     }
 
     // calculates them before a cell is read from outside a calculation
@@ -438,6 +489,8 @@ public final class Workbook {
         }
         ArrayList<Cell> waiting = unspilled;
         unspilled = null;
+        unspilledRow = Integer.MAX_VALUE;
+        unspilledColumn = Integer.MAX_VALUE;
         for (Cell c : waiting) {
             if (c.sheet != null && c.formula != null && c.state == Cell.DIRTY) {
                 valueOf(c);
@@ -447,21 +500,24 @@ public final class Workbook {
 
     // whether a formula's result may be more than one value; a range alone gives the one value
     // in the formula's own row or column
-    static boolean mayFill(Node node, int depth) {
+    boolean mayFill(Node node, Sheet home, int depth) {
         Node n = node;
         if (depth > FormulaParser.MAX_DEPTH) {
             return true;
         }
         // down the left of a chain of operators in a loop: see Node.spine
         while (n.kind == Node.BINARY) {
-            if (mayFill(n.args[1], depth + 1)) {
+            if (mayFill(n.args[1], home, depth + 1)) {
                 return true;
             }
             n = n.args[0];
         }
         switch (n.kind) {
-            case Node.ARRAY:
             case Node.NAME:
+                Node means = definedNameNode(home, n.name());
+                // a name is most often one cell or a number; without a definition it may be LET's
+                return means == null || means.kind == Node.REF && !means.isOneCell() || mayFill(means, home, depth + 1);
+            case Node.ARRAY:
             case Node.CALL:
                 return true;
             case Node.FUNC:
@@ -481,7 +537,7 @@ public final class Workbook {
         }
         if (n.args != null) {
             for (Node a : n.args) {
-                if (mayFill(a, depth + 1)) {
+                if (mayFill(a, home, depth + 1)) {
                     return true;
                 }
             }
@@ -506,6 +562,10 @@ public final class Workbook {
                 if (member != null && member.arrayAnchor == anchor) { //NOPMD CompareObjectsWithEquals - a cell is an identity
                     member.arrayAnchor = null;
                     member.value = null;
+                    member.state = Cell.CLEAN;
+                    if (member.filler) {
+                        anchor.sheet.dropFiller(member);
+                    }
                     spillChanged(anchor.sheet, member.row, member.col);
                 }
             }
@@ -529,6 +589,12 @@ public final class Workbook {
             markReaders(c.sheet, c.row, c.col, queue);
         }
         sheet.fire(row, col);
+        for (int i = 0; i < queue.size(); i++) { //NOPMD ForLoopCanBeForeach - a listener may edit a cell, which walks these lists again
+            Cell c = queue.get(i);
+            if (c.sheet != null) {
+                c.sheet.fire(c.row, c.col);
+            }
+        }
     }
 
     /// Hands the elements of an array formula's result to the other cells it fills.
@@ -802,7 +868,9 @@ public final class Workbook {
     /// program that does not calculate still shows them.
     ///
     /// CSV and TSV hold one sheet, the first, as the text each cell shows; formulas are
-    /// written as their values.
+    /// written as their values. ODS leaves out the charts, tables and sparklines of every
+    /// sheet, which [Sheet#getCharts()], [Sheet#getTables()] and [Sheet#getSparklines()] tell
+    /// of before it is written; XLSX keeps them.
     ///
     /// #### Parameters
     ///
@@ -1284,6 +1352,9 @@ public final class Workbook {
         if (from == to) {
             return;
         }
+        if (from < 0 || to < 0 || from >= sheets.size() || to >= sheets.size()) {
+            throw new IndexOutOfBoundsException("No such place among " + sheets.size() + " sheets: " + from + ", " + to);
+        }
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
@@ -1605,7 +1676,7 @@ public final class Workbook {
     /// defined names, and for every sheet its own names and what refers to cells by place.
     /// Null when the workbook has none of it.
     Object bookState() {
-        boolean any = !names.isEmpty();
+        boolean any = !names.isEmpty() || xlsxBuiltinNames != null;
         for (Sheet s : sheets) {
             any |= !s.localNames.isEmpty() || s.hasPlaced();
         }
@@ -1618,7 +1689,7 @@ public final class Workbook {
             each.add(new Object[] {s, s.savedNames[0], s.savedNames[1], s.savedNames[2], s.placed()});
         }
         savedNames = savedNames(savedNames, names, nameNodes, nameFormulas);
-        return new Object[] {savedNames[0], savedNames[1], savedNames[2], each};
+        return new Object[] {savedNames[0], savedNames[1], savedNames[2], each, xlsxBuiltinNames};
     }
 
     // copies of the three, or the last ones while nothing in them has changed: a step for each
@@ -1655,6 +1726,7 @@ public final class Workbook {
                 putNames(s.localNames, s.localNodes, s.localFormulas, e, 1);
                 s.restorePlaced((Object[]) e[4]);
             }
+            xlsxBuiltinNames = (List<String[]>) was[4];
         }
         structureChanged();
         markAllStale();
@@ -1834,10 +1906,20 @@ public final class Workbook {
             return 0;
         }
         Integer id = styleIndex.get(style);
+        // the plain look is one whatever a file says of it
+        boolean apart = id != null && id.intValue() != 0 && style.xlsxSource != null;
+        if (apart) {
+            id = sourcedIndex.get(style.sourceKey());
+        }
         if (id == null) {
             id = Integer.valueOf(styles.size());
             styles.add(style);
-            styleIndex.put(style, id);
+            if (!apart) {
+                styleIndex.put(style, id);
+            }
+            if (style.xlsxSource != null) {
+                sourcedIndex.put(style.sourceKey(), id);
+            }
         }
         return id.intValue();
     }
@@ -1884,6 +1966,7 @@ public final class Workbook {
             each.shiftDataValidations(edited, rows, at, delta);
             if (each != edited) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
                 each.shiftSparklineData(edited, rows, at, delta);
+                each.shiftTableFormulas(edited, rows, at, delta);
             }
         }
         if (!silent) {
@@ -1941,6 +2024,7 @@ public final class Workbook {
                 }
             }
         }
+        moveBuiltinNames(edited, rows, at, delta);
         structureChanged();
         markAllStale();
         for (int s = 0; s < sheets.size(); s++) { //NOPMD ForLoopCanBeForeach - a listener may add a sheet while they are told
@@ -1952,6 +2036,52 @@ public final class Workbook {
                 each.fireAll();
             }
         }
+    }
+
+    // print areas and titles follow the cells they name, each one of several areas by itself
+    private void moveBuiltinNames(Sheet edited, boolean rows, int at, int delta) {
+        if (xlsxBuiltinNames == null) {
+            return;
+        }
+        List<String[]> next = new ArrayList<String[]>();
+        for (String[] d : xlsxBuiltinNames) {
+            String text = d[1] == null ? null : movedAreas(d[1], edited, rows, at, delta);
+            if (text == null || text.length() > 0) {
+                next.add(new String[] {d[0], text, d[2], d[3]});
+            }
+        }
+        xlsxBuiltinNames = next;
+    }
+
+    private static String movedAreas(String text, Sheet edited, boolean rows, int at, int delta) {
+        StringBuilder out = new StringBuilder();
+        int start = 0;
+        boolean quoted = false;
+        for (int i = 0; i <= text.length(); i++) {
+            char c = i < text.length() ? text.charAt(i) : ',';
+            if (c == '\'') {
+                quoted = !quoted;
+            }
+            if (c != ',' || quoted && i < text.length()) {
+                continue;
+            }
+            String area = text.substring(start, i);
+            start = i + 1;
+            try {
+                Node n = FormulaParser.parse(area, false);
+                Node moved = FormulaParser.restructureName(n, edited.getName(), rows, at, delta);
+                if (moved != n) { //NOPMD CompareObjectsWithEquals - the same object is meant, not an equal one
+                    area = moved.kind == Node.REF ? FormulaParser.display(moved) : "";
+                }
+            } catch (IllegalArgumentException e) {
+                // kept as the file has it
+                area = text.substring(start - 1 - area.length(), i);
+            }
+            if (area.length() > 0) {
+                out.append(out.length() == 0 ? "" : ",").append(area);
+            }
+        }
+        return out.toString();
     }
 
     /// Whether a formula calls a function this package does not have.
@@ -2368,11 +2498,6 @@ public final class Workbook {
             return;
         }
         noteChange();
-        if (listeners != null) {
-            for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
-                l.cellEdited(sheet, row, col);
-            }
-        }
         if (pointReaders == null) {
             rebuildReaders();
         }
@@ -2380,14 +2505,20 @@ public final class Workbook {
         markReaders(sheet, row, col, queue);
         retrySpills(sheet, row, col, queue);
         for (Cell v : volatileCells) {
-            if (v.state == Cell.CLEAN && v.formula != null && v.alwaysDirty) {
-                v.state = Cell.DIRTY;
-                queue.add(v);
+            if (v.alwaysDirty) {
+                mark(v, queue);
             }
         }
         for (int i = 0; i < queue.size(); i++) { //NOPMD ForLoopCanBeForeach - the list grows while it is walked
             Cell c = queue.get(i);
             markReaders(c.sheet, c.row, c.col, queue);
+        }
+        // told once what reads the cell is stale: a listener that saves the workbook then saves
+        // the new results
+        if (listeners != null) {
+            for (WorkbookListener l : new ArrayList<WorkbookListener>(listeners)) {
+                l.cellEdited(sheet, row, col);
+            }
         }
         sheet.fire(row, col);
         for (int i = 0; i < queue.size(); i++) { //NOPMD ForLoopCanBeForeach - a listener may edit a cell, which walks these lists again
@@ -2424,12 +2555,16 @@ public final class Workbook {
         }
     }
 
-    private static void mark(Cell reader, ArrayList<Cell> queue) {
+    private void mark(Cell reader, ArrayList<Cell> queue) {
         // a cell that was a formula when it was registered may hold a plain value by now
         if (reader.state == Cell.CLEAN && reader.formula != null && reader.sheet != null) {
             reader.state = Cell.DIRTY;
             queue.add(reader);
-            if (reader.arrayFormula && reader.arrayRows * reader.arrayCols > 1) {
+            if (reader.dynamic || !reader.arrayFormula && mayFill(reader.formula, reader.sheet, 0)) {
+                // it may fill more cells than it did, or fewer, and none of them can tell
+                awaitSpill(reader);
+            }
+            if ((reader.arrayFormula || reader.dynamic) && reader.arrayRows * reader.arrayCols > 1) {
                 // the cells it fills change with it, and whatever reads them
                 for (int r = 0; r < reader.arrayRows; r++) {
                     for (int c = 0; c < reader.arrayCols; c++) {

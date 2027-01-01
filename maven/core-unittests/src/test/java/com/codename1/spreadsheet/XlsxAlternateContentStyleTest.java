@@ -90,15 +90,16 @@ class XlsxAlternateContentStyleTest {
     }
 
     private static String part(byte[] file, String name) throws IOException {
-        ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(file));
-        for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
-            if (e.getName().equals(name)) {
-                ByteArrayOutputStream b = new ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                for (int n = z.read(buf); n > 0; n = z.read(buf)) {
-                    b.write(buf, 0, n);
+        try (ZipInputStream z = new ZipInputStream(new ByteArrayInputStream(file))) {
+            for (ZipEntry e = z.getNextEntry(); e != null; e = z.getNextEntry()) {
+                if (e.getName().equals(name)) {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    for (int n = z.read(buf); n > 0; n = z.read(buf)) {
+                        b.write(buf, 0, n);
+                    }
+                    return new String(b.toByteArray(), "UTF-8");
                 }
-                return new String(b.toByteArray(), "UTF-8");
             }
         }
         return "";

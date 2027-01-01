@@ -26,6 +26,7 @@ import com.codename1.impl.office.ChartXml;
 import com.codename1.impl.office.Rgb;
 import com.codename1.impl.xml.XmlOut;
 import com.codename1.io.zip.ZipArchiveOutputStream;
+import com.codename1.util.StringUtil;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.util.ArrayList;
@@ -637,28 +638,57 @@ final class XlsxWriter {
                 && cell.value.equals(cell.richText) ? cell.rich : null;
     }
 
-    // whether the source's built-in names still mean what they did: they count sheets by
-    // position and name them in their text, so the sheets must be the ones read, in order
-    private boolean builtinNamesHold() {
-        // their localSheetId counts every sheet, chart sheets too, so the written order must
-        // be the read one
+    // for each sheet the source had, its place in the written order, or -1 for one that was taken
+    // out or renamed; chart sheets count, as they do for a localSheetId
+    private int[] builtinPlaces() {
         String[] read = book.xlsxBuiltinSheets;
-        if (book.xlsxBuiltinNames == null || read == null) {
-            return false;
-        }
+        int[] places = new int[read == null ? 0 : read.length];
         List<Object> order = sheetOrder(book.getSheetCount());
-        if (read.length != order.size()) {
-            return false;
+        for (int i = 0; i < places.length; i++) {
+            places[i] = -1;
+            for (int k = 0; k < order.size(); k++) {
+                Object o = order.get(k);
+                String now;
+                String then;
+                if (o instanceof Integer) {
+                    Sheet s = book.getSheet(((Integer) o).intValue());
+                    now = s.getName();
+                    // null for a sheet added since, whatever it is called
+                    then = s.xlsxReadName;
+                } else {
+                    now = (String) ((Object[]) ((Object[]) o)[0])[0];
+                    then = now;
+                }
+                if (read[i].equals(then) && read[i].equals(now)) {
+                    places[i] = k;
+                }
+            }
         }
-        for (int i = 0; i < read.length; i++) {
-            Object o = order.get(i);
-            String name = o instanceof Integer ? book.getSheet(((Integer) o).intValue()).getName()
-                    : (String) ((Object[]) ((Object[]) o)[0])[0];
-            if (!read[i].equals(name)) {
+        return places;
+    }
+
+    // whether a built-in name's text still says what it did: it names sheets, each of which has
+    // to be there under that name
+    private boolean builtinHolds(String text, int[] places) {
+        for (int i = 0; text != null && i < places.length; i++) {
+            String name = book.xlsxBuiltinSheets[i];
+            if (places[i] < 0 && (names(text, name + "!", true) || names(text, "'" + StringUtil.replaceAll(name, "'", "''") + "'!", false))) {
                 return false;
             }
         }
         return true;
+    }
+
+    // whether a text has the name of a sheet, and not the end of a longer one: "Data!" is in "MyData!"
+    private static boolean names(String text, String sheet, boolean bare) {
+        for (int at = text.indexOf(sheet); at >= 0; at = text.indexOf(sheet, at + 1)) {
+            char before = at == 0 ? ',' : text.charAt(at - 1);
+            if (bare ? !(Character.isDigit(before) || before == '_' || before == '.' || before == '\''
+                    || before >= 'a' && before <= 'z' || before >= 'A' && before <= 'Z' || before > 127) : before != '\'') {
+                return true;
+            }
+        }
+        return false;
     }
 
     // the protection element of a look that is unlocked or hides its formula; it follows
@@ -758,15 +788,20 @@ final class XlsxWriter {
                         .text(text, false).raw("</definedName>");
             }
         }
-        if (builtinNamesHold()) {
+        if (book.xlsxBuiltinNames != null) {
+            int[] places = builtinPlaces();
             for (String[] d : book.xlsxBuiltinNames) {
+                int owner = d[2] == null ? 0 : parseId(d[2].trim());
+                if (d[2] != null && (owner >= places.length || places[owner] < 0) || !builtinHolds(d[1], places)) {
+                    continue;
+                }
                 if (!namesOpen) {
                     x.raw("<definedNames>");
                     namesOpen = true;
                 }
                 x.raw("<definedName").attr("name", d[0]);
                 if (d[2] != null) {
-                    x.attr("localSheetId", d[2]);
+                    x.attr("localSheetId", places[owner]);
                 }
                 if (d[3] != null) {
                     x.attr("hidden", d[3]);
@@ -787,7 +822,7 @@ final class XlsxWriter {
 
     /// The cell format of a number format and a style, added when it is new.
     private int xf(int format, CellStyle style) {
-        String key = format + ":" + style;
+        String key = format + ":" + style.sourceKey();
         Integer id = xfIndex.get(key);
         if (id == null) {
             id = Integer.valueOf(xfFormats.size());
@@ -885,7 +920,8 @@ final class XlsxWriter {
             // only beside differential formats of this writer's own. Every source record goes first at its source index, so the
             // dxfId of a carried part (a table's headerRowDxfId, a pivot table's format, a
             // slicer style, an x14 rule) still names the record it named in the source
-            if (book.xlsxSourceDxfs != null && !dxfs.isEmpty()) {
+            boolean styled = book.xlsxTableStyles != null && ((Object[]) book.xlsxTableStyles[1]).length > 0;
+            if (book.xlsxSourceDxfs != null && (styled || !dxfs.isEmpty())) {
                 ArrayList<Object> own = dxfs;
                 dxfs = new ArrayList<Object>();
                 for (Object look : book.xlsxSourceDxfs) {
@@ -897,7 +933,7 @@ final class XlsxWriter {
                     }
                 }
             }
-            if (book.xlsxTableStyles != null && !dxfs.isEmpty()) {
+            if (book.xlsxTableStyles != null) {
                 for (Object look : (Object[]) book.xlsxTableStyles[1]) {
                     if (!dxfs.contains(look)) {
                         dxfs.add(look);
@@ -1392,7 +1428,7 @@ final class XlsxWriter {
             }
             x.raw("</dxfs>");
         }
-        if (book.xlsxTableStyles != null && !looks.isEmpty()) {
+        if (book.xlsxTableStyles != null) {
             // the source's custom table styles, their dxfIds renumbered into this file's
             renumberedDxfs(x, (String) book.xlsxTableStyles[0], (Object[]) book.xlsxTableStyles[1]);
         }
@@ -1910,7 +1946,7 @@ final class XlsxWriter {
             if (cells != null) {
                 for (int c = 0; c < cells.length && !any; c++) {
                     any = cells[c] != null && (cells[c].value != null || cells[c].formulaText != null
-                            || cells[c].format != 0 || cells[c].style != 0);
+                            || cells[c].format != 0 || cells[c].style != 0 || sheet.standsOut(cells[c], r));
                 }
             }
             boolean hidden = sheet.isRowHidden(r);
@@ -2085,7 +2121,7 @@ final class XlsxWriter {
         // the header row of a sheet is written in bold: a style like any other
         CellStyle look = book.style(cell.style);
         int style = xf(cell.format, header ? look.withBold(true) : look);
-        if (v == null && formula == null && style == 0) {
+        if (v == null && formula == null && style == 0 && !cell.sheet.standsOut(cell, row)) {
             return;
         }
         if (v instanceof Double) {
@@ -2095,7 +2131,8 @@ final class XlsxWriter {
             }
         }
         x.raw("<c").attr("r", ref(row, col));
-        if (style != 0) {
+        // said of an empty plain cell too: LibreOffice reads one without it as its column's look
+        if (style != 0 || v == null && formula == null) {
             x.attr("s", style);
         }
         if (v instanceof String) {

@@ -139,6 +139,7 @@ public final class ZipParts {
     static Map<String, byte[]> canonicalCase(Map<String, byte[]> parts) {
         Map<String, String> wanted = new HashMap<String, String>();
         wanted.put(asciiLower("[Content_Types].xml"), "[Content_Types].xml");
+        List<String> right = new ArrayList<String>();
         for (Map.Entry<String, byte[]> e : parts.entrySet()) {
             String key = e.getKey();
             String lower = asciiLower(key);
@@ -152,7 +153,12 @@ public final class ZipParts {
                 source = key.substring(0, at) + key.substring(at + 6, key.length() - 5);
             }
             String xml = latin1(e.getValue());
-            collect(xml, rels ? "Target=" : "PartName=", source, wanted);
+            collect(xml, rels ? "Target=" : "PartName=", source, parts, wanted, right);
+        }
+        // one reference may spell a part as it is stored and another not: the first resolves
+        // already, and keeps doing so
+        for (String exact : right) {
+            wanted.put(asciiLower(exact), exact);
         }
         boolean any = false;
         for (String key : parts.keySet()) {
@@ -179,7 +185,8 @@ public final class ZipParts {
 
     /// Adds every value of `attribute` in `xml`, resolved against `source`, with the
     /// relationships part that would belong to it.
-    private static void collect(String xml, String attribute, String source, Map<String, String> wanted) {
+    private static void collect(String xml, String attribute, String source, Map<String, byte[]> parts,
+            Map<String, String> wanted, List<String> right) {
         for (int i = xml.indexOf(attribute); i >= 0; i = xml.indexOf(attribute, i + 1)) {
             int q = i + attribute.length();
             if (q >= xml.length() || xml.charAt(q) != '"' && xml.charAt(q) != '\'') {
@@ -196,9 +203,15 @@ public final class ZipParts {
             }
             String path = resolve(source, target);
             wanted.put(asciiLower(path), path);
+            if (parts.containsKey(path)) {
+                right.add(path);
+            }
             int slash = path.lastIndexOf('/');
             String relsPart = path.substring(0, slash + 1) + "_rels/" + path.substring(slash + 1) + ".rels";
             wanted.put(asciiLower(relsPart), relsPart);
+            if (parts.containsKey(relsPart)) {
+                right.add(relsPart);
+            }
         }
     }
 

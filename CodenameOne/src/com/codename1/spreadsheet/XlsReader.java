@@ -88,6 +88,46 @@ final class XlsReader {
     };
     private static final String[] BINARY = {"+", "-", "*", "/", "^", "&", "<", "<=", "=", ">=", ">", "<>",
         " ", ",", ":"};
+    // how tightly each of them binds, as Excel has it: a sign before a percent, and that before ^
+    private static final int[] BINDS = {3, 3, 4, 4, 5, 2, 1, 1, 1, 1, 1, 1, 9, 8, 10};
+    private static final int PERCENT = 6;
+    private static final int SIGN = 7;
+    private static final int UNION = 8;
+    private static final int ATOM = 11;
+
+    /// The operands of the tokens read so far. The tokens are in the order they are calculated,
+    /// and a file need not hold the parentheses its formula was typed with: an operand that binds
+    /// less tightly than what takes it gets them here.
+    private static final class Operands {
+        private final List<String> texts = new ArrayList<String>();
+        private final List<Integer> binds = new ArrayList<Integer>();
+
+        void add(String text) {
+            add(text, ATOM);
+        }
+
+        void add(String text, int bind) {
+            texts.add(text);
+            binds.add(Integer.valueOf(bind));
+        }
+
+        int size() {
+            return texts.size();
+        }
+
+        // the last operand, for something that takes one binding at least as tightly as `least`
+        String pop(int least) {
+            int last = texts.size() - 1;
+            String text = texts.remove(last);
+            return binds.remove(last).intValue() < least ? "(" + text + ")" : text;
+        }
+
+        // a union among arguments would be read as several of them
+        String popArgument() {
+            return pop(binds.get(binds.size() - 1).intValue() == UNION ? ATOM : 0);
+        }
+    }
+
     private static final Map<Integer, String[]> FUNCTION_TABLE = new HashMap<Integer, String[]>();
 
     static {
@@ -107,6 +147,7 @@ final class XlsReader {
     private final List<int[]> xfs = new ArrayList<int[]>();
     private final List<String> sheetNames = new ArrayList<String>();
     private final List<int[]> sheetInfo = new ArrayList<int[]>();
+    private final List<Boolean> ownBooks = new ArrayList<Boolean>();
     private final List<int[]> externSheets = new ArrayList<int[]>();
     private final int[] palette = new int[56];
     private final Map<Integer, CellStyle> styleCache = new HashMap<Integer, CellStyle>();
@@ -295,6 +336,9 @@ final class XlsReader {
                 case 0x85:
                     readBoundSheet(body, len);
                     break;
+                case 0x1AE:
+                    readSupBook(body, len);
+                    break;
                 case 0x17:
                     readExternSheet(body, len);
                     break;
@@ -357,6 +401,11 @@ final class XlsReader {
         int flags = u8(body + 7);
         sheetNames.add(chars(body + 8, cch, (flags & 1) != 0, body + len));
         sheetInfo.add(new int[]{offset, kind, state});
+    }
+
+    // a SUPBOOK record: this workbook itself, or a file its formulas read
+    private void readSupBook(int body, int len) {
+        ownBooks.add(Boolean.valueOf(len >= 4 && u16(body + 2) == 0x0401));
     }
 
     private void readExternSheet(int body, int len) {
@@ -826,7 +875,7 @@ final class XlsReader {
 
     /// Turns parsed-expression tokens into formula text, or null for a token not read.
     String formula(int start, int cce) {
-        List<String> stack = new ArrayList<String>();
+        Operands stack = new Operands();
         int p = start;
         int end = start + cce;
         try {
@@ -834,23 +883,24 @@ final class XlsReader {
                 int ptg = u8(p++);
                 int base = ptg < 0x20 ? ptg : (ptg & 0x1F) | 0x20;
                 if (ptg >= 0x03 && ptg <= 0x11) {
-                    String b = pop(stack);
-                    String a = pop(stack);
-                    stack.add(a + BINARY[ptg - 3] + b);
+                    int binds = BINDS[ptg - 3];
+                    String b = stack.pop(binds + 1);
+                    String a = stack.pop(binds);
+                    stack.add(a + BINARY[ptg - 3] + b, binds);
                     continue;
                 }
                 switch (base) {
                     case 0x12:
-                        stack.add("+" + pop(stack));
+                        stack.add("+" + stack.pop(SIGN), SIGN);
                         break;
                     case 0x13:
-                        stack.add("-" + pop(stack));
+                        stack.add("-" + stack.pop(SIGN), SIGN);
                         break;
                     case 0x14:
-                        stack.add(pop(stack) + "%");
+                        stack.add(stack.pop(PERCENT) + "%", PERCENT);
                         break;
                     case 0x15:
-                        stack.add("(" + pop(stack) + ")");
+                        stack.add("(" + stack.pop(0) + ")");
                         break;
                     case 0x16:
                         stack.add("");
@@ -877,7 +927,7 @@ final class XlsReader {
                         p += 2;
                         break;
                     case 0x1F:
-                        stack.add(number(f64(p)));
+                        stack.add(number(f64(p)), f64(p) < 0 ? SIGN : ATOM);
                         p += 8;
                         break;
                     case 0x21: {
@@ -958,29 +1008,25 @@ final class XlsReader {
         } catch (IndexOutOfBoundsException e) {
             return null;
         }
-        return stack.size() == 1 ? stack.get(0) : null;
+        return stack.size() == 1 ? stack.pop(0) : null;
     }
 
-    private int attr(int p, List<String> stack) {
+    private int attr(int p, Operands stack) {
         int kind = u8(p);
         if ((kind & 0x04) != 0) {
             // CHOOSE's jump table
             return p + 3 + 2 * (u16(p + 1) + 1);
         }
         if ((kind & 0x10) != 0) {
-            stack.add("SUM(" + pop(stack) + ")");
+            stack.add("SUM(" + stack.popArgument() + ")");
         }
         return p + 3;
     }
 
-    private static String pop(List<String> stack) {
-        return stack.remove(stack.size() - 1);
-    }
-
-    private static String call(String name, int argc, List<String> stack) {
+    private static String call(String name, int argc, Operands stack) {
         String[] args = new String[argc];
         for (int i = argc - 1; i >= 0; i--) {
-            args[i] = pop(stack);
+            args[i] = stack.popArgument();
         }
         StringBuilder sb = new StringBuilder(name).append('(');
         for (int i = 0; i < argc; i++) {
@@ -1027,8 +1073,12 @@ final class XlsReader {
         if (ixti >= externSheets.size()) {
             return null;
         }
-        int tab = externSheets.get(ixti)[1];
-        if (tab < 0 || tab >= sheetNames.size()) {
+        int[] ref = externSheets.get(ixti);
+        // a sheet of another file, or a run of sheets, is not the sheet here with that number: the
+        // cell keeps the value the file has for it. A file with no such record names its own sheets
+        boolean own = ownBooks.isEmpty() || ref[0] < ownBooks.size() && ownBooks.get(ref[0]).booleanValue();
+        int tab = ref[1];
+        if (!own || ref[2] != tab || tab < 0 || tab >= sheetNames.size()) {
             return null;
         }
         String name = sheetNames.get(tab);

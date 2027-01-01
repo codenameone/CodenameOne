@@ -90,6 +90,8 @@ final class Cell {
     /// On a formula that is not an array formula: its result is an array, spilled into the
     /// `arrayRows` by `arrayCols` cells from this one, as Excel's dynamic arrays spill.
     boolean dynamic;
+    /// On a cell a spill filled: there was none before, so it goes when the spill does.
+    boolean filler;
 
     /// Whether this cell is one an array formula of several cells fills, other than its own.
     boolean isArrayMember() {

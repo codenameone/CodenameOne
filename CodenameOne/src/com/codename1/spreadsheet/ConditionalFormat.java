@@ -356,7 +356,8 @@ public final class ConditionalFormat {
                 hit = number && v >= Math.min(value1, value2) && v <= Math.max(value1, value2);
                 break;
             case EQUAL:
-                hit = number && Double.compare(v, value1) == 0;
+                // adding zero makes minus zero zero, which is equal to it in a cell
+                hit = number && Double.compare(v + 0.0, value1 + 0.0) == 0;
                 break;
             case CONTAINS:
                 hit = shown != null && text.length() > 0 && containsIgnoreCase(shown, text);
@@ -385,7 +386,9 @@ public final class ConditionalFormat {
     private int shade(double v, double[] sorted) {
         double lo = sorted[0];
         double hi = sorted[sorted.length - 1];
-        double t = hi > lo ? (v - lo) / (hi - lo) : 0;
+        // halves, as the distance between two large numbers of either sign is no number
+        double span = hi / 2 - lo / 2;
+        double t = span > 0 ? (v / 2 - lo / 2) / span : 0;
         t = Math.max(0, Math.min(1, t));
         int r = mix((lowColor >> 16) & 0xff, (highColor >> 16) & 0xff, t);
         int g = mix((lowColor >> 8) & 0xff, (highColor >> 8) & 0xff, t);

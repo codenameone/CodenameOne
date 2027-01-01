@@ -48,7 +48,10 @@ public final class CellError {
     /// An array result that cannot spill: a cell it would fill is not empty.
     public static final CellError SPILL = new CellError("#SPILL!", 9);
 
-    private static final CellError[] ALL = {DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRCULAR, SPILL};
+    /// A calculation with no single answer, such as an array where `BYROW` wants one value.
+    public static final CellError CALC = new CellError("#CALC!", 14);
+
+    private static final CellError[] ALL = {DIV0, NA, NAME, NULL, NUM, REF, VALUE, CIRCULAR, SPILL, CALC};
 
     private final String text;
     private final int type;
@@ -83,7 +86,7 @@ public final class CellError {
     ///
     /// #### Returns
     ///
-    /// a number from 1 to 7
+    /// a number, as Excel's function gives it
     public int getType() {
         return type;
     }

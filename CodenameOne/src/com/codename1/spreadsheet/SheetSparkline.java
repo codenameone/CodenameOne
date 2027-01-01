@@ -196,8 +196,8 @@ public final class SheetSparkline {
                 return new double[0];
             }
         }
-        int n = (lastRow - firstRow + 1) * (lastColumn - firstColumn + 1);
-        double[] out = new double[Math.min(n, 10000)];
+        long n = (lastRow - firstRow + 1L) * (lastColumn - firstColumn + 1);
+        double[] out = new double[(int) Math.min(n, 10000)];
         int i = 0;
         for (int r = firstRow; r <= lastRow && i < out.length; r++) {
             for (int c = firstColumn; c <= lastColumn && i < out.length; c++) {
@@ -219,11 +219,14 @@ public final class SheetSparkline {
             return null;
         } else {
             moved = place + delta;
+            if (moved > (byRows ? Node.MAX_ROW : Node.MAX_COL)) {
+                return null;
+            }
         }
         int f = byRows ? firstRow : firstColumn;
         int l = byRows ? lastRow : lastColumn;
         if (dataSheet == null || dataSheet.equalsIgnoreCase(sheetName)) {
-            int[] span = shiftSpan(f, l, at, delta);
+            int[] span = SheetChart.shiftSpan(f, l, at, delta, byRows ? Node.MAX_ROW : Node.MAX_COL);
             if (span == null) {
                 return null;
             }
@@ -241,7 +244,7 @@ public final class SheetSparkline {
         if (dataSheet == null || !dataSheet.equalsIgnoreCase(sheetName)) {
             return this;
         }
-        int[] span = shiftSpan(byRows ? firstRow : firstColumn, byRows ? lastRow : lastColumn, at, delta);
+        int[] span = SheetChart.shiftSpan(byRows ? firstRow : firstColumn, byRows ? lastRow : lastColumn, at, delta, byRows ? Node.MAX_ROW : Node.MAX_COL);
         if (span == null) {
             return null;
         }
@@ -253,16 +256,6 @@ public final class SheetSparkline {
     SheetSparkline renamed(String old, String next) {
         return dataSheet == null || !dataSheet.equalsIgnoreCase(old) ? this
                 : new SheetSparkline(type, row, column, next, firstRow, firstColumn, lastRow, lastColumn, color, markers);
-    }
-
-    private static int[] shiftSpan(int first, int last, int at, int delta) {
-        if (delta > 0) {
-            return new int[] {first >= at ? first + delta : first, last >= at ? last + delta : last};
-        }
-        int end = at - delta;
-        int f = first < at ? first : (first < end ? at : first + delta);
-        int l = last < at ? last : (last < end ? at - 1 : last + delta);
-        return l < f ? null : new int[] {f, l};
     }
 
     @Override

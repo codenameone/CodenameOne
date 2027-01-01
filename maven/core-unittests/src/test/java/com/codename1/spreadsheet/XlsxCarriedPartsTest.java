@@ -79,15 +79,16 @@ class XlsxCarriedPartsTest {
     }
 
     private static String part(byte[] file, String name) throws IOException {
-        ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file));
-        for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
-            if (name.equals(e.getName())) {
-                ByteArrayOutputStream b = new ByteArrayOutputStream();
-                byte[] buf = new byte[4096];
-                for (int n = in.read(buf); n > 0; n = in.read(buf)) {
-                    b.write(buf, 0, n);
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file))) {
+            for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                if (name.equals(e.getName())) {
+                    ByteArrayOutputStream b = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                        b.write(buf, 0, n);
+                    }
+                    return new String(b.toByteArray(), "UTF-8");
                 }
-                return new String(b.toByteArray(), "UTF-8");
             }
         }
         return null;
@@ -148,7 +149,9 @@ class XlsxCarriedPartsTest {
         assertTrue(wb.indexOf("name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\"") >= 0, wb);
         book.renameSheet(1, "U");
         wb = part(write(book), "xl/workbook.xml");
-        assertTrue(wb.indexOf("_xlnm.") < 0, wb);
+        // T's print area goes with its name; nothing of S changed
+        assertTrue(wb.indexOf("_xlnm.Print_Area") < 0, wb);
+        assertTrue(wb.indexOf("name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">S!$A$1:$C$1<") >= 0, wb);
     }
 
     @Test

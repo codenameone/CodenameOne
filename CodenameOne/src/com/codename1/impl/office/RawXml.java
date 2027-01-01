@@ -56,6 +56,11 @@ public final class RawXml {
             if (lt < 0) {
                 return null;
             }
+            if (xml.startsWith("<!", lt)) {
+                // markup in a comment or a CDATA section is text
+                i = skip(xml, lt);
+                continue;
+            }
             int gt = xml.indexOf('>', lt);
             if (gt < 0) {
                 return null;
@@ -587,6 +592,11 @@ public final class RawXml {
             int lt = xml.indexOf("<" + qname, i);
             if (lt < 0) {
                 return -1;
+            }
+            int hidden = xml.indexOf("<!", i);
+            if (hidden >= 0 && hidden < lt) {
+                i = skip(xml, hidden);
+                continue;
             }
             if (named(xml, lt + 1, qname)) {
                 return lt;

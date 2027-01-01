@@ -343,7 +343,7 @@ public final class OoxmlCrypto {
         int keyBits = number(encKey, "keyBits");
         int dataKeyBits = number(keyData, "keyBits");
         int spin = number(encKey, "spinCount");
-        if (spin < 0 || spin > MAX_SPIN || !aesBits(keyBits) || !aesBits(dataKeyBits)) {
+        if (spin < 0 || spin > MAX_SPIN || !aesBits(keyBits) || !aesBits(dataKeyBits) || number(encKey, "saltSize") < 1) {
             throw new IOException("The document's encryption parameters are not supported");
         }
         byte[] pwSalt = unb64(attr(encKey, "saltValue"));
@@ -593,16 +593,28 @@ public final class OoxmlCrypto {
             }
             int eq = i + name.length();
             char before = i > 0 ? el.charAt(i - 1) : ' ';
+            int sign = blanks(el, eq);
             if ((before == ' ' || before == '\t' || before == '\r' || before == '\n' || before == ':')
-                    && eq + 1 < el.length() && el.charAt(eq) == '=') {
-                char q = el.charAt(eq + 1);
-                int close = el.indexOf(q, eq + 2);
+                    && sign < el.length() && el.charAt(sign) == '=') {
+                int open = blanks(el, sign + 1);
+                char q = open < el.length() ? el.charAt(open) : ' ';
+                int close = el.indexOf(q, open + 1);
                 if ((q == '"' || q == '\'') && close > 0) {
-                    return el.substring(eq + 2, close);
+                    return el.substring(open + 1, close);
                 }
             }
             from = eq;
         }
+    }
+
+    // where the white space at `i` ends, which XML allows on both sides of the equals sign
+    private static int blanks(String s, int i) {
+        int at = i;
+        while (at < s.length() && (s.charAt(at) == ' ' || s.charAt(at) == '\t' || s.charAt(at) == '\r'
+                || s.charAt(at) == '\n')) {
+            at++;
+        }
+        return at;
     }
 
     private static int number(String el, String name) throws IOException {

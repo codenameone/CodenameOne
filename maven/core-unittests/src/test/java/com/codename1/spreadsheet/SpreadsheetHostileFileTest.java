@@ -2158,14 +2158,24 @@ class SpreadsheetHostileFileTest extends UITestBase {
         w.recalculate();
         assertEquals(CellError.NUM, sh.getValueAt(0, 0));
         assertTrue(System.currentTimeMillis() - t < 20000, "the budget did not stop the calculation");
-        // a sheet full of cheap whole-column formulas shares the empty rows and stays quick
-        Sheet many = w.addSheet("M");
-        for (int r = 0; r < 2000; r++) {
+        // many cheap whole-column formulas share the empty rows and stay quick,
+        // in a workbook of their own: the two above use up the budget all its cells share
+        Workbook cheap = new Workbook();
+        Sheet data = cheap.addSheet("S");
+        for (int r = 0; r < rows; r++) {
+            data.setValueAt(r, 1, Double.valueOf(r % 97));
+        }
+        Sheet many = cheap.addSheet("M");
+        for (int r = 0; r < 100; r++) {
             many.setValueAt(r, 0, "=SUMPRODUCT(--(S!B:B=0))");
         }
         t = System.currentTimeMillis();
-        w.recalculate();
-        assertTrue(System.currentTimeMillis() - t < 20000, "2000 whole-column formulas took too long");
+        cheap.recalculate();
+        for (int r = 0; r < 100; r += 33) {
+            // 62 zeroes among the 6000 values, and every empty row
+            assertEquals(Double.valueOf(1048576 - 6000 + 62), many.getValueAt(r, 0), "row " + r);
+        }
+        assertTrue(System.currentTimeMillis() - t < 20000, "100 whole-column formulas took too long");
         // the budget is per calculation: an edit afterwards calculates normally
         sh.setValueAt(2, 3, "=SUM(B1:B3)");
         assertEquals(Double.valueOf(3), sh.getValueAt(2, 3));

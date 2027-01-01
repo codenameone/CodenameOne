@@ -266,7 +266,8 @@ public final class DataValidation {
     // checked by the sheet, which can read a range source
     String refuseBounded(String typed) {
         if (type == TEXT_LENGTH) {
-            int n = typed.length();
+            // the mark that makes an entry text is not part of what is kept
+            int n = typed.startsWith("'") ? typed.length() - 1 : typed.length();
             return n >= minimum && n <= maximum ? null
                     : refusal("Enter text from " + fmt(minimum) + " to " + fmt(maximum) + " characters long");
         }
@@ -294,6 +295,7 @@ public final class DataValidation {
     // the rule moved for rows or columns inserted (delta > 0) or removed at `at`; null when
     // the removal took its whole range
     DataValidation shifted(boolean byRows, int at, int delta) {
+        String from = source;
         int a = byRows ? firstRow : firstColumn;
         int b = byRows ? lastRow : lastColumn;
         if (delta > 0) {
@@ -310,11 +312,16 @@ public final class DataValidation {
             if (nb < na) {
                 return null;
             }
+            // the source is written for the first cell: for the first one left, when that goes
+            int lost = a >= at ? Math.min(at + gone - a, gone) : 0;
+            if (lost > 0) {
+                from = sourceMoved(byRows ? lost : 0, byRows ? 0 : lost);
+            }
             a = na;
             b = nb;
         }
-        return byRows ? new DataValidation(type, a, firstColumn, b, lastColumn, source, minimum, maximum, message)
-                : new DataValidation(type, firstRow, a, lastRow, b, source, minimum, maximum, message);
+        return byRows ? new DataValidation(type, a, firstColumn, b, lastColumn, from, minimum, maximum, message)
+                : new DataValidation(type, firstRow, a, lastRow, b, from, minimum, maximum, message);
     }
 
     // the formula a list is read from, null for one written out and for text that is no formula
@@ -350,6 +357,10 @@ public final class DataValidation {
     String sourceMoved(int rows, int columns) {
         Node n = rows == 0 && columns == 0 ? null : sourceNode();
         return n == null ? source : "=" + FormulaParser.print(FormulaParser.shift(n, rows, columns), false);
+    }
+
+    DataValidation withRange(DataValidation o) {
+        return new DataValidation(type, o.firstRow, o.firstColumn, o.lastRow, o.lastColumn, source, minimum, maximum, message);
     }
 
     DataValidation withSource(String next) {

@@ -62,6 +62,12 @@ public final class SheetPicture {
         this(copy(data), mime, null, row, column, rows, columns);
     }
 
+    /// A picture of a file's image, whose bytes the reader gives to every picture showing it: one
+    /// image placed a thousand times is held once.
+    static SheetPicture sharing(byte[] data, String mime, int row, int column, int rows, int columns) {
+        return new SheetPicture(data, mime, null, row, column, rows, columns);
+    }
+
     /// The fill and outline the XLSX source gave the picture (`a:noFill`, `a:ln`, effects), as
     /// written after its geometry; null when it had none or was not read from one. Kept by
     /// every copy, since it belongs to the picture wherever it sits.
@@ -262,6 +268,7 @@ public final class SheetPicture {
         if (place == anchor) {
             return this;
         }
+        // the constructor holds the place to the sheet
         return byRows ? withPlace(place, column, rows, columns) : withPlace(row, place, rows, columns);
     }
 
@@ -272,7 +279,15 @@ public final class SheetPicture {
         }
         SheetPicture p = (SheetPicture) o;
         return row == p.row && column == p.column && rows == p.rows && columns == p.columns && mime.equals(p.mime)
-                && (name == null ? p.name == null : name.equals(p.name)) && Arrays.equals(data, p.data);
+                && (name == null ? p.name == null : name.equals(p.name)) && Arrays.equals(data, p.data)
+                // what the file said of how the image is drawn is part of the picture
+                && same(xlsxCrop, p.xlsxCrop) && same(xlsxBlipEffects, p.xlsxBlipEffects)
+                && same(xlsxShapeStyle, p.xlsxShapeStyle) && same(xlsxLink, p.xlsxLink)
+                && same(xlsxMacro, p.xlsxMacro) && Arrays.equals(xlsxSvg, p.xlsxSvg);
+    }
+
+    private static boolean same(String a, String b) {
+        return a == null ? b == null : a.equals(b);
     }
 
     @Override

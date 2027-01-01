@@ -228,9 +228,26 @@ public final class ChartXml {
             }
         }
         StringBuilder title = new StringBuilder();
-        out.walk(root, false, false, title, 0);
+        PptxNode heading = root.path("chart", "title");
+        if (heading != null) {
+            // the chart's own title: each axis has one too
+            titleOf(heading, title, 0);
+        }
+        out.walk(root, false, false, 0);
         out.title = title.length() == 0 ? null : title.toString();
         return out;
+    }
+
+    private static void titleOf(PptxNode n, StringBuilder title, int depth) {
+        if (depth > PptxNode.MAX_DEPTH || "strRef".equals(n.name)) {
+            return;
+        }
+        if ("t".equals(n.name)) {
+            title.append(n.text());
+        }
+        for (int i = 0; i < n.children.size(); i++) {
+            titleOf(n.children.get(i), title, depth + 1);
+        }
     }
 
     /// A chart part as `read` found it: the plots in order, the first one's grouping, the
@@ -252,8 +269,7 @@ public final class ChartXml {
         Space() {
         }
 
-        private void walk(PptxNode n, boolean inTitle, boolean inName, StringBuilder title,
-                int depth) {
+        private void walk(PptxNode n, boolean inTitle, boolean inName, int depth) {
             if (depth > PptxNode.MAX_DEPTH) {
                 return;
             }
@@ -262,9 +278,6 @@ public final class ChartXml {
                 if ("strRef".equals(tag)) {
                     // a title's own references name no data
                     return;
-                }
-                if ("t".equals(tag)) {
-                    title.append(n.text());
                 }
             } else if ("extLst".equals(tag)) {
                 if (!inName) {
@@ -294,7 +307,7 @@ public final class ChartXml {
             boolean t = inTitle || "title".equals(tag);
             boolean nm = inName || !t && "tx".equals(tag);
             for (int i = 0; i < n.children.size(); i++) {
-                walk(n.children.get(i), t, nm, title, depth + 1);
+                walk(n.children.get(i), t, nm, depth + 1);
             }
         }
 

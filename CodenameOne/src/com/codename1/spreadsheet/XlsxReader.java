@@ -219,39 +219,46 @@ final class XlsxReader {
         }
     }
 
-    // `path` and the parts its relations reach, recursively, into `parts` with their content
-    // types; false when one has none in the package
-    private static boolean reachable(Map<String, byte[]> entries, String path, Map<String, byte[]> parts,
+    // `first` and the parts its relations reach, however many relations away, into `parts` with
+    // their content types; false when one has none in the package
+    private static boolean reachable(Map<String, byte[]> entries, String first, Map<String, byte[]> parts,
             Map<String, String> partTypes, String types) throws IOException {
-        if (parts.containsKey(path)) {
-            return true;
-        }
-        String type = contentType(types, path);
-        if (type == null) {
-            return false;
-        }
-        parts.put(path, entries.get(path));
-        partTypes.put(path, type);
-        int slash = path.lastIndexOf('/');
-        String relsPath = path.substring(0, slash + 1) + "_rels/" + path.substring(slash + 1) + ".rels";
-        byte[] rels = entries.get(relsPath);
-        if (rels == null) {
-            return true;
-        }
-        parts.put(relsPath, rels);
-        XmlScanner x = new XmlScanner(new java.io.ByteArrayInputStream(rels));
-        for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
-            if (e != XmlScanner.START || !"Relationship".equals(x.name) || "External".equals(x.attr("TargetMode"))) {
+        // a list and not a call for each: a file may chain its parts as deep as it has parts
+        ArrayList<String> left = new ArrayList<String>();
+        left.add(first);
+        while (!left.isEmpty()) {
+            String path = left.remove(left.size() - 1);
+            if (parts.containsKey(path)) {
                 continue;
             }
-            String target = x.attr("Target");
-            if (target == null) {
-                continue;
-            }
-            String to = target.startsWith("/") ? target.substring(1) : normalize(path.substring(0, slash + 1) + target);
-            if (entries.get(to) == null || !reachable(entries, to, parts, partTypes, types)) {
-                // a relation to a part the package lacks, or one with no content type
+            String type = contentType(types, path);
+            if (type == null) {
                 return false;
+            }
+            parts.put(path, entries.get(path));
+            partTypes.put(path, type);
+            int slash = path.lastIndexOf('/');
+            String relsPath = path.substring(0, slash + 1) + "_rels/" + path.substring(slash + 1) + ".rels";
+            byte[] rels = entries.get(relsPath);
+            if (rels == null) {
+                continue;
+            }
+            parts.put(relsPath, rels);
+            XmlScanner x = new XmlScanner(new java.io.ByteArrayInputStream(rels));
+            for (int e = x.next(); e != XmlScanner.EOF; e = x.next()) {
+                if (e != XmlScanner.START || !"Relationship".equals(x.name) || "External".equals(x.attr("TargetMode"))) {
+                    continue;
+                }
+                String target = x.attr("Target");
+                if (target == null) {
+                    continue;
+                }
+                String to = target.startsWith("/") ? target.substring(1) : normalize(path.substring(0, slash + 1) + target);
+                if (entries.get(to) == null) {
+                    // a relation to a part the package lacks
+                    return false;
+                }
+                left.add(to);
             }
         }
         return true;
@@ -1275,7 +1282,7 @@ final class XlsxReader {
                 break;
             }
         }
-        if (raw.indexOf("<cfRule") >= 0) {
+        if (raw.indexOf("<cfRule") >= 0 || raw.indexOf(":cfRule") >= 0) {
             // every block is kept as written: an unedited sheet writes its rules back with
             // their priorities, stop flags and the rules the model cannot hold
             pendingRawConditionals.add(new Object[] {sheet, standalone(raw, rootNs), Boolean.valueOf(out.size() != before)});
@@ -2214,6 +2221,36 @@ final class XlsxReader {
         }
     }
 
+    // whether the row or the column of a cell has a style, which is stored once all are read
+    private boolean inStyled(Sheet sheet, int row, int col) {
+        ArrayList<int[]> rows = pendingRowStyles.get(sheet);
+        if (rows != null && rows.get(rows.size() - 1)[0] == row) {
+            return true;
+        }
+        ArrayList<int[]> columns = pendingColumnStyles.get(sheet);
+        if (columns == null || col > Node.MAX_COL) {
+            return false;
+        }
+        if (sheet != styledSheet) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
+            styledSheet = sheet;
+            styledColumns = new boolean[Node.MAX_COL + 1];
+            styledSpans = 0;
+        }
+        // each span is looked at once, and not for every cell
+        for (; styledSpans < columns.size(); styledSpans++) {
+            int[] c = columns.get(styledSpans);
+            for (int i = Math.max(0, c[0]); i <= Math.min(c[1], Node.MAX_COL); i++) {
+                styledColumns[i] = true;
+            }
+        }
+        return styledColumns[col];
+    }
+
+    // the columns of a sheet that have a style, from the first so many of its spans
+    private Sheet styledSheet;
+    private boolean[] styledColumns;
+    private int styledSpans;
+
     private void readCell(Sheet sheet, XmlScanner x, int row, int col, HashMap<Integer, Node> sharedFormulas,
             HashMap<Integer, int[]> sharedOrigins, StringBuilder sb) throws IOException {
         int style = x.count("s", 0, 0, Integer.MAX_VALUE);
@@ -2375,6 +2412,10 @@ final class XlsxReader {
                 kept.richText = (String) value;
             }
         } else if (style == 0) {
+            if (inStyled(sheet, row, col)) {
+                // a plain cell, in a row or a column that is not
+                sheet.storeFormat(row, col, 0);
+            }
             return;
         }
         if (isoDate) {
@@ -2438,6 +2479,9 @@ final class XlsxReader {
         }
         if (book.xlsxBuiltinNames != null) {
             book.xlsxBuiltinSheets = sheetNames.toArray(new String[sheetNames.size()]);
+            for (int i = 0; i < book.getSheetCount(); i++) {
+                book.getSheet(i).xlsxReadName = book.getSheet(i).getName();
+            }
         }
         for (String[] d : localNames) {
             // only a sheet the file has: the check of sheetFor
@@ -2521,11 +2565,12 @@ final class XlsxReader {
     }
 
     private int xfStyle(int xf) {
-        return xf > 0 && xf < styleLooks.size() ? book.styleId(styleLooks.get(xf)) : 0;
+        // 0 is a format like any other: a file may have a bold or a filled one there
+        return xf >= 0 && xf < styleLooks.size() ? book.styleId(styleLooks.get(xf)) : 0;
     }
 
     private static int xfFormat(int xf, int[] formats) {
-        return xf > 0 && xf < formats.length ? formats[xf] : 0;
+        return xf >= 0 && xf < formats.length ? formats[xf] : 0;
     }
 
     private void resolve(Sheet sheet, int[] formats) {
@@ -2564,8 +2609,8 @@ final class XlsxReader {
                     }
                 }
                 // until now the format is the index of the cell format, which also names its style
-                cell.style = cell.format > 0 && cell.format < styleLooks.size() ? book.styleId(styleLooks.get(cell.format)) : 0;
-                cell.format = cell.format > 0 && cell.format < formats.length ? formats[cell.format] : 0;
+                cell.style = xfStyle(cell.format);
+                cell.format = xfFormat(cell.format, formats);
                 // A cell written as an ISO date says it is a date by its type alone and need
                 // not have a date format; without one it would read as a bare day number.
                 if (cell.value instanceof Double && isoDates.contains(cell) && book.isDate1904()
@@ -2969,7 +3014,7 @@ final class XlsxReader {
                 continue;
             }
             int[] a = anchors.get(i);
-            SheetPicture p = new SheetPicture(data, XlsxWriter.imageMime(imagePath), a[0], a[1],
+            SheetPicture p = SheetPicture.sharing(data, XlsxWriter.imageMime(imagePath), a[0], a[1],
                     Math.max(1, a[2] - a[0]), Math.max(1, a[3] - a[1])).withName(pics.get(i)[1]);
             p.xlsxShapeStyle = pics.get(i)[2];
             p.xlsxCrop = pics.get(i)[4];

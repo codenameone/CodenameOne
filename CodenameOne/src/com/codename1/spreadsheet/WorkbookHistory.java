@@ -23,8 +23,11 @@
 package com.codename1.spreadsheet;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /// Undo and redo for every change made to a `Workbook`'s cells, rows and columns,
@@ -52,6 +55,8 @@ public final class WorkbookHistory {
     private static final int INSERT_COLUMNS = 3;
     private static final int REMOVE_COLUMNS = 4;
     private static final int CHARTS = 5;
+    private static final int ROW_COUNT = 14;
+    private static final int ARRAY = 15;
     private static final int WIDTH = 6;
     private static final int MERGES = 7;
     private static final int SHEET_NAME = 8;
@@ -73,6 +78,10 @@ public final class WorkbookHistory {
         final String format;
         final CellStyle style;
         final List<Change> cells;
+        // of a cell, what its value and formula do not say: see `hold`
+        Object[] held;
+        // whether there was no cell, only what its row or column gives an empty one
+        boolean absent;
 
         Change(int kind, Sheet sheet, int row, int col, int count, Object value, String formula, String format,
                 CellStyle style, List<Change> cells) {
@@ -98,7 +107,8 @@ public final class WorkbookHistory {
     private int editStateCounter;
     // the state before the step being recorded: what undoing that step gives back
     private int stepState;
-    private final Set<String> touched = new HashSet<String>();
+    // by sheet and not by its name, which may pass to another while a step is open
+    private final Map<Sheet, Set<Long>> touched = new HashMap<Sheet, Set<Long>>();
     private List<Change> step;
     private int depth;
     private int auto;
@@ -285,16 +295,37 @@ public final class WorkbookHistory {
         if (step == null) {
             return;
         }
-        String key = s.getName() + '\t' + row + '\t' + col;
-        if (!touched.add(key)) {
+        Set<Long> known = touched.get(s);
+        if (known == null) {
+            known = new HashSet<Long>();
+            touched.put(s, known);
+        }
+        if (!known.add(Long.valueOf(((long) row << 32) | col))) {
             return;
         }
+        Cell c = s.cell(row, col);
+        Cell anchor = c == null ? null : c.isArrayMember() ? c.arrayAnchor : c;
+        if (anchor != null && anchor.formula != null && anchor.arrayFormula && anchor.arrayRows * anchor.arrayCols > 1) {
+            // an edit of any cell of an array ends it
+            array(anchor);
+        }
         step.add(snapshot(s, row, col));
+    }
+
+    // an array formula of several cells before it is ended; recorded ahead of the edit, so that
+    // undo makes it again once its cells are back
+    void array(Cell anchor) {
+        if (step != null) {
+            step.add(new Change(ARRAY, anchor.sheet, anchor.row, anchor.col, 0,
+                    new int[] {anchor.arrayRows, anchor.arrayCols}, null, null, null, null));
+        }
     }
 
     // the value a cell holds of its own: one a formula elsewhere spilled into it is that
     // formula's, and put back as a constant it would block the formula
     private static Object ownValue(Sheet s, int row, int col) {
+        // first, as a formula not calculated yet may be the one that fills this cell
+        s.getWorkbook().settleSpills(s, row, col);
         Cell c = s.cell(row, col);
         return c != null && c.isArrayMember() && c.arrayAnchor.dynamic ? null : s.getCellValue(row, col);
     }
@@ -302,7 +333,34 @@ public final class WorkbookHistory {
     private static Change snapshot(Sheet s, int row, int col) {
         String f = s.getCellFormula(row, col);
         Object v = f == null ? ownValue(s, row, col) : null;
-        return new Change(CELL, s, row, col, 0, v, f, s.getCellFormat(row, col), s.getCellStyle(row, col), null);
+        Change ch = new Change(CELL, s, row, col, 0, v, f, s.getCellFormat(row, col), s.getCellStyle(row, col), null);
+        ch.held = hold(s.cell(row, col));
+        Cell there = s.cell(row, col);
+        ch.absent = there == null || there.filler;
+        return ch;
+    }
+
+    // the runs of a rich text, or the text of a formula that could not be read with the value
+    // its file stored for it; null for any other cell
+    static Object[] hold(Cell c) {
+        if (c == null) {
+            return null;
+        }
+        if (c.formula == null && c.formulaText != null) {
+            return new Object[] {c.formulaText, Boolean.valueOf(c.odsSyntax), c.value};
+        }
+        return c.rich != null && c.value != null && c.value.equals(c.richText) ? new Object[] {c.rich} : null;
+    }
+
+    private static boolean sameHeld(Object[] a, Object[] b) {
+        return a == null || b == null ? a == b : Arrays.equals(a, b); //NOPMD CompareObjectsWithEquals - whether both are null
+    }
+
+    // how many rows a sheet had before one was added under the last
+    void rowCount(Sheet s, int count) {
+        if (step != null) {
+            step.add(new Change(ROW_COUNT, s, 0, 0, count, null, null, null, null, null));
+        }
     }
 
     void structure(Sheet s, boolean rows, int at, int count, boolean insert) {
@@ -325,12 +383,18 @@ public final class WorkbookHistory {
                 Sheet other = book.getSheet(i);
                 boolean same = other == s; //NOPMD CompareObjectsWithEquals - a sheet is an identity
                 for (int r = 0; r < other.usedRows(); r++) {
-                    for (int c = 0; c < other.usedColumns(); c++) {
+                    // the cells there are, and not the whole used rectangle
+                    Cell[] cells = other.rowCells(r);
+                    for (int c = 0; cells != null && c < cells.length; c++) {
+                        Cell held = cells[c];
+                        if (held == null) {
+                            continue;
+                        }
                         boolean inside = same && (rows ? r >= at && r < at + count : c >= at && c < at + count);
-                        if (inside ? other.cell(r, c) != null : other.getCellFormula(r, c) != null) {
+                        if (inside || held.formulaText != null) {
                             saved.add(snapshot(other, r, c));
                         }
-                        Cell gone = inside ? other.cell(r, c) : null;
+                        Cell gone = inside ? held : null;
                         if (gone != null && gone.comment != null) {
                             // put back after the structure: recorded ahead of it, undone after it
                             notes.add(new Change(PROPERTY, other, r, c, Sheet.PROP_COMMENT,
@@ -509,6 +573,14 @@ public final class WorkbookHistory {
                 book(of);
                 of.restoreBook(was[1]);
                 break;
+            case ROW_COUNT:
+                ch.sheet.restoreRowCount(ch.count);
+                break;
+            case ARRAY:
+                if (ch.value instanceof int[]) {
+                    ch.sheet.getWorkbook().restoreArray(ch.sheet, ch.row, ch.col, (int[]) ch.value);
+                }
+                break;
             case CHARTS:
                 if (ch.value instanceof List) {
                     ch.sheet.restoreCharts((List<?>) ch.value);
@@ -530,20 +602,40 @@ public final class WorkbookHistory {
     }
 
     private static void restore(Change c) {
+        Object[] now = hold(c.sheet.cell(c.row, c.col));
+        if (c.held != null && c.formula != null) {
+            if (!sameHeld(c.held, now)) {
+                c.sheet.restoreUnread(c.row, c.col, (String) c.held[0], Boolean.TRUE.equals(c.held[1]), c.held[2]);
+            }
+            restoreLook(c);
+            return;
+        }
+        boolean runs = !sameHeld(c.held, now);
         String formula = c.sheet.getCellFormula(c.row, c.col);
         Object own = formula == null ? ownValue(c.sheet, c.row, c.col) : null;
         if (c.formula != null) {
             if (!c.formula.equals(formula)) {
                 c.sheet.setCellFormula(c.row, c.col, c.formula);
             }
-        } else if (formula != null || (c.value == null ? own != null : !c.value.equals(own))) {
+        } else if (runs || formula != null || (c.value == null ? own != null : !c.value.equals(own))) {
             c.sheet.setCellValue(c.row, c.col, c.value);
+            Cell cell = c.sheet.cell(c.row, c.col);
+            if (c.held != null && cell != null && c.value instanceof String) {
+                cell.rich = (String) c.held[0];
+                cell.richText = (String) c.value;
+            }
         }
+        restoreLook(c);
+    }
+
+    private static void restoreLook(Change c) {
         if (!c.format.equals(c.sheet.getCellFormat(c.row, c.col))) {
             c.sheet.setCellFormat(c.row, c.col, c.format);
         }
-        if (!c.style.equals(c.sheet.getCellStyle(c.row, c.col))) {
-            c.sheet.setCellStyle(c.row, c.col, c.style);
+        // no edit when it has the style: two that are equal may differ in the file
+        c.sheet.setCellStyle(c.row, c.col, c.style);
+        if (c.absent) {
+            c.sheet.dropEmpty(c.row, c.col);
         }
     }
 }

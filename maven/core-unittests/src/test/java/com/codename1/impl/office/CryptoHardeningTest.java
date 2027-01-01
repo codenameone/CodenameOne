@@ -46,7 +46,6 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 
 /// Hostile encryption parameters: each must end in an `IOException`, and a password must be
 /// checked before any decrypted byte is handed out.
@@ -145,12 +144,17 @@ class CryptoHardeningTest extends UITestBase {
             {"salt=\"[^\"]*\"", "salt=\"\""},
             {"initialisation-vector=\"[^\"]*\"", "initialisation-vector=\"\""},
             {"key-size=\"[^\"]*\"", "key-size=\"0\""},
-            {"iteration-count=\"[^\"]*\"", "iteration-count=\"-5\""},
+            // Argon2 keeps its count under a name of its own
+            {"(argon2-iterations|iteration-count)=\"[^\"]*\"", "$1=\"-5\""},
             {"checksum=\"[^\"]*\"", "checksum=\"\""},
         };
         for (String name : new String[] {"odf.odt", "libreoffice/wholesome.odt"}) {
             byte[] odt = fixture(name);
             for (String[] m : mutations) {
+                if (m[0].startsWith("checksum") && name.startsWith("libreoffice")) {
+                    // encrypted with a check of its own (GCM), and so written without a checksum
+                    continue;
+                }
                 final byte[] file = rewriteManifest(odt, m[0], m[1]);
                 onlyIoException(name + " " + m[1], () -> OdfCrypto.decrypt(file, PW));
             }
@@ -161,14 +165,9 @@ class CryptoHardeningTest extends UITestBase {
         void run() throws Exception;
     }
 
+    // a refusal, and not a file read as if nothing were wrong with it
     private static void onlyIoException(String what, Call c) {
-        try {
-            c.run();
-        } catch (IOException expected) {
-            return;
-        } catch (Throwable t) {
-            fail(what + " threw " + t);
-        }
+        assertThrows(IOException.class, c::run, what);
     }
 
     private static String b64(int n) {

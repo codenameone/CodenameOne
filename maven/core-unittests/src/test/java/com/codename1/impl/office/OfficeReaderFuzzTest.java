@@ -22,6 +22,7 @@
  */
 package com.codename1.impl.office;
 
+import com.codename1.io.EncryptedFileException;
 import com.codename1.junit.UITestBase;
 import com.codename1.presentation.Presentation;
 import com.codename1.spreadsheet.Workbook;
@@ -42,6 +43,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Every office reader is handed damaged copies of real files: truncated, with bytes flipped,
@@ -56,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /// The mutations are seeded, so a failure names the fixture and the mutation that reproduce it.
 class OfficeReaderFuzzTest extends UITestBase {
     private static final long SEED = 20261227L;
+    private static final String NO_ANSWER = "no answer after ";
     private static final int RAW_MUTANTS = 120;
     private static final int PART_MUTANTS = 150;
     private static final long TIME_LIMIT_MS = 15000;
@@ -292,7 +295,7 @@ class OfficeReaderFuzzTest extends UITestBase {
         if (t.isAlive()) {
             // the daemon thread is abandoned; it cannot keep the JVM alive
             StackTraceElement[] st = t.getStackTrace();
-            return "no answer after " + TIME_LIMIT_MS + " ms at " + frame(st);
+            return NO_ANSWER + TIME_LIMIT_MS + " ms at " + frame(st);
         }
         Throwable e = thrown.get();
         if (e == null) {
@@ -318,20 +321,31 @@ class OfficeReaderFuzzTest extends UITestBase {
         return st.length > 0 ? st[0].toString() : "?";
     }
 
+    private static boolean isEncrypted(Fixture f) {
+        return f.name.startsWith("agile") || f.name.startsWith("locked") || f.name.startsWith("rc4");
+    }
+
     @Test
     void aDamagedFileIsReadOrRefusedNeverACrashOrAHang() throws IOException {
         Random r = new Random(SEED);
         // one example per distinct failure (kind and place), with how to reproduce it
         Map<String, String> failures = new LinkedHashMap<String, String>();
         for (Fixture f : fixtures()) {
-            assertTrue(attempt(f.reader, f.data) == null, f.name + " must read undamaged: "
-                    + attempt(f.reader, f.data));
+            try {
+                f.reader.read(f.data);
+                assertFalse(isEncrypted(f), f.name + " was read without its password");
+            } catch (EncryptedFileException locked) {
+                // nothing else may be thrown: a reader that refuses every file passes what follows
+                assertTrue(isEncrypted(f), f.name + " must read undamaged");
+            }
             boolean isZip = isZip(f.data);
             Map<String, byte[]> parts = isZip ? unzip(f.data) : null;
             for (int i = 0; i < RAW_MUTANTS + (isZip ? PART_MUTANTS : 0); i++) {
                 StringBuilder how = new StringBuilder();
                 byte[] m = i < RAW_MUTANTS ? rawMutant(f.data, r, how) : partMutant(parts, r, how);
                 String fail = attempt(f.reader, m);
+                // its thread is still running, and a few hundred of them are no test any more
+                assertFalse(fail != null && fail.startsWith(NO_ANSWER), f.name + " #" + i + " (" + how + "): " + fail);
                 if (fail != null && !failures.containsKey(fail)) {
                     failures.put(fail, f.name + " #" + i + " (" + how + ")");
                 }

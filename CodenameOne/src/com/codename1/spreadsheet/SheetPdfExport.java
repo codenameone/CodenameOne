@@ -28,6 +28,7 @@ import com.codename1.pdf.PdfFont;
 import com.codename1.pdf.PdfPageSize;
 import com.codename1.wordprocessing.PdfMeasurer;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 
 /// Prints a workbook to PDF, as a spreadsheet prints: each sheet's used cells cut into pages
@@ -227,6 +228,8 @@ public final class SheetPdfExport {
         for (int c = 0; cells != null && c < cells.length; c++) {
             CellStyle st = cells[c] == null ? CellStyle.DEFAULT : s.getCellStyle(r, c);
             if (st.isWrap() && st.getRotation() == 0 && !s.isColumnHidden(c) && s.findMergedRegion(r, c) < 0) {
+                // measured in the font it is drawn in, which a conditional format may make bold
+                st = s.getEffectiveCellStyle(r, c);
                 PdfFont f = font(st);
                 float pt = points(st);
                 int n = lines(s.getCellText(r, c), true, f, pt, columnPoints(s, c) - 2 * PAD).size();
@@ -236,41 +239,48 @@ public final class SheetPdfExport {
         return tall;
     }
 
-    // runs of shown indexes, each fitting `room` points
-    private static List<int[]> pages(Sheet s, int from, int n, boolean rows, float room) {
-        List<int[]> out = new ArrayList<int[]>();
-        int start = -1;
-        float used = 0;
-        for (int i = from; i < n; i++) {
-            if (rows ? s.isRowHidden(i) : s.isColumnHidden(i)) {
-                continue;
-            }
-            float size = rows ? rowPoints(s, i) : columnPoints(s, i);
-            if (start >= 0 && used + size > room) {
-                out.add(new int[]{start, i});
-                start = -1;
-            }
-            if (start < 0) {
-                start = i;
-                used = 0;
-            }
-            used += size;
-        }
-        if (start >= 0) {
-            out.add(new int[]{start, n});
+    // where each row or column of [from, to) starts, in points from the first, and the end of the
+    // last; a hidden one takes no room
+    private static double[] places(Sheet s, int from, int to, boolean rows) {
+        double[] out = new double[to - from + 1];
+        for (int i = from; i < to; i++) {
+            boolean hidden = rows ? s.isRowHidden(i) : s.isColumnHidden(i);
+            out[i - from + 1] = out[i - from] + (hidden ? 0 : rows ? rowPoints(s, i) : columnPoints(s, i));
         }
         return out;
     }
 
-    // the shown extent of [from, to) in points
-    private static float extent(Sheet s, int from, int to, boolean rows) {
-        float t = 0;
-        for (int i = from; i < to; i++) {
-            if (!(rows ? s.isRowHidden(i) : s.isColumnHidden(i))) {
-                t += rows ? rowPoints(s, i) : columnPoints(s, i);
+    // runs of shown indexes, each fitting `room` points
+    private static List<int[]> pages(double[] at, int from, double room) {
+        List<int[]> out = new ArrayList<int[]>();
+        int start = -1;
+        int n = at.length - 1;
+        for (int i = 0; i < n; i++) {
+            if (at[i + 1] <= at[i]) {
+                continue;
+            }
+            if (start >= 0 && at[i + 1] - at[start] > room) {
+                out.add(new int[]{from + start, from + i});
+                start = -1;
+            }
+            if (start < 0) {
+                start = i;
             }
         }
-        return t;
+        if (start >= 0) {
+            out.add(new int[]{from + start, from + n});
+        }
+        return out;
+    }
+
+    // `scale`, or less where the rows or columns take more than `most` pages of `room` points
+    // with `head` of them for a heading: no row or column is cut, so a page is seldom full
+    private static float fit(float scale, double[] at, int most, float room, float head) {
+        float fitted = scale;
+        for (int i = 0; most > 0 && i < 1000 && pages(at, 0, room / fitted - head + 0.01f).size() > most; i++) {
+            fitted *= 0.99f;
+        }
+        return fitted;
     }
 
     private static void sheet(PdfDocument pdf, Sheet s, Options o) {
@@ -291,19 +301,22 @@ public final class SheetPdfExport {
         float headH = o.headings ? DEFAULT_ROW : 0;
         float w = o.size.getWidth() - 2 * MARGIN;
         float h = o.size.getHeight() - 2 * MARGIN;
+        double[] xs = places(s, c0, cols, false);
+        double[] ys = places(s, r0, rows, true);
         float scale = 1;
         if (o.pagesWide > 0) {
-            scale = Math.min(scale, o.pagesWide * w / (extent(s, c0, cols, false) + o.pagesWide * headW));
+            scale = Math.min(scale, o.pagesWide * w / (float) (xs[xs.length - 1] + o.pagesWide * headW));
         }
         if (o.pagesTall > 0) {
-            scale = Math.min(scale, o.pagesTall * h / (extent(s, r0, rows, true) + o.pagesTall * headH));
+            scale = Math.min(scale, o.pagesTall * h / (float) (ys[ys.length - 1] + o.pagesTall * headH));
         }
+        scale = fit(fit(scale, xs, o.pagesWide, w, headW), ys, o.pagesTall, h, headH);
         // the room a page has for cells, in unscaled points; a hair over for rounding
         float roomW = w / scale - headW + 0.01f;
         float roomH = h / scale - headH + 0.01f;
         boolean grid = o.gridlines != null ? o.gridlines.booleanValue() : s.isGridLinesShown();
-        List<int[]> across = pages(s, c0, cols, false, roomW);
-        List<int[]> down = pages(s, r0, rows, true, roomH);
+        List<int[]> across = pages(xs, c0, roomW);
+        List<int[]> down = pages(ys, r0, roomH);
         for (int[] cr : across) {
             for (int[] rr : down) {
                 PdfCanvas c = pdf.addPage(o.size).getCanvas();
@@ -314,7 +327,7 @@ public final class SheetPdfExport {
                     headings(c, s, rr, cr, headW, headH);
                 }
                 c.translate(headW, headH);
-                page(c, s, rr, cr, grid);
+                page(c, s, rr, cr, grid, new int[] {r0, c0}, ys, xs);
                 c.restore();
             }
         }
@@ -353,39 +366,48 @@ public final class SheetPdfExport {
         }
     }
 
-    private static void page(PdfCanvas c, Sheet s, int[] rr, int[] cr, boolean grid) {
-        float y = 0;
+    private static void page(PdfCanvas c, Sheet s, int[] rr, int[] cr, boolean grid, int[] origin, double[] ys,
+            double[] xs) {
+        HashSet<Integer> drawn = new HashSet<Integer>();
+        double top = ys[rr[0] - origin[0]];
+        double left = xs[cr[0] - origin[1]];
         for (int r = rr[0]; r < rr[1]; r++) {
             if (s.isRowHidden(r)) {
                 continue;
             }
-            float rh = rowPoints(s, r);
-            float x = 0;
+            float y = (float) (ys[r - origin[0]] - top);
+            float rh = (float) (ys[r - origin[0] + 1] - ys[r - origin[0]]);
             for (int col = cr[0]; col < cr[1]; col++) {
                 if (s.isColumnHidden(col)) {
                     continue;
                 }
-                float cw = columnPoints(s, col);
+                float x = (float) (xs[col - origin[1]] - left);
+                float cw = (float) (xs[col - origin[1] + 1] - xs[col - origin[1]]);
                 int m = s.findMergedRegion(r, col);
                 if (m < 0) {
                     cell(c, s, r, col, x, y, cw, rh, grid);
-                } else {
+                } else if (drawn.add(Integer.valueOf(m))) {
+                    // the whole merged cell, of which the page shows its own part: one that runs
+                    // over several pages has its text, fill and borders where it has them, once
                     int[] g = s.getMergedRegion(m);
-                    if (g[0] == r && g[1] == col) {
-                        float mw = 0;
-                        for (int k = col; k <= g[3] && k < cr[1]; k++) {
-                            mw += s.isColumnHidden(k) ? 0 : columnPoints(s, k);
-                        }
-                        float mh = 0;
-                        for (int k = r; k <= g[2] && k < rr[1]; k++) {
-                            mh += s.isRowHidden(k) ? 0 : rowPoints(s, k);
-                        }
-                        cell(c, s, r, col, x, y, mw, mh, grid);
+                    int r1 = Math.max(g[0], origin[0]) - origin[0];
+                    int c1 = Math.max(g[1], origin[1]) - origin[1];
+                    int r2 = Math.min(g[2] - origin[0] + 1, ys.length - 1);
+                    int c2 = Math.min(g[3] - origin[1] + 1, xs.length - 1);
+                    boolean parted = g[0] < rr[0] || g[1] < cr[0] || g[2] >= rr[1] || g[3] >= cr[1];
+                    if (parted) {
+                        c.save();
+                        // half a line more, for the borders along the edge
+                        c.rect(-0.25f, -0.25f, (float) (xs[cr[1] - origin[1]] - left) + 0.5f,
+                                (float) (ys[rr[1] - origin[0]] - top) + 0.5f).clip();
+                    }
+                    cell(c, s, g[0], g[1], (float) (xs[c1] - left), (float) (ys[r1] - top),
+                            (float) (xs[c2] - xs[c1]), (float) (ys[r2] - ys[r1]), grid);
+                    if (parted) {
+                        c.restore();
                     }
                 }
-                x += cw;
             }
-            y += rh;
         }
     }
 

@@ -413,13 +413,14 @@ public final class SheetChart {
     ///
     /// the changed copy
     public SheetChart withTrendline(int kind, int period) {
-        if (kind < TREND_NONE || kind > TREND_MOVING_AVERAGE || period < 2 || period > 255) {
+        if (kind < TREND_NONE || kind > TREND_MOVING_AVERAGE
+                || kind == TREND_MOVING_AVERAGE && (period < 2 || period > 255)) {
             throw new IllegalArgumentException("Not a trendline: " + kind + ", " + period);
         }
         SheetChart c = options(new SheetChart(type, title, firstRow, firstColumn, lastRow, lastColumn, row, column,
                 rows, columns));
         c.trendline = kind;
-        c.trendPeriod = period;
+        c.trendPeriod = kind == TREND_MOVING_AVERAGE ? period : 2;
         return c;
     }
 
@@ -512,6 +513,7 @@ public final class SheetChart {
         }
         int anchor = byRows ? row : column;
         int place = anchor < at ? anchor : (delta < 0 && anchor < at - delta ? at : anchor + delta);
+        place = Math.min(place, byRows ? Node.MAX_ROW : Node.MAX_COL);
         return place == anchor ? c : byRows ? c.withPlace(place, column, rows, columns)
                 : c.withPlace(row, place, rows, columns);
     }
@@ -532,14 +534,16 @@ public final class SheetChart {
     }
 
     private SheetChart withShiftedData(String edited, boolean byRows, int at, int delta) {
-        int[] moved = byRows ? shiftSpan(firstRow, lastRow, at, delta) : shiftSpan(firstColumn, lastColumn, at, delta);
+        int[] moved = byRows ? shiftSpan(firstRow, lastRow, at, delta, Node.MAX_ROW)
+                : shiftSpan(firstColumn, lastColumn, at, delta, Node.MAX_COL);
         if (moved == null) {
             // its block went; a chart kept as written may have series elsewhere
             return xlsxSource == null ? null : XlsxReader.chartOfSource(sourced(withDataSheet(dataSheet),
                     rewritten(null, edited, null, byRows, at, delta)));
         }
         if (moved[0] == (byRows ? firstRow : firstColumn) && moved[1] == (byRows ? lastRow : lastColumn)) {
-            return this;
+            // the part it is kept as may name other cells, its title's or another series'
+            return xlsxSource == null ? this : withShiftedSource(edited, byRows, at, delta);
         }
         SheetChart c = byRows ? withData(moved[0], firstColumn, moved[1], lastColumn)
                 : withData(firstRow, moved[0], lastRow, moved[1]);
@@ -578,7 +582,7 @@ public final class SheetChart {
         int done = 0;
         for (int i = xlsxSource.indexOf("f>"); i > 0; i = xlsxSource.indexOf("f>", i + 2)) {
             int open = i - 1;
-            while (open > 0 && (FormulaParser.isLetter(xlsxSource.charAt(open)) || xlsxSource.charAt(open) == ':')) {
+            while (open > 0 && "<>/ \t\r\n\"'=".indexOf(xlsxSource.charAt(open)) < 0) {
                 open--;
             }
             int end = xlsxSource.indexOf('<', i);
@@ -603,9 +607,11 @@ public final class SheetChart {
         return out.append(xlsxSource.substring(done)).toString();
     }
 
-    private static int[] shiftSpan(int first, int last, int at, int delta) {
+    // null when nothing of the span is left, taken out or pushed past `max`, the last line there is
+    static int[] shiftSpan(int first, int last, int at, int delta, int max) {
         if (delta > 0) {
-            return new int[] {first >= at ? first + delta : first, last >= at ? last + delta : last};
+            int from = first >= at ? first + delta : first;
+            return from > max ? null : new int[] {from, Math.min(max, last >= at ? last + delta : last)};
         }
         int end = at - delta;
         // the removed lines inside the span drop out of it; lines past them move up

@@ -445,7 +445,16 @@ public final class EncryptedPackageFile {
         Plain(long position) throws IOException {
             left = plainSize - position;
             if (left > 0) {
-                load((int) (position / SEGMENT));
+                boolean loaded = false;
+                try {
+                    load((int) (position / SEGMENT));
+                    loaded = true;
+                } finally {
+                    if (!loaded) {
+                        // nobody gets this stream, so nobody else can close the file
+                        reader.close();
+                    }
+                }
                 pos = (int) (position % SEGMENT);
             }
         }
@@ -470,11 +479,11 @@ public final class EncryptedPackageFile {
 
         @Override
         public int read(byte[] b, int off, int len) throws IOException {
-            if (left <= 0) {
-                return -1;
-            }
             if (len == 0) {
                 return 0;
+            }
+            if (left <= 0) {
+                return -1;
             }
             if (pos >= seg.length) {
                 load(segIndex + 1);

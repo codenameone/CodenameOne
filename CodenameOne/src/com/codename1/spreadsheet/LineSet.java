@@ -35,6 +35,26 @@ final class LineSet {
         return runs.isEmpty();
     }
 
+    LineSet copy() {
+        LineSet out = new LineSet();
+        for (int[] r : runs) {
+            out.runs.add(new int[] {r[0], r[1]});
+        }
+        return out;
+    }
+
+    boolean same(LineSet o) {
+        if (runs.size() != o.runs.size()) {
+            return false;
+        }
+        for (int i = 0; i < runs.size(); i++) {
+            if (runs.get(i)[0] != o.runs.get(i)[0] || runs.get(i)[1] != o.runs.get(i)[1]) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     boolean contains(int line) {
         int lo = 0;
         int hi = runs.size() - 1;

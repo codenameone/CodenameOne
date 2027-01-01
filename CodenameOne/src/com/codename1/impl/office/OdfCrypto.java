@@ -718,6 +718,9 @@ public final class OdfCrypto {
             throw new IOException("This document uses a key derivation that is not supported (" + kdf + ")");
         }
         int declared = parse(OoxmlCrypto.attr(derivation, "key-size"));
+        if (declared < 1 && OoxmlCrypto.attr(derivation, "key-size") != null) {
+            throw new IOException("The document's encryption information is damaged");
+        }
         if (mode == MODE_BLOWFISH && declared > 0 && declared <= 56) {
             keySize = declared;
         }
@@ -1008,12 +1011,59 @@ public final class OdfCrypto {
                 "\"", "&quot;"), "<", "&lt;");
     }
 
+    // an attribute's value with its references read, each once: `&amp;lt;` is `&lt;`
     private static String unxml(String s) {
-        if (s == null) {
-            return null;
+        if (s == null || s.indexOf('&') < 0) {
+            return s;
         }
-        return StringUtil.replaceAll(StringUtil.replaceAll(StringUtil.replaceAll(s, "&lt;", "<"),
-                "&quot;", "\""), "&amp;", "&");
+        StringBuilder b = new StringBuilder(s.length());
+        int i = 0;
+        while (i < s.length()) {
+            char c = s.charAt(i);
+            int end = c == '&' ? s.indexOf(';', i) : -1;
+            int read = end < 0 ? -1 : reference(s.substring(i + 1, end));
+            if (read < 0) {
+                b.append(c);
+                i++;
+                continue;
+            }
+            if (read > 0xffff) {
+                b.append((char) (0xd800 + ((read - 0x10000) >> 10)));
+                b.append((char) (0xdc00 + ((read - 0x10000) & 0x3ff)));
+            } else {
+                b.append((char) read);
+            }
+            i = end + 1;
+        }
+        return b.toString();
+    }
+
+    private static int reference(String name) {
+        if ("amp".equals(name)) {
+            return '&';
+        }
+        if ("lt".equals(name)) {
+            return '<';
+        }
+        if ("gt".equals(name)) {
+            return '>';
+        }
+        if ("quot".equals(name)) {
+            return '"';
+        }
+        if ("apos".equals(name)) {
+            return '\'';
+        }
+        if (name.length() < 2 || name.charAt(0) != '#') {
+            return -1;
+        }
+        try {
+            int code = name.charAt(1) == 'x' ? Integer.parseInt(name.substring(2), 16)
+                    : Integer.parseInt(name.substring(1));
+            return code > 0 && code <= 0x10ffff ? code : -1;
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private static boolean startsWith(byte[] data, byte[] prefix) {

@@ -47,8 +47,8 @@ class SheetSortTest {
             s.setCellValue(r, 1, Double.valueOf(qty[i]));
             s.setCellFormula(r, 2, "=B" + (r + 1) + "*2+$B$2");
         }
-        s.setCellStyle(2, 0, CellStyle.DEFAULT.withBold(true));
-        s.setCellFormat(2, 1, "0.00");
+        s.setCellStyle(4, 0, CellStyle.DEFAULT.withBold(true));
+        s.setCellFormat(4, 1, "0.00");
         return s;
     }
 
@@ -65,10 +65,12 @@ class SheetSortTest {
         assertEquals("=B3*2+$B$2", s.getCellFormula(2, 2), "the relative reference follows, the absolute stays");
         // the absolute reference still names B2, which now holds the apples' 7
         assertEquals(12 * 2 + 7, ((Number) s.getCellValue(2, 2)).doubleValue(), 1e-9);
-        assertTrue(s.getCellStyle(2, 0).isBold(), "the style moves with its row");
-        assertEquals("0.00", s.getCellFormat(2, 1), "and the format");
-        assertFalse(s.getCellStyle(3, 0).isBold());
-        assertEquals("General", s.getCellFormat(3, 1));
+        assertEquals("=B2*2+$B$2", s.getCellFormula(1, 2), "a row that moved from the fifth to the second");
+        assertEquals(7 * 2 + 7, ((Number) s.getCellValue(1, 2)).doubleValue(), 1e-9);
+        assertTrue(s.getCellStyle(1, 0).isBold(), "the style moves with its row");
+        assertEquals("0.00", s.getCellFormat(1, 1), "and the format");
+        assertFalse(s.getCellStyle(4, 0).isBold());
+        assertEquals("General", s.getCellFormat(4, 1));
     }
 
     @Test
@@ -85,7 +87,7 @@ class SheetSortTest {
         assertEquals("pens", s.getCellValue(1, 0));
         assertEquals("Ink", s.getCellValue(2, 0));
         assertEquals("=B3*2+$B$2", s.getCellFormula(2, 2));
-        assertTrue(s.getCellStyle(2, 0).isBold());
+        assertTrue(s.getCellStyle(4, 0).isBold());
         h.redo();
         assertEquals("Ink", s.getCellValue(1, 0));
     }
@@ -100,9 +102,11 @@ class SheetSortTest {
             s.setCellValue(i, 1, Double.valueOf(i));
         }
         s.sortRows(0, 10, 0, true);
-        Object[] want = {Double.valueOf(1), Double.valueOf(3), "a", "B", "b"};
+        Object[] want = {Double.valueOf(1), Double.valueOf(3), "a", "b", "B"};
+        double[] from = {4, 1, 2, 0, 3};
         for (int i = 0; i < want.length; i++) {
             assertEquals(want[i], s.getCellValue(i, 0), "row " + i);
+            assertEquals(Double.valueOf(from[i]), s.getCellValue(i, 1), "the row that came to " + i);
         }
     }
 

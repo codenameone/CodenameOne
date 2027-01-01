@@ -25,6 +25,7 @@ package com.codename1.impl.office;
 import com.codename1.io.EncryptedFileException;
 import com.codename1.junit.UITestBase;
 import com.codename1.presentation.Presentation;
+import com.codename1.presentation.Slide;
 import com.codename1.spreadsheet.Sheet;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.wordprocessing.Document;
@@ -126,7 +127,7 @@ class OfficeSecurityTest extends UITestBase {
 
     private static byte[] pptx() throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        new Presentation().write(out, Presentation.Format.PPTX);
+        new Presentation().insert(0, new Slide("s1")).write(out, Presentation.Format.PPTX);
         return out.toByteArray();
     }
 
@@ -323,9 +324,7 @@ class OfficeSecurityTest extends UITestBase {
         for (int i = 0; i < kinds.length; i++) {
             Map<String, byte[]> parts = unzip(base(kinds[i]));
             String name = kinds[i] == Kind.PPTX ? firstSlide(parts) : partsOf(kinds[i], parts)[kinds[i] == Kind.XLSX ? 1 : 0];
-            if (name == null) {
-                continue;
-            }
+            assertNotNull(name, kinds[i] + " has no slide to nest in");
             String xml = s(parts.get(name));
             int at = xml.lastIndexOf(nest[i][2]);
             assertTrue(at > 0, kinds[i] + " has no " + nest[i][2]);

@@ -128,7 +128,7 @@ class OfficeCryptoTest extends UITestBase {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             EncryptedText.write(d, out, f, PW);
             byte[] file = out.toByteArray();
-            save("our." + f.name().toLowerCase(), file);
+            save(f == Document.Format.DOCX ? "our.docx" : "our.odt", file);
             if (f == Document.Format.DOCX) {
                 assertTrue(CompoundFile.hasSignature(file));
             } else {
@@ -149,7 +149,7 @@ class OfficeCryptoTest extends UITestBase {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             w.write(out, f, PW);
             byte[] file = out.toByteArray();
-            save("our." + f.name().toLowerCase(), file);
+            save(f == Workbook.Format.XLSX ? "our.xlsx" : "our.ods", file);
             Workbook back = Workbook.read(new ByteArrayInputStream(file), f, PW);
             assertEquals("Locked cell", back.getSheet(0).getCellValue(0, 0));
             assertThrows(EncryptedFileException.class, () -> Workbook.read(new ByteArrayInputStream(file), f));

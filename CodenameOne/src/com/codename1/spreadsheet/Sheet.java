@@ -74,8 +74,8 @@ public final class Sheet extends AbstractTableModel {
     private final EventDispatcher dispatcher = new EventDispatcher();
     private final ArrayList<int[]> merges = new ArrayList<int[]>();
     private final HashMap<Integer, Double> columnWidths = new HashMap<Integer, Double>();
-    private final LineSet hiddenRows = new LineSet();
-    private final LineSet hiddenColumns = new LineSet();
+    private LineSet hiddenRows = new LineSet();
+    private LineSet hiddenColumns = new LineSet();
     /// "hidden" or "veryHidden" as the file had the whole sheet, null for one shown.
     String fileState;
     // what the history last copied of the sheet's own names: see Workbook.bookState
@@ -330,6 +330,8 @@ public final class Sheet extends AbstractTableModel {
             // a cell a formula's result spilled into: the result no longer fits, and the
             // formula answers #SPILL! until the cell is emptied again
             Cell anchor = c.arrayAnchor;
+            // it is being written to, and stays
+            c.filler = false;
             workbook.unspill(anchor);
             anchor.state = Cell.DIRTY;
             workbook.cellChanged(this, anchor.row, anchor.col);
@@ -377,50 +379,92 @@ public final class Sheet extends AbstractTableModel {
         if (!validations.isEmpty()) {
             history.property(this, PROP_VALIDATION, -1, -1, validations);
         }
-        if (!insert && byRow) {
-            // a hidden row that goes is hidden again when the removal is undone
-            for (int[] h : hiddenRows.runs()) {
-                for (int i = Math.max(h[0], at); i <= Math.min(h[1], at + count - 1); i++) {
-                    history.hidden(this, i, -1, true);
-                }
-            }
-            // and one with a height or a style of its own gets it back
+        // what a removal takes, and what an insertion pushes past the edge of the sheet
+        int max = byRow ? Node.MAX_ROW : Node.MAX_COL;
+        int first = insert ? Math.max(at, max - count + 1) : at;
+        int last = insert ? max : at + count - 1;
+        LineSet hidden = byRow ? hiddenRows : hiddenColumns;
+        if (!hidden.isEmpty()) {
+            history.property(this, PROP_HIDDEN, byRow ? 0 : 1, -1, hidden.copy());
+        }
+        if (byRow) {
             for (Map.Entry<Integer, Double> e : rowHeights.entrySet()) {
                 int h = e.getKey().intValue();
-                if (h >= at && h - at < count) {
+                if (h >= first && h <= last) {
                     history.property(this, PROP_ROW_HEIGHT, h, -1, e.getValue());
+                }
+            }
+            for (Map.Entry<Integer, Integer> e : outlineLevels.entrySet()) {
+                int h = e.getKey().intValue();
+                if (h >= first && h <= last) {
+                    history.property(this, PROP_OUTLINE, h, -1, e.getValue());
                 }
             }
             for (Map.Entry<Integer, int[]> e : rowStyles.entrySet()) {
                 int h = e.getKey().intValue();
-                if (h >= at && h - at < count) {
+                if (h >= first && h <= last) {
                     history.lineStyle(this, h, -1, e.getValue());
                 }
             }
-        } else if (!insert) {
+        } else {
             for (Integer c : columnWidths.keySet()) {
-                if (c.intValue() >= at && c.intValue() - at < count) {
+                if (c.intValue() >= first && c.intValue() <= last) {
                     history.width(this, c.intValue());
                 }
             }
-            for (int[] h : hiddenColumns.runs()) {
-                for (int i = Math.max(h[0], at); i <= Math.min(h[1], at + count - 1); i++) {
-                    history.hidden(this, -1, i, true);
-                }
-            }
             for (int[] s : columnStyles) {
-                for (int c = Math.max(s[0], at); c <= Math.min(s[1], at + count - 1); c++) {
+                for (int c = Math.max(s[0], first); c <= Math.min(s[1], last); c++) {
                     history.lineStyle(this, -1, c, new int[] {s[2], s[3]});
                 }
             }
         }
+        for (Cell c : crossed(byRow, at, count, insert)) {
+            if (!c.dynamic) {
+                history.array(c);
+            }
+        }
         history.structure(this, byRow, at, count, insert);
+    }
+
+    // takes away a cell only a spill needed, unless it was given something of its own since
+    void dropFiller(Cell c) {
+        int[] inherited = inheritedStyle(c.row, c.col);
+        if (c.value == null && c.formulaText == null && c.comment == null && c.link == null
+                && c.format == (inherited == null ? 0 : inherited[0])
+                && c.style == (inherited == null ? 0 : inherited[1])) {
+            rowCells(c.row)[c.col] = null;
+        }
+        c.filler = false;
+    }
+
+    // takes away a cell that undo has left with nothing in it but the looks of its row or column
+    void dropEmpty(int row, int column) {
+        Cell c = cell(row, column);
+        if (c != null && c.isArrayMember()) {
+            // a spill still fills it, and takes it along
+            c.filler = c.arrayAnchor.dynamic;
+        } else if (c != null && c.value == null && c.formulaText == null && c.comment == null && c.link == null
+                && !c.dynamic) {
+            rowCells(row)[column] = null;
+            fire(row, column);
+        }
     }
 
     /// Ends every array formula of several cells that an insertion or removal of rows or
     /// columns would cut through, keeping the values its cells show; one moved whole stays. The
     /// cells a formula's result spilled into are emptied, for it to spill anew where it then is.
     private void dissolveCrossed(boolean byRow, int at, int count, boolean insert) {
+        for (Cell c : crossed(byRow, at, count, insert)) {
+            if (c.dynamic) {
+                workbook.unspill(c);
+            } else {
+                dissolve(c, false);
+            }
+        }
+    }
+
+    private ArrayList<Cell> crossed(boolean byRow, int at, int count, boolean insert) {
+        ArrayList<Cell> out = new ArrayList<Cell>();
         for (int r = 0; r < usedRows(); r++) {
             Cell[] cells = rowCells(r);
             if (cells == null) {
@@ -433,14 +477,12 @@ public final class Sheet extends AbstractTableModel {
                 }
                 int first = byRow ? c.row : c.col;
                 int last = first + (byRow ? c.arrayRows : c.arrayCols) - 1;
-                boolean crossed = insert ? at > first && at <= last : at <= last && at + count - 1 >= first;
-                if (crossed && c.dynamic) {
-                    workbook.unspill(c);
-                } else if (crossed) {
-                    dissolve(c, false);
+                if (insert ? at > first && at <= last : at <= last && at + count - 1 >= first) {
+                    out.add(c);
                 }
             }
         }
+        return out;
     }
 
     private static void clearFormula(Cell c) {
@@ -544,7 +586,7 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// a `Double`, `String`, `Boolean`, [CellError] or `Date`, or null for an empty cell
     public Object getCellValue(int row, int column) {
-        workbook.settleSpills();
+        workbook.settleSpills(this, row, column);
         Cell c = cell(row, column);
         if (c == null) {
             return null;
@@ -712,7 +754,7 @@ public final class Sheet extends AbstractTableModel {
                 // the cells the old result filled were emptied; the new one fills them now,
                 // since asking one of them no longer reaches this formula
                 workbook.valueOf(c);
-            } else if (Workbook.mayFill(node, 0)) {
+            } else if (workbook.mayFill(node, this, 0)) {
                 workbook.awaitSpill(c);
             }
     
@@ -735,7 +777,7 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// the text, empty for an empty cell
     public String getCellText(int row, int column) {
-        workbook.settleSpills();
+        workbook.settleSpills(this, row, column);
         Cell c = cell(row, column);
         if (c == null) {
             return "";
@@ -797,7 +839,7 @@ public final class Sheet extends AbstractTableModel {
             c.format = workbook.formatId(format);
             c.autoFormat = false;
             fire(row, column);
-    
+            workbook.styleChanged(this, row, column);
         } finally {
             if (history != null) {
                 history.leave(opened);
@@ -838,7 +880,8 @@ public final class Sheet extends AbstractTableModel {
     public void setCellStyle(int row, int column, CellStyle style) {
         int id = workbook.styleId(style);
         Cell existing = cell(row, column);
-        if ((existing == null ? 0 : existing.style) == id) {
+        int[] inherited = existing == null ? inheritedStyle(row, column) : null;
+        if ((existing != null ? existing.style : inherited == null ? 0 : inherited[1]) == id) {
             return;
         }
         WorkbookHistory history = workbook.history;
@@ -874,6 +917,15 @@ public final class Sheet extends AbstractTableModel {
         return r != null ? r : columnStyle(col);
     }
 
+    // the name the sheet had in the XLSX file it was read from, null for any other
+    String xlsxReadName;
+
+    // whether a cell with nothing in it is there to look unlike its row or column
+    boolean standsOut(Cell c, int row) {
+        int[] inherited = c == null ? null : inheritedStyle(row, c.col);
+        return inherited != null && (c.format != inherited[0] || c.style != inherited[1]);
+    }
+
     /// The row's own style as {number format id, style id}, or null.
     int[] rowStyle(int row) {
         return rowStyles.get(Integer.valueOf(row));
@@ -890,8 +942,17 @@ public final class Sheet extends AbstractTableModel {
 
     /// The column's style as {number format id, style id}, or null.
     int[] columnStyle(int col) {
-        for (int[] span : columnStyles) {
-            if (col >= span[0] && col <= span[1]) {
+        // the spans are in column order and do not overlap
+        int lo = 0;
+        int hi = columnStyles.size() - 1;
+        while (lo <= hi) {
+            int mid = (lo + hi) / 2;
+            int[] span = columnStyles.get(mid);
+            if (col > span[1]) {
+                lo = mid + 1;
+            } else if (col < span[0]) {
+                hi = mid - 1;
+            } else {
                 return new int[] {span[2], span[3]};
             }
         }
@@ -1043,6 +1104,9 @@ public final class Sheet extends AbstractTableModel {
         if (was == null ? next == null : next != null && was[0] == next[0] && was[1] == next[1]) {
             return;
         }
+        // the cells a formula fills are there first, and keep their looks as other cells do:
+        // else it would depend on when the formula is calculated
+        workbook.settleSpills();
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {
@@ -1165,7 +1229,9 @@ public final class Sheet extends AbstractTableModel {
                 return;
             }
             Cell typedInto = cell(row, column);
-            if (typedInto != null && !typedInto.autoFormat && workbook.format(typedInto.format).isText()) {
+            int[] inherited = typedInto == null ? inheritedStyle(row, column) : null;
+            if (typedInto != null ? !typedInto.autoFormat && workbook.format(typedInto.format).isText()
+                    : inherited != null && workbook.format(inherited[0]).isText()) {
                 // a cell formatted as text keeps what is typed: the zeros of 00123, and a formula
                 // as its text
                 setCellValue(row, column, text);
@@ -1469,20 +1535,97 @@ public final class Sheet extends AbstractTableModel {
     /// - `values`: the values of the row's cells from the first column on; each is stored
     ///   as [#setCellValue(int, int, Object)] stores it
     public void addRow(Object... values) {
-        int row = rows.size();
-        rows.add(null);
-        for (int c = 0; c < values.length; c++) {
-            store(row, c, values[c]);
-        }
-        for (int c = 0; c < values.length; c++) {
-            workbook.cellChanged(this, row, c);
-        }
-        if (values.length == 0) {
-            fireAll();
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            int row = rows.size();
+            if (history != null) {
+                history.rowCount(this, row);
+            }
+            rows.add(null);
+            for (int c = 0; c < values.length; c++) {
+                if (history != null) {
+                    history.cell(this, row, c);
+                }
+                store(row, c, values[c]);
+            }
+            for (int c = 0; c < values.length; c++) {
+                workbook.cellChanged(this, row, c);
+            }
+            if (values.length == 0) {
+                fireAll();
+            }
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
         }
     }
 
+    // undo and redo of a row added under the last: the sheet is `count` rows long again, as far
+    // as the rows past that hold nothing
+    void restoreRowCount(int count) {
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.rowCount(this, rows.size());
+            }
+            while (rows.size() < count) {
+                rows.add(null);
+            }
+            while (rows.size() > count && emptyRow(rows.size() - 1)) {
+                orphan(rows.remove(rows.size() - 1));
+            }
+            fireAll();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    private boolean emptyRow(int row) {
+        Cell[] cells = rowCells(row);
+        if (cells == null) {
+            return true;
+        }
+        for (Cell c : cells) {
+            if (c == null) {
+                continue;
+            }
+            int[] inherited = inheritedStyle(row, c.col);
+            if (c.value != null || c.formulaText != null || c.comment != null || c.link != null
+                    || c.style != (inherited == null ? 0 : inherited[1])) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // ------------------------------------------------------------------ rows and columns
+
+    // a cell's value as it is kept: a date as its day number, which a Date and back would not
+    // always give again
+    private Object plainValue(int row, int column) {
+        workbook.settleSpills();
+        return workbook.valueOf(cell(row, column));
+    }
+
+    // a value with what `WorkbookHistory.hold` found beside it: the runs of a text, or the text of
+    // a formula that could not be read
+    void putHeld(int row, int column, Object value, Object[] held) {
+        if (held != null && held.length > 1) {
+            restoreUnread(row, column, (String) held[0], Boolean.TRUE.equals(held[1]), held[2]);
+            return;
+        }
+        setCellValue(row, column, value);
+        Cell c = held == null ? null : cell(row, column);
+        if (c != null && value instanceof String) {
+            c.rich = (String) held[0];
+            c.richText = (String) value;
+        }
+    }
 
     /// Copies a cell onto another, as fill and paste do: a formula's relative references move
     /// with it and its absolute ones stay, and the format and style come along. One step to undo.
@@ -1496,7 +1639,8 @@ public final class Sheet extends AbstractTableModel {
     public void copyCell(int fromRow, int fromColumn, int toRow, int toColumn) {
         Cell cl = cell(fromRow, fromColumn);
         Node f = cl == null ? null : cl.formula;
-        Object value = getCellValue(fromRow, fromColumn);
+        Object[] held = WorkbookHistory.hold(cl);
+        Object value = plainValue(fromRow, fromColumn);
         String format = getCellFormat(fromRow, fromColumn);
         CellStyle style = getCellStyle(fromRow, fromColumn);
         WorkbookHistory history = workbook.history;
@@ -1506,14 +1650,13 @@ public final class Sheet extends AbstractTableModel {
                 Node moved = FormulaParser.shift(f, toRow - fromRow, toColumn - fromColumn);
                 putFormula(toRow, toColumn, FormulaParser.display(moved), moved);
             } else {
-                setCellValue(toRow, toColumn, value);
+                putHeld(toRow, toColumn, value, held);
             }
             if (!format.equals(getCellFormat(toRow, toColumn))) {
                 setCellFormat(toRow, toColumn, format);
             }
-            if (!style.equals(getCellStyle(toRow, toColumn))) {
-                setCellStyle(toRow, toColumn, style);
-            }
+            // no edit when it has the style: two that are equal may differ in the file
+            setCellStyle(toRow, toColumn, style);
         } finally {
             if (history != null) {
                 history.leave(opened);
@@ -1697,10 +1840,19 @@ public final class Sheet extends AbstractTableModel {
     void shiftTables(boolean byRows, int at, int delta) {
         ArrayList<TableDefinition> next = new ArrayList<TableDefinition>(tables.size());
         for (TableDefinition t : tables) {
-            TableDefinition moved = t.shifted(byRows, at, delta);
+            TableDefinition moved = t.shifted(getName(), byRows, at, delta);
             if (moved != null) {
                 next.add(moved);
             }
+        }
+        tables = next;
+    }
+
+    // rows or columns moved on another sheet: the formulas of the tables' columns follow
+    void shiftTableFormulas(Sheet edited, boolean byRows, int at, int delta) {
+        ArrayList<TableDefinition> next = new ArrayList<TableDefinition>(tables.size());
+        for (TableDefinition t : tables) {
+            next.add(t.formulasMoved(false, edited.getName(), byRows, at, delta));
         }
         tables = next;
     }
@@ -2191,7 +2343,7 @@ public final class Sheet extends AbstractTableModel {
                 continue;
             }
             if (!read) {
-                value = getCellValue(row, column);
+                value = plainValue(row, column);
                 shown = getCellText(row, column);
                 read = true;
             }
@@ -2232,8 +2384,9 @@ public final class Sheet extends AbstractTableModel {
         int lastCol = Math.min(f.getLastColumn(), usedColumns - 1);
         DoubleList out = new DoubleList();
         for (int r = f.getFirstRow(); r <= lastRow; r++) {
-            for (int c = f.getFirstColumn(); c <= lastCol; c++) {
-                Object v = getCellValue(r, c);
+            Cell[] cells = rowCells(r);
+            for (int c = f.getFirstColumn(); cells != null && c <= Math.min(lastCol, cells.length - 1); c++) {
+                Object v = plainValue(r, c);
                 if (v instanceof Number) {
                     out.add(((Number) v).doubleValue());
                 }
@@ -2388,19 +2541,31 @@ public final class Sheet extends AbstractTableModel {
             order[i] = i;
         }
         sortOrder(order, keys, ascending);
-        int cols = usedColumns;
-        Object[][] values = new Object[n][cols];
-        Node[][] formulas = new Node[n][cols];
-        String[][] formats = new String[n][cols];
-        CellStyle[][] styles = new CellStyle[n][cols];
+        // as wide as each row is, and not as the sheet: one cell far right and one far down make
+        // a large sheet of two cells. A row with a style of its own has it in every column
+        int[] wide = new int[n];
+        Object[][] values = new Object[n][];
+        Object[][][] held = new Object[n][][];
+        Node[][] formulas = new Node[n][];
+        String[][] formats = new String[n][];
+        CellStyle[][] styles = new CellStyle[n][];
         // the notes and links of the rows, where there are any: a row moves whole
         Object[][] notes = new Object[n][];
-        boolean noted = false;
         for (int i = 0; i < n; i++) {
+            Cell[] cells = rowCells(firstRow + i);
+            int cols = rowStyle(firstRow + i) != null ? usedColumns : cells == null ? 0
+                    : Math.min(cells.length, usedColumns);
+            wide[i] = cols;
+            values[i] = new Object[cols];
+            held[i] = new Object[cols][];
+            formulas[i] = new Node[cols];
+            formats[i] = new String[cols];
+            styles[i] = new CellStyle[cols];
             for (int c = 0; c < cols; c++) {
                 Cell cl = cell(firstRow + i, c);
                 formulas[i][c] = cl == null ? null : cl.formula;
-                values[i][c] = getCellValue(firstRow + i, c);
+                values[i][c] = plainValue(firstRow + i, c);
+                held[i][c] = WorkbookHistory.hold(cl);
                 formats[i][c] = getCellFormat(firstRow + i, c);
                 styles[i][c] = getCellStyle(firstRow + i, c);
                 if (cl != null && (cl.comment != null || cl.link != null)) {
@@ -2410,7 +2575,6 @@ public final class Sheet extends AbstractTableModel {
                     notes[i][c * 3] = cl.comment;
                     notes[i][c * 3 + 1] = cl.liveThread();
                     notes[i][c * 3 + 2] = cl.link;
-                    noted = true;
                 }
             }
         }
@@ -2423,24 +2587,30 @@ public final class Sheet extends AbstractTableModel {
                     continue;
                 }
                 int row = firstRow + i;
-                for (int c = 0; c < cols; c++) {
-                    Node f = formulas[src][c];
+                for (int c = 0; c < Math.max(wide[src], wide[i]); c++) {
+                    boolean within = c < wide[src];
+                    if (!within && cell(row, c) == null && rowStyle(row) == null) {
+                        continue;
+                    }
+                    // past the cells of the row that comes here are its column's styles
+                    int[] past = within ? null : columnStyle(c);
+                    String format = within ? formats[src][c] : workbook.format(past == null ? 0 : past[0]).code();
+                    CellStyle style = within ? styles[src][c] : workbook.style(past == null ? 0 : past[1]);
+                    Node f = within ? formulas[src][c] : null;
                     if (f != null) {
                         Node moved = FormulaParser.shift(f, i - src, 0);
                         putFormula(row, c, FormulaParser.display(moved), moved);
                     } else {
-                        setCellValue(row, c, values[src][c]);
+                        putHeld(row, c, within ? values[src][c] : null, within ? held[src][c] : null);
                     }
                     // only where it differs: setting one makes a cell, and fixes an
                     // automatic format in place
-                    if (!formats[src][c].equals(getCellFormat(row, c))) {
-                        setCellFormat(row, c, formats[src][c]);
+                    if (!format.equals(getCellFormat(row, c))) {
+                        setCellFormat(row, c, format);
                     }
-                    if (!styles[src][c].equals(getCellStyle(row, c))) {
-                        setCellStyle(row, c, styles[src][c]);
-                    }
-                    if (noted && (notes[i] != null || notes[src] != null)) {
-                        Object[] from = notes[src] == null ? new Object[cols * 3] : notes[src];
+                    setCellStyle(row, c, style);
+                    if (notes[i] != null || notes[src] != null) {
+                        Object[] from = notes[src] == null || !within ? new Object[c * 3 + 3] : notes[src];
                         threadComment(row, c, from[c * 3] instanceof String ? (String) from[c * 3] : null,
                                 from[c * 3 + 1] instanceof ThreadedComment[]
                                 ? (ThreadedComment[]) from[c * 3 + 1] : null);
@@ -2505,9 +2675,6 @@ public final class Sheet extends AbstractTableModel {
             String a = x.toString();
             String b = y.toString();
             r = a.compareToIgnoreCase(b);
-            if (r == 0) {
-                r = a.compareTo(b);
-            }
         }
         return ascending ? r : -r;
     }
@@ -2554,6 +2721,10 @@ public final class Sheet extends AbstractTableModel {
                 }
                 m[0] = m[0] >= row + count ? m[0] - count : Math.min(m[0], row);
                 m[2] = m[2] >= row + count ? m[2] - count : Math.min(m[2], row - 1);
+                if (m[0] == m[2] && m[1] == m[3]) {
+                    // one cell is no merge, and Excel repairs a file that says it is
+                    merges.remove(i);
+                }
             }
             workbook.restructured(this, true, row, -count);
         } finally {
@@ -2686,6 +2857,10 @@ public final class Sheet extends AbstractTableModel {
                 }
                 m[1] = m[1] >= column + count ? m[1] - count : Math.min(m[1], column);
                 m[3] = m[3] >= column + count ? m[3] - count : Math.min(m[3], column - 1);
+                if (m[0] == m[2] && m[1] == m[3]) {
+                    // one cell is no merge, and Excel repairs a file that says it is
+                    merges.remove(i);
+                }
             }
             workbook.restructured(this, false, column, -count);
         } finally {
@@ -3239,13 +3414,14 @@ public final class Sheet extends AbstractTableModel {
         if (p == protectedSheet) {
             return;
         }
-        protectionAttributes = null;
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {
             if (history != null) {
-                history.property(this, PROP_PROTECTED, -1, -1, Boolean.valueOf(protectedSheet));
+                history.property(this, PROP_PROTECTED, -1, -1,
+                        new Object[] {Boolean.valueOf(protectedSheet), protectionAttributes});
             }
+            protectionAttributes = null;
             protectedSheet = p;
             workbook.sheetsChanged();
         } finally {
@@ -3575,6 +3751,58 @@ public final class Sheet extends AbstractTableModel {
     static final int PROP_LINK = 4;
     static final int PROP_CONDITIONAL = 5;
     static final int PROP_VALIDATION = 6;
+    // every hidden row (index 0) or column (1), as a LineSet
+    static final int PROP_HIDDEN = 7;
+    static final int PROP_OUTLINE = 8;
+
+    private void restoreHidden(boolean byRow, LineSet was) {
+        LineSet now = byRow ? hiddenRows : hiddenColumns;
+        if (now.same(was)) {
+            return;
+        }
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.property(this, PROP_HIDDEN, byRow ? 0 : 1, -1, now.copy());
+            }
+            if (byRow) {
+                hiddenRows = was.copy();
+            } else {
+                hiddenColumns = was.copy();
+            }
+            fireAll();
+            workbook.sheetsChanged();
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
+
+    // undo of an edit of a cell whose formula could not be read: its text and the value its file
+    // stored come back as they were
+    void restoreUnread(int row, int column, String text, boolean ods, Object value) {
+        WorkbookHistory history = workbook.history;
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null) {
+                history.cell(this, row, column);
+            }
+            Cell c = ensure(row, column);
+            dissolveArray(c);
+            clearFormula(c);
+            c.value = value;
+            c.formulaText = text;
+            c.odsSyntax = ods;
+            c.state = Cell.CLEAN;
+            workbook.cellChanged(this, row, column);
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+    }
     /// Excel's ceiling. Its dialog says 409, but the files store twips and Excel itself writes
     /// 8190 of them, 409.5 points, for a row dragged to the limit; a file saying so is valid.
     private static final double MAX_ROW_POINTS = 409.5;
@@ -3593,10 +3821,17 @@ public final class Sheet extends AbstractTableModel {
         }
         if (kind == PROP_TAB_COLOR && value instanceof Integer) {
             setTabColor(((Integer) value).intValue());
-        } else if (kind == PROP_PROTECTED && value instanceof Boolean) {
-            setProtected(((Boolean) value).booleanValue());
+        } else if (kind == PROP_PROTECTED && value instanceof Object[]) {
+            Object[] v = (Object[]) value;
+            setProtected(Boolean.TRUE.equals(v[0]));
+            // with the password and the locks it was read with
+            protectionAttributes = v[1] instanceof String[] ? (String[]) v[1] : null;
+        } else if (kind == PROP_HIDDEN && value instanceof LineSet) {
+            restoreHidden(index == 0, (LineSet) value);
         } else if (kind == PROP_ROW_HEIGHT && value instanceof Double) {
             setRowHeight(index, ((Double) value).doubleValue());
+        } else if (kind == PROP_OUTLINE && value instanceof Integer) {
+            setRowOutlineLevel(index, ((Integer) value).intValue());
         } else if (kind == PROP_CONDITIONAL && value instanceof List) {
             ArrayList<ConditionalFormat> next = new ArrayList<ConditionalFormat>();
             for (Object o : (List<?>) value) {
@@ -3658,7 +3893,7 @@ public final class Sheet extends AbstractTableModel {
     }
 
     /// Merges a rectangle of cells into one, as the file formats record it. The value shown
-    /// is the one of the top left cell.
+    /// is the one of the top left cell. A single cell is no merge, and nothing is recorded for it.
     ///
     /// #### Parameters
     ///
@@ -3805,6 +4040,10 @@ public final class Sheet extends AbstractTableModel {
         int c2 = Math.max(firstColumn, lastColumn);
         if (r1 < 0 || c1 < 0 || r2 > Node.MAX_ROW || c2 > Node.MAX_COL) {
             return false;
+        }
+        if (r1 == r2 && c1 == c2) {
+            // one cell is no merge, and Excel repairs a file that says it is
+            return true;
         }
         // a cell is in one merge; a file with two over one cell is repaired on opening
         int compared = Math.min(merges.size(), compareLimit);

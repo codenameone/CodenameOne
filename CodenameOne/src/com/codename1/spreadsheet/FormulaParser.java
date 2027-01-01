@@ -1024,7 +1024,9 @@ final class FormulaParser {
                 sb.append(n.name());
                 break;
             case Node.FUNC: {
-                ArrayList<String> inner = withParams(scope, n);
+                boolean let = "LET".equalsIgnoreCase(n.name());
+                ArrayList<String> inner = let ? scope == null ? new ArrayList<String>()
+                        : new ArrayList<String>(scope) : withParams(scope, n);
                 if (prefixes && !ods && inScope(scope, n.name())) {
                     // a parameter that is a function, called
                     sb.append("_xlpm.");
@@ -1035,7 +1037,16 @@ final class FormulaParser {
                     if (i > 0) {
                         sb.append(ods ? ';' : ',');
                     }
-                    print(sb, n.args[i], ods, prefixes, inner);
+                    boolean binds = let && i % 2 == 0 && i + 1 < n.args.length && n.args[i].kind == Node.NAME;
+                    if (binds && prefixes && !ods) {
+                        sb.append("_xlpm.").append(n.args[i].name());
+                    } else {
+                        print(sb, n.args[i], ods, prefixes, inner);
+                    }
+                    if (let && i % 2 != 0 && n.args[i - 1].kind == Node.NAME) {
+                        // a name is known after its own value, and not in it
+                        inner.add(n.args[i - 1].name());
+                    }
                 }
                 sb.append(')');
                 break;
@@ -1132,15 +1143,14 @@ final class FormulaParser {
         return false;
     }
 
-    // the scope inside a call: a LET's names and a LAMBDA's parameters added
+    // the scope inside a call: a LAMBDA's parameters added
     private static ArrayList<String> withParams(ArrayList<String> scope, Node n) {
-        boolean let = "LET".equalsIgnoreCase(n.name());
-        if (!let && !"LAMBDA".equalsIgnoreCase(n.name())) {
+        if (!"LAMBDA".equalsIgnoreCase(n.name())) {
             return scope;
         }
         ArrayList<String> out = scope == null ? new ArrayList<String>()
                 : new ArrayList<String>(scope);
-        for (int i = 0; i + 1 < n.args.length; i += let ? 2 : 1) {
+        for (int i = 0; i + 1 < n.args.length; i++) {
             if (n.args[i].kind == Node.NAME) {
                 out.add(n.args[i].name());
             }

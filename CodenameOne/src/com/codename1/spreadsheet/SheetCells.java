@@ -27,6 +27,7 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.Transform;
+import com.codename1.ui.plaf.Style;
 import com.codename1.ui.table.DataGrid;
 import com.codename1.ui.table.DefaultGridCellEditor;
 import com.codename1.ui.table.DefaultGridCellRenderer;
@@ -97,7 +98,11 @@ final class SheetCells {
         @Override
         public void paint(Graphics g, GridCell cell, int x, int y, int width, int height) {
             CellStyle look = look(cell);
-            if (look.getRotation() == 0 || cell.isGroupRow() || !paintTurned(g, cell, look, x, y, width, height)) {
+            if (!cell.isGroupRow() && shownFormula(cell) != null
+                    && cell.getColumn().resolveKind(cell.getValue()) == GridColumn.Kind.BOOLEAN) {
+                // the grid paints such a cell as a check box without asking for its text
+                paintFormula(g, cell, look, x, y, width, height);
+            } else if (look.getRotation() == 0 || cell.isGroupRow() || !paintTurned(g, cell, look, x, y, width, height)) {
                 super.paint(g, cell, x, y, width, height);
             }
             int sides = look.getBorders();
@@ -122,6 +127,48 @@ final class SheetCells {
             g.setColor(color);
         }
 
+        private Font turnedFont(GridCell cell, CellStyle look) {
+            return styledFont(font(cell), (look.isBold() ? GridCellStyler.BOLD : 0) | (look.isItalic() ? GridCellStyler.ITALIC : 0));
+        }
+
+        private static int textColor(GridCell cell) {
+            GridCellStyler styler = cell.getColumn().getStyler();
+            int c = styler == null ? -1 : styler.getTextColor(cell.getGrid(), cell.getRow(), cell.getColumn());
+            return c < 0 ? cell.getStyle().getFgColor() : c;
+        }
+
+        // text with the lines under and through it, where the grid puts them on level text
+        private static void drawLined(Graphics g, Font f, CellStyle look, String text, int x, int y) {
+            g.drawString(text, x, y);
+            int w = f.stringWidth(text);
+            if (look.isUnderline()) {
+                int uy = y + f.getAscent() + 1;
+                g.drawLine(x, uy, x + w, uy);
+            }
+            if (look.isStrikethrough()) {
+                int sy = y + f.getAscent() * 2 / 3;
+                g.drawLine(x, sy, x + w, sy);
+            }
+        }
+
+        private void paintFormula(Graphics g, GridCell cell, CellStyle look, int x, int y, int width, int height) {
+            Font f = turnedFont(cell, look);
+            int oldColor = g.getColor();
+            int[] clip = g.getClip();
+            g.clipRect(x, y, width, height);
+            g.setFont(f);
+            g.setColor(textColor(cell));
+            drawLined(g, f, look, shownFormula(cell), x + cell.getStyle().getPaddingLeftNoRTL(), y + (height - f.getHeight()) / 2);
+            g.setClip(clip);
+            g.setColor(oldColor);
+        }
+
+        // the formula the cell shows in the formula view, or null for a cell that shows its value
+        private String shownFormula(GridCell cell) {
+            int row = sheet.isFormulasShown() && !cell.isGroupRow() ? sheetRow(sheet, cell) : -1;
+            return row < 0 ? null : sheet.getCellFormula(row, cell.getColumn().getModelColumn());
+        }
+
         // Turned or stacked text, centred in the cell. Answers false where the device cannot
         // turn what it draws, so the text is painted level rather than not at all.
         private boolean paintTurned(Graphics g, GridCell cell, CellStyle look, int x, int y, int width, int height) {
@@ -129,14 +176,8 @@ final class SheetCells {
             if (text == null || text.length() == 0) {
                 return true;
             }
-            int bits = (look.isBold() ? GridCellStyler.BOLD : 0) | (look.isItalic() ? GridCellStyler.ITALIC : 0);
-            Font f = styledFont(font(cell), bits);
-            int color = cell.getStyle().getFgColor();
-            GridCellStyler styler = cell.getColumn().getStyler();
-            if (styler != null) {
-                int c = styler.getTextColor(cell.getGrid(), cell.getRow(), cell.getColumn());
-                color = c < 0 ? color : c;
-            }
+            Font f = turnedFont(cell, look);
+            int color = textColor(cell);
             int oldColor = g.getColor();
             g.setFont(f);
             g.setColor(color);
@@ -146,7 +187,7 @@ final class SheetCells {
                 int ty = y + (height - lines * lineH) / 2;
                 for (int i = 0; i < lines; i++) {
                     String ch = text.substring(i, i + 1);
-                    g.drawString(ch, x + (width - f.stringWidth(ch)) / 2, ty + i * lineH);
+                    drawLined(g, f, look, ch, x + (width - f.stringWidth(ch)) / 2, ty + i * lineH);
                 }
                 g.setColor(oldColor);
                 return true;
@@ -162,7 +203,7 @@ final class SheetCells {
             // positive angles turn counter-clockwise, which is negative on a y-down screen
             t.rotate((float) (-look.getRotation() * Math.PI / 180), cx, cy);
             g.setTransform(t);
-            g.drawString(text, (int) (cx - f.stringWidth(text) / 2f), (int) (cy - lineH / 2f));
+            drawLined(g, f, look, text, (int) (cx - f.stringWidth(text) / 2f), (int) (cy - lineH / 2f));
             g.setTransform(saved);
             g.setColor(oldColor);
             return true;
@@ -170,12 +211,9 @@ final class SheetCells {
 
         @Override
         protected String text(GridCell cell) {
-            if (sheet.isFormulasShown() && !cell.isGroupRow()) {
-                int row = sheetRow(sheet, cell);
-                String f = row < 0 ? null : sheet.getCellFormula(row, cell.getColumn().getModelColumn());
-                if (f != null) {
-                    return f;
-                }
+            String f = shownFormula(cell);
+            if (f != null) {
+                return f;
             }
             String text = cell.isGroupRow() ? null : SheetCells.text(sheet, cell.getGrid(), cell.getRow(), cell.getColumn());
             return text == null ? super.text(cell) : text;
@@ -186,9 +224,10 @@ final class SheetCells {
     // default font has on every cell, turns into the theme's own text colour when it would barely
     // show on the theme's background: black on a dark sheet reads as the theme's light text, as
     // Numbers shows it. A colour with a hue (a link's blue, a red total) is the author's and kept.
+    // Plain black is automatic in every theme: files name it for text nobody gave a colour.
     static int legibleOnTheme(int color, int background) {
-        if (color < 0) {
-            return color;
+        if (color <= 0) {
+            return -1;
         }
         int r = (color >> 16) & 0xff;
         int g = (color >> 8) & 0xff;
@@ -272,11 +311,22 @@ final class SheetCells {
                 case CellStyle.VALIGN_MIDDLE:
                     return Component.CENTER;
                 default:
-                    // bottom is every cell's default; a grid row is one line high, where the
-                    // grid's own centring reads the same and keeps unstyled sheets as they were
-                    return -1;
+                    // bottom is every cell's default; in a row one line high the grid's own
+                    // centring reads the same and keeps unstyled sheets as they were
+                    return grid.getRowHeightMM(row) > 0 || mergedSize(sheet, grid, row, column)[0] > 1 ? Component.BOTTOM : -1;
             }
         }
+    }
+
+    // the rows and columns of the merged cell at a view cell, {1, 1} for one on its own
+    private static int[] mergedSize(Sheet sheet, DataGrid grid, int viewRow, GridColumn column) {
+        int row = column == null ? -1 : sheetRow(sheet, grid, viewRow);
+        int m = row < 0 ? -1 : sheet.findMergedRegion(row, column.getModelColumn());
+        if (m < 0) {
+            return new int[] {1, 1};
+        }
+        int[] r = sheet.getMergedRegion(m);
+        return new int[] {r[2] - r[0] + 1, r[3] - r[1] + 1};
     }
 
     /// Edits what a spreadsheet edits: the formula of a cell that has one, and otherwise the
@@ -305,8 +355,16 @@ final class SheetCells {
             String text = sheet.editText(row, column);
             FormulaEditing.CellEditor ed = new FormulaEditing.CellEditor();
             // the theme's cell editor look, as every other cell editor of the grid has,
-            // rather than the code editor's own light one
+            // rather than the code editor's own light one. Its spacing stays: a text field's
+            // padding is taller than a row of the grid, and left the text no room
+            Style spacing = new Style(ed.getUnselectedStyle());
             ed.setUIID("DataGridEditor");
+            ed.getAllStyles().setPaddingUnit(Style.UNIT_TYPE_PIXELS);
+            ed.getAllStyles().setPadding(spacing.getPaddingTop(), spacing.getPaddingBottom(),
+                    spacing.getPaddingLeftNoRTL(), spacing.getPaddingRightNoRTL());
+            ed.getAllStyles().setMarginUnit(Style.UNIT_TYPE_PIXELS);
+            ed.getAllStyles().setMargin(spacing.getMarginTop(), spacing.getMarginBottom(),
+                    spacing.getMarginLeftNoRTL(), spacing.getMarginRightNoRTL());
             // a screen reader reads the field typed into by the cell it edits
             StringBuilder address = new StringBuilder();
             FormulaParser.appendColumn(address, column);
@@ -314,7 +372,8 @@ final class SheetCells {
             ed.setText(text);
             ed.setCursorPosition(text.length());
             ed.putClientProperty(SHOWN, text);
-            FormulaEditing editing = new FormulaEditing(sheet, grid, ed, text, new Commit(grid, ed, true), new Commit(grid, ed, false));
+            int[] size = mergedSize(sheet, grid, cell.getRow(), cell.getColumn());
+            FormulaEditing editing = new FormulaEditing(sheet, grid, ed, text, new Commit(size, grid, ed, true), new Commit(size, grid, ed, false));
             editing.enterWithArrows();
             ed.setEditing(editing);
             return ed;
@@ -340,8 +399,11 @@ final class SheetCells {
         private final DataGrid grid;
         private final FormulaEditing.CellEditor editor;
         private final boolean commit;
+        // the cell edited is this many rows and columns
+        private final int[] size;
 
-        Commit(DataGrid grid, FormulaEditing.CellEditor editor, boolean commit) {
+        Commit(int[] size, DataGrid grid, FormulaEditing.CellEditor editor, boolean commit) {
+            this.size = size;
             this.grid = grid;
             this.editor = editor;
             this.commit = commit;
@@ -362,11 +424,16 @@ final class SheetCells {
                 return;
             }
             if (key == CodeEditor.KEY_ENTER || key == CodeEditor.KEY_DOWN) {
-                grid.setSelectedCell(row + 1, column);
+                // past the cells under a merge, each of which selects the merge again
+                for (int i = 1; i <= size[0] && grid.getSelectedRow() == row; i++) {
+                    grid.setSelectedCell(row + i, column);
+                }
             } else if (key == CodeEditor.KEY_UP) {
                 grid.setSelectedCell(row - 1, column);
             } else if (key == CodeEditor.KEY_TAB) {
-                grid.setSelectedCell(row, column + 1);
+                for (int i = 1; i <= size[1] && grid.getSelectedColumn() == column; i++) {
+                    grid.setSelectedCell(row, column + i);
+                }
             } else if (key == CodeEditor.KEY_BACK_TAB) {
                 grid.setSelectedCell(row, column - 1);
             }

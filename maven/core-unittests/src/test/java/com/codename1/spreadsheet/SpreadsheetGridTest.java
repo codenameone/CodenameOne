@@ -584,4 +584,85 @@ class SpreadsheetGridTest extends UITestBase {
         book.recalculate();
         assertEquals(2, grid.getSelectedRowCount(), "and after a recalculation");
     }
+
+    // Turned and stacked text lost the lines under and through it.
+    @FormTest
+    void turnedTextKeepsItsLines() {
+        for (int turned : new int[] {45, 255}) {
+            open();
+            sheet.setCellValue(1, 0, "W");
+            int plain = linesPainted();
+            sheet.setCellStyle(1, 0, CellStyle.DEFAULT.withRotation(turned));
+            assertEquals(plain, linesPainted(), "no line of its own");
+            sheet.setCellStyle(1, 0, CellStyle.DEFAULT.withRotation(turned).withUnderline(true).withStrikethrough(true));
+            assertEquals(plain + 2, linesPainted(), "turned by " + turned);
+        }
+    }
+
+    private int linesPainted() {
+        implementation.setRecordDrawCalls(true);
+        paintGrid();
+        int lines = 0;
+        for (Object[] c : implementation.getDrawCalls()) {
+            if ("drawLine".equals(c[0])) {
+                lines++;
+            }
+        }
+        implementation.setRecordDrawCalls(false);
+        return lines;
+    }
+
+    private void paintGrid() {
+        grid.paintComponent(com.codename1.ui.Image.createImage(1000, 1000).getGraphics());
+    }
+
+    // A formula that gives TRUE was painted as its check box in the formula view too.
+    @FormTest
+    void theFormulaViewShowsAFormulaThatIsTrue() {
+        open();
+        for (int r = 1; r <= 3; r++) {
+            sheet.setCellFormula(r, 0, "=1<2");
+        }
+        columns = sheet.createColumns();
+        grid.setColumns(columns);
+        grid.refreshLayout();
+        assertEquals(GridColumn.Kind.BOOLEAN, columns[0].resolveKind(Boolean.TRUE));
+        sheet.setFormulasShown(true);
+        implementation.setRecordDrawnStrings(true);
+        paintGrid();
+        boolean shown = false;
+        for (Object[] s : implementation.getDrawnStrings()) {
+            shown |= "=1<2".equals(s[0]);
+        }
+        implementation.setRecordDrawnStrings(false);
+        assertTrue(shown);
+    }
+
+    // Enter and Tab in a merged cell went to a cell under it, which is the merged cell again.
+    @FormTest
+    void enterAndTabLeaveAMergedCell() {
+        open();
+        sheet.addMergedRegion(1, 1, 2, 2);
+        grid.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
+        grid.setMergedCells(new int[][] {{0, 1, 1, 2}});
+        enterWith(0, 1, "42");
+        press(com.codename1.ui.CodeEditor.KEY_ENTER);
+        assertEquals(2, grid.getSelectedRow());
+        enterWith(0, 1, "42");
+        press(com.codename1.ui.CodeEditor.KEY_TAB);
+        assertEquals(3, grid.getSelectedColumn());
+    }
+
+    // Text stands at the bottom of a cell, which shows once a row is taller than a line.
+    @FormTest
+    void textStandsAtTheBottomOfATallRow() {
+        open();
+        com.codename1.ui.table.GridCellStyler styler = columns[0].getStyler();
+        assertEquals(-1, styler.getVerticalAlignment(grid, 0, columns[0]));
+        grid.setRowHeightMM(0, 20);
+        sheet.addMergedRegion(2, 0, 3, 0);
+        grid.refreshLayout();
+        assertEquals(Component.BOTTOM, styler.getVerticalAlignment(grid, 0, columns[0]));
+        assertEquals(Component.BOTTOM, styler.getVerticalAlignment(grid, 1, columns[0]));
+    }
 }
