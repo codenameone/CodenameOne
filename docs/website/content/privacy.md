@@ -42,7 +42,7 @@ A cookie keeps you signed in, for up to seven days after you last used the site.
 
 We use this to run your account and your builds, to write to you about them, to answer you, and to see which parts of the service are used. Your email address, name, company, plan and events such as a first build or a failed one are also in Crisp, so that whoever answers you knows what it's about. Crisp can add details that are public about you, such as a job title.
 
-Finished build files can be downloaded for three days and are then deleted.
+The project you send for a build and the finished files are deleted after three days. Until then you can download the result.
 
 ### Codename One Vibe
 
@@ -100,7 +100,7 @@ These companies do part of the work for us, and receive only what that part need
 | Company | What for |
 |---|---|
 | Cloudflare | Delivers our sites and protects them, and sees the IP addresses of visitors |
-| Linode (Akamai) | The server of the apps published with Vibe |
+| Linode (Akamai) | Our servers: accounts and builds, and the apps published with Vibe |
 | Amazon Web Services | Storage of build files |
 | Mailgun | Emails about your account |
 | Crisp | Support chat and contact history |
@@ -113,9 +113,9 @@ When you ask us to, we also send things on for you, such as an app to a store or
 
 - **Change it:** your name, company and email address are in your account settings in the [console](https://cloud.codenameone.com/console/).
 - **Take it with you:** in Vibe you can download the whole project and everything people entered, on every plan.
-- **Delete it:** use "Delete account" in the console, or "Delete my account" under "My apps" in the Vibe app. This deletes your account, your builds, your keys, the apps you published with everything in them, and your history in Crisp. It can't be undone. What belongs to a team you're in stays with the team.
+- **Delete it:** use "Delete account" in the console, or "Delete my account" under "My apps" in the Vibe app. This deletes your account, your builds, your keys, the apps you published with everything in them, and your history in Crisp. It can't be undone. Build files that are still in storage follow within three days. What belongs to a team you're in stays with the team.
 
-The database of the published apps is copied every night in case something breaks. Each copy replaces the one before, so what you delete is gone from it the next night.
+The database of the published apps is copied every night in case something breaks. Each copy replaces the one before. Linode also keeps backups of that server, the oldest about two weeks old, so what you delete is gone from all of them after about two weeks.
 
 You can ask us what we have about you, or ask us to correct or delete it, whether or not you have an account.
 
