@@ -1170,6 +1170,18 @@ public class UIManager {
         wasThemeInstalled = true;
     }
 
+    /// Whether a theme says anything of a UIID, given with the dot after it.
+    private static boolean styles(HashMap<String, Object> theme, String uiid) {
+        if (theme != null) {
+            for (String key : theme.keySet()) {
+                if (key.startsWith(uiid)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /// Initializes the theme properties with the current "defaults"
     ///
     /// #### Parameters
@@ -1735,15 +1747,16 @@ public class UIManager {
         if (installedTheme == null || !installedTheme.containsKey("Tab.derive")) {
             themeProps.put("Tab.margin", "1,1,1,1");
         }
-        // A chosen tab is painted as a pressed one, and has to stay in line with the others.
-        if (installedTheme == null || !installedTheme.containsKey("Tab.derive")
-                && !installedTheme.containsKey("Tab.press#derive")) {
-            themeProps.put("Tab.press#margin", "1,1,1,1");
-        }
 
         if (installedTheme == null || !installedTheme.containsKey("Tab.sel#derive")) {
             themeProps.put("Tab.sel#derive", "Tab");
             themeProps.put("Tab.sel#border", Border.createLineBorder(1));
+        }
+        if (!styles(installedTheme, "Tab.")) {
+            // The chosen tab is drawn pressed while the focus is hidden, and has to stand in line
+            // with the tabs beside it. A theme that has tabs says itself what a pressed one is.
+            // Nothing but the derive, which a theme layered over this one later replaces.
+            themeProps.put("Tab.press#derive", "Tab");
         }
 
         // deprecated so there is no need to referesh this....
