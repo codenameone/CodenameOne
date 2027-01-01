@@ -221,6 +221,9 @@ jobs:
           distribution: zulu
           java-version: '17'
 
+      - name: Use Google's copy of Maven Central first
+        uses: ./.github/actions/maven-central-mirror
+
       - name: Self-test the review rules
         if: ${{ !cancelled() }}
         shell: bash
