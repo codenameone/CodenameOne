@@ -124,6 +124,52 @@ public class ThreadSafeDatabaseTest extends UITestBase {
     }
 
     @FormTest
+    public void aTransactionOfAnotherThreadWaitsForThisOne() throws Exception {
+        // The second one used to find the first in progress, join it, and be rolled back with it.
+        Database db = TestCodenameOneImplementation.getInstance()
+                .openOrCreateDB("test_threadsafe_transactions.db");
+        final ThreadSafeDatabase tsDb = new ThreadSafeDatabase(db);
+        final java.util.concurrent.CountDownLatch begun = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch goOn = new java.util.concurrent.CountDownLatch(1);
+        final java.util.List<String> order = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+        Thread first = new Thread(() -> {
+            try {
+                tsDb.transaction(() -> {
+                    order.add("first begins");
+                    begun.countDown();
+                    try {
+                        goOn.await(WORKER_STOP_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException err) {
+                        Thread.currentThread().interrupt();
+                    }
+                    order.add("first fails");
+                    throw new java.io.IOException("no");
+                });
+            } catch (java.io.IOException expected) {
+                order.add(expected.getMessage());
+            }
+        });
+        Thread second = new Thread(() -> {
+            try {
+                tsDb.transaction(() -> order.add("second has its own: " + tsDb.isInTransaction()));
+            } catch (java.io.IOException err) {
+                order.add(err.toString());
+            }
+        });
+        first.start();
+        Assertions.assertTrue(begun.await(WORKER_STOP_TIMEOUT_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS));
+        second.start();
+        Thread.sleep(100);
+        Assertions.assertEquals(1, order.size(), "the second waits: " + order);
+        goOn.countDown();
+        first.join(WORKER_STOP_TIMEOUT_MILLIS);
+        second.join(WORKER_STOP_TIMEOUT_MILLIS);
+        Assertions.assertTrue(order.indexOf("second has its own: true") > order.indexOf("first fails"), order.toString());
+        Assertions.assertFalse(tsDb.isInTransaction());
+        tsDb.close();
+    }
+
+    @FormTest
     public void killedThreadReportsItselfFinished() throws Exception {
         // kill() ends the loop through a different door than killWhenIdle(), and the flag the
         // blocking calls consult was set on only one of them: a thread killed this way looked

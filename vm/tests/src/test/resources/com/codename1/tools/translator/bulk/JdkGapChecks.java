@@ -27,6 +27,7 @@ import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
+import java.text.Normalizer;
 import java.time.DateTimeException;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
@@ -165,6 +166,34 @@ public final class JdkGapChecks {
             Bulk.pThrown("badParse", DateTimeException.class, () -> YearMonth.parse("2024-3"));
             Bulk.pThrown("badDay", DateTimeException.class, () -> YearMonth.of(2023, 2).atDay(29));
         });
+        Bulk.check("JdkGap.normalizerHasTheFormsOfUnicode", () -> {
+            // Whole blocks as a hash each. Left out: what later versions of Unicode added.
+            int[][] blocks = {{0, 0x2ff}, {0x300, 0x3ff}, {0x400, 0xfff}, {0x1000, 0x1dff}, {0x1e00, 0x1fff},
+                {0x2000, 0x2fff}, {0x3000, 0x9fff}, {0xac00, 0xd7a3}, {0xf900, 0xffff}, {0x11080, 0x111ff},
+                {0x1d100, 0x1d7ff}, {0x2f800, 0x2fa1f}};
+            for (Normalizer.Form form : Normalizer.Form.values()) {
+                for (int[] block : blocks) {
+                    int hash = 0;
+                    int same = 0;
+                    for (int c = block[0]; c <= block[1]; c++) {
+                        String text = c < 0x10000 ? String.valueOf((char) c)
+                                : "" + (char) (0xd7c0 + (c >> 10)) + (char) (0xdc00 + (c & 0x3ff));
+                        String normal = Normalizer.normalize(text, form);
+                        hash = hash * 31 + normal.hashCode();
+                        same += Normalizer.isNormalized(text, form) ? 1 : 0;
+                    }
+                    Bulk.p(form + "." + Integer.toHexString(block[0]), hash + " " + same);
+                }
+                String[] texts = {"", "plain", "Lodz \u0141\u00f3d\u017a", "e\u0301", "a\u0328\u0301", "a\u0301\u0328",
+                    "\u0105\u0301", "e\u0301\u0301", "\u0301e", "a\u0315\u0300\u05ae\u0300b", "\u1100\u1161\u11a8",
+                    "\uac00\u11a8\u11a8", "\u0915\u093c", "\ufb01\u00b2\uff21", "\ufdfa\ufdfa\ufdfa\ufdfa\ufdfa", "\ud800x",
+                    "x\udc00", "q\u0307\u0323", "\u1e0b\u0323", "\u03b1\u0345\u0301\u0313"};
+                for (int i = 0; i < texts.length; i++) {
+                    Bulk.p(form + ".text" + i, hex(Normalizer.normalize(texts[i], form)));
+                }
+            }
+            Bulk.pThrown("nullForm", NullPointerException.class, () -> Normalizer.normalize("a", null));
+        });
         Bulk.check("JdkGap.temporalAdjustersMatchTheJdk", () -> {
             LocalDate[] dates = {LocalDate.of(2024, 2, 10), LocalDate.of(2024, 2, 29), LocalDate.of(2023, 12, 31),
                 LocalDate.of(2024, 1, 1), LocalDate.of(2026, 11, 1)};
@@ -272,6 +301,14 @@ public final class JdkGapChecks {
                     "a name that cannot exist is not resolved");
             Bulk.expect(InetAddress.getByName("localhost").isLoopbackAddress(), "localhost is the loopback");
         });
+    }
+
+    private static String hex(String text) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            b.append(Integer.toHexString(text.charAt(i))).append(' ');
+        }
+        return b.toString();
     }
 
     /// What `c` answers as text, or the simple name of what it threw.

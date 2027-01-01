@@ -75,7 +75,7 @@ public final class EntityManager {
     /// fails, or a database a newer build already migrated, closes the database
     /// and throws `com.codename1.migration.MigrationException`.
     public static EntityManager open(String databaseName) throws IOException {
-        Database db = Display.getInstance().openOrCreate(databaseName);
+        Database db = Display.getInstance().openOrCreate(databaseName); //NOPMD CloseResource - the manager that is returned owns it, and close() closes it
         if (db == null) {
             throw new IOException("Platform does not support SQLite: " + Display.getInstance().getPlatformName());
         }

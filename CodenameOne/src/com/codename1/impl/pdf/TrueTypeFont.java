@@ -302,7 +302,7 @@ public final class TrueTypeFont extends PdfFont {
 
     @Override
     public float getStringWidth(String text, float size) {
-        Shaped sh = shape(text, false);
+        Shaped sh = shape(composed(text), false);
         long total = 0;
         for (int i = 0; i < sh.glyphs.length; i++) {
             total += advance(sh.glyphs[i]);

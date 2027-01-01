@@ -27,6 +27,7 @@ import com.codename1.db.Database;
 import com.codename1.db.DatabaseConfig;
 import com.codename1.db.DatabaseEncryptionException;
 import com.codename1.db.Row;
+import com.codename1.db.RowMapper;
 import com.codename1.io.FileSystemStorage;
 import com.codename1.ui.Display;
 
@@ -212,6 +213,7 @@ public final class DatabaseConformanceSuite {
     ///
     /// - `IOException`: if the scratch database cannot be created
     public static void runLifecycle(String databaseName, int mode, Reporter r) throws IOException {
+        runInMemory(r);
         deleteQuietly(databaseName);
 
         Database db = Database.openOrCreate(databaseName);
@@ -1147,6 +1149,90 @@ public final class DatabaseConformanceSuite {
 
     // ------------------------------------------------------------------ transactions
 
+    /// Checks `Database.transaction` and `Database.query`, which are written over the
+    /// calls checked elsewhere: what is kept, what is undone, and that a unit of work
+    /// inside of another one is a part of it.
+    private static void runTransactionWork(final Database db, Reporter r) throws IOException {
+        db.execute("DROP TABLE IF EXISTS work");
+        db.execute("CREATE TABLE work (id INTEGER PRIMARY KEY, name TEXT)");
+        db.transaction(new Database.Work() {
+            public void run() throws IOException {
+                db.execute("INSERT INTO work (name) VALUES (?)", new Object[]{"a"});
+                db.transaction(new Database.Work() {
+                    public void run() throws IOException {
+                        db.execute("INSERT INTO work (name) VALUES (?)", new Object[]{"b"});
+                    }
+                });
+            }
+        });
+        r.check(!db.isInTransaction(), "transaction() ends its transaction");
+        r.check("[a, b]".equals(names(db)), "transaction() keeps the changes: " + names(db));
+        String thrown = null;
+        try {
+            db.transaction(new Database.Work() {
+                public void run() throws IOException {
+                    db.execute("DELETE FROM work WHERE name = ?", new Object[]{"a"});
+                    db.execute("INSERT INTO nosuchtable (name) VALUES ('c')");
+                }
+            });
+        } catch (IOException expected) {
+            thrown = String.valueOf(expected.getMessage());
+        }
+        r.check(thrown != null, "transaction() reports a statement that fails");
+        r.check(!db.isInTransaction() && "[a, b]".equals(names(db)),
+                "transaction() undoes the changes before it: " + names(db));
+        try {
+            db.transaction(new Database.Work() {
+                public void run() throws IOException {
+                    db.execute("DELETE FROM work");
+                    throw new IllegalStateException("undo");
+                }
+            });
+            thrown = null;
+        } catch (IllegalStateException expected) {
+            thrown = expected.getMessage();
+        }
+        r.check("undo".equals(thrown) && "[a, b]".equals(names(db)),
+                "transaction() undoes the changes before an unchecked exception: " + names(db));
+        r.check(db.query("SELECT name FROM work WHERE id > ?", new RowMapper<String>() {
+            public String map(Row row) throws IOException {
+                return row.getString(0);
+            }
+        }, Long.valueOf(99)).isEmpty(), "query() without rows is an empty list");
+        db.execute("DROP TABLE work");
+    }
+
+    /// Checks that databases in memory open, work and are apart, where the port has them.
+    private static void runInMemory(Reporter r) throws IOException {
+        if (!Database.isInMemorySupported()) {
+            return;
+        }
+        Database one = Database.openInMemory();
+        try {
+            Database two = Database.openInMemory();
+            try {
+                one.execute("CREATE TABLE work (id INTEGER PRIMARY KEY, name TEXT)");
+                two.execute("CREATE TABLE work (id INTEGER PRIMARY KEY, name TEXT)");
+                one.execute("INSERT INTO work (name) VALUES (?)", new Object[]{"a"});
+                r.check("[a]".equals(names(one)), "an in-memory database keeps its rows: " + names(one));
+                r.check("[]".equals(names(two)), "each in-memory database is its own: " + names(two));
+            } finally {
+                two.close();
+            }
+            r.check("[a]".equals(names(one)), "closing one in-memory database leaves the other open");
+        } finally {
+            one.close();
+        }
+    }
+
+    private static String names(Database db) throws IOException {
+        return db.query("SELECT name FROM work ORDER BY id", new RowMapper<String>() {
+            public String map(Row row) throws IOException {
+                return row.getString(0);
+            }
+        }).toString();
+    }
+
     /// Checks commit, rollback and the flat transaction rules.
     ///
     /// #### Parameters
@@ -1233,6 +1319,8 @@ public final class DatabaseConformanceSuite {
                 r.check(rowCount(db, "conf_tx") == 0, "and that rollback discarded its insert");
             }
         }
+
+        runTransactionWork(db, r);
 
         // ---- commit persists
         db.beginTransaction();

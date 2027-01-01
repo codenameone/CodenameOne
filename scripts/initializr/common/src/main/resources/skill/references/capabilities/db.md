@@ -23,6 +23,7 @@ PostgresDatabase |  | com.codename1.db.PostgresDatabase | A PostgreSQL server, o
 QueryRows |  | com.codename1.db.sql.QueryRows | Driver result rows with their physical projection width, before duplicate labels are collapsed into the row maps. | 
 Row |  | com.codename1.db.Row | The Row interface is returned by com.codename1.db.Cursor#getRow() to provide access to the content of an individual row. | 
 RowExt |  | com.codename1.db.RowExt | An extension of the Row interface to support #wasNull(). | 
+RowMapper |  | com.codename1.db.RowMapper | Makes an object of a row, for Database#query(java.lang.String, com.codename1.db.RowMapper, java.lang.Object...). | 
 ServerDatabase |  | com.codename1.db.ServerDatabase | A Database on a database server rather than a local SQLite file: the base of PostgresDatabase, MySqlDatabase, SqlServerDatabase and OracleDatabase. | 
 ServerSession |  | com.codename1.db.sql.ServerSession | An open session with a database server: Postgres, MySql, SqlServer or Oracle. | 
 SqlFailure |  | com.codename1.db.sql.SqlFailure | A database error that a caller can act on: a transaction that lost a race with another one (#CONCURRENCY) or a write a constraint refused (#INTEGRITY). | 

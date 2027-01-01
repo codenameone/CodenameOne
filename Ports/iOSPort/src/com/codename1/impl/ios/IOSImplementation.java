@@ -15261,6 +15261,18 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public boolean isInMemoryDatabaseSupported() {
+        return true;
+    }
+
+    @Override
+    public Database openInMemoryDB() throws IOException {
+        // SQLite's own name for a private in-memory database. The open registry files every
+        // such connection under the one key, which no real file has: a count, never a refusal.
+        return new DatabaseImpl(":memory:", ":memory:");
+    }
+
+    @Override
     public Database openOrCreateDB(String databaseName, DatabaseConfig config) throws IOException {
         if (config == null || !config.isEncrypted()) {
             return openOrCreateDB(databaseName);
