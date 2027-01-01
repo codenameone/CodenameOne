@@ -88,6 +88,13 @@ public class NetworkEvent extends ActionEvent {
         this.progressType = progressType;
     }
 
+    /// The end of an attempt that failed, whoever handled that.
+    static NetworkEvent completedWith(ConnectionRequest request, Exception failure) {
+        NetworkEvent out = new NetworkEvent(request, PROGRESS_TYPE_COMPLETED);
+        out.error = failure;
+        return out;
+    }
+
     /// Constructs a callback event from a connection request with some arbitrary associated meta data
     ///
     /// #### Parameters
@@ -114,7 +121,7 @@ public class NetworkEvent extends ActionEvent {
 
     /// #### Returns
     ///
-    /// the error
+    /// the error. With the `modernDefaults` build hint `PROGRESS_TYPE_COMPLETED` has it too, when the attempt failed
     public Exception getError() {
         return error;
     }

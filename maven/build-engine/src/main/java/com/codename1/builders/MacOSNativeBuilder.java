@@ -947,6 +947,7 @@ public class MacOSNativeBuilder extends Executor {
                 // Hints the application lists in appProperties (AppPropertyHints).
                 + AppPropertyHints.stubProperties(request)
                 + desktopTitleBarStubProperty(request)
+                + modernDefaultsStubProperty(request)
                 + svgRegistryInstall
                 + (webauthnDetected
                         ? "            com.codename1.io.webauthn.WebAuthnNativeImpl.init();\n" : "")

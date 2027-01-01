@@ -2948,6 +2948,8 @@ public class Form extends Container implements TopLevelContainer {
 
     /// Displays the current form on the screen, this version of the method is
     /// useful for "back" navigation since it reverses the direction of the transition.
+    ///
+    /// Call it on the form to go back to: on the form that is showing already it shows the same form again.
     public void showBack() {
         show(true);
     }

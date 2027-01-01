@@ -386,6 +386,17 @@ final class BuildHintsGeneral {
                         + "IPhoneBuilder.java:947). Both names configure one setting, so "
                         + "declaring this alongside @Build(nativeTheme) is a conflict."));
 
+        h.add(new Hint("modernDefaults")
+                .group(HintGroup.GENERAL)
+                .type(HintType.BOOLEAN)
+                .def("false")
+                .platform("general")
+                .doc("Defaults that would change how an existing application behaves. "
+                        + "A request handles a failed connection "
+                        + "before the error handler of the application does, and "
+                        + "the message of a Validator stays under its field. New "
+                        + "projects set it to true."));
+
         h.add(new Hint("db.legacy")
                 .group(HintGroup.GENERAL)
                 .type(HintType.STRING)

@@ -588,6 +588,31 @@ public abstract class Executor {
         return "        Display.getInstance().setProperty(\"db.legacy\", \"true\");\n";
     }
 
+    /// The `modernDefaults` build hint, as an entry of the application in the Android manifest. A
+    /// service can start the framework before there is an activity, so the stub would be too late.
+    ///
+    /// @return the entry, or an empty string without the hint
+    static String modernDefaultsMetaData(BuildRequest request) {
+        return modernDefaultsStubProperty(request).isEmpty() ? ""
+                : "        <meta-data android:name=\"codename1.modernDefaults\" android:value=\"true\" />\n";
+    }
+
+    /// The `modernDefaults` build hint, as a line of the generated application stub.
+    ///
+    /// #### Parameters
+    ///
+    /// - `request`: the build request
+    ///
+    /// #### Returns
+    ///
+    /// the source line to insert, or an empty string when the hint is not on
+    protected static String modernDefaultsStubProperty(BuildRequest request) {
+        if (!"true".equalsIgnoreCase(request.getArg("modernDefaults", "false").trim())) {
+            return "";
+        }
+        return "        Display.getInstance().setProperty(\"modernDefaults\", \"true\");\n";
+    }
+
     /// The `desktop.width` and `desktop.height` build hints, as a call the generated stub makes
     /// before `Display.init` on the native Linux and Windows ports.
     ///

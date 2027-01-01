@@ -2382,8 +2382,21 @@ public class ConnectionRequest implements IOProgressListener {
         handleException(err);
     }
 
+    /// Whether a request hears of its own failure before the error listeners of `NetworkManager`, which
+    /// then hear only of what it leaves to them. Error statuses always go that way, exceptions with
+    /// the `modernDefaults` build hint.
+    static boolean isAskedFirst() {
+        return "true".equals(Display.getInstance().getProperty("modernDefaults", "false"));
+    }
+
     /// Handles an exception thrown when performing a network operation, the default
     /// implementation shows a retry dialog.
+    ///
+    /// With the `modernDefaults` build hint, which new projects have, this is asked first: an exception
+    /// that a listener of this request or an override handles goes no further. The default passes it
+    /// on to the error listeners of `NetworkManager`, such as the one that calls
+    /// `com.codename1.system.Lifecycle#handleNetworkError(NetworkEvent)`, and shows the dialog when none of them
+    /// consumes it. Without the hint those listeners are asked first.
     ///
     /// #### Parameters
     ///
@@ -2394,6 +2407,9 @@ public class ConnectionRequest implements IOProgressListener {
                 NetworkEvent n = new NetworkEvent(this, err);
                 exceptionListeners.fireActionEvent(n);
             }
+            return;
+        }
+        if (!failSilently && isAskedFirst() && NetworkManager.getInstance().handleException(this, err)) {
             return;
         }
         if (killed || failSilently) {

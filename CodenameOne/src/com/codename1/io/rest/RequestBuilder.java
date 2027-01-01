@@ -456,7 +456,10 @@ public class RequestBuilder {
         return this;
     }
 
-    /// Invoked for exceptions or failures such as disconnect.  Replaces any existing
+    /// Invoked for exceptions or failures such as disconnect. With the `modernDefaults` build hint, which
+    /// new projects have, the error handler of the application hears nothing of them then.
+    ///
+    /// Replaces any existing
     /// callbacks previously registered with `#onError(com.codename1.ui.events.ActionListener)`
     ///
     /// #### Parameters
@@ -474,7 +477,8 @@ public class RequestBuilder {
         return onError(error, true);
     }
 
-    /// Invoked for exceptions or failures such as disconnect
+    /// Invoked for exceptions or failures such as disconnect. With the `modernDefaults` build hint, which
+    /// new projects have, the error handler of the application hears nothing of them then.
     ///
     /// #### Parameters
     ///
@@ -1097,7 +1101,10 @@ public class RequestBuilder {
         if (contentType != null) {
             req.setContentType(contentType);
         }
-        req.setFailSilently(hasErrorCodeHandler());
+        // Silence keeps the status from the error listeners of the application. Nobody else would hear
+        // of a lost connection either, unless onError was called.
+        boolean leavesExceptions = errorCallbacks.isEmpty() && "true".equals(CN.getProperty("modernDefaults", "false"));
+        req.setFailSilently(hasErrorCodeHandler() && !leavesExceptions);
         if (followRedirects != null) {
             // Only when the CALLER said so. Applying the field unconditionally would push this
             // builder's default over ConnectionRequest.setDefaultFollowRedirects for every

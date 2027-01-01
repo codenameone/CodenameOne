@@ -66,7 +66,8 @@ public final class JavaScriptBuildHints {
         "javascript.native.theme",
         "javascript.desktopTheme",
         "javascript.titleBar",
-        "javascript.textSelection"
+        "javascript.textSelection",
+        "modernDefaults"
     };
 
     /// Every native theme the port bundle can carry in `assets/`, by resource name.
@@ -132,6 +133,10 @@ public final class JavaScriptBuildHints {
             String value = request.getArg(hint, null);
             if (value == null) {
                 continue;
+            }
+            if ("modernDefaults".equals(hint)) {
+                // The framework compares with "true", and the other targets read " TRUE " as that.
+                value = String.valueOf("true".equalsIgnoreCase(value.trim()));
             }
             out.append("        Display.getInstance().setProperty(\"")
                     .append(hint).append("\", \"").append(javaString(value)).append("\");\n");

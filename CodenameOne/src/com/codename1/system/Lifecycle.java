@@ -101,7 +101,9 @@ public class Lifecycle {
         return theme;
     }
 
-    /// Invoked on a network error callback
+    /// Invoked for a network error that the request did not handle itself: override it to show whatever
+    /// the application should. The default shows a dialog. Without the `modernDefaults` build hint a
+    /// failed connection comes here first, and the request hears of it only if this does not consume it.
     ///
     /// #### Parameters
     ///

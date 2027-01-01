@@ -3185,6 +3185,8 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
 
                     + "        if(!initialized) {\n"
                     + "            initialized = true;\n"
+                    // Once: run() is also the return to the foreground.
+                    + modernDefaultsStubProperty(request)
                     + firebaseRegisterInstall
                     + inviteAppClipRegister
                     + svgRegistryInstall

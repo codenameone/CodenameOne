@@ -394,6 +394,13 @@ public final class ToastBar {
         progListener[0] = new ActionListener<NetworkEvent>() {
             @Override
             public void actionPerformed(NetworkEvent evt) {
+                if (evt.getError() != null) {
+                    // Somebody else handled the failure, so the listener above did not hear of it.
+                    if (evt.getConnectionRequest() == cr) { //NOPMD CompareObjectsWithEquals
+                        errorListener.actionPerformed(evt);
+                    }
+                    return;
+                }
                 switch (evt.getProgressType()) {
                     case NetworkEvent.PROGRESS_TYPE_INITIALIZING:
                         s.setProgress(-1);

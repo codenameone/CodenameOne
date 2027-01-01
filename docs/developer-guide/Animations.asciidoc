@@ -21,6 +21,16 @@ NOTE: Smart layout reflow logic can alleviate some pains of the automatic layout
 
 That's why, when you add components to a form that's already showing, you should invoke `revalidate()` or animate the layout appropriately. This also enables the layout animation behavior explained below.
 
+[[modern-defaults]]
+==== Defaults of new projects
+
+New projects have the build hint `codename1.arg.modernDefaults=true` in `codenameone_settings.properties`. It turns on defaults that could change how an existing application behaves, so a project that lacks the hint keeps working as it did:
+
+* A request hears of a failed connection before the error handler of the application does, and what it handles goes no further. `onError()` of a `Rest` request, an exception listener, or an override of `handleException()` handles it. Everything else goes to `handleNetworkError()` of `Lifecycle`, which shows a dialog unless you override it. Without the hint `Lifecycle` comes first and shows its dialog, and `onError()` isn't called. Error statuses such as 404 go to the request first either way.
+* The message of a `Validator` stays under a `TextComponent` or `PickerComponent` until the value is right, also where the platform shows the label beside the field, as on iOS. Without the hint it replaces the label there for two seconds.
+
+The hint applies to the simulator and to every target. To opt an existing project in, add the line.
+
 [[layout-animations]]
 === Layout animations
 To understand animations you need to understand a couple of things about Codename One components. When you add a component to a container, it's added but not positioned anywhere. A novice might notice the `setX`/`setY`/`setWidth`/`setHeight` methods on a component and try to position it.

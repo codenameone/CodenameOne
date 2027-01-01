@@ -24,6 +24,7 @@ package com.codename1.ui.validation;
 
 import com.codename1.components.InteractionDialog;
 import com.codename1.ui.Button;
+import com.codename1.ui.CN;
 import com.codename1.ui.CheckBox;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
@@ -85,6 +86,9 @@ import java.util.HashMap;
 /// ```
 public class Validator {
     private static final String VALID_MARKER = "cn1$$VALID_MARKER";
+
+    /// The message a field that is not valid shows.
+    private static final String MESSAGE_MARKER = "cn1$$VALIDATION_MESSAGE";
     /// Indicates the default mode in which validation failures are expressed
     private static HighlightMode defaultValidationFailureHighlightMode = HighlightMode.EMBLEM;
     /// The emblem that will be drawn on top of the component to indicate the validation failure
@@ -393,7 +397,7 @@ public class Validator {
         // Show validation error on iPhone
         if (UIManager.getInstance().isThemeConstant("showValidationErrorsIfNotOnTopMode", true) && cmp instanceof InputComponent) {
             final InputComponent inputComponent = (InputComponent) cmp;
-            if (!inputComponent.isOnTopMode()) {
+            if (!inputComponent.isOnTopMode() && !isMessageKept()) {
                 Label labelForComponent = null;
                 if (inputComponent instanceof TextComponent) {
                     labelForComponent = ((TextComponent) inputComponent).getField().getLabelForComponent();
@@ -718,9 +722,32 @@ public class Validator {
         return constraintList.get(cmp).getDefaultFailMessage();
     }
 
+    /// Whether the message stays under a field whose label is beside it, as it does where the label
+    /// is on top. Without the `modernDefaults` build hint it takes the place of the label for two
+    /// seconds, cut to the width of the label.
+    private static boolean isMessageKept() {
+        return "true".equals(CN.getProperty("modernDefaults", "false"));
+    }
+
+    /// Whether the field shows its message under it. Where the label is beside the field, the theme
+    /// constant `showValidationErrorsIfNotOnTopMode` turns the message off.
+    private static boolean isMessageShown(Component cmp) {
+        return cmp instanceof InputComponent && (((InputComponent) cmp).isOnTopMode()
+                || isMessageKept() && UIManager.getInstance().isThemeConstant("showValidationErrorsIfNotOnTopMode", true));
+    }
+
     void setValid(Component cmp, boolean v) {
         Boolean b = (Boolean) cmp.getClientProperty(VALID_MARKER);
         if (b != null && b.booleanValue() == v) {
+            if (!v && isMessageShown(cmp) && isMessageKept()) {
+                // Still wrong, but it can be another constraint of the field that says so now.
+                // Asked on every key, so the same message is not set again.
+                String now = getErrorMessage(cmp);
+                if (now != null && !now.equals(cmp.getClientProperty(MESSAGE_MARKER))) {
+                    cmp.putClientProperty(MESSAGE_MARKER, now);
+                    ((InputComponent) cmp).errorMessage(now);
+                }
+            }
             return;
         }
         cmp.putClientProperty(VALID_MARKER, v);
@@ -739,12 +766,14 @@ public class Validator {
             }
         }
 
-        if (cmp instanceof InputComponent && ((InputComponent) cmp).isOnTopMode()) {
+        if (isMessageShown(cmp)) {
             InputComponent tc = (InputComponent) cmp;
             if (v) {
                 tc.errorMessage(null);
             } else {
-                tc.errorMessage(getErrorMessage(cmp));
+                String now = getErrorMessage(cmp);
+                cmp.putClientProperty(MESSAGE_MARKER, now);
+                tc.errorMessage(now);
             }
         }
 
