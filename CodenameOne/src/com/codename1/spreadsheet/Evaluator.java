@@ -1100,12 +1100,14 @@ final class Evaluator {
 
     // counts the text of one more element of a result into `held`, and answers whether the result
     // holds more than an array may: each call gives a new text, and no other limit counts it
-    private static boolean tooMuchText(long[] held, Object v) {
+    private boolean tooMuchText(long[] held, Object v) {
         if (v instanceof String) {
             held[0] += ((String) v).length();
         } else if (v instanceof Object[][]) {
             for (Object[] line : (Object[][]) v) {
                 for (Object o : line) {
+                    // a REDUCE that keeps a long array reads all of it in each of its steps
+                    chargeRead();
                     if (o instanceof String) {
                         held[0] += ((String) o).length();
                     }

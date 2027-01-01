@@ -299,4 +299,12 @@ class FormulaDetailsTest extends UITestBase {
         assertEquals(n(32767), eval("LEN(REDUCE(\"\",SEQUENCE(200),LAMBDA(a,b," + big + ")))"));
         assertEquals(n(100), eval("ROWS(MAKEARRAY(100,1,LAMBDA(r,c," + big + ")))"));
     }
+
+    @Test
+    void aLongTotalIsPaidForInEachStep() {
+        long t = System.currentTimeMillis();
+        assertTrue(eval("ROWS(REDUCE(SEQUENCE(100000),SEQUENCE(100000),LAMBDA(a,b,a)))") instanceof CellError);
+        assertTrue(System.currentTimeMillis() - t < 8000, "took " + (System.currentTimeMillis() - t));
+        assertEquals(n(1001), eval("ROWS(REDUCE(0,SEQUENCE(1000),LAMBDA(a,b,VSTACK(a,b))))"));
+    }
 }

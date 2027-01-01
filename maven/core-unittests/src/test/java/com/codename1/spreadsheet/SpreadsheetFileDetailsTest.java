@@ -727,6 +727,8 @@ class SpreadsheetFileDetailsTest extends UITestBase {
         Workbook b = new Workbook();
         b.addSheet("S").setCellValue(0, 0, "x");
         final Workbook book = b;
+        assertThrows(IllegalArgumentException.class, () -> SheetPdfExport.toPdf(new Workbook(),
+                new com.codename1.pdf.PdfPageSize(60, 100)), "with nothing on it too");
         for (float[] size : new float[][] {{60, 100}, {100, 60}, {72, 200}}) {
             assertThrows(IllegalArgumentException.class, () -> SheetPdfExport.toPdf(book,
                     new SheetPdfExport.Options().size(new com.codename1.pdf.PdfPageSize(size[0], size[1]))));
@@ -747,5 +749,35 @@ class SpreadsheetFileDetailsTest extends UITestBase {
         assertEquals(java.util.Arrays.asList("a", "b"), read.getValidationChoices(0, 0));
         assertNull(read.refusal(0, 0, " b "));
         assertNull(read.refusal(1, 0, "   "));
+    }
+
+    @Test
+    void theFirstExportHasWhatAFormulaFills() throws IOException {
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        s.setCellFormula(0, 0, "SEQUENCE(100)");
+        int first = SheetPdfExport.toPdf(b).getPageCount();
+        assertTrue(first > 1);
+        assertEquals(first, SheetPdfExport.toPdf(b).getPageCount());
+        s.setCellFormula(0, 1, "SEQUENCE(200,3)");
+        assertEquals(200, s.getUsedRowCount());
+        assertEquals(4, s.getUsedColumnCount());
+        for (Workbook.Format format : new Workbook.Format[] {Workbook.Format.CSV, Workbook.Format.XLSX, Workbook.Format.ODS}) {
+            b = new Workbook();
+            b.addSheet("S").setCellFormula(0, 0, "SEQUENCE(100)");
+            Sheet read = Workbook.read(new ByteArrayInputStream(written(b, format)), format).getSheet(0);
+            assertEquals(Double.valueOf(100), read.getCellValue(99, 0), format.toString());
+        }
+    }
+
+    // the width is the file's, and a page is made for every part of it
+    @Test
+    void aColumnIsOnlySoWide() {
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        s.setCellValue(0, 0, "x");
+        s.setColumnWidth(0, 1e40);
+        assertEquals(1000, s.getColumnWidth(0), 0);
+        assertEquals(11, SheetPdfExport.toPdf(b).getPageCount());
     }
 }

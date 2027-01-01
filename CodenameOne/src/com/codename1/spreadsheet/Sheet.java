@@ -1422,6 +1422,8 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// the number of rows in use
     public int getUsedRowCount() {
+        // a formula not calculated yet may fill cells past the ones there are
+        workbook.settleSpills();
         return rows.size();
     }
 
@@ -1431,6 +1433,7 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// the number of columns in use
     public int getUsedColumnCount() {
+        workbook.settleSpills();
         return usedColumns;
     }
 
@@ -3122,16 +3125,19 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `column`: the column
     ///
-    /// - `characters`: the width in characters of the default font; 0 for the default width
+    /// - `width`: the width in characters of the default font; 0 for the default width, and
+    ///   more than 1000 is 1000
     ///
     /// #### Throws
     ///
     /// - `IllegalArgumentException`: for a width that is negative, not a number or infinite, which
     ///   no file can hold, or a column outside the sheet
-    public void setColumnWidth(int column, double characters) {
-        if (Double.isNaN(characters) || Double.isInfinite(characters) || characters < 0) {
-            throw new IllegalArgumentException("Not a column width: " + characters);
+    public void setColumnWidth(int column, double width) {
+        if (Double.isNaN(width) || Double.isInfinite(width) || width < 0) {
+            throw new IllegalArgumentException("Not a column width: " + width);
         }
+        // a damaged file may ask for any number, and every point of it is printed
+        double characters = Math.min(width, MAX_COLUMN_CHARACTERS);
         if (column < 0 || column > Node.MAX_COL) {
             throw new IllegalArgumentException("No such column: " + column);
         }
@@ -3863,6 +3869,9 @@ public final class Sheet extends AbstractTableModel {
     /// Excel's ceiling. Its dialog says 409, but the files store twips and Excel itself writes
     /// 8190 of them, 409.5 points, for a row dragged to the limit; a file saying so is valid.
     private static final double MAX_ROW_POINTS = 409.5;
+
+    // wider than any spreadsheet makes a column: Excel stops at 255 characters
+    private static final double MAX_COLUMN_CHARACTERS = 1000;
 
     // undo putting a property back as it was
     void restoreProperty(int kind, int index, int column, Object value) {

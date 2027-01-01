@@ -98,6 +98,12 @@ public final class SheetPdfExport {
     ///
     /// the PDF, at least one page
     public static PdfDocument toPdf(Workbook book, Options o) {
+        float room = 2 * MARGIN + MIN_ROOM;
+        if (o.size.getWidth() < room + (o.headings ? HEADING_WIDTH : 0)
+                || o.size.getHeight() < room + (o.headings ? DEFAULT_ROW : 0)) {
+            throw new IllegalArgumentException("No room for cells on a page of " + o.size.getWidth() + " by "
+                    + o.size.getHeight() + " points: " + MARGIN + " on each side are its margin");
+        }
         PdfDocument pdf = new PdfDocument();
         for (int i = 0; i < book.getSheetCount(); i++) {
             if (o.sheet < 0 || o.sheet == i) {
@@ -309,10 +315,6 @@ public final class SheetPdfExport {
         float headH = o.headings ? DEFAULT_ROW : 0;
         float w = o.size.getWidth() - 2 * MARGIN;
         float h = o.size.getHeight() - 2 * MARGIN;
-        if (w - headW < MIN_ROOM || h - headH < MIN_ROOM) {
-            throw new IllegalArgumentException("No room for cells on a page of " + o.size.getWidth() + " by "
-                    + o.size.getHeight() + " points: " + MARGIN + " on each side are its margin");
-        }
         double[] xs = places(s, c0, cols, false);
         double[] ys = places(s, r0, rows, true);
         float scale = 1;
