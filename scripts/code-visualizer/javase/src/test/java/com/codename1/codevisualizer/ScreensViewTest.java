@@ -419,6 +419,7 @@ class ScreensViewTest {
             assertTrue(Math.abs(held - 220) < 50, "before is at the same time, where it still moves: " + held);
             VisualizerToolsTest.shot("screens-film-problem");
 
+            assertEquals("Next frame", named("Next frame").getAccessibilityText());
             press("Next frame");
             until("the moment is over", () -> Math.abs(boxAt(true) - 220) < 50);
             press("Previous frame");

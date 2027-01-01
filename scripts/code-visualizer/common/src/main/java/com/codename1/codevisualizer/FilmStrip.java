@@ -129,6 +129,10 @@ final class FilmStrip extends Container {
         b.setMaterialIcon(icon, 3.2f);
         b.setName(name);
         b.setTooltip(name);
+        if (text.length() == 0) {
+            // An icon alone says nothing to a screen reader, or to an agent that taps by label.
+            b.setAccessibilityText(name);
+        }
         return b;
     }
 
