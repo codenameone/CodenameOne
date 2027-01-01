@@ -450,8 +450,10 @@
 ///
 ///
 ///
-/// Notice that the `com.codename1.io.NetworkManager` error handler takes precedence thus allowing
-/// you to define a global policy for network error handling by consuming errors.
+/// The request comes first, and an error that it handles goes no further. The
+/// `com.codename1.io.NetworkManager` error handler hears of the rest, which allows you to define a
+/// global policy for network error handling. Without the `modernDefaults` build hint, which new projects
+/// have, it hears of an exception before the request does.
 ///
 /// E.g. if I would like to block all network errors from showing anything to the user I could do
 /// something like this:
@@ -461,9 +463,8 @@
 /// NetworkManager.getInstance().addErrorListener((e) -> e.consume());
 /// ```
 ///
-/// The error listener is invoked first with the `com.codename1.io.NetworkEvent` matching the
-/// error. Consuming the event prevents it from propagating further down the chain into the
-/// `com.codename1.io.ConnectionRequest` callbacks.
+/// The error listener is invoked with the `com.codename1.io.NetworkEvent` matching the
+/// error. Consuming the event prevents it from propagating further, to the default dialog.
 ///
 /// We can also override the error callbacks of the various types in the request e.g. in the case of a
 /// server error code we can do:

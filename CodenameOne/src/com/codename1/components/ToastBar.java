@@ -391,6 +391,10 @@ public final class ToastBar {
             }
         };
         NetworkManager.getInstance().addErrorListener(errorListener);
+        if (onError != null && "true".equals(CN.getProperty("modernDefaults", "false"))) {
+            // a failure that the request handles by itself does not get to the listener above
+            cr.addExceptionListener(errorListener);
+        }
         progListener[0] = new ActionListener<NetworkEvent>() {
             @Override
             public void actionPerformed(NetworkEvent evt) {

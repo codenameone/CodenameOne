@@ -22,13 +22,10 @@
  */
 package com.codename1.ui;
 
-import com.codename1.io.rest.Response;
+import com.codename1.io.ConnectionRequest;
 import com.codename1.io.rest.Rest;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
-import com.codename1.properties.Property;
-import com.codename1.properties.PropertyBusinessObject;
-import com.codename1.properties.PropertyIndex;
 import com.codename1.testing.TestUtils;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.validation.LengthConstraint;
@@ -38,7 +35,6 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -146,127 +142,103 @@ class ModernDefaultsTest extends UITestBase {
         assertSame(second, current());
     }
 
-    @FormTest
-    void anErrorStatusReachesTheCallback() {
-        modern();
-        Form f = shown("Search");
-        implementation.addNetworkMockResponse(URL, 404, "Not Found", "nothing".getBytes());
-        List<Response<String>> answers = new ArrayList<Response<String>>();
-        Rest.get(URL).fetchAsString(answers::add);
-        for (int i = 0; i < 100 && answers.isEmpty(); i++) {
-            TestUtils.waitFor(20);
-        }
-        assertEquals(1, answers.size());
-        assertEquals(404, answers.get(0).getResponseCode());
-        assertEquals("nothing", answers.get(0).getResponseData());
-        assertSame(f, Display.getInstance().getCurrent());
-    }
+    private static class Heard extends com.codename1.system.Lifecycle {
+        private final List<String> order;
 
-    /// Every way to fetch, with a body that is JSON, one that is not, and none.
-    @FormTest
-    void anErrorStatusReachesEveryCallback() {
-        modern();
-        Form f = shown("Search");
-        String[] bodies = {"{\"error\":\"no such entry\"}", "<html>Not Found</html>", ""};
-        for (String body : bodies) {
-            final List<Integer> codes = new ArrayList<Integer>();
-            Rest.get(mocked("map", body)).fetchAsJsonMap(r -> codes.add(r.getResponseCode()));
-            Rest.get(mocked("list", body)).fetchAsJsonList(r -> codes.add(r.getResponseCode()));
-            Rest.get(mocked("bytes", body)).fetchAsBytes(r -> codes.add(r.getResponseCode()));
-            Rest.get(mocked("string", body)).fetchAsString(r -> codes.add(r.getResponseCode()));
-            Rest.get(mocked("object", body)).fetchAsProperties(r -> {
-                assertNull(r.getResponseData());
-                codes.add(r.getResponseCode());
-            }, Entry.class);
-            Rest.get(mocked("objects", body)).fetchAsPropertyList(r -> {
-                assertTrue(r.getResponseData().isEmpty());
-                codes.add(r.getResponseCode());
-            }, Entry.class);
-            for (int i = 0; i < 100 && codes.size() < 6; i++) {
-                TestUtils.waitFor(20);
-            }
-            assertEquals(java.util.Arrays.asList(404, 404, 404, 404, 404, 404), codes, "with the body " + body);
-            assertSame(f, Display.getInstance().getCurrent());
+        Heard(List<String> order) {
+            this.order = order;
         }
-    }
-
-    /// What the server says about the error is in the map, when it is JSON.
-    @FormTest
-    void theJsonOfAnErrorIsInItsResponse() {
-        modern();
-        shown("Search");
-        List<Response<java.util.Map>> answers = new ArrayList<Response<java.util.Map>>();
-        Rest.get(mocked("text", "{\"error\":\"no such entry\"}")).fetchAsJsonMap(answers::add);
-        Rest.get(mocked("page", "<html>Bad Gateway</html>")).fetchAsJsonMap(answers::add);
-        for (int i = 0; i < 100 && answers.size() < 2; i++) {
-            TestUtils.waitFor(20);
-        }
-        assertEquals(2, answers.size());
-        boolean first = answers.get(0).getResponseData() != null;
-        assertEquals("no such entry", answers.get(first ? 0 : 1).getResponseData().get("error"));
-        assertNull(answers.get(first ? 1 : 0).getResponseData());
-    }
-
-    /// An entry of the search.
-    public static class Entry implements PropertyBusinessObject {
-        private final Property<String, Entry> name = new Property<String, Entry>("name");
-        private final PropertyIndex index = new PropertyIndex(this, "Entry", name);
 
         @Override
-        public PropertyIndex getPropertyIndex() {
-            return index;
+        protected void handleNetworkError(com.codename1.io.NetworkEvent err) {
+            err.consume();
+            order.add("application " + (err.getError() == null ? "" + err.getResponseCode() : "exception"));
         }
     }
 
-    /// Every generated application has the error handler of `Lifecycle`, which hears a status first.
-    @FormTest
-    void theErrorHandlerOfAnApplicationLeavesTheStatusToTheCallback() {
-        final Heard app = new Heard();
-        com.codename1.ui.events.ActionListener<com.codename1.io.NetworkEvent> l = app::handleNetworkError;
+    /// What is told of a request, in that order, where the application has the handler of `Lifecycle`.
+    private List<String> told(java.util.function.Consumer<List<String>> send) {
+        final List<String> order = java.util.Collections.synchronizedList(new ArrayList<String>());
+        com.codename1.ui.events.ActionListener<com.codename1.io.NetworkEvent> l = new Heard(order)::handleNetworkError;
         CN.addNetworkErrorListener(l);
         try {
-            modern();
-            Form f = shown("Search");
-            List<Integer> codes = new ArrayList<Integer>();
-            Rest.get(mocked("handled", "{}")).fetchAsJsonMap(r -> codes.add(r.getResponseCode()));
-            for (int i = 0; i < 100 && codes.isEmpty(); i++) {
+            shown("Search");
+            send.accept(order);
+            for (int i = 0; i < 100 && order.isEmpty(); i++) {
                 TestUtils.waitFor(20);
             }
-            assertEquals(java.util.Arrays.asList(404), codes);
-            assertEquals(1, app.heard, "the handler is still told");
-            assertSame(f, Display.getInstance().getCurrent());
+            TestUtils.waitFor(100);
+            return order;
         } finally {
             CN.removeNetworkErrorListener(l);
         }
     }
 
-    private static class Heard extends com.codename1.system.Lifecycle {
-        private int heard;
-
-        @Override
-        protected void handleNetworkError(com.codename1.io.NetworkEvent err) {
-            heard++;
-            super.handleNetworkError(err);
-        }
+    private void noConnection() {
+        implementation.setConnectionResponseProvider(url -> {
+            throw new IllegalStateException("Connection refused");
+        });
     }
 
-    private String mocked(String name, String body) {
-        String url = URL + "/" + name + "/" + body.length();
-        implementation.addNetworkMockResponse(url, 404, "Not Found", body.getBytes());
-        return url;
+    @AfterEach
+    void connectAgain() {
+        implementation.setConnectionResponseProvider(null);
     }
 
     @FormTest
-    void withoutTheHintAnErrorStatusShowsTheDialog() {
-        shown("Search");
-        implementation.addNetworkMockResponse(URL, 404, "Not Found", "nothing".getBytes());
-        Rest.get(URL).fetchAsString(r -> { });
-        for (int i = 0; i < 100 && !(Display.getInstance().getCurrent() instanceof Dialog); i++) {
-            TestUtils.waitFor(20);
+    void aRequestThatHandlesItsFailureKeepsItFromTheApplication() {
+        modern();
+        noConnection();
+        assertEquals(java.util.Arrays.asList("request"),
+                told(order -> Rest.get(URL).onError(e -> order.add("request")).fetchAsString(r -> order.add("answer"))));
+        assertEquals(java.util.Arrays.asList("request"), told(order -> {
+            ConnectionRequest r = new ConnectionRequest(URL, false) {
+                @Override
+                protected void handleException(Exception err) {
+                    order.add("request");
+                }
+            };
+            com.codename1.io.NetworkManager.getInstance().addToQueue(r);
+        }));
+    }
+
+    @FormTest
+    void whatTheRequestLeavesGoesToTheApplication() {
+        modern();
+        noConnection();
+        assertEquals(java.util.Arrays.asList("application exception"),
+                told(order -> Rest.get(URL).fetchAsString(r -> order.add("answer"))));
+        // this one handles statuses, and nothing came back
+        assertEquals(java.util.Arrays.asList("application exception"),
+                told(order -> Rest.get(URL).onErrorCodeString(r -> order.add("status")).fetchAsString(r -> order.add("answer"))));
+        assertEquals(java.util.Arrays.asList("request", "application exception"), told(order -> {
+            ConnectionRequest r = new ConnectionRequest(URL, false) {
+                @Override
+                protected void handleException(Exception err) {
+                    order.add("request");
+                    super.handleException(err);
+                }
+            };
+            com.codename1.io.NetworkManager.getInstance().addToQueue(r);
+        }));
+    }
+
+    @FormTest
+    void anErrorStatusGoesToTheRequestFirstWithAndWithoutTheHint() {
+        for (int i = 0; i < 2; i++) {
+            implementation.addNetworkMockResponse(URL, 404, "Not Found", "nothing".getBytes());
+            assertEquals(java.util.Arrays.asList("request 404"), told(order -> Rest.get(URL)
+                    .onErrorCodeString(r -> order.add("request " + r.getResponseCode())).fetchAsString(r -> order.add("answer"))));
+            assertEquals("application 404", told(order -> Rest.get(URL).fetchAsString(r -> { })).get(0));
+            modern();
         }
-        assertTrue(Display.getInstance().getCurrent() instanceof Dialog);
-        ((Dialog) Display.getInstance().getCurrent()).dispose();
-        TestUtils.waitFor(50);
+    }
+
+    @FormTest
+    void withoutTheHintTheApplicationHearsOfAFailureFirst() {
+        noConnection();
+        assertEquals(java.util.Arrays.asList("application exception"),
+                told(order -> Rest.get(URL).onError(e -> order.add("request")).fetchAsString(r -> order.add("answer"))));
     }
 
     private static TextComponent invalid() {

@@ -393,8 +393,8 @@ final class BuildHintsGeneral {
                 .platform("general")
                 .doc("Defaults that would change how an existing application behaves. "
                         + "showBack() on the form that's showing goes back to "
-                        + "the form it was opened from, an error status reaches the callback "
-                        + "of a Rest request instead of a dialog, and "
+                        + "the form it was opened from, a request handles a failed connection "
+                        + "before the error handler of the application does, and "
                         + "the message of a Validator stays under its field. New "
                         + "projects set it to true."));
 

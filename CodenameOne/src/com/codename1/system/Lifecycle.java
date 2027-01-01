@@ -101,18 +101,14 @@ public class Lifecycle {
         return theme;
     }
 
-    /// Invoked on a network error callback. The default shows a dialog, unless this is an error status
-    /// such as 404 that the callback of the request receives, as it does with the `modernDefaults`
-    /// build hint.
+    /// Invoked for a network error that the request did not handle itself: override it to show whatever
+    /// the application should. The default shows a dialog. Without the `modernDefaults` build hint a
+    /// failed connection comes here first, and the request hears of it only if this does not consume it.
     ///
     /// #### Parameters
     ///
     /// - `err`: the network error event
     protected void handleNetworkError(NetworkEvent err) {
-        if (err.getError() == null && err.getConnectionRequest() != null
-                && err.getConnectionRequest().isErrorCodeInResponse()) {
-            return;
-        }
         // prevent the event from propagating
         err.consume();
         if (err.getError() != null) {

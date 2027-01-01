@@ -285,7 +285,7 @@ public final class NetworkManager {
         return false;
     }
 
-    private boolean handleException(ConnectionRequest r, Exception o) {
+    boolean handleException(ConnectionRequest r, Exception o) {
         if (errorListeners != null) {
             ActionEvent ev = new NetworkEvent(r, o);
             errorListeners.fireActionEvent(ev);
@@ -1589,7 +1589,9 @@ public final class NetworkManager {
         }
     }
 
-    /// Adds a generic listener to a network error that is invoked before the exception is propagated.
+    /// Adds a generic listener to a network error. With the `modernDefaults` build hint, which new projects
+    /// have, it hears what the request did not handle itself. Without it, it is invoked before the
+    /// exception is propagated to the request.
     /// Note that this handles also server error codes by default! You can change this default behavior setting to false
     /// ConnectionRequest.setHandleErrorCodesInGlobalErrorHandler(boolean).
     /// Consume the event in order to prevent it from propagating further.
@@ -2033,7 +2035,7 @@ public final class NetworkManager {
                 // neither a response nor an error.
                 endTracerAttempt(req, e);
                 if (!req.isFailSilently()) {
-                    if (req.claimFailure() && !handleException(req, e)) {
+                    if (req.claimFailure() && (ConnectionRequest.isAskedFirst() || !handleException(req, e))) {
                         req.handleIOException(e);
                     }
                 } else {
@@ -2045,7 +2047,7 @@ public final class NetworkManager {
                 failure = er;
                 endTracerAttempt(req, er);
                 if (!req.isFailSilently()) {
-                    if (req.claimFailure() && !handleException(req, er)) {
+                    if (req.claimFailure() && (ConnectionRequest.isAskedFirst() || !handleException(req, er))) {
                         req.handleRuntimeException(er);
                     }
                 } else {

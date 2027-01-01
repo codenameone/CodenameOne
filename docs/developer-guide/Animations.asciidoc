@@ -22,12 +22,13 @@ NOTE: Smart layout reflow logic can alleviate some pains of the automatic layout
 That's why, when you add components to a form that's already showing, you should invoke `revalidate()` or animate the layout appropriately. This also enables the layout animation behavior explained below.
 
 [[modern-defaults]]
+[[modern-defaults]]
 ==== Defaults of new projects
 
 New projects have the build hint `codename1.arg.modernDefaults=true` in `codenameone_settings.properties`. It turns on defaults that could change how an existing application behaves, so a project that lacks the hint keeps working as it did:
 
 * `showBack()` on the form that's showing goes back to the form it was opened from. Without the hint it shows the same form again, and you must call it on the form to go back to. That call works the same way with the hint.
-* An HTTP error status such as 404 or 500 reaches the callback of every `Rest` fetch, such as `fetchAsString()`, `fetchAsJsonMap()` or `fetchAsMapped()`. Read it with `getResponseCode()`. `getResponseData()` has the body as a string, as bytes or, when it's JSON, as a map. An object is `null` then and a list is empty. Without the hint, an error dialog shows first unless the request has an `onErrorCode...` handler. A connection that fails still shows a dialog unless you handle it with `onError()`.
+* A request hears of a failed connection before the error handler of the application does, and what it handles goes no further. `onError()` of a `Rest` request, an exception listener, or an override of `handleException()` handles it. Everything else goes to `handleNetworkError()` of `Lifecycle`, which shows a dialog unless you override it. Without the hint `Lifecycle` comes first and shows its dialog, and `onError()` isn't called. Error statuses such as 404 go to the request first either way.
 * The message of a `Validator` stays under a `TextComponent` or `PickerComponent` until the value is right, also where the platform shows the label beside the field, as on iOS. Without the hint it replaces the label there for two seconds.
 
 The hint applies to the simulator and to every target. To opt an existing project in, add the line.

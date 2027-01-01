@@ -930,7 +930,9 @@ There are two distinct places where you can handle a networking error:
 - The `ConnectionRequest` - by overriding callback methods
 - The `NetworkManager` error handler
 
-Notice that the `NetworkManager` error handler takes precedence thus allowing you to define a global policy for network error handling by consuming errors.
+The request comes first: an error that it handles goes no further. What it leaves goes to the `NetworkManager` error handler, which is where you define a policy for all requests. An application class that extends `Lifecycle` has such a handler, and overrides `handleNetworkError()` to show what it wants.
+
+This is the order for error statuses such as 404, and with the xref:modern-defaults[`modernDefaults` build hint] of new projects also for a connection that fails. Without the hint the `NetworkManager` error handler hears of a failed connection first, and the request only if the handler doesn't consume the event.
 
 For example: to block all network errors from showing anything to the user you could do something like this:
 
