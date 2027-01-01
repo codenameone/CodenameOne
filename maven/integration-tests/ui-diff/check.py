@@ -72,7 +72,7 @@ def unchanged(report, screens):
 
 
 FILMS = ("Layout", "Early", "Late", "Jump", "Hierarchy", "Unlayout", "Replace", "Sheet", "Next",
-         "Timer", "Wait", "Two", "Hidden", "Long")
+         "Timer", "Wait", "Two", "Hidden", "Long", "Sequence", "Load")
 
 
 def film(screens, name, variant="phone-light"):
@@ -106,7 +106,8 @@ def films_are_the_same(screens):
 def films_differ(report, screens):
     for name, kind, line in (("Early", "nothing-to-animate", "// early"), ("Late", "laid-out", "// late"),
                              ("Jump", "jump", "box.animateLayout(300)"), ("Wait", "laid-out", "// waiting"),
-                             ("Two", "jump", "box.animateLayout(160)")):
+                             ("Two", "jump", "box.animateLayout(160)"),
+                             ("Sequence", "laid-out", "// the second one waits")):
         found = [p for p in film(screens, name)["problems"] if not p["hint"]]
         check({p["kind"] for p in found} == {kind}, f"{name} should have the problem {kind}, has {found}")
         broken = stable(screens["motion." + name], "broken")
@@ -122,7 +123,7 @@ def films_differ(report, screens):
         caused_by(report, one(screens["motion." + name], "animated", words), "MotionForm.java", line)
         check(not stable(screens["motion." + name], "broken"), f"{name} is right")
         check(os.path.isfile(film(screens, name).get("sheet", "")), f"{name} has no frames side by side")
-    for name in ("Hierarchy", "Unlayout", "Sheet", "Timer", "Hidden", "Long"):
+    for name in ("Hierarchy", "Unlayout", "Sheet", "Timer", "Hidden", "Long", "Load"):
         check(screens["motion." + name]["state"] == "unchanged", f"{name} is {screens['motion.' + name]['state']}: "
               + str([c["summary"] for c in screens["motion." + name]["changes"]]))
 

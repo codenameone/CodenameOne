@@ -1089,10 +1089,7 @@ final class SimulatorMcpTools {
     private void problemsSince(final long start, final java.util.List<Object> out) {
         onEdtIfFree(new Runnable() {
             public void run() {
-                for (AnimationWatch.Problem p : watch.getProblems()) {
-                    if (p.at < start) {
-                        continue;
-                    }
+                for (AnimationWatch.Problem p : watch.getProblems(start)) {
                     Map<String, Object> one = new LinkedHashMap<String, Object>();
                     one.put("kind", p.kind);
                     one.put("ms", Long.valueOf(p.at - start));
@@ -1111,6 +1108,10 @@ final class SimulatorMcpTools {
     /// Runs `r` on the EDT, or not at all while a form transition lets nothing through: no component is
     /// laid out or animated then.
     private static void onEdtIfFree(final Runnable r) {
+        if (Display.getInstance().getRunningTransition() != null) {
+            // Waiting to find that out would cost a fifth of a second for every step of the clock.
+            return;
+        }
         final java.util.concurrent.atomic.AtomicInteger turn = new java.util.concurrent.atomic.AtomicInteger();
         final java.util.concurrent.CountDownLatch ran = new java.util.concurrent.CountDownLatch(1);
         Display.getInstance().callSerially(new Runnable() {

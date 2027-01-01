@@ -55,7 +55,7 @@ final class AnimationWatch {
 
     private final String appPackage;
     private final Flash flash;
-    private final java.util.Map<String, Problem> problems = new java.util.LinkedHashMap<String, Problem>();
+    private final java.util.List<Problem> problems = new java.util.ArrayList<Problem>();
     /// Where the last layout put everything. Animations are not in it.
     private final java.util.Map<Component, int[]> put = new java.util.WeakHashMap<Component, int[]>();
     /// Who laid a container out so that something in it is elsewhere, and when.
@@ -100,8 +100,16 @@ final class AnimationWatch {
         return failed;
     }
 
-    java.util.List<Problem> getProblems() {
-        return new java.util.ArrayList<Problem>(problems.values());
+    /// Each problem once, as it was first found at `since` or later.
+    java.util.List<Problem> getProblems(long since) {
+        java.util.Map<String, Problem> first = new java.util.LinkedHashMap<String, Problem>();
+        for (Problem p : problems) {
+            String key = p.kind + " " + p.component + " " + p.line;
+            if (p.at >= since && !first.containsKey(key)) {
+                first.put(key, p);
+            }
+        }
+        return new java.util.ArrayList<Problem>(first.values());
     }
 
     /// Everything from here on is of a new action.
@@ -356,9 +364,10 @@ final class AnimationWatch {
         String type = c.getClass().getSimpleName();
         String of = ((type.length() == 0 ? "Container" : type) + " " + (name == null ? "" : name))
                 .replaceAll("\\s+", " ").trim();
-        String key = kind + " " + of + " " + at;
-        if (!problems.containsKey(key)) {
-            problems.put(key, new Problem(now(), kind, of, at, what));
+        Problem last = problems.isEmpty() ? null : problems.get(problems.size() - 1);
+        if (last == null || last.at != now() || !last.kind.equals(kind) || !last.component.equals(of)
+                || !String.valueOf(last.line).equals(String.valueOf(at))) {
+            problems.add(new Problem(now(), kind, of, at, what));
         }
     }
 
@@ -386,8 +395,11 @@ final class AnimationWatch {
     private static void collect(Object a, Object within, java.util.List<Morph> out, java.util.List<Object> others) {
         Object parts = field(a, "anims");
         if (parts instanceof Object[]) {
-            for (Object p : (Object[]) parts) {
-                collect(p, within, out, others);
+            int turn = turn((Object[]) parts, field(a, "sequence"));
+            for (int i = 0; i < ((Object[]) parts).length; i++) {
+                Object p = ((Object[]) parts)[i];
+                // Of a sequence one is moved on, and nothing puts back what the others are to move.
+                collect(p, turn < 0 || turn == i ? within : p, out, others);
             }
         } else if (a.getClass().getName().endsWith("$MorphAnimation")) {
             Morph m = new Morph(a, within);
@@ -397,6 +409,15 @@ final class AnimationWatch {
         } else {
             others.add(a);
         }
+    }
+
+    /// Which of a sequence is under way, or -1 when they all are.
+    private static int turn(Object[] parts, Object sequence) {
+        int at = sequence instanceof Integer ? Math.min(((Integer) sequence).intValue(), parts.length - 1) : -1;
+        while (at >= 0 && at < parts.length - 1 && Boolean.TRUE.equals(field(parts[at], "finished"))) {
+            at++;
+        }
+        return at;
     }
 
     /// A private field of the framework, or null where this release has none of that name.

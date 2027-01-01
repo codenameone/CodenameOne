@@ -284,4 +284,92 @@ class FilmTest {
         assertTrue(new File(parts.getString("diff")).isFile());
         assertNotNull(ImageIO.read(new File(parts.getString("diff"))));
     }
+
+    private static final int[] LOW = {200, 200, 200, 200};
+
+    /// A film of two labels, `a` and `b`, and the screen it ends on. What the flow ignores goes with each.
+    private static Screens.Side two(Path dir, int[] a, int[] b, String ignored) throws IOException {
+        Screens.Side side = new Screens.Side(dir.toFile()).add("Cart", both(a[3], b[3]));
+        film(side, 144, a);
+        for (int i = 0; i < a.length; i++) {
+            String name = "phone-light/Cart.film/" + String.format("%04d", Integer.valueOf(i * 48));
+            model(dir.resolve(name + ".tsv"), ignored, both(a[i], b[i]));
+            ImageIO.write(Screens.picture(both(a[i], b[i])), "png", dir.resolve(name + ".png").toFile());
+        }
+        model(dir.resolve("phone-light/Cart.tsv"), ignored, both(a[3], b[3]));
+        return side;
+    }
+
+    private static void model(Path file, String ignored, Screens.C... cs) throws IOException {
+        Files.write(file, ((ignored == null ? "" : "IGNORE\t" + ignored + "\n") + Screens.tsv(cs))
+                .getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static Screens.C[] both(int a, int b) {
+        return new Screens.C[]{Screens.form(), Screens.label(1, a, "one"), Screens.label(1, b, "two")};
+    }
+
+    /// Both move another way than before, and only one of them does so every time.
+    @Test
+    void aComponentThatVariesTakesNoOtherWithIt() throws IOException {
+        int[] down = {160, 240, 250, 260};
+        before = two(tmp.resolve("before"), WAY, new int[]{160, 170, 180, 260}, null);
+        after = two(tmp.resolve("after"), new int[]{0, 10, 20, 100}, down, null);
+        Report r = compare(two(tmp.resolve("again"), new int[]{0, 10, 20, 100}, new int[]{160, 200, 210, 260}, null));
+        assertEquals("changed", r.find("Cart").getString("state"), r.json.toString(1));
+        String summary = changes(r).get(0).getString("summary");
+        assertTrue(summary.contains("Label \"one\"") && !summary.contains("Label \"two\""), summary);
+    }
+
+    /// In one frame the first label is always elsewhere, and the other one another time each.
+    @Test
+    void aFrameKeepsWhatDiffersBesideWhatVaries() throws IOException {
+        before = two(tmp.resolve("before"), WAY, new int[]{160, 200, 230, 260}, null);
+        after = two(tmp.resolve("after"), new int[]{0, 46, 80, 100}, new int[]{160, 203, 230, 260}, null);
+        Report r = compare(two(tmp.resolve("again"), new int[]{0, 46, 80, 100}, new int[]{160, 206, 230, 260}, null));
+        assertEquals("changed", r.find("Cart").getString("state"), r.json.toString(1));
+        assertEquals(1, r.unexpected(Collections.<String>emptyList()).size());
+        // And what only varies is still no change.
+        after = two(tmp.resolve("after"), WAY, new int[]{160, 203, 230, 260}, null);
+        r = compare(two(tmp.resolve("again"), WAY, new int[]{160, 206, 230, 260}, null));
+        assertEquals("unstable", r.find("Cart").getString("state"), r.json.toString(1));
+    }
+
+    @Test
+    void whatAFlowIgnoresReopensNoApprovalOfAFilm() throws IOException {
+        before = two(tmp.resolve("before"), WAY, LOW, "two");
+        after = two(tmp.resolve("after"), new int[]{0, 44, 80, 100}, LOW, "two");
+        String first = changes(compare(null)).get(0).getJSONObject("prints").toString();
+        after = two(tmp.resolve("after"), new int[]{0, 44, 80, 100}, new int[]{200, 240, 200, 200}, "two");
+        assertEquals(first, changes(compare(null)).get(0).getJSONObject("prints").toString());
+        after = two(tmp.resolve("after"), new int[]{0, 47, 80, 100}, LOW, "two");
+        assertNotEquals(first, changes(compare(null)).get(0).getJSONObject("prints").toString());
+    }
+
+    /// Classes compiled without line numbers.
+    @Test
+    void aFaultWithoutALineIsReportedWithoutACause() throws IOException {
+        film(before, 144, WAY);
+        film(after, 144, WAY, LATE.replace("\t3\t", "\t-1\t"));
+        Report r = compare(null);
+        assertEquals("broken", changes(r).get(0).getString("kind"));
+        assertEquals(0, r.json.getJSONArray("causes").length(), r.json.toString(1));
+    }
+
+    /// The window shows the screen at rest for a side that was not filmed, and compares with that.
+    @Test
+    void aSideThatWasNotFilmedIsItsScreenAtRest() throws IOException {
+        film(after, 144, WAY);
+        Files.createDirectories(root.resolve("target"));
+        Path out = UiModelSession.outputDir(root.toFile()).toPath();
+        Files.createDirectories(out);
+        Files.move(tmp.resolve("before"), out.resolve("before"));
+        Files.move(tmp.resolve("after"), out.resolve("after"));
+        UiDiffRun.compare(new Capture(out.resolve("before").toFile()), new Capture(out.resolve("after").toFile()), null,
+                null, Collections.singletonMap("out", out.toFile().getCanonicalPath()), out.resolve("report").toFile());
+        JSONObject parts = new JSONObject(new UiModelSession(root.toFile(), null).ask(
+                "parts {\"screen\":\"Cart\",\"variant\":\"phone-light\",\"ms\":50}"));
+        assertEquals(100, parts.getJSONArray("before").getJSONObject(1).getJSONArray("box").getInt(1), parts.toString());
+        assertTrue(new File(parts.getString("diff")).isFile());
+    }
 }

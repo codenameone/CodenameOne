@@ -87,6 +87,8 @@ final class FilmStrip extends Container {
                 start();
             } else {
                 stop();
+                // While it played nobody asked what this frame consists of.
+                viewer.show(getTime());
             }
         });
         slow.setName("Slow motion");
@@ -114,8 +116,7 @@ final class FilmStrip extends Container {
         slider.setTooltip("Drag to any moment of the animation");
         slider.addDataChangedListener((type, i) -> {
             if (!moving) {
-                stop();
-                go(slider.getProgress());
+                seek(slider.getProgress());
             }
         });
         time.setName("Animation time");
@@ -184,8 +185,7 @@ final class FilmStrip extends Container {
 
     /// Goes to the frame that is on the screen at `ms`.
     void showAt(int ms) {
-        stop();
-        go(at(ms));
+        seek(at(ms));
     }
 
     private int at(int ms) {
@@ -197,8 +197,18 @@ final class FilmStrip extends Container {
     }
 
     private void step(int by) {
+        seek(index + by);
+    }
+
+    /// Stops there, also where it already is.
+    private void seek(int to) {
+        boolean played = isPlaying();
+        int was = index;
         stop();
-        go(index + by);
+        go(to);
+        if (played && index == was) {
+            viewer.show(getTime());
+        }
     }
 
     private void go(int to) {

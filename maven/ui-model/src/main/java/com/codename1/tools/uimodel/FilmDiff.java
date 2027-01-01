@@ -30,6 +30,7 @@ import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -59,16 +60,24 @@ final class FilmDiff {
 
     /// The property and the two values that differ, in the order they are to be read.
     private final Map<String, String[]> differ = new LinkedHashMap<String, String[]>();
+    /// The ways of moving that differ: by property, the keys of the components and what they are called.
+    private final Map<String, Map<String, String>> moves = new LinkedHashMap<String, Map<String, String>>();
     /// The frames that look different, with a checksum of what the new one shows there.
     private final Map<Integer, String> frames = new TreeMap<Integer, String>();
+    private final Film before;
+    private final Film after;
+    private final Collection<String> ignoring;
     private int compared;
 
-    private FilmDiff() {
+    private FilmDiff(Film before, Film after, Collection<String> ignoring) {
+        this.before = before;
+        this.after = after;
+        this.ignoring = ignoring;
     }
 
     /// @param still whether the screen at rest is the same on both sides, pixel for pixel
     static FilmDiff of(Film before, Film after, Collection<String> ignoring, boolean still) throws IOException {
-        FilmDiff d = new FilmDiff();
+        FilmDiff d = new FilmDiff(before, after, ignoring);
         if (!before.length().equals(after.length())) {
             d.differ.put("length", new String[]{before.length(), after.length()});
         }
@@ -77,9 +86,9 @@ final class FilmDiff {
         if (!was.equals(is)) {
             d.differ.put("transition", new String[]{was, is});
         }
-        d.ways(before, after, ignoring);
+        d.ways();
         if (still) {
-            d.pictures(before, after, ignoring);
+            d.pictures();
         }
         return d;
     }
@@ -149,12 +158,12 @@ final class FilmDiff {
         return out;
     }
 
-    private void ways(Film before, Film after, Collection<String> ignoring) throws IOException {
+    private void ways() throws IOException {
         Map<String, Way> was = ways(before, ignoring);
         Map<String, Way> is = ways(after, ignoring);
-        Set<String> started = new TreeSet<String>();
-        Set<String> stopped = new TreeSet<String>();
-        Set<String> other = new TreeSet<String>();
+        Map<String, String> started = new TreeMap<String, String>();
+        Map<String, String> stopped = new TreeMap<String, String>();
+        Map<String, String> other = new TreeMap<String, String>();
         for (Map.Entry<String, Way> e : is.entrySet()) {
             Way a = e.getValue();
             Way b = was.get(e.getKey());
@@ -164,58 +173,114 @@ final class FilmDiff {
             int la = a.length();
             int lb = b.length();
             if (la >= SHORT && lb <= 1) {
-                started.add(a.name);
+                started.put(e.getKey(), a.name);
             } else if (lb >= SHORT && la <= 1) {
-                stopped.add(a.name);
+                stopped.put(e.getKey(), a.name);
             } else if (la >= SHORT && lb >= SHORT && before.length().equals(after.length())) {
                 for (Integer ms : beats(before, after)) {
                     if (Math.abs(a.left(ms.intValue()) / (double) la - b.left(ms.intValue()) / (double) lb) > APART) {
-                        other.add(a.name);
+                        other.put(e.getKey(), a.name);
                         break;
                     }
                 }
             }
         }
-        put("moves now", started);
-        put("no longer moves", stopped);
-        put("moves another way", other);
+        moves.put("moves now", started);
+        moves.put("no longer moves", stopped);
+        moves.put("moves another way", other);
     }
 
-    private void put(String property, Set<String> names) {
-        if (!names.isEmpty()) {
-            List<String> some = new ArrayList<String>(names);
-            int more = some.size() - 3;
-            differ.put(property, new String[]{null, String.join(", ", some.subList(0, Math.min(3, some.size())))
-                    + (more > 0 ? " and " + more + " more" : "")});
+    /// The names of some components, and how many more there are.
+    private static String[] some(Collection<String> names) {
+        List<String> some = new ArrayList<String>(new TreeSet<String>(names));
+        int more = some.size() - 3;
+        return new String[]{null, String.join(", ", some.subList(0, Math.min(3, some.size())))
+                + (more > 0 ? " and " + more + " more" : "")};
+    }
+
+    /// How the pictures at `ms` differ, without what the flow ignores. Null when nobody can tell.
+    private PixelDiff at(int ms) throws IOException {
+        int b = before.at(ms);
+        int a = after.at(ms);
+        FormModel mb = before.model(b, ignoring);
+        FormModel ma = after.model(a, ignoring);
+        if (!ignoring.isEmpty() && (mb == null || ma == null)) {
+            // What a flow ignores cannot be found in a picture of a form transition.
+            return null;
+        }
+        PixelDiff d = PixelDiff.compare(before.image(b), after.image(a));
+        for (FormModel m : new FormModel[]{mb, ma}) {
+            for (Node n : m == null ? Collections.<Node>emptyList() : m.nodes) {
+                if (n.ignored) {
+                    ScreenDiff.clear(d, n.bounds());
+                }
+            }
+        }
+        return d;
+    }
+
+    private void pictures() throws IOException {
+        Map<String, String> known = new HashMap<String, String>();
+        for (Integer ms : beats(before, after)) {
+            int a = after.at(ms.intValue());
+            String pair = before.at(ms.intValue()) + " " + a;
+            compared++;
+            if (!known.containsKey(pair)) {
+                PixelDiff d = at(ms.intValue());
+                known.put(pair, d == null || d.count() == 0 ? null : d.checksum(after.image(a)));
+            }
+            if (known.get(pair) != null) {
+                frames.put(ms, known.get(pair));
+            }
         }
     }
 
-    private void pictures(Film before, Film after, Collection<String> ignoring) throws IOException {
-        Map<String, Boolean> known = new HashMap<String, Boolean>();
-        for (Integer ms : beats(before, after)) {
-            int b = before.at(ms.intValue());
-            int a = after.at(ms.intValue());
-            compared++;
-            Boolean same = known.get(b + " " + a);
-            if (same == null) {
-                BufferedImage is = after.image(a);
-                PixelDiff d = PixelDiff.compare(before.image(b), is);
-                FormModel mb = before.model(b, ignoring);
-                FormModel ma = after.model(a, ignoring);
-                for (FormModel m : new FormModel[]{mb, ma}) {
-                    for (Node n : m == null ? Collections.<Node>emptyList() : m.nodes) {
-                        if (n.ignored) {
-                            ScreenDiff.clear(d, n.bounds());
-                        }
-                    }
+    /// The frames that differ past what `noise` has there: only the part of the picture that is another every
+    /// time says nothing, and not the frame.
+    private Map<Integer, String> without(FilmDiff noise) throws IOException {
+        Map<Integer, String> left = new TreeMap<Integer, String>(frames);
+        for (Integer ms : noise == null ? Collections.<Integer>emptySet() : noise.frames.keySet()) {
+            if (left.containsKey(ms)) {
+                PixelDiff d = at(ms.intValue());
+                d.subtract(noise.at(ms.intValue()).spread());
+                elsewhere(d, noise, ms.intValue());
+                if (d.count() == 0) {
+                    left.remove(ms);
+                } else {
+                    left.put(ms, d.checksum(after.image(after.at(ms.intValue()))));
                 }
-                // What a flow ignores cannot be found in a picture of a form transition.
-                same = Boolean.valueOf(d.fraction() == 0 || !ignoring.isEmpty() && (mb == null || ma == null));
-                known.put(b + " " + a, same);
             }
-            if (!same.booleanValue()) {
-                BufferedImage is = after.image(a);
-                frames.put(ms, PixelDiff.checksum(is, new int[]{0, 0, is.getWidth(), is.getHeight()}));
+        }
+        return left;
+    }
+
+    /// Forgets what is elsewhere every time, also where it was before: that it is gone from there says no more.
+    private void elsewhere(PixelDiff d, FilmDiff noise, int ms) throws IOException {
+        FormModel one = noise.before.model(noise.before.at(ms), ignoring);
+        FormModel two = noise.after.model(noise.after.at(ms), ignoring);
+        FormModel was = before.model(before.at(ms), ignoring);
+        if (one == null || two == null) {
+            // Nobody knows what is where in a form transition that looks different every time.
+            d.clear(0, 0, d.width, d.height);
+            return;
+        }
+        Map<String, Node> there = new HashMap<String, Node>();
+        for (Node n : two.nodes) {
+            there.put(n.key, n);
+        }
+        Set<String> restless = new HashSet<String>();
+        for (Node n : one.nodes) {
+            Node o = there.get(n.key);
+            // What holds others is as large as they make it, and says nothing of each.
+            if (n.children.isEmpty() && (o == null || !Arrays.equals(n.bounds(), o.bounds()))) {
+                restless.add(n.key);
+            }
+        }
+        for (FormModel m : new FormModel[]{one, two, was}) {
+            for (Node n : m == null ? Collections.<Node>emptyList() : m.nodes) {
+                if (restless.contains(n.key)) {
+                    ScreenDiff.clear(d, n.bounds());
+                }
             }
         }
     }
@@ -224,7 +289,7 @@ final class FilmDiff {
     /// null: what those do not agree on says nothing.
     ///
     /// @return whether there is anything to say
-    boolean into(Change.Sighting seen, FilmDiff noise) {
+    boolean into(Change.Sighting seen, FilmDiff noise) throws IOException {
         boolean real = false;
         for (Map.Entry<String, String[]> e : differ.entrySet()) {
             if (noise == null || !noise.differ.containsKey(e.getKey())) {
@@ -232,10 +297,19 @@ final class FilmDiff {
                 real = true;
             }
         }
-        Map<Integer, String> left = new TreeMap<Integer, String>(frames);
-        if (noise != null) {
-            left.keySet().removeAll(noise.frames.keySet());
+        boolean moving = false;
+        for (Map.Entry<String, Map<String, String>> e : moves.entrySet()) {
+            Map<String, String> left = new TreeMap<String, String>(e.getValue());
+            moving |= !left.isEmpty();
+            if (noise != null) {
+                left.keySet().removeAll(noise.moves.get(e.getKey()).keySet());
+            }
+            if (!left.isEmpty()) {
+                add(seen, e.getKey(), some(left.values()));
+                real = true;
+            }
         }
+        Map<Integer, String> left = without(noise);
         if (!left.isEmpty()) {
             // Of a longer one every frame is another, which its length says.
             if (!real) {
@@ -244,16 +318,21 @@ final class FilmDiff {
                 seen.values.add(Change.Value.painted(what, "frames"));
             }
             real = true;
-            // Without the frames that are another every time, a verdict would say nothing of the others.
+            // Without what is another every time, a verdict would say nothing of the rest.
             seen.checksum = Hash.of(left.toString(), 12);
             seen.steadyChecksum = seen.checksum;
         }
-        if (!real && !(differ.isEmpty() && frames.isEmpty())) {
+        if (!real && !(differ.isEmpty() && !moving && frames.isEmpty())) {
             seen.unstable = true;
             for (Map.Entry<String, String[]> e : differ.entrySet()) {
                 add(seen, e.getKey(), e.getValue());
             }
-            if (differ.isEmpty()) {
+            for (Map.Entry<String, Map<String, String>> e : moves.entrySet()) {
+                if (!e.getValue().isEmpty()) {
+                    add(seen, e.getKey(), some(e.getValue().values()));
+                }
+            }
+            if (differ.isEmpty() && !moving) {
                 seen.values.add(Change.Value.painted("frames look different every time", "frames"));
             }
             return true;

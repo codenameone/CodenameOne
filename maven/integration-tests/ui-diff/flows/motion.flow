@@ -27,3 +27,8 @@ form com.example.MotionForm
 film Hidden = tap Hidden
 form com.example.MotionForm
 film Long = tap Long
+
+form com.example.MotionForm
+film Sequence = tap Sequence
+form com.example.MotionForm
+film Load = tap Load

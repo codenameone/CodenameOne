@@ -246,13 +246,16 @@ public final class UiModelSession {
         return answer.toString();
     }
 
-    /// The picture that a film of a shot shows at `ms`, or empty.
+    /// The picture that a side of a shot shows at `ms` of its film, or empty.
     private static String frame(JSONObject shot, String side, int ms) {
         JSONObject film = shot.optJSONObject("film");
         film = film == null ? null : film.optJSONObject(side);
+        if (film == null) {
+            // A side that was not filmed shows its screen at rest all along.
+            return shot.optString(side);
+        }
         String picture = "";
-        for (JSONObject f : film == null ? Collections.<JSONObject>emptyList()
-                : Report.objects(film.getJSONArray("frames"))) {
+        for (JSONObject f : Report.objects(film.getJSONArray("frames"))) {
             if (picture.length() == 0 || f.getInt("ms") <= ms) {
                 picture = f.getString("picture");
             }

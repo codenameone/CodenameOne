@@ -23,11 +23,14 @@
 package com.example;
 
 import com.codename1.ui.Button;
+import com.codename1.ui.Component;
 import com.codename1.ui.Container;
+import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.Label;
 import com.codename1.ui.Sheet;
 import com.codename1.ui.animations.CommonTransitions;
+import com.codename1.ui.animations.ComponentAnimation;
 import com.codename1.ui.layouts.BoxLayout;
 import com.codename1.ui.util.UITimer;
 
@@ -118,11 +121,37 @@ public class MotionForm extends Form {
             rows.add(new Label("more"));
             rows.animateLayout(300);
         });
+        button("Sequence", () -> {
+            // One after the other, both from now on, so the second is half way when its turn comes.
+            // Neither gets any larger, so nothing around them has to move.
+            last(box);
+            last(rows);
+            getAnimationManager().addAnimation(ComponentAnimation.sequentialAnimation(
+                    box.createAnimateLayout(160), rows.createAnimateLayout(320)));
+        });
+        button("Load", () -> {
+            // Nothing moves while the data is on its way, and the animation begins only then.
+            Display.getInstance().invokeAndBlock(() -> {
+                try {
+                    Thread.sleep(700);
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                }
+            });
+            box.add(new Label("loaded"));
+            animateLayout(300);
+        });
         button("Long", () -> {
             Form next = new Form("Next", BoxLayout.y());
             setTransitionOutAnimator(CommonTransitions.createSlide(CommonTransitions.SLIDE_HORIZONTAL, false, 4000));
             next.show();
         });
+    }
+
+    private static void last(Container c) {
+        Component first = c.getComponentAt(0);
+        first.remove();
+        c.add(first);
     }
 
     private void button(String name, Runnable what) {

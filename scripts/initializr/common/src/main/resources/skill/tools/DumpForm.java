@@ -826,21 +826,42 @@ public class DumpForm {
             }
         }
         int changed = 0;
+        long first = 0;
         boolean rest = false;
         for (int ms = 0; ms <= LONGEST_MS; ms += FRAME_MS) {
             if (ms > 0) step();
             film.ms = ms;
             java.awt.image.BufferedImage picture = film.look();
+            // Time stands still while the action waits for something else, such as its data: how long that takes
+            // is another every time, and what comes of it is to be in the same frame.
+            while (picture != null && !film.moving && film.goesOn(checksum(picture))) picture = film.look();
             if (film.failed != null) return "the screen cannot be filmed: " + film.failed;
             if (picture == null) return "the screen cannot be filmed: its EDT does not answer" + whereTheEdtIs();
             long sum = checksum(picture);
             if (ms == 0 || sum != film.last) changed = ms;
             film.last = sum;
             if (ms % PICTURE_MS == 0 || changed == ms) film.keep(ms, picture, changed == ms);
-            if (!film.moving && ms - changed >= REST_MS) { rest = true; break; }
+            if (ms == 0) first = sum;
+            if (!film.moving && ms - changed >= REST_MS) {
+                if (done.getCount() > 0 && !isModal() && sum == first) {
+                    return "it had not come back after 20 seconds, and the same screen is still showing" + whereTheEdtIs();
+                }
+                rest = true;
+                break;
+            }
         }
         film.close(changed, rest, trace);
         return null;
+    }
+
+    /// Whether the EDT is within a dialog that waits to be closed.
+    private static boolean isModal() {
+        for (java.util.Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+            for (StackTraceElement at : "EDT".equals(e.getKey().getName()) ? e.getValue() : new StackTraceElement[0]) {
+                if (at.getClassName().equals("com.codename1.ui.Dialog") && at.getMethodName().startsWith("show")) return true;
+            }
+        }
+        return false;
     }
 
     private static long checksum(java.awt.image.BufferedImage img) {
@@ -893,7 +914,7 @@ public class DumpForm {
 
         private final String appPackage;
         private final Flash flash;
-        private final java.util.Map<String, Problem> problems = new java.util.LinkedHashMap<String, Problem>();
+        private final java.util.List<Problem> problems = new java.util.ArrayList<Problem>();
         /// Where the last layout put everything. Animations are not in it.
         private final java.util.Map<Component, int[]> put = new java.util.WeakHashMap<Component, int[]>();
         /// Who laid a container out so that something in it is elsewhere, and when.
@@ -938,8 +959,16 @@ public class DumpForm {
             return failed;
         }
 
-        java.util.List<Problem> getProblems() {
-            return new java.util.ArrayList<Problem>(problems.values());
+        /// Each problem once, as it was first found at `since` or later.
+        java.util.List<Problem> getProblems(long since) {
+            java.util.Map<String, Problem> first = new java.util.LinkedHashMap<String, Problem>();
+            for (Problem p : problems) {
+                String key = p.kind + " " + p.component + " " + p.line;
+                if (p.at >= since && !first.containsKey(key)) {
+                    first.put(key, p);
+                }
+            }
+            return new java.util.ArrayList<Problem>(first.values());
         }
 
         /// Everything from here on is of a new action.
@@ -1194,9 +1223,10 @@ public class DumpForm {
             String type = c.getClass().getSimpleName();
             String of = ((type.length() == 0 ? "Container" : type) + " " + (name == null ? "" : name))
                     .replaceAll("\\s+", " ").trim();
-            String key = kind + " " + of + " " + at;
-            if (!problems.containsKey(key)) {
-                problems.put(key, new Problem(now(), kind, of, at, what));
+            Problem last = problems.isEmpty() ? null : problems.get(problems.size() - 1);
+            if (last == null || last.at != now() || !last.kind.equals(kind) || !last.component.equals(of)
+                    || !String.valueOf(last.line).equals(String.valueOf(at))) {
+                problems.add(new Problem(now(), kind, of, at, what));
             }
         }
 
@@ -1224,8 +1254,11 @@ public class DumpForm {
         private static void collect(Object a, Object within, java.util.List<Morph> out, java.util.List<Object> others) {
             Object parts = field(a, "anims");
             if (parts instanceof Object[]) {
-                for (Object p : (Object[]) parts) {
-                    collect(p, within, out, others);
+                int turn = turn((Object[]) parts, field(a, "sequence"));
+                for (int i = 0; i < ((Object[]) parts).length; i++) {
+                    Object p = ((Object[]) parts)[i];
+                    // Of a sequence one is moved on, and nothing puts back what the others are to move.
+                    collect(p, turn < 0 || turn == i ? within : p, out, others);
                 }
             } else if (a.getClass().getName().endsWith("$MorphAnimation")) {
                 Morph m = new Morph(a, within);
@@ -1235,6 +1268,15 @@ public class DumpForm {
             } else {
                 others.add(a);
             }
+        }
+
+        /// Which of a sequence is under way, or -1 when they all are.
+        private static int turn(Object[] parts, Object sequence) {
+            int at = sequence instanceof Integer ? Math.min(((Integer) sequence).intValue(), parts.length - 1) : -1;
+            while (at >= 0 && at < parts.length - 1 && Boolean.TRUE.equals(field(parts[at], "finished"))) {
+                at++;
+            }
+            return at;
         }
 
         /// A private field of the framework, or null where this release has none of that name.
@@ -1357,8 +1399,23 @@ public class DumpForm {
         volatile boolean moving;
         volatile int ms;
         long last;
+        /// How long this film has waited for its action in all.
+        private long waited;
 
         Film(Path dir) { this.dir = dir; }
+
+        /// Of a screen on which nothing moves: whether the action that was still waiting comes back, or shows
+        /// something, by the computer's clock. Not for a modal dialog, which is there to be looked at.
+        boolean goesOn(long shows) throws InterruptedException {
+            while (done.getCount() > 0 && !isModal() && waited < 20_000) {
+                long from = System.currentTimeMillis();
+                boolean back = done.await(50, java.util.concurrent.TimeUnit.MILLISECONDS);
+                java.awt.image.BufferedImage now = back ? null : look();
+                waited += System.currentTimeMillis() - from;
+                if (now == null || moving || checksum(now) != shows) return true;
+            }
+            return false;
+        }
 
         void begin() { watch.begin(Display.getInstance().getCurrent()); }
 
@@ -1552,7 +1609,7 @@ public class DumpForm {
                     + "\nTRACE\t" + (trace ? 1 : 0) + "\n");
             for (Integer k : kept.keySet()) b.append("FRAME\t").append(k).append('\n');
             for (String p : played) b.append("PLAYED\t").append(p).append('\n');
-            for (AnimationWatch.Problem p : watch.getProblems()) {
+            for (AnimationWatch.Problem p : watch.getProblems(start)) {
                 b.append("PROBLEM\t").append(p.kind).append('\t').append(p.at - start).append('\t').append(p.component)
                         .append('\t').append(p.line == null ? "-\t-\t0" : p.line.getClassName() + "\t"
                         + p.line.getFileName() + "\t" + p.line.getLineNumber())

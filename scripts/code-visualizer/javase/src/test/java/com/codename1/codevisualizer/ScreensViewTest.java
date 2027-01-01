@@ -431,7 +431,23 @@ class ScreensViewTest {
             assertEquals(ScreenCompare.DIFFERENCE, compare().getMode(), "a screen that is the same at rest");
             until("what differs in this frame", () -> colored(compare(), 0xff2d55) > 0);
             VisualizerToolsTest.shot("screens-film-difference");
+
+            // It shows while it plays, too.
+            press("Slow motion");
+            press("Play the animation");
+            until("what differs while it plays", () -> strip.isPlaying() && colored(compare(), 0xff2d55) > 0);
+            until("it ends", () -> !strip.isPlaying() && strip.getTime() == -1);
+            assertEquals(0, colored(compare(), 0xff2d55), "nothing differs at rest");
+            assertEquals(0, colored(compare(), 0x18794e), "and the screen itself is no picture of that");
             press(ScreenCompare.SIDE);
+
+            // A frame it is stopped at can be measured.
+            press("Play the animation");
+            until("it moves", () -> strip.getTime() >= 48);
+            press("Play the animation");
+            assertFalse(strip.isPlaying());
+            until("what the frame consists of", () -> compare().getPartCount() > 0);
+            press("Slow motion");
 
             press("Play the animation");
             assertTrue(strip.isPlaying());

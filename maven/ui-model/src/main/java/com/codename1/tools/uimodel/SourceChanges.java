@@ -461,7 +461,8 @@ final class SourceChanges {
     /// The line that broke an animation, changed or not: a new `animateLayout` can be undone by a
     /// `revalidate` that was always there. Null for one that is not in the project's sources.
     private Cause at(Film.Problem p) {
-        if (p.line == 0) {
+        if (p.line <= 0) {
+            // Compiled without line numbers, a frame says -1.
             return null;
         }
         int dot = p.cls.lastIndexOf('.');

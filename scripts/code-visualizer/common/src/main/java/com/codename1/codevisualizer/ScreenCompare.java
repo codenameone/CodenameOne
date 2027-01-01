@@ -217,6 +217,7 @@ final class ScreenCompare extends ScrollSurface {
         after = ofAfter;
         diff = difference;
         moving = isMoving;
+        pointAgain();
         repaint();
     }
 
@@ -251,9 +252,14 @@ final class ScreenCompare extends ScrollSurface {
         return marks;
     }
 
+    int getPartCount() {
+        return partsBefore.size() + partsAfter.size();
+    }
+
     void setParts(List<Part> ofBefore, List<Part> ofAfter) {
         partsBefore = ofBefore;
         partsAfter = ofAfter;
+        pointAgain();
         repaint();
     }
 

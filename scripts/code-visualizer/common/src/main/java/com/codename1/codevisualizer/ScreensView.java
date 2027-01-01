@@ -50,9 +50,11 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /// The Screens view: every screen of the application the change touches, before and after.
 /// The list is on the left, the two pictures in the middle, and on the right what changed on
@@ -902,14 +904,33 @@ final class ScreensView {
         }
         if (images[2] == null && Data.map(film, "before") != null && Data.map(film, "after") != null) {
             // The same at rest, and its frames can differ all the same.
-            images[2] = images[1];
+            images[2] = faded(images[1]);
         }
         return new FilmFrames(s, shown, film, images, on);
     }
 
-    /// Puts the frames of a film where the pictures of its screen are. They are read once the film is first
-    /// moved, by one thread, and the last one asked for is what shows.
+    /// The picture of a difference where there is none, as the comparison paints it.
+    private static Image faded(Image of) {
+        if (of == null) {
+            return null;
+        }
+        int[] rgb = of.getRGB();
+        for (int i = 0; i < rgb.length; i++) {
+            int p = rgb[i];
+            int grey = ((p >> 16 & 0xff) * 30 + (p >> 8 & 0xff) * 59 + (p & 0xff) * 11) / 100;
+            int v = 200 + grey * 55 / 255;
+            rgb[i] = 0xff000000 | v << 16 | v << 8 | v;
+        }
+        return Image.createImage(rgb, of.getWidth(), of.getHeight());
+    }
+
+    /// Puts the frames of a film where the pictures of its screen are. One thread reads them, those asked for
+    /// first and then the ones that come next, and only some are kept: a film can have a hundred.
     private final class FilmFrames {
+        /// How many pictures are kept, and how many of each side are read ahead.
+        private static final int KEPT = 32;
+        private static final int AHEAD = 6;
+
         final FilmStrip strip;
         /// What the screen at rest consists of, once that is known.
         private Map<String, Object> rest;
@@ -917,9 +938,15 @@ final class ScreensView {
         private final Map<String, Object> of = new LinkedHashMap<String, Object>();
         private final Image[] images;
         private final ScreenCompare[] on;
+        /// By path, the one used last at the end.
         private final Map<String, Image> read = new LinkedHashMap<String, Image>();
+        private final Set<String> unreadable = new HashSet<String>();
         private boolean reading;
-        private int turn;
+        /// Another one for everything somebody does, so that what was asked for before it is no longer wanted.
+        private final AtomicInteger turn = new AtomicInteger();
+        /// The turn in which the differences of a frame were asked for, and the frame to ask for after it.
+        private int asked = -1;
+        private int next = -1;
 
         FilmFrames(Map<String, Object> s, String shown, Map<String, Object> film, Image[] images, ScreenCompare[] on) {
             this.film = film;
@@ -943,19 +970,38 @@ final class ScreensView {
 
         /// That picture, or that of the screen on a side that was not filmed.
         private Image picture(int side, int ms) {
-            Image i = read.get(path(side == 0 ? "before" : "after", ms));
-            return i == null ? images[side] : i;
+            String path = path(side == 0 ? "before" : "after", ms);
+            Image i = read.remove(path);
+            if (i == null) {
+                return images[side];
+            }
+            // The one used last goes last.
+            read.put(path, i);
+            return i;
+        }
+
+        private boolean has(int ms) {
+            for (String side : new String[]{"before", "after"}) {
+                String path = path(side, ms);
+                if (path != null && !read.containsKey(path) && !unreadable.contains(path)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// The comparison was made again, with the pictures of the screen at rest.
         void again() {
             if (strip.getTime() >= 0) {
+                turn.incrementAndGet();
                 show(strip.getTime());
             }
         }
 
-        private void show(final int ms) {
-            final int mine = ++turn;
+        private void show(int ms) {
+            if (ms < 0 || !strip.isPlaying()) {
+                turn.incrementAndGet();
+            }
             if (ms < 0) {
                 on[0].setPictures(images[0], images[1], images[2], false);
                 if (rest != null) {
@@ -963,53 +1009,121 @@ final class ScreensView {
                 }
                 return;
             }
-            if (read.isEmpty()) {
-                if (!reading) {
-                    reading = true;
-                    readAll();
-                }
-                return;
+            if (has(ms)) {
+                draw(ms);
             }
+            read(ms);
+        }
+
+        private void draw(int ms) {
             boolean differences = ScreenCompare.DIFFERENCE.equals(on[0].getMode());
             if (!differences) {
                 on[0].setPictures(picture(0, ms), picture(1, ms), images[2], true);
+                on[0].setParts(new ArrayList<ScreenCompare.Part>(), new ArrayList<ScreenCompare.Part>());
             }
-            on[0].setParts(new ArrayList<ScreenCompare.Part>(), new ArrayList<ScreenCompare.Part>());
-            if (strip.isPlaying() && !differences) {
-                // Nobody measures what is gone in a moment.
+            // Nobody measures what is gone in a moment.
+            if (differences || !strip.isPlaying()) {
+                ask(ms);
+            }
+        }
+
+        /// Asks what a frame consists of and how its pictures differ. While the film plays one question waits
+        /// for the answer to the one before, which is shown: with slow answers it shows fewer frames, not none.
+        private void ask(final int ms) {
+            final int mine = turn.get();
+            if (asked == mine) {
+                next = ms;
                 return;
             }
+            asked = mine;
+            next = -1;
             of.put("ms", Integer.valueOf(ms));
             app.ask("ui parts " + JSONParser.toJson(of), r -> {
-                if (mine != turn) {
+                if (mine != turn.get()) {
                     return;
                 }
+                asked = -1;
                 Image diff = load(Data.s(r, "diff"));
                 on[0].setPictures(picture(0, ms), picture(1, ms), diff == null ? images[2] : diff, true);
                 on[0].setParts(parts(r, "before"), parts(r, "after"));
+                if (next >= 0) {
+                    ask(next);
+                }
             });
         }
 
-        private void readAll() {
-            final Map<String, Image> all = new LinkedHashMap<String, Image>();
+        /// The pictures of the frame at `ms` that are still to be read, then those of the frames after it.
+        private Set<String> missing(int ms) {
+            Set<String> out = new LinkedHashSet<String>();
             for (String side : new String[]{"before", "after"}) {
+                out.add(path(side, ms));
+            }
+            for (String side : new String[]{"before", "after"}) {
+                int ahead = 0;
                 for (Map<String, Object> f : Data.maps(Data.map(film, side), "frames")) {
-                    all.put(Data.s(f, "picture"), null);
+                    if (Data.i(f, "ms", 0) > ms && ahead < AHEAD) {
+                        ahead++;
+                        out.add(Data.s(f, "picture"));
+                    }
                 }
             }
+            out.remove(null);
+            out.removeAll(read.keySet());
+            out.removeAll(unreadable);
+            return out;
+        }
+
+        private void read(final int ms) {
+            final Set<String> wanted = missing(ms);
+            if (reading || wanted.isEmpty()) {
+                return;
+            }
+            reading = true;
+            final int mine = turn.get();
             CN.startThread(() -> {
-                for (Map.Entry<String, Image> e : all.entrySet()) {
+                for (final String path : wanted) {
+                    if (mine != turn.get()) {
+                        break;
+                    }
+                    Image one = null;
                     try {
-                        e.setValue(load(e.getKey()));
+                        one = load(path);
                     } catch (RuntimeException | Error ex) {
                         Log.e(ex);
                     }
+                    final Image i = one;
+                    CN.callSerially(() -> keep(path, i, ms));
                 }
                 CN.callSerially(() -> {
-                    read.putAll(all);
-                    again();
+                    reading = false;
+                    int now = strip.getTime();
+                    if (now >= 0) {
+                        // Somebody has gone elsewhere, or the film on.
+                        read(now);
+                    }
                 });
             }, "film-pictures").start();
+        }
+
+        /// Takes in a picture that was read for `ms`, and shows that frame once it has both.
+        private void keep(String path, Image i, int ms) {
+            int now = strip.getTime();
+            boolean waited = now >= 0 && !has(now);
+            boolean had = has(ms);
+            if (i == null) {
+                unreadable.add(path);
+            } else {
+                read.put(path, i);
+            }
+            while (read.size() > KEPT) {
+                read.remove(read.keySet().iterator().next());
+            }
+            if (waited && has(now)) {
+                draw(now);
+            } else if (now >= 0 && !had && has(ms) && strip.isPlaying()) {
+                // Pictures that take longer to read than they are shown: better a late one than none.
+                draw(ms);
+            }
         }
     }
 

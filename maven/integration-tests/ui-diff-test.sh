@@ -118,14 +118,14 @@ fi
 grep -q 'not expected: NewForm is added' expect.log
 # A broken animation is never expected: it fails on a screen that is named too, unless somebody approved it.
 NAMED=CartForm,NewForm,OldForm,OrderForm,HomeForm,ProfileForm,CrashForm
-NAMED=$NAMED,motion.Layout,motion.Early,motion.Late,motion.Jump,motion.Wait,motion.Two,motion.Replace,motion.Next
+NAMED=$NAMED,motion.Layout,motion.Early,motion.Late,motion.Jump,motion.Wait,motion.Two,motion.Sequence,motion.Replace,motion.Next
 if captures -Dcn1.uidiff.expect=$NAMED > expect.log 2>&1; then
-  echo "FAIL: five animations are broken and the build passed" >&2
+  echo "FAIL: six animations are broken and the build passed" >&2
   exit 1
 fi
 # Two has one for each of its animations.
-test "$(grep -c 'a broken animation on motion' expect.log)" = 6
-java -jar target/cn1-ui-diff/diff/ui-diff.jar approve motion.Early motion.Late motion.Jump motion.Wait motion.Two --by auditor --reason "a test"
+test "$(grep -c 'a broken animation on motion' expect.log)" = 7
+java -jar target/cn1-ui-diff/diff/ui-diff.jar approve motion.Early motion.Late motion.Jump motion.Wait motion.Two motion.Sequence --by auditor --reason "a test"
 captures -Dcn1.uidiff.expect=$NAMED
 
 echo "=== an audit: approve, reject, fix, and the rejection is resolved"
