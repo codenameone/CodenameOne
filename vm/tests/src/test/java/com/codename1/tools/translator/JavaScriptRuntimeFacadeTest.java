@@ -1024,9 +1024,15 @@ class JavaScriptRuntimeFacadeTest {
                 "and the form gets the rest as a key pressed and released, its modifiers held until it has it");
         String bridge = new String(Files.readAllBytes(Paths.get("..", "ByteCodeTranslator", "src", "javascript",
                 "browser_bridge.js")), StandardCharsets.UTF_8);
-        assertTrue(bridge.contains("if (event.key === 'Tab' && !leaving && (!at || at === doc.body || at === doc.documentElement\n"
+        assertTrue(bridge.contains("if (event.key === 'Tab' && !leaving && !event.__cn1BrowserTab && (!at || at === doc.body || at === doc.documentElement\n"
                 + "          || at.tagName === 'CANVAS')) {"),
                 "Tab with nothing on the page focused is the app's: the browser took it into the accessibility tree");
+        // what is marked as the browser's never reaches the form, so nothing but a plain Tab may be
+        assertEquals(bridge.indexOf("__cn1BrowserTab = "), bridge.lastIndexOf("__cn1BrowserTab = "), "marked in one place");
+        assertTrue(bridge.contains("event.type === 'keydown' && event.key === 'Tab' && !event.isComposing\n"
+                + "          && !event.ctrlKey && !event.altKey && !event.metaKey) {\n"
+                + "        var el = event.target;\n        if (browserTakesTab(event)) {\n"
+                + "          event.__cn1BrowserTab = true;"), "only a Tab with no Control, Alt or Command held");
         // a quick chord's Control is up again before the worker hands the form the key
         assertTrue(html5.contains("return controlKeyDown || chordsPending > 0 && chordControl;"),
                 "a chord's Control is held for the form");
