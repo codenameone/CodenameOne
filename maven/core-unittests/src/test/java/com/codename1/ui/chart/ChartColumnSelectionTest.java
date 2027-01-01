@@ -27,11 +27,13 @@ import com.codename1.junit.UITestBase;
 import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.Container;
 import com.codename1.ui.Font;
+import com.codename1.ui.Form;
 import com.codename1.ui.Image;
 import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
 import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.series.BarSeries;
+import com.codename1.ui.chart.series.GaugeSeries;
 import com.codename1.ui.chart.series.LineSeries;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.plaf.UIManager;
@@ -227,6 +229,52 @@ public class ChartColumnSelectionTest extends UITestBase {
         c.setSelection(bars, 1);
         paint(c);
         assertEquals(Arrays.asList(1), seen);
+    }
+
+    @FormTest
+    public void theNearerSideOfAGapIsSelected() {
+        LineSeries line = new LineSeries("Use");
+        line.setData(new double[] {0, 99, 100, 101}, new double[] {1, Double.NaN, Double.NaN, 1});
+        assertEquals(3, line.nearestIndexOfX(99));
+        assertEquals(0, line.nearestIndexOfX(20));
+        line.setData(new double[] {0, 1, 2}, new double[] {Double.NaN, Double.NaN, 5});
+        assertEquals(2, line.nearestIndexOfX(0));
+        line.setData(new double[] {0, 1}, new double[] {Double.NaN, Double.NaN});
+        assertEquals(-1, line.nearestIndexOfX(0));
+    }
+
+    @FormTest
+    public void aSeriesPutBackOnScreenHasTheColourOfTheThemeNow() {
+        LineSeries line = new LineSeries("Use");
+        line.setValues(1, 2);
+        line.setUIID("EnergyUse");
+        Chart c = new Chart().addSeries(line);
+        Form f = new Form("Chart", new BorderLayout());
+        f.add(BorderLayout.CENTER, c);
+        f.show();
+        int before = line.getColor();
+        c.remove();
+        Hashtable theme = new Hashtable();
+        theme.put("EnergyUse.fgColor", "abcdef");
+        UIManager.getInstance().addThemeProps(theme);
+        assertTrue(before != 0xabcdef);
+        f.add(BorderLayout.CENTER, c);
+        f.revalidate();
+        assertEquals(0xabcdef, line.getColor());
+    }
+
+    @FormTest
+    public void aGaugeSelectedBeforeItsFirstPaintIsWhereItWasPainted() {
+        GaugeSeries gauge = new GaugeSeries("Load", 0, 100);
+        gauge.setValue(40);
+        Chart c = new Chart().addSeries(gauge);
+        c.setAnimationDuration(0);
+        c.setSelection(gauge, 0);
+        ChartContext ctx = paint(c);
+        ChartPoint painted = gauge.getPoint(ctx, 0);
+        assertTrue(painted.getScreenX() > 0);
+        assertEquals(painted.getScreenX(), c.getSelection().getScreenX());
+        assertEquals(painted.getScreenY(), c.getSelection().getScreenY());
     }
 
     @FormTest

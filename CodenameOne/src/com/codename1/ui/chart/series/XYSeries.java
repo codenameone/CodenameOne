@@ -587,26 +587,20 @@ public abstract class XYSeries extends Series {
         if (!isGapAt(best)) {
             return best;
         }
-        // a gap: the nearest neighbour on either side that has a value
-        for (int d = 1; d < count; d++) {
-            int a = best - d;
-            int b = best + d;
-            boolean aok = a >= 0 && !isGapAt(a);
-            boolean bok = b < count && !isGapAt(b);
-            if (aok && bok) {
-                return Math.abs(xs[a] - x) <= Math.abs(xs[b] - x) ? a : b;
-            }
-            if (aok) {
-                return a;
-            }
-            if (bok) {
-                return b;
-            }
-            if (a < 0 && b >= count) {
-                break;
-            }
+        // a gap: the nearer of the first points with a value on either side. Nearer by x, as the
+        // one that is fewer points away can be much further off
+        int before = best - 1;
+        while (before >= 0 && isGapAt(before)) {
+            before--;
         }
-        return -1;
+        int after = best + 1;
+        while (after < count && isGapAt(after)) {
+            after++;
+        }
+        if (after >= count) {
+            return before;
+        }
+        return before >= 0 && Math.abs(xs[before] - x) <= Math.abs(xs[after] - x) ? before : after;
     }
 
     // the index whose x equals `x`, or -1; never a gap slot. Binary search only over ascending
