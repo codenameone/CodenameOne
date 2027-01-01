@@ -49,7 +49,7 @@ A report with forty lines is homework. This one comes with an editor.
 
 Some fixes need nothing from you, such as a misspelled build hint, and *Fix it* repairs those in one press. Others need your words. The advisor can suggest a sentence about the contacts prompt, but you know what your app does with them, so you finish it.
 
-Press *Save and check*. The advisor compiles the change and reviews the app again. (After a change in Kotlin, build the project first.) The cross turns into a check mark when the rule passes, and you get confetti. You've earned it.
+Press *Save and check*. The advisor compiles the change and reviews the app again. (After a change in Kotlin, build the project and check again.) The cross turns into a check mark when the rule passes, and you get confetti. You've earned it.
 
 ![A finding that turned into a check mark, with confetti over the editor](/blog/media-0101/app-advisor-fixed.png)
 

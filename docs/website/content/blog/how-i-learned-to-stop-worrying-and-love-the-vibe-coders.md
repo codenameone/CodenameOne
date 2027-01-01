@@ -358,21 +358,20 @@ An editor has to ask before it quits with unsaved work. Cmd+Q, the Dock, the clo
 
 {{< code-langs >}}
 ```java {class="cn1-no-try"}
+// editor is a field: the form of the document that's open now
 Display.getInstance().addExitRequestListener(evt -> {
-    Form form = CN.getCurrentForm();
-    if (form.isDocumentModified()
+    if (editor.isDocumentModified()
             && !Dialog.show("Unsaved changes", "Quit without saving?", "Quit", "Cancel")) {
         evt.consume();   // keep running
     }
 });
 ```
 ```python
-from java.com.codename1.ui import CN, Dialog, Display
+from java.com.codename1.ui import Dialog, Display
 
 
-def on_quit(evt):
-    form = CN.getCurrentForm()
-    if form.isDocumentModified() and not Dialog.show(
+def on_quit(evt):    # editor is the form of the document that's open now
+    if editor.isDocumentModified() and not Dialog.show(
             "Unsaved changes", "Quit without saving?", "Quit", "Cancel"):
         evt.consume()   # keep running
 

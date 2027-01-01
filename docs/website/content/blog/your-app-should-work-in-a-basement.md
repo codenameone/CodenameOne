@@ -89,6 +89,7 @@ sync.addListener(new EntitySyncListener() {
 
     @Override
     public void statusChanged(EntitySync source) {
+        refresh.run();   // a photo may have arrived after its row
     }
 });
 sync.files().setDownloadAll(true);   // photos too, before the signal is gone
