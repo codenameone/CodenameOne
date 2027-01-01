@@ -156,10 +156,12 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             }
             for (ProjectOptions.ProjectType type : ProjectOptions.ProjectType.values()) {
                 if (template.isFullStack() && type == ProjectOptions.ProjectType.APP) {
-                    // An app with its server is not offered without the server.
+                    // An app with its server is not offered without the server. Maven is asked for
+                    // outright: a Python edition first offered after the pip floor is a pip project
+                    // otherwise, which has its server whatever the options say.
                     assertRefused(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, template, "NoServer",
                             "com.acme.noserver", mavenOptions(type, false),
-                            GeneratorModel.templateSince(template)),
+                            GeneratorModel.templateSince(template)).withLayout(GeneratorModel.LAYOUT_MAVEN),
                             "an app and its server", template + " must refuse to leave its server out");
                     continue;
                 }
