@@ -78,6 +78,7 @@ public final class PdfParagraph {
     float spaceBefore;
     float spaceAfter = 6;
     float indent;
+    private boolean endsWithReturn;
 
     /// An empty paragraph; add text with the `append` methods.
     public PdfParagraph() {
@@ -95,13 +96,23 @@ public final class PdfParagraph {
 
     /// Adds text in color `rgb` (`0xRRGGBB`).
     public PdfParagraph append(String text, PdfFont font, float size, int rgb) {
-        runs.add(new Run(text, font, size, rgb, null));
-        return this;
+        return add(text, font, size, rgb, null);
     }
 
     /// Adds text that opens `uri` when clicked, in color `rgb`.
     public PdfParagraph appendLink(String text, String uri, PdfFont font, float size, int rgb) {
-        runs.add(new Run(text, font, size, rgb, uri));
+        return add(text, font, size, rgb, uri);
+    }
+
+    private PdfParagraph add(String text, PdfFont font, float size, int rgb, String uri) {
+        String rest = text;
+        if (text != null && text.length() > 0) {
+            if (endsWithReturn && text.charAt(0) == '\n') {
+                rest = text.substring(1);       // CR and LF are one end of a line, also in two runs
+            }
+            endsWithReturn = text.charAt(text.length() - 1) == '\r';
+        }
+        runs.add(new Run(rest, font, size, rgb, uri));
         return this;
     }
 
@@ -165,12 +176,71 @@ public final class PdfParagraph {
         final String uri;
 
         Run(String text, PdfFont font, float size, int rgb, String uri) {
-            this.text = text == null ? "" : text;
+            this.text = text == null ? "" : font.composed(printable(text, font.hasOwnCodes()));
             this.font = font;
             this.size = size;
             this.rgb = rgb;
             this.uri = uri;
         }
+    }
+
+    /// `text` with `\n` for every end of a line, U+0085 included, and a space for any other control character,
+    /// which has no glyph. With `ownCodes` the characters from 0x80 are codes of the font.
+    private static String printable(String text, boolean ownCodes) {
+        StringBuilder out = null;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            boolean control = c < ' ' && c != '\n' || c == 0x7f || c > 0x7f && c < 0xa0 && !ownCodes;
+            if (control && out == null) {
+                out = new StringBuilder(text.length()).append(text, 0, i);
+            }
+            if (out == null) {
+                continue;
+            }
+            if (c == '\r') {
+                if (i + 1 == text.length() || text.charAt(i + 1) != '\n') {
+                    out.append('\n');
+                }
+            } else if (c == 0x85 && !ownCodes) {
+                out.append('\n');
+            } else {
+                out.append(control ? ' ' : c);
+            }
+        }
+        return out == null ? text : out.toString();
+    }
+
+    /// The width that the paragraph needs to break only where its text does.
+    float longestLine() {
+        float longest = 0;
+        float line = indent;
+        for (Run run : runs) {
+            int start = 0;
+            while (start <= run.text.length()) {
+                int end = run.text.indexOf('\n', start);
+                boolean broken = end >= 0;
+                if (!broken) {
+                    end = run.text.length();
+                }
+                line += run.font.getStringWidth(run.text.substring(start, end), run.size);
+                longest = Math.max(longest, line);
+                if (broken) {
+                    line = 0;
+                }
+                start = end + 1;
+            }
+        }
+        // More than the rounding of the sums that place a column.
+        return longest + 0.1f;
+    }
+
+    /// The height of the lines at `width`.
+    float height(float width) {
+        float height = 0;
+        for (Line line : lines(width)) {
+            height += line.height;
+        }
+        return height;
     }
 
     /// A piece of one run on one line.
