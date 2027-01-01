@@ -22,13 +22,19 @@
  */
 package com.codename1.ui;
 
+import com.codename1.components.InfiniteProgress;
 import com.codename1.io.rest.Response;
 import com.codename1.io.rest.Rest;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
+import com.codename1.properties.Property;
+import com.codename1.properties.PropertyBusinessObject;
+import com.codename1.properties.PropertyIndex;
 import com.codename1.testing.TestUtils;
 import com.codename1.ui.geom.Dimension;
+import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.layouts.BoxLayout;
+import com.codename1.ui.layouts.FlowLayout;
 import com.codename1.ui.layouts.Layout;
 import com.codename1.ui.validation.LengthConstraint;
 import com.codename1.ui.validation.Validator;
@@ -37,6 +43,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -104,6 +111,44 @@ class ModernDefaultsTest extends UITestBase {
         a.setHidden(true);
         TestUtils.waitFor(20);
         assertTrue(b.getY() < before);
+    }
+
+    /// The screen of an application that loads a list: what is in its center is never asked for its
+    /// preferred size, so it counts as changed from the start and a later change was told to nobody.
+    @FormTest
+    void aListThatIsFilledLaterIsLaidOut() {
+        modern();
+        Form f = new Form("Ideas", new BorderLayout());
+        Container list = new Container(BoxLayout.y());
+        list.setScrollableY(true);
+        Label message = new Label("");
+        TextComponent name = new TextComponent().label("Your name");
+        f.add(BorderLayout.NORTH, BoxLayout.encloseY(name, message));
+        f.add(BorderLayout.CENTER, list);
+        f.add(BorderLayout.SOUTH, new Button("New idea"));
+        f.addShowListener(e -> {
+            list.removeAll();
+            list.add(FlowLayout.encloseCenter(new InfiniteProgress()));
+        });
+        f.setTransitionInAnimator(null);
+        f.show();
+        TestUtils.waitFor(50);
+        for (int i = 0; i < 3; i++) {
+            list.removeAll();
+            Label votes = new Label("");
+            Label idea = new Label("Bike rack");
+            list.add(BorderLayout.center(BoxLayout.encloseY(idea, votes)).add(BorderLayout.EAST, new Button("Vote")));
+            TestUtils.waitFor(50);
+            assertTrue(idea.getHeight() > 0 && idea.getWidth() > 0, "the row of load " + i + " has no size");
+            votes.setText("1 vote");
+            message.setText("Thank you " + i);
+            TestUtils.waitFor(50);
+            assertTrue(votes.getHeight() > 0, "the votes of load " + i + " have no size");
+            assertTrue(message.getHeight() > 0, "the message of load " + i + " has no size");
+            message.setText("");
+            TestUtils.waitFor(50);
+            assertEquals(0, message.getHeight());
+        }
     }
 
     @FormTest
@@ -196,6 +241,68 @@ class ModernDefaultsTest extends UITestBase {
         assertEquals(404, answers.get(0).getResponseCode());
         assertEquals("nothing", answers.get(0).getResponseData());
         assertSame(f, Display.getInstance().getCurrent());
+    }
+
+    /// Every way to fetch, with a body that is JSON, one that is not, and none.
+    @FormTest
+    void anErrorStatusReachesEveryCallback() {
+        modern();
+        Form f = shown("Search");
+        String[] bodies = {"{\"error\":\"no such entry\"}", "<html>Not Found</html>", ""};
+        for (String body : bodies) {
+            final List<Integer> codes = new ArrayList<Integer>();
+            Rest.get(mocked("map", body)).fetchAsJsonMap(r -> codes.add(r.getResponseCode()));
+            Rest.get(mocked("list", body)).fetchAsJsonList(r -> codes.add(r.getResponseCode()));
+            Rest.get(mocked("bytes", body)).fetchAsBytes(r -> codes.add(r.getResponseCode()));
+            Rest.get(mocked("string", body)).fetchAsString(r -> codes.add(r.getResponseCode()));
+            Rest.get(mocked("object", body)).fetchAsProperties(r -> {
+                assertNull(r.getResponseData());
+                codes.add(r.getResponseCode());
+            }, Entry.class);
+            Rest.get(mocked("objects", body)).fetchAsPropertyList(r -> {
+                assertTrue(r.getResponseData().isEmpty());
+                codes.add(r.getResponseCode());
+            }, Entry.class);
+            for (int i = 0; i < 100 && codes.size() < 6; i++) {
+                TestUtils.waitFor(20);
+            }
+            assertEquals(java.util.Arrays.asList(404, 404, 404, 404, 404, 404), codes, "with the body " + body);
+            assertSame(f, Display.getInstance().getCurrent());
+        }
+    }
+
+    /// What the server says about the error is in the map, when it is JSON.
+    @FormTest
+    void theJsonOfAnErrorIsInItsResponse() {
+        modern();
+        shown("Search");
+        List<Response<java.util.Map>> answers = new ArrayList<Response<java.util.Map>>();
+        Rest.get(mocked("text", "{\"error\":\"no such entry\"}")).fetchAsJsonMap(answers::add);
+        Rest.get(mocked("page", "<html>Bad Gateway</html>")).fetchAsJsonMap(answers::add);
+        for (int i = 0; i < 100 && answers.size() < 2; i++) {
+            TestUtils.waitFor(20);
+        }
+        assertEquals(2, answers.size());
+        boolean first = answers.get(0).getResponseData() != null;
+        assertEquals("no such entry", answers.get(first ? 0 : 1).getResponseData().get("error"));
+        assertNull(answers.get(first ? 1 : 0).getResponseData());
+    }
+
+    /// An entry of the search.
+    public static class Entry implements PropertyBusinessObject {
+        private final Property<String, Entry> name = new Property<String, Entry>("name");
+        private final PropertyIndex index = new PropertyIndex(this, "Entry", name);
+
+        @Override
+        public PropertyIndex getPropertyIndex() {
+            return index;
+        }
+    }
+
+    private String mocked(String name, String body) {
+        String url = URL + "/" + name + "/" + body.length();
+        implementation.addNetworkMockResponse(url, 404, "Not Found", body.getBytes());
+        return url;
     }
 
     @FormTest

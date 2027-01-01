@@ -4433,6 +4433,9 @@ public class Component implements Animation, StyleListener, Editable {
     /// - `shouldCalcPreferredSize`: @param shouldCalcPreferredSize indicate whether this component need to
     /// recalculate his preferred size
     public void setShouldCalcPreferredSize(boolean shouldCalcPreferredSize) {
+        if (shouldCalcPreferredSize && isInitialized()) {
+            Container.layoutRequested();
+        }
         if (!shouldCalcScrollSize) {
             this.shouldCalcScrollSize = shouldCalcPreferredSize;
         }

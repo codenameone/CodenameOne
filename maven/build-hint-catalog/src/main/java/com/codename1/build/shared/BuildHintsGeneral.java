@@ -395,7 +395,7 @@ final class BuildHintsGeneral {
                         + "to a component is laid out before the next paint without a call to "
                         + "revalidate(), showBack() on the form that's showing goes back to "
                         + "the form it was opened from, an error status reaches the callback "
-                        + "of Rest.fetchAsString() and fetchAsBytes() instead of a dialog, and "
+                        + "of a Rest request instead of a dialog, and "
                         + "the message of a Validator stays under its field. New "
                         + "projects set it to true."));
 

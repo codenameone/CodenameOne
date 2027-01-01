@@ -124,6 +124,12 @@ public class Container extends Component implements Iterable<Component> {
     private Component leadComponent;
     private Layout layout;
     private boolean shouldLayout = true;
+
+    /// Counts the calls of `#layoutRequested()`.
+    private static int layoutRequests;
+
+    /// What `layoutRequests` was when this top level was laid out by `#layoutIfPending()`.
+    private int laidOutRequests;
     private Vector cmpTransitions;
     private int scrollIncrement = 20;
     private boolean blockFocus = false;
@@ -2053,10 +2059,19 @@ public class Container extends Component implements Iterable<Component> {
         return "true".equals(CN.getProperty("modernDefaults", "false"));
     }
 
-    /// Lays this top level out when something in it still waits for that, as a label does whose
-    /// text was changed. Called before a paint with the `modernDefaults` build hint.
+    /// Notes that a component on the screen changed in a way that can need a layout.
+    ///
+    /// The `shouldLayout` flags cannot tell a top level that: a component passes a change on to its
+    /// parent only when it was not marked as changed already, and one whose layout manager never asked
+    /// for its preferred size, such as the center of a `BorderLayout`, stays marked for good.
+    static void layoutRequested() {
+        layoutRequests++;
+    }
+
+    /// Lays this top level out when something on the screen changed since it last was, as a label does
+    /// whose text was set. Called before a paint with the `modernDefaults` build hint.
     void layoutIfPending() {
-        if (!shouldLayout) {
+        if (!shouldLayout && laidOutRequests == layoutRequests) {
             return;
         }
         revalidateWithAnimationSafetyInternal(false);
@@ -2065,6 +2080,7 @@ public class Container extends Component implements Iterable<Component> {
             // A layout that asks for another one while it runs would otherwise be laid out,
             // and painted, on every cycle of the EDT from here on.
             shouldLayout = false;
+            laidOutRequests = layoutRequests;
         }
     }
 

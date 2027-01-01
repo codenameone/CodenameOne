@@ -30,6 +30,7 @@ import com.codename1.io.Data;
 import com.codename1.io.JSONParser;
 import com.codename1.io.Log;
 import com.codename1.io.NetworkEvent;
+import com.codename1.io.Util;
 import com.codename1.io.gzip.GZConnectionRequest;
 import com.codename1.properties.PropertyBusinessObject;
 import com.codename1.ui.CN;
@@ -45,6 +46,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -966,6 +968,9 @@ public class RequestBuilder {
         ConnectionRequest request = createRequest(true);
         fetched = true;
         CN.addToQueueAndWait(request);
+        if (((Connection) request).isFailurePassedOn()) {
+            return new Response(request.getResponseCode(), null, request.getResponseErrorMessage());
+        }
         Map response = ((Connection) request).json;
         try {
             PropertyBusinessObject pb = createBusinessObject(type, response);
@@ -1037,6 +1042,9 @@ public class RequestBuilder {
         ConnectionRequest request = createRequest(true);
         fetched = true;
         CN.addToQueueAndWait(request);
+        if (((Connection) request).isFailurePassedOn()) {
+            return new Response(request.getResponseCode(), java.util.Collections.emptyList(), request.getResponseErrorMessage());
+        }
         Map response = ((Connection) request).json;
         try {
             if (response == null) {
@@ -1184,6 +1192,10 @@ public class RequestBuilder {
                 return;
             }
             Response res = null;
+            if (request.isFailurePassedOn()) {
+                callback.completed(new Response(evt.getResponseCode(), java.util.Collections.emptyList(), evt.getMessage()));
+                return;
+            }
             Map response = (Map) evt.getMetaData();
             if (response == null) {
                 return;
@@ -1283,6 +1295,10 @@ public class RequestBuilder {
                 return;
             }
             Response res = null;
+            if (request.isFailurePassedOn()) {
+                callback.completed(new Response(evt.getResponseCode(), null, evt.getMessage()));
+                return;
+            }
             Map response = (Map) evt.getMetaData();
             try {
                 PropertyBusinessObject pb = createBusinessObject(type, response);
@@ -1379,6 +1395,10 @@ public class RequestBuilder {
             if (m == null) {
                 return;
             }
+            if (request.isFailurePassedOn()) {
+                callback.completed(new Response<T>(evt.getResponseCode(), null, evt.getMessage()));
+                return;
+            }
             Map<String, Object> parsed = (Map<String, Object>) evt.getMetaData();
             T result = parsed == null ? null : m.fromMap(parsed);
             Response<T> res = new Response<T>(evt.getResponseCode(), result, evt.getMessage());
@@ -1436,6 +1456,10 @@ public class RequestBuilder {
             // As in FetchAsMappedActionListener: the mapper first, whatever the body.
             com.codename1.mapping.Mapper<T> m = requireMapper(request, type, errorListeners, callback);
             if (m == null) {
+                return;
+            }
+            if (request.isFailurePassedOn()) {
+                callback.completed(new Response<List<T>>(evt.getResponseCode(), java.util.Collections.<T>emptyList(), evt.getMessage()));
                 return;
             }
             Map parsed = (Map) evt.getMetaData();
@@ -1573,10 +1597,27 @@ public class RequestBuilder {
             }
         }
 
-        /// The callbacks of `fetchAsString` and `fetchAsBytes` get the body as it is and its status with it.
+        /// With the `modernDefaults` build hint every callback gets an error status, and with it the
+        /// body as far as its type can hold it.
         @Override
         protected boolean isErrorCodeInResponse() {
-            return !parseJSON && "true".equals(CN.getProperty("modernDefaults", "false"));
+            return "true".equals(CN.getProperty("modernDefaults", "false"));
+        }
+
+        /// Whether this is the answer to a request that failed, which the callback is told.
+        boolean isFailurePassedOn() {
+            return !errorCode && getResponseCode() >= 400 && isErrorCodeInResponse();
+        }
+
+        /// The body of an error can be anything, such as the page of a proxy: null when it isn't JSON.
+        private Map parseErrorBody(InputStream input) throws IOException {
+            String body = Util.readToString(input, "UTF-8");
+            try {
+                JSONParser.parseStrict(body);
+            } catch (IOException notJson) {
+                return null;
+            }
+            return createJSONParser().parseJSON(new StringReader(body));
         }
 
         @Override
@@ -1619,8 +1660,12 @@ public class RequestBuilder {
                 return;
             }
             if (parseJSON) {
-                JSONParser parser = createJSONParser();
-                json = parser.parseJSON(new InputStreamReader(input, "UTF-8"));
+                if (isFailurePassedOn()) {
+                    json = parseErrorBody(input);
+                } else {
+                    JSONParser parser = createJSONParser();
+                    json = parser.parseJSON(new InputStreamReader(input, "UTF-8"));
+                }
                 if (hasResponseListeners() && !isKilled()) {
                     fireResponseListener(new NetworkEvent(this, json));
                 }
