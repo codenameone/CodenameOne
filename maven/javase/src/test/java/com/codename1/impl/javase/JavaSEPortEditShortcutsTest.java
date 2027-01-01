@@ -73,6 +73,13 @@ class JavaSEPortEditShortcutsTest {
         a.actionPerformed(new ActionEvent(f, ActionEvent.ACTION_PERFORMED, String.valueOf(name)));
     }
 
+    /// A field is edited without a display too, by a test; there is no shortcut key to bind then.
+    @Test
+    void aFieldCanBeEditedWithoutADisplay() {
+        Assumptions.assumeTrue(GraphicsEnvironment.isHeadless(), "the toolkit throws only without a display");
+        JavaSEPort.bindMenuShortcutEditKeys(new Field("quarterly report"));
+    }
+
     @Test
     void menuShortcutKeysEditTheField() {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "needs the menu shortcut key");
