@@ -173,7 +173,7 @@ product:
     - title: "Do I need to know how to code?"
       text: "No. Describe it and press on things. If you do know, all of the code is there."
     - title: "Can I reach a person?"
-      text: "Yes. Press the chat button in Vibe, or write to support@codenameone.com. [What we promise](/vibe/promises/) has the rest: cancelling, your money back and your data."
+      text: "Yes. [Open the chat](#chat) here, or press the chat button in Vibe. [What we promise](/vibe/promises/) has the rest: cancelling, your money back and your data."
     - title: "Which AI is best?"
       text: "The one you like. A strong assistant makes bigger changes in one go. The free one in your browser is good for one change at a time."
     - title: "Can I use Vibe without AI?"

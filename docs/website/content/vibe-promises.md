@@ -26,7 +26,7 @@ product:
     - title: Cancel in two presses
       text: "In Vibe, under your plan. No call and no form. You keep the plan until the last day you paid for."
     - title: Your money back
-      text: "Write to us within 30 days of paying and we return it."
+      text: "Write to us [in the chat](#chat) within 30 days of paying and we return it."
     - title: No bill you didn't choose
       text: "The plan has one price. When your app outgrows it we write to you, and nothing is charged until you choose a bigger one."
   - kind: cards
@@ -46,9 +46,7 @@ product:
     title: People answer
     cards:
     - title: Chat
-      text: "Press the chat button in Vibe and write what's wrong."
-    - title: Email
-      text: "Write to [support@codenameone.com](mailto:support@codenameone.com)."
+      text: "[Open the chat](#chat) here, or press the chat button in Vibe, and write what's wrong."
     - title: Limits don't stop you overnight
       text: "We write when 80% is used and when it's full. Then your app goes on for two more weeks, so you have time to decide."
   final:

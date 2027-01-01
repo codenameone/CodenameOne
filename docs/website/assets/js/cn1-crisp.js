@@ -297,16 +297,35 @@
     }
   };
 
+  // Somebody pressed a link to the chat and has to be asked first: it opens once they accept.
+  let chatWanted = false;
+
+  const openChat = () => {
+    loadCrisp();
+    const crispNode = document.querySelector(".crisp-client");
+    if (crispNode) {
+      // hideCrisp took it off the page when they declined earlier.
+      crispNode.style.display = "";
+    }
+    window.$crisp.push(["do", "chat:show"]);
+    window.$crisp.push(["do", "chat:open"]);
+  };
+
   const acceptConsent = () => {
     setConsent("accepted");
     window.dispatchEvent?.(new Event("cn1-consent-changed"));
     closeBanner();
     loadCrisp();
+    if (chatWanted) {
+      chatWanted = false;
+      openChat();
+    }
     reportOssArrival();
     flushPendingEvents();
   };
 
   const declineConsent = () => {
+    chatWanted = false;
     setConsent("declined");
     window.dispatchEvent?.(new Event("cn1-consent-changed"));
     clearPendingEvents();
@@ -339,6 +358,19 @@
     link.addEventListener("click", (event) => {
       event.preventDefault();
       openBanner();
+    });
+  });
+
+  // A link to #chat in a page's text opens the chat itself.
+  document.querySelectorAll('a[href="#chat"]').forEach((link) => {
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (getConsent() === "accepted") {
+        openChat();
+      } else {
+        chatWanted = true;
+        openBanner();
+      }
     });
   });
 
