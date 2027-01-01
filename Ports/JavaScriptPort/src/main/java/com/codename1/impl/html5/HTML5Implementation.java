@@ -258,6 +258,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // JavaScriptKeyboardInteractionAdapter.PressedKeys says why lastCharCode cannot be used.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys pressedKeys =
             new JavaScriptKeyboardInteractionAdapter.PressedKeys();
+    // The keys held down whose press a field took, and that the framework never heard of.
+    private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysPressedInField =
+            new JavaScriptKeyboardInteractionAdapter.PressedKeys();
     // The typed keys held down that went down on the page rather than in a field, with the code
     // each went down with; see insertLateKey.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysPressedOutsideText =
@@ -1596,6 +1599,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
     /// and every key was then typed twice.
     @JSBody(params={"evt"}, script="return evt.cn1TakesText === true;")
     private static native boolean aimsAtTextEntry(KeyEvent evt);
+
+    /// Whether a key was typed into the editor of a field, which has it already. The framework must not
+    /// hear of the press: it looks at the key later, and when the field was left in between it takes
+    /// the letter for the start of a new edit and types it a second time.
+    @JSBody(params={"evt"}, script="return evt.cn1TypedInField === true;")
+    private static native boolean isTypedInField(KeyEvent evt);
 
     /// Whether `c` is the editor a text input session is bound to, or holds it, or is held by it:
     /// a `CodeEditor` is announced as one node while the `EditorView` inside it takes the keys.
@@ -4072,6 +4081,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     }
                     return;
                 }
+                if (isTypedInField(kevt)) {
+                    // A repeat is of a press that may have been passed on before the field had the
+                    // focus. That one still needs its release.
+                    if (!kevt.isRepeat()) {
+                        keysPressedInField.pressed(kevt.getKeyCode(), 0);
+                    }
+                    return;
+                }
+                keysPressedInField.released(kevt.getKeyCode(), 0);
                 if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
                     // The Enter that ends an edit. Its keyup is dropped below, so the framework took
                     // the key for one that is held down and repeated it: a DataGrid, which has the
@@ -4201,6 +4219,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {
                     return;
                 }
+                // The press of a letter that a field took was not passed on, so its release is not
+                // either: with multi-key mode on, a release without a press reaches the focused
+                // component, and a text area would open again and type the letter twice. What counts
+                // is where the press went, not where the focus is by now: a press that was passed on
+                // may still be queued, and without its release the key would stay held.
+                if (keysPressedInField.isDown(kevt.getKeyCode())) {
+                    keysPressedInField.released(kevt.getKeyCode(), 0);
+                    return;
+                }
                 JavaScriptKeyboardInteractionAdapter.handleKeyUp(new JavaScriptKeyboardInteractionAdapter.BacksideHooks() {
                     @Override
                     public void installBacksideHooksInUserInteraction() {
@@ -4277,6 +4304,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return;
                 }
                 final KeyEvent kevt = (KeyEvent) evt;
+                if (isTypedInField(kevt)) {
+                    return;
+                }
                 final int press = keysPressedOutsideText.pressOf(kevt.getCharCode());
                 JavaScriptKeyboardInteractionAdapter.handleKeyPress(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override

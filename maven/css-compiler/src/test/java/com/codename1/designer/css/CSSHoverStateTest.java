@@ -29,6 +29,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Hashtable;
 
 /**
@@ -120,6 +121,24 @@ public class CSSHoverStateTest {
         assertEquals("334455", theme.get("Child.hover#fgColor"), "local hover overrides remain intact");
         assertEquals("ABCDEF", theme.get("Grandchild.hover#bgColor"), "transitive state-level derivation");
         assertEquals("334455", theme.get("Grandchild.hover#fgColor"), "transitive local override");
+    }
+
+    /** A state that derives from its own UIID, or two that derive from each other, never ended. */
+    @Test
+    void testStatesDerivingInACircleStillCompile() throws Exception {
+        Hashtable theme = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(Duration.ofSeconds(30), () -> compile(
+                "Row { color: #111111; }"
+                + "Row.selected { cn1-derive: Row; background-color: #eeeeee; }"
+                + "Row.hover { cn1-derive: Row; background-color: #dddddd; }"
+                + "Ping { color: #222222; }"
+                + "Ping.selected { cn1-derive: Pong; background-color: #cccccc; }"
+                + "Pong { color: #333333; }"
+                + "Pong.selected { cn1-derive: Ping; background-color: #bbbbbb; }"));
+        assertEquals("111111", theme.get("Row.fgColor"), "the base style is untouched");
+        assertEquals("EEEEEE", theme.get("Row.sel#bgColor"), "selected");
+        assertEquals("DDDDDD", theme.get("Row.hover#bgColor"), "hover");
+        assertEquals("CCCCCC", theme.get("Ping.sel#bgColor"), "derives from Pong");
+        assertEquals("BBBBBB", theme.get("Pong.sel#bgColor"), "derives from Ping");
     }
 
     @Test

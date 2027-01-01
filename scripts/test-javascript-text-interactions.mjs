@@ -112,7 +112,7 @@ for (const type of ['keydown', 'keyup', 'keypress']) {
   assert.equal(dead.defaultPrevented, false, 'dead-key composition keeps its browser default');
 }
 const listeners = {}, relayed = [];
-const doc = { addEventListener(type, listener) { listeners[type] = listener; },
+const doc = { addEventListener(type, listener) { const before = listeners[type]; listeners[type] = before ? e => { before(e); listener(e); } : listener; },
   getElementById() { return canvas; }, activeElement: null };
 context.global.document = doc;
 context.global.Touch = function(data) { Object.assign(this, data); };
@@ -288,6 +288,19 @@ for (const prefix of ['mouse', 'pointer']) {
 }
 console.log('PASS native selection owns move and release beyond the text hit region');
 
+// A Tab that leaves the app is not held back, whichever way it leaves.
+{
+  const tab = more => { const e = Object.assign(event('keydown', canvas), { key: 'Tab' }, more); listeners.keydown(e); return e.defaultPrevented; };
+  canvas.tagName = 'CANVAS';
+  assert.equal(tab({}), true, 'Tab on the canvas is for the app');
+  assert.equal(tab({ __cn1BrowserTab: true }), false, 'unless it was at the end of it');
+  listeners.keydown(Object.assign(event('keydown', canvas), { key: 'Escape' }));
+  assert.equal(context.tabReleased, true);
+  assert.equal(tab({}), false, 'or after Escape');
+  assert.equal(tab({}), true, 'which counts once');
+}
+console.log('PASS Tab leaves the app');
+
 const down = event('mousedown', text), up = event('mouseup', canvas);
 listeners.mousedown(down); callback(down); listeners.mouseup(up); callback(up);
 const nativeClick = Object.assign(event('click', canvas), {detail: 1});
@@ -324,7 +337,7 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
     stopImmediatePropagation() { this.stopped = true; }
   }
   const answers = {};
-  const fields = { fieldSwitch: null, beforeActions: null, nativeSelectionElement: () => null, resolveHostRef: value => value,
+  const fields = { fieldSwitch: null, beforeActions: null, tabReleased: false, nativeSelectionElement: () => null, resolveHostRef: value => value,
     hostBridge: { register(name, fn) { answers[name] = fn; } },
     global: { document: page, KeyboardEvent: InputEvent, Event: InputEvent, navigator: { platform: 'MacIntel' }, clearTimeout() {},
       setTimeout(fn) { timers.push(fn); return timers.length; }, addEventListener(type, fn) { windowListeners[type] = fn; } } };
@@ -366,6 +379,9 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
   assert.equal(tabFrom('first', semantic.within, false), 'framework,button,true');
   assert.equal(tabFrom('last', editor, false), 'browser,cn1-tab-exit,false', 'from a text field as well');
   assert.equal(typed.pop(), 'editor cn1-leave ', 'whose text is finished');
+  assert.equal(editor.tabIndex, -1, 'to which this Tab does not come back');
+  timers.pop()();
+  assert.equal(editor.tabIndex, 0, 'and the next one may');
   semantic.only = element('only');
   assert.equal(tabFrom('only', page.body, false), 'browser,only,true', 'the only component is reached');
   assert.equal(tabFrom('only', semantic.within, false), 'browser,cn1-tab-exit,false', 'and left');
@@ -378,6 +394,12 @@ assert.equal(messages.pop().args[0].type, 'click', 'keyboard and semantic activa
   assert.equal(tabFrom('last', semantic.actions[1], false), 'browser,cn1-tab-exit,false');
   assert.equal(tabFrom('last', semantic.actions[0], true), 'browser,delete,false', 'the browser knows when they were entered from outside');
   semantic.actions = [];
+  // Escape and then Tab leaves from anywhere, also where a component takes every Tab.
+  fields.tabReleased = true;
+  assert.equal(tabFrom('inside', semantic.within, false), 'browser,cn1-tab-exit,false');
+  assert.equal(tabFrom('inside', screen, true), 'browser,cn1-tab-exit,false');
+  fields.tabReleased = false;
+  assert.equal(tabFrom('inside', semantic.within, false), 'framework,button,true');
   page.activeElement = null;
   semantic.on = null;
 

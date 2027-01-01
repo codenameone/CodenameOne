@@ -2014,6 +2014,9 @@
       var keyTarget = evt.target;
       out.cn1TakesText = keyTarget.tagName === 'TEXTAREA' || keyTarget.tagName === 'INPUT'
           || keyTarget.tagName === 'SELECT' || keyTarget.isContentEditable === true;
+      // Text for the editor of a field, which has it by now.
+      out.cn1TypedInField = isFieldEditor(keyTarget) && !isCommandKey(evt)
+          && (String(evt.key).length === 1 || evt.key === 'Backspace' || evt.key === 'Delete');
     }
     if (evt.currentTarget && typeof storeHostRef === 'function') {
       out.currentTarget = storeHostRef(evt.currentTarget);
@@ -2164,7 +2167,8 @@
     // by Tab leaves -- the convention code editors in the browser (CodeMirror) use for the
     // same trap. An Escape the app takes (closing a menu) and a Tab right after it does
     // leave; that is the price of an exit that needs no knowledge of the app's focus order.
-    var tabReleased = false;
+    // Where that order is known, browserTakesTab takes the same Tab to the edge of the app.
+    tabReleased = false;
     var disarmTab = function() { tabReleased = false; };
     doc.addEventListener('pointerdown', disarmTab, true);
     doc.addEventListener('focusin', disarmTab, true);
@@ -2186,7 +2190,7 @@
       var leaving = event.key === 'Tab' && tabReleased;
       // A modifier's own keydown (the Shift of Shift+Tab) keeps the release armed.
       if (!/^(Shift|Control|Alt|Meta)$/.test(event.key)) tabReleased = event.key === 'Escape';
-      if (event.key === 'Tab' && !leaving && (!at || at === doc.body || at === doc.documentElement
+      if (event.key === 'Tab' && !leaving && !event.__cn1BrowserTab && (!at || at === doc.body || at === doc.documentElement
           || at.tagName === 'CANVAS')) {
         // Nothing on the page has the focus, so the app's focused component does: Tab is
         // its to take (a grid moves to the next cell) or the app's order to follow. The
@@ -2657,6 +2661,9 @@
         && (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas' || tree.contains(el)));
   }
 
+  // Whether the last key was Escape, after which Tab leaves the app from wherever it is.
+  var tabReleased = false;
+
   // The component from which Tab went on to the buttons for further actions.
   var beforeActions = null;
 
@@ -2670,7 +2677,9 @@
     if (!order || !frameworkOwnsTab(el) && !isFieldEditor(el) && !nativeSelectionElement(el)) return false;
     var buttons = tree.querySelectorAll('#cn1-accessibility-actions button');
     var at = Array.prototype.indexOf.call(buttons, el);
-    if (at < 0) {
+    if (tabReleased && frameworkOwnsTab(el)) {
+      // It goes on below to the edge of the app.
+    } else if (at < 0) {
       if (el === doc.body || el === doc.documentElement || el.id === 'codenameone-canvas') {
         var only = order === 'only' && tree.querySelector('[tabindex="0"]');
         if (only) {
@@ -2706,6 +2715,12 @@
     }
     tree.parentNode.insertBefore(exit, back ? tree : doc.getElementById('codenameone-canvas'));
     exit.focus({ preventScroll: true });
+    if (!back && isFieldEditor(el)) {
+      // The editor may lie after the canvas and is hidden only once the worker has heard of this.
+      // The browser must not take it for the next element. The arrows over a phone's keyboard need it.
+      el.tabIndex = -1;
+      global.setTimeout(function() { el.tabIndex = 0; }, 0);
+    }
     return true;
   }
 
