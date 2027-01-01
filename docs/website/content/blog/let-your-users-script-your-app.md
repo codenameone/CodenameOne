@@ -15,7 +15,7 @@ Your biggest customer wants a discount from ten units up, except for the Denver 
 
 You can add a settings screen with forty checkboxes. You can ship a release for each of them. Or you can do what Excel did with VBA and let them write the rule themselves.
 
-Excel won because of VBA. Formulas were nothing new, Lotus 1-2-3 had them first. But with VBA, somebody in accounting could open an editor and make Excel do a thing Microsoft never thought of. People have run whole companies on those macros, and they'd never give them up.
+Excel won because of VBA. Somebody in accounting could open an editor and make it do a thing Microsoft never thought of. People have run whole companies on those macros, and they'd never give them up.
 
 Codename One apps can now do that. Your users write a few lines of JavaScript or Python, and your app runs them.
 
