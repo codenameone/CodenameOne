@@ -4,7 +4,7 @@ slug: let-your-users-script-your-app
 url: /blog/let-your-users-script-your-app/
 date: '2027-01-04'
 author: Shai Almog
-description: "Excel won because users could write formulas. Codename One apps can now run JavaScript and Python snippets that arrive at runtime, for macros, pricing rules and automations. Scripts see only the objects you hand them, with step limits, line numbers and a debugger."
+description: "Excel won because of VBA. Codename One apps can now run JavaScript and Python snippets that arrive at runtime, for macros, pricing rules and automations. Scripts see only the objects you hand them, with step limits, line numbers and a debugger."
 feed_html: "<img src=\"https://www.codenameone.com/blog/let-your-users-script-your-app.jpg\" alt=\"Let your users script your app\" /> Run JavaScript and Python your users write, inside your app. No files, no network, no way out of the box you give them."
 series: ["release-2027-01-01"]
 ---
@@ -13,7 +13,9 @@ series: ["release-2027-01-01"]
 
 Your biggest customer wants a discount from ten units up, except for the Denver branch, and only until March. Your second biggest wants something else.
 
-You can add a settings screen with forty checkboxes. You can ship a release for each of them. Or you can do what Excel did forty years ago and let them write the rule themselves. People have run whole companies on spreadsheets their vendor never heard of, and they'd never give them up.
+You can add a settings screen with forty checkboxes. You can ship a release for each of them. Or you can do what Excel did with VBA and let them write the rule themselves.
+
+Excel won because of VBA. Formulas were nothing new, Lotus 1-2-3 had them first. But with VBA, somebody in accounting could open an editor and make Excel do a thing Microsoft never thought of. People have run whole companies on those macros, and they'd never give them up.
 
 Codename One apps can now do that. Your users write a few lines of JavaScript or Python, and your app runs them.
 
@@ -198,7 +200,7 @@ When did you last see a phone app with a breakpoint in a macro?
 ## What would you do with it?
 
 - **Pricing, commission and tax rules** that change more often than your app does.
-- **Formulas** in a table, a form or a report.
+- **Macros.** The twelve steps somebody repeats every Monday, in one button they made themselves.
 - **Automations.** When an order is late and the customer is a VIP, notify Dana.
 - **Mods.** Let players write the enemy's brain. They'll do things you'd never ship, and post videos of them.
 - **AI that acts.** Let a model write five lines against an object you control, with a step limit, and look at them before they run.

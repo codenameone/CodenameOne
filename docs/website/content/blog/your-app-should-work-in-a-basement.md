@@ -4,8 +4,8 @@ slug: your-app-should-work-in-a-basement
 url: /blog/your-app-should-work-in-a-basement/
 date: '2027-01-03'
 author: Shai Almog
-description: "Mark an entity @Synced and your screens read and write a database on the phone, while edits travel when there's a signal. Add shared text that merges when two people type at once, undo that takes back only your own work, and search that runs on the device."
-feed_html: "<img src=\"https://www.codenameone.com/blog/your-app-should-work-in-a-basement.jpg\" alt=\"Your app should work in a basement\" /> Offline data with one annotation, shared documents that merge without a signal, and private search on the device."
+description: "Three separate features that work without a signal: database rows that sync themselves with one annotation, documents that merge when several people edit them, and full text search that runs on the device. With code in Java and Python."
+feed_html: "<img src=\"https://www.codenameone.com/blog/your-app-should-work-in-a-basement.jpg\" alt=\"Your app should work in a basement\" /> Three features that work without a signal: rows that sync themselves, documents several people edit at once, and full text search on the device."
 series: ["release-2027-01-01"]
 ---
 
@@ -15,9 +15,19 @@ Boilers live in basements. So do electrical panels, server rooms and half the pa
 
 They don't try again. They write it on paper, type it in at home, and hate your app.
 
-Everybody knows offline is the right answer, and almost everybody postpones it, because the real thing is a monster. You need a local copy, a queue of edits, retries that don't send things twice, rules for who may see what, and a plan for when the office changed the same job. We built that monster so you can add it with an annotation.
+Codename One now has three features for this. They solve different problems, and you can use any of them without the others:
 
-## One annotation
+| You have | Use | From |
+|---|---|---|
+| Rows from your server, with rules about who sees them | [`@Synced` and `EntitySync`](#rows-that-sync-themselves) | Java |
+| A document that several people edit at once | [`CollabDocument`](#two-people-one-paragraph-no-signal) | Java, Python |
+| Notes, messages or manuals that people need to search | [`SearchIndex`](#find-it-again-on-the-plane) | Java, Python |
+
+A field service app needs the first. A shared notebook needs the second. Anything with more than a screenful of text needs the third.
+
+## Rows that sync themselves
+
+Everybody knows offline is the right answer, and almost everybody postpones it, because the real thing is a monster. You need a local copy, a queue of edits, retries that don't send things twice, rules for who may see what, and a plan for when the office changed the same job. We built that monster so you can add it with an annotation:
 
 ```java {class="cn1-no-try"}
 @Entity
@@ -86,7 +96,7 @@ sync.start();
 
 Photos don't hold up the line. The row goes first and the file follows in parts, continuing where it stopped when the connection drops.
 
-## The server has the last word
+### The server has the last word
 
 A phone in somebody's pocket shouldn't decide what it gets to read. One class on your server does:
 
@@ -122,7 +132,7 @@ public class WorkOrderSync extends SyncRules {
 
 Reassign an order and it leaves Dana's phone and shows up on Marcus's. You didn't write code for that. It follows from the scope.
 
-## When both sides changed it
+### When both sides changed it
 
 Edits merge field by field. The office moves the appointment while the technician writes a note, and both changes stand.
 
@@ -130,7 +140,7 @@ When both touched the same field, somebody has to win. By default it's the serve
 
 Most sync bugs I've seen were quiet. Something vanished and nobody could say when. Here an edit is stored, or it's on a list where the user can see it.
 
-## A whole day without a signal
+### A whole day without a signal
 
 **Fieldline** is our field service sample, and it now works this way from the first job to the last. The route, checklists, photos, customer signature and time clock all live on the phone. A Sync screen shows what's waiting, what was refused and what's in conflict.
 
@@ -146,7 +156,7 @@ Our test for it stops the server, restarts the app, and works through the day. Y
 
 ## Two people, one paragraph, no signal
 
-Rows are half of the problem. The other half is the inside of a document. Two people fix the same paragraph, one of them on a train, and "last save wins" throws away somebody's work.
+This one has nothing to do with databases. Two people fix the same paragraph, one of them on a train, and "last save wins" throws away somebody's work.
 
 `com.codename1.collab` gives you text, lists and maps that merge. Every device applies its own edits at once and takes in the others whenever they arrive, in any order. The technique is called a CRDT, and you can use it without knowing that:
 
@@ -217,7 +227,7 @@ Your server only has to pass messages along, and each one is a line of text. Che
 
 ## Find it again, on the plane
 
-Once the notes are on the device, people want to search them there. `SearchIndex` ranks results, understands phrases, and matches while the user is still typing:
+Your user remembers two words from a note they wrote in May. They're on a plane, and your search box calls a server. `SearchIndex` is a full text index on the device. It ranks results, understands phrases, and matches while the user is still typing:
 
 {{< code-langs >}}
 ```java
@@ -253,19 +263,19 @@ for hit in index.search('"guest house" riv', 20):
 
 That finds `The [guest] [house] near the [river] has two rooms`. The query never leaves the phone, and the index is encrypted when you save it.
 
+{{< guide-block >}}
+<figure style="margin:24px auto;max-width:420px"><img src="/blog/media-0101/search-notes.png" alt="Typing guest riv in a notes app finds two notes and marks the matching words" loading="lazy" style="width:100%;height:auto" /><figcaption>The results follow the typing.</figcaption></figure>
+{{< /guide-block >}}
+
+**[Type in the search box yourself](/playground/?lang=python&code=ZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEuY29tcG9uZW50cyBpbXBvcnQgU3BhbkxhYmVsCmZyb20gamF2YS5jb20uY29kZW5hbWUxLnNlYXJjaCBpbXBvcnQgU2VhcmNoRG9jdW1lbnQsIFNlYXJjaEluZGV4CmZyb20gamF2YS5jb20uY29kZW5hbWUxLnVpIGltcG9ydCBDb250YWluZXIsIEZvcm0sIExhYmVsLCBUZXh0RmllbGQKZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEudWkubGF5b3V0cyBpbXBvcnQgQm94TGF5b3V0CgpOT1RFUyA9IHsKICAgICJMaXNib24gaW4gTWF5IjogIlRoZSBndWVzdCBob3VzZSBuZWFyIHRoZSByaXZlciBoYXMgdHdvIHJvb21zLiIsCiAgICAiQm9pbGVyLCBFbG0gU3RyZWV0IjogIlJlcGxhY2VkIHRoZSBwdW1wIHNlYWwuIENoZWNrIHRoZSBwcmVzc3VyZSBpbiBNYXJjaC4iLAogICAgIkJvb2sgY2x1YiI6ICJBbm5hIGlzIGhvc3RpbmcuIEJyaW5nIHRoZSByaXZlciBib29rIGFuZCBhIGd1ZXN0LiIsCiAgICAiUGFja2luZyBsaXN0IjogIlJhaW4gamFja2V0LCBjaGFyZ2VyLCBhbmQgdGhlIGtleXMgdG8gdGhlIGhvdXNlLiIsCn0KCmluZGV4ID0gU2VhcmNoSW5kZXgoKQpmb3IgdGl0bGUsIHRleHQgaW4gTk9URVMuaXRlbXMoKToKICAgIGluZGV4LnB1dChTZWFyY2hEb2N1bWVudCh0aXRsZSwgdGl0bGUpCiAgICAgICAgICAgICAgLmFkZChTZWFyY2hEb2N1bWVudC5GSUVMRF9CT0RZLCAicDEiLCB0ZXh0KSkKCmZvcm0gPSBGb3JtKCJNeSBub3RlcyIsIEJveExheW91dC55KCkpCnF1ZXJ5ID0gVGV4dEZpZWxkKCJndWVzdCByaXYiLCAiU2VhcmNoIHlvdXIgbm90ZXMiKQpyZXN1bHRzID0gQ29udGFpbmVyKEJveExheW91dC55KCkpCgoKZGVmIHNlYXJjaCgqZXZlbnQpOiAgICAjIHJ1bnMgb24gZXZlcnkga2V5CiAgICByZXN1bHRzLnJlbW92ZUFsbCgpCiAgICBmb3IgaGl0IGluIGluZGV4LnNlYXJjaChxdWVyeS5nZXRUZXh0KCksIDIwKToKICAgICAgICByZXN1bHRzLmFkZChMYWJlbChoaXQuZ2V0VGl0bGUoKSkpCiAgICAgICAgcmVzdWx0cy5hZGQoU3BhbkxhYmVsKGhpdC5nZXRNYXJrZWRTbmlwcGV0KCJbIiwgIl0iKSkpCiAgICBmb3JtLnJldmFsaWRhdGUoKQoKCnF1ZXJ5LmFkZERhdGFDaGFuZ2VkTGlzdGVuZXIoc2VhcmNoKQpmb3JtLmFkZEFsbChxdWVyeSwgcmVzdWx0cykKc2VhcmNoKCkKZm9ybS5zaG93KCkK)**. The whole app is 34 lines of Python.
+
 Give it vectors from an embedding model and it searches by meaning as well, so "place to sleep" finds the guest house.
 
 Shared text, undo, offline, and search. That's most of an app for taking notes. Somebody reading this should build it.
 
-## Which one do I need?
+## Use them together
 
-| You have | Use | From |
-|---|---|---|
-| Rows from your server, with rules about who sees them | `@Synced` and `EntitySync` | Java |
-| A document several people edit | `CollabDocument` | Java, Python |
-| Content to search on the device | `SearchIndex` | Java, Python |
-
-They work together. A document can be a row that syncs, with a `CollabDocument` for the text inside it. The sync server needs a Codename One backend with SQLite, PostgreSQL, MySQL, MariaDB, SQL Server or Oracle.
+A document can be a row that syncs, with a `CollabDocument` for the text inside it. The sync server needs a Codename One backend with SQLite, PostgreSQL, MySQL, MariaDB, SQL Server or Oracle.
 
 Try it properly: put your app on your phone, switch to airplane mode and go through a whole working day. **[Codename One Instant](https://cloud.codenameone.com/beta/LY5FvnF3TakTmZ_1POmbISGEbWTzJ28y)** gets your code onto an iPhone in seconds, and the beta is open.
 

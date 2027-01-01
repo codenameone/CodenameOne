@@ -26,8 +26,8 @@ Some of you remember Maker, our first attempt at letting people build apps witho
 Vibe is the big one, and there's a lot more behind it. One post a day:
 
 - **Saturday**: {{< post-link path="/blog/find-out-why-apple-will-reject-you" text="Find Out Why Apple Will Reject You, Before Apple Does" >}}. One command reviews your app the way a store does, and helps you fix what it finds. [Jump to the preview](#apple-rejected-two-million-submissions).
-- **Sunday**: {{< post-link path="/blog/your-app-should-work-in-a-basement" text="Your App Should Work in a Basement" >}}. Offline data that syncs itself, and two people editing one paragraph with no signal. [Preview](#your-app-in-a-basement).
-- **Monday**: {{< post-link path="/blog/let-your-users-script-your-app" text="Let Your Users Script Your App" >}}. Macros, formulas and automations in JavaScript and Python. [Preview](#let-your-users-finish-your-app).
+- **Sunday**: {{< post-link path="/blog/your-app-should-work-in-a-basement" text="Your App Should Work in a Basement" >}}. Three features in one post: [database rows that sync themselves](#your-app-in-a-basement), [documents that several people edit at once](#two-people-one-document), and [full text search on the device](#search-that-stays-on-the-phone).
+- **Monday**: {{< post-link path="/blog/let-your-users-script-your-app" text="Let Your Users Script Your App" >}}. What VBA did for Excel, for your app, in JavaScript and Python. [Preview](#let-your-users-finish-your-app).
 - **Tuesday**: {{< post-link path="/blog/one-link-for-every-platform" text="One Link for Every Platform" >}}. A short address and a QR code that send everyone to the right store. [Preview](#one-link-on-the-poster).
 - **Wednesday**: {{< post-link path="/blog/write-a-python-app-in-a-browser-tab" text="Write a Python App in a Browser Tab" >}}. Nothing to install, and a real project at the end. [Preview](#python-nothing-to-install).
 - **Thursday**: {{< post-link path="/blog/someone-is-recording-your-traffic" text="Someone Is Recording Your Traffic to Read It Later" >}}. Post-quantum encryption in a few lines. [Preview](#encryption-for-the-next-twenty-years).
@@ -170,7 +170,13 @@ public class WorkOrder {
 
 Screens now read and write a database on the phone. Edits queue up and go out when the signal returns. Your server decides who sees which rows, and a conflict goes on a list where the user can settle it.
 
-The same release has shared documents that merge when two people edit at once, from Java and from Python:
+**Sunday**: {{< post-link path="/blog/your-app-should-work-in-a-basement" text="a whole working day without a signal" >}}.
+
+## Two people, one document
+
+Syncing rows doesn't help when two people rewrite the same paragraph. One of them saves last, and the other one's work is gone.
+
+`CollabDocument` holds text, lists and maps that merge. Everybody types into their own copy, online or offline, and the copies end up the same once the changes have traveled. No server has to pick a winner. Undo takes back your own edits and leaves everybody else's. It works from Java and from Python, and your server only passes the messages along:
 
 {{< guide-block >}}
 <div class="release-screenshots" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px;align-items:start;margin:24px 0">
@@ -180,11 +186,42 @@ The same release has shared documents that merge when two people edit at once, f
 </div>
 {{< /guide-block >}}
 
-**Sunday**: {{< post-link path="/blog/your-app-should-work-in-a-basement" text="how both halves work" >}}.
+**[Try it in the Playground](/playground/?lang=python&code=ZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEuY29sbGFiIGltcG9ydCBDb2xsYWJEb2N1bWVudApmcm9tIGphdmEuY29tLmNvZGVuYW1lMS51aSBpbXBvcnQgQnV0dG9uLCBGb3JtLCBMYWJlbCwgVGV4dEFyZWEKZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEudWkubGF5b3V0cyBpbXBvcnQgQm94TGF5b3V0Cgphbm4gPSBDb2xsYWJEb2N1bWVudCgiYW5uLXBob25lIikKYmVuID0gQ29sbGFiRG9jdW1lbnQoImJlbi1sYXB0b3AiKQphbm4uZ2V0VGV4dCgibm90ZXMiKS5pbnNlcnQoMCwgIk1lZXQgYXQgdGhlIHN0YXRpb24uIikKYmVuLnJlY2VpdmVBbGwoYW5uLmdldExvZygpKQoKZm9ybSA9IEZvcm0oIlNoYXJlZCBub3RlIiwgQm94TGF5b3V0LnkoKSkKYW5uX3ZpZXcgPSBUZXh0QXJlYSgiIiwgMiwgNDApCmJlbl92aWV3ID0gVGV4dEFyZWEoIiIsIDIsIDQwKQoKCmRlZiByZWZyZXNoKCk6CiAgICBhbm5fdmlldy5zZXRUZXh0KGFubi5nZXRUZXh0KCJub3RlcyIpLnRvU3RyaW5nKCkpCiAgICBiZW5fdmlldy5zZXRUZXh0KGJlbi5nZXRUZXh0KCJub3RlcyIpLnRvU3RyaW5nKCkpCiAgICBmb3JtLnJldmFsaWRhdGUoKQoKCmRlZiBlZGl0KGV2ZW50KTogICAgIyBib3RoIGFyZSBvZmZsaW5lCiAgICBhbm4uZ2V0VGV4dCgibm90ZXMiKS5pbnNlcnQoMCwgIlVSR0VOVDogIikKICAgIGJlbi5nZXRUZXh0KCJub3RlcyIpLnJlcGxhY2UoMTIsIDcsICJoYXJib3IiKQogICAgcmVmcmVzaCgpCgoKZGVmIHN5bmMoZXZlbnQpOiAgICAjIHRoZSBuZXR3b3JrIGlzIGJhY2sKICAgIGZvcl9iZW4gPSBhbm4ub3BzU2luY2UoYmVuLmdldFZlcnNpb24oKSkKICAgIGZvcl9hbm4gPSBiZW4ub3BzU2luY2UoYW5uLmdldFZlcnNpb24oKSkKICAgIGJlbi5yZWNlaXZlQWxsKGZvcl9iZW4pCiAgICBhbm4ucmVjZWl2ZUFsbChmb3JfYW5uKQogICAgcmVmcmVzaCgpCgoKZGVmIHVuZG8oZXZlbnQpOiAgICAjIHRha2VzIGJhY2sgQW5uJ3MgbGFzdCBlZGl0LCBhbmQgb25seSBoZXJzCiAgICBpZiBhbm4uY2FuVW5kbygpOgogICAgICAgIGFubi51bmRvKCkKICAgIHJlZnJlc2goKQoKCmZvcm0uYWRkQWxsKExhYmVsKCJBbm4ncyBwaG9uZSIpLCBhbm5fdmlldywgTGFiZWwoIkJlbidzIGxhcHRvcCIpLCBiZW5fdmlldykKZm9yIG5hbWUsIGFjdGlvbiBpbiAoKCJCb3RoIGVkaXQgb2ZmbGluZSIsIGVkaXQpLCAoIlN5bmMiLCBzeW5jKSwKICAgICAgICAgICAgICAgICAgICAgKCJBbm4gcHJlc3NlcyBVbmRvIiwgdW5kbykpOgogICAgYnV0dG9uID0gQnV0dG9uKG5hbWUpCiAgICBidXR0b24uc2V0VUlJRCgiUmFpc2VkQnV0dG9uIikKICAgIGJ1dHRvbi5hZGRBY3Rpb25MaXN0ZW5lcihhY3Rpb24pCiAgICBmb3JtLmFkZChidXR0b24pCnJlZnJlc2goKQpmb3JtLnNob3coKQo)**. **Sunday**: {{< post-link path="/blog/your-app-should-work-in-a-basement" text="an editor for two in a few lines" >}}.
+
+## Search that stays on the phone
+
+People expect to type two words and find the note, the message or the manual. `SearchIndex` gives your app full text search that runs on the device, with no server and no signal:
+
+{{< code-langs >}}
+```java {class="cn1-no-try"}
+SearchIndex index = new SearchIndex();
+index.put(new SearchDocument("trip-7", "Lisbon in May")
+        .add(SearchDocument.FIELD_BODY, "p1", "The guest house near the river has two rooms"));
+
+List<SearchHit> hits = index.search("guest riv", 20);
+```
+```python
+from java.com.codename1.search import SearchDocument, SearchIndex
+
+index = SearchIndex()
+index.put(SearchDocument("trip-7", "Lisbon in May")
+          .add(SearchDocument.FIELD_BODY, "p1", "The guest house near the river has two rooms"))
+
+hits = index.search("guest riv", 20)
+```
+{{< /code-langs >}}
+
+{{< guide-block >}}
+<figure style="margin:24px auto;max-width:420px"><img src="/blog/media-0101/search-notes.png" alt="Typing guest riv in a notes app finds two notes and marks the matching words" loading="lazy" style="width:100%;height:auto" /><figcaption>Two words, one of them unfinished, and the notes that have both.</figcaption></figure>
+{{< /guide-block >}}
+
+The best match comes first, phrases work, and a saved index is encrypted. Add vectors from an embedding model and it finds things by meaning too. **[Type in this one](/playground/?lang=python&code=ZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEuY29tcG9uZW50cyBpbXBvcnQgU3BhbkxhYmVsCmZyb20gamF2YS5jb20uY29kZW5hbWUxLnNlYXJjaCBpbXBvcnQgU2VhcmNoRG9jdW1lbnQsIFNlYXJjaEluZGV4CmZyb20gamF2YS5jb20uY29kZW5hbWUxLnVpIGltcG9ydCBDb250YWluZXIsIEZvcm0sIExhYmVsLCBUZXh0RmllbGQKZnJvbSBqYXZhLmNvbS5jb2RlbmFtZTEudWkubGF5b3V0cyBpbXBvcnQgQm94TGF5b3V0CgpOT1RFUyA9IHsKICAgICJMaXNib24gaW4gTWF5IjogIlRoZSBndWVzdCBob3VzZSBuZWFyIHRoZSByaXZlciBoYXMgdHdvIHJvb21zLiIsCiAgICAiQm9pbGVyLCBFbG0gU3RyZWV0IjogIlJlcGxhY2VkIHRoZSBwdW1wIHNlYWwuIENoZWNrIHRoZSBwcmVzc3VyZSBpbiBNYXJjaC4iLAogICAgIkJvb2sgY2x1YiI6ICJBbm5hIGlzIGhvc3RpbmcuIEJyaW5nIHRoZSByaXZlciBib29rIGFuZCBhIGd1ZXN0LiIsCiAgICAiUGFja2luZyBsaXN0IjogIlJhaW4gamFja2V0LCBjaGFyZ2VyLCBhbmQgdGhlIGtleXMgdG8gdGhlIGhvdXNlLiIsCn0KCmluZGV4ID0gU2VhcmNoSW5kZXgoKQpmb3IgdGl0bGUsIHRleHQgaW4gTk9URVMuaXRlbXMoKToKICAgIGluZGV4LnB1dChTZWFyY2hEb2N1bWVudCh0aXRsZSwgdGl0bGUpCiAgICAgICAgICAgICAgLmFkZChTZWFyY2hEb2N1bWVudC5GSUVMRF9CT0RZLCAicDEiLCB0ZXh0KSkKCmZvcm0gPSBGb3JtKCJNeSBub3RlcyIsIEJveExheW91dC55KCkpCnF1ZXJ5ID0gVGV4dEZpZWxkKCJndWVzdCByaXYiLCAiU2VhcmNoIHlvdXIgbm90ZXMiKQpyZXN1bHRzID0gQ29udGFpbmVyKEJveExheW91dC55KCkpCgoKZGVmIHNlYXJjaCgqZXZlbnQpOiAgICAjIHJ1bnMgb24gZXZlcnkga2V5CiAgICByZXN1bHRzLnJlbW92ZUFsbCgpCiAgICBmb3IgaGl0IGluIGluZGV4LnNlYXJjaChxdWVyeS5nZXRUZXh0KCksIDIwKToKICAgICAgICByZXN1bHRzLmFkZChMYWJlbChoaXQuZ2V0VGl0bGUoKSkpCiAgICAgICAgcmVzdWx0cy5hZGQoU3BhbkxhYmVsKGhpdC5nZXRNYXJrZWRTbmlwcGV0KCJbIiwgIl0iKSkpCiAgICBmb3JtLnJldmFsaWRhdGUoKQoKCnF1ZXJ5LmFkZERhdGFDaGFuZ2VkTGlzdGVuZXIoc2VhcmNoKQpmb3JtLmFkZEFsbChxdWVyeSwgcmVzdWx0cykKc2VhcmNoKCkKZm9ybS5zaG93KCkK)**.
+
+**Sunday**: {{< post-link path="/blog/your-app-should-work-in-a-basement" text="search by words and by meaning" >}}.
 
 ## Let your users finish your app
 
-Every business app has that one customer who needs a pricing rule nobody else has. Let them write it:
+Excel won because of VBA. Somebody in accounting could make it do a thing Microsoft never thought of, and after that nobody could take it away from them. Your app can have that now. Hand your users a few objects and let them write the rule:
 
 {{< code-langs >}}
 ```java
@@ -280,15 +317,15 @@ Same speed, a fifth of the memory. Put that in a smaller container and keep the 
 
 More existing Java code moves over unchanged too. `java.nio.file` has `Path`, `Paths` and `Files` for everyday file work, and `Mac` and `KeyPairGenerator` are there for HMACs and for RSA, P-256 and P-384 keys.
 
-### Text you can select on the web
+### Lighter text selection on the web
 
-An app in the browser draws its own text, so people couldn't select it. Turn this on and they can drag across labels and paragraphs, double-click a word, copy, and use the browser's own menu:
+Web apps can already let people select text, copy it and use the browser's own menu. That used to cost you: with the feature on, each text change repainted the form, and every frame worked out what could be selected. Now nothing happens until somebody presses on a text. Labels you scrolled past stay selectable too.
+
+If you left it off because of the cost, turn it on:
 
 ```properties
 codename1.arg.javascript.textSelection=true
 ```
-
-Buttons, sliders and anything you can drag keep working the way they did.
 
 ### Build hints your app can read
 
@@ -312,17 +349,6 @@ url = CN.getProperty("orders.url", "https://www.example.com")
 {{< /code-langs >}}
 
 It works in the simulator as well. Anyone who has your app can read these values, so keep passwords out of the list.
-
-### Tab goes where you expect
-
-In a web app, Tab used to skip controls, because the browser and the form both moved the focus. Now it goes one step at a time, and a ring shows where you are until you use the mouse. You can style the focus on every platform:
-
-```css
-BookButton { border: 0.3mm solid #c9c9c9; }
-BookButton.selected { border: 0.3mm solid #1565c0; }
-```
-
-If people fill in forms in your app all day, this is the change they'll notice.
 
 ### Desktop apps that open documents
 
