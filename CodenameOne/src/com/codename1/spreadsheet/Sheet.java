@@ -485,6 +485,24 @@ public final class Sheet extends AbstractTableModel {
         return out;
     }
 
+    // Sets whether a cell's formula is an array formula of one cell, and whether it takes the one
+    // value of a range in its own row or column, as a file's do that no new one does.
+    void evaluateAs(int row, int column, boolean array, boolean implicit) {
+        Cell c = cell(row, column);
+        if (c == null || c.formula == null || c.isArrayMember() || c.arrayFormula == array && c.implicit == implicit) {
+            return;
+        }
+        workbook.unspill(c);
+        c.arrayFormula = array;
+        c.implicit = implicit;
+        c.spreadsKnown = false;
+        c.state = Cell.DIRTY;
+        workbook.cellChanged(this, row, column);
+        if (!array && workbook.mayFill(c.formula, this, 0)) {
+            workbook.awaitSpill(c);
+        }
+    }
+
     private static void clearFormula(Cell c) {
         c.formula = null;
         c.formulaText = null;
@@ -1648,7 +1666,10 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (f != null) {
                 Node moved = FormulaParser.shift(f, toRow - fromRow, toColumn - fromColumn);
+                boolean array = cl.arrayFormula && cl.arrayRows * cl.arrayCols == 1;
+                boolean implicit = cl.implicit;
                 putFormula(toRow, toColumn, FormulaParser.display(moved), moved);
+                evaluateAs(toRow, toColumn, array, implicit);
             } else {
                 putHeld(toRow, toColumn, value, held);
             }
@@ -1662,6 +1683,20 @@ public final class Sheet extends AbstractTableModel {
                 history.leave(opened);
             }
         }
+    }
+
+    // An empty grid shown at a minimum size grows with the rows put into it, so the rows pushed
+    // down stay where they were reachable, and a grid showing the sheet sees the insert as one:
+    // its selection and an edit in progress go down with their rows instead of being dropped.
+    // Undo and redo put back the size there was and do not grow it again.
+    private void growMinimum(WorkbookHistory history, int row, int count) {
+        if (row >= minimumRows || history != null && history.isReplaying()) {
+            return;
+        }
+        if (history != null) {
+            history.property(this, PROP_MINIMUM, -1, -1, Integer.valueOf(minimumRows));
+        }
+        minimumRows = Math.min(minimumRows + count, Node.MAX_ROW + 1);
     }
 
     /// Inserts empty rows. Formulas that refer to cells under them are rewritten to follow
@@ -1693,6 +1728,7 @@ public final class Sheet extends AbstractTableModel {
                 throw new IllegalArgumentException("Inserting " + count + " rows pushes row " + rows.size()
                         + " past the last row of a sheet, " + (Node.MAX_ROW + 1));
             }
+            growMinimum(history, row, count);
             recordStructure(history, true, row, count, true);
             dissolveCrossed(true, row, count, true);
             if (row < rows.size()) {
@@ -1702,13 +1738,6 @@ public final class Sheet extends AbstractTableModel {
                     empty.add(null);
                 }
                 rows.addAll(row, empty);
-            }
-            // an empty grid shown at a minimum size grows with the rows put into it, so the
-            // rows pushed down stay where they were reachable, and a grid showing the sheet
-            // sees the insert as one: its selection and an edit in progress go down with
-            // their rows instead of being dropped
-            if (row < minimumRows) {
-                minimumRows = Math.min(minimumRows + count, Node.MAX_ROW + 1);
             }
             renumber();
             shiftKeys(outlineLevels, row, count, Node.MAX_ROW);
@@ -1907,6 +1936,11 @@ public final class Sheet extends AbstractTableModel {
             c.add(chart.renamed(workbook, old, next));
         }
         charts = c;
+        ArrayList<TableDefinition> t = new ArrayList<TableDefinition>(tables.size());
+        for (TableDefinition d : tables) {
+            t.add(d.renamed(workbook, old, next));
+        }
+        tables = t;
         ArrayList<DataValidation> v = new ArrayList<DataValidation>(validations.size());
         for (DataValidation d : validations) {
             v.add(d.withSource(workbook.renamedSource(d, old, next)));
@@ -2547,6 +2581,7 @@ public final class Sheet extends AbstractTableModel {
         Object[][] values = new Object[n][];
         Object[][][] held = new Object[n][][];
         Node[][] formulas = new Node[n][];
+        boolean[][][] flags = new boolean[n][][];
         String[][] formats = new String[n][];
         CellStyle[][] styles = new CellStyle[n][];
         // the notes and links of the rows, where there are any: a row moves whole
@@ -2559,11 +2594,14 @@ public final class Sheet extends AbstractTableModel {
             values[i] = new Object[cols];
             held[i] = new Object[cols][];
             formulas[i] = new Node[cols];
+            flags[i] = new boolean[cols][];
             formats[i] = new String[cols];
             styles[i] = new CellStyle[cols];
             for (int c = 0; c < cols; c++) {
                 Cell cl = cell(firstRow + i, c);
                 formulas[i][c] = cl == null ? null : cl.formula;
+                flags[i][c] = cl == null || cl.formula == null ? null
+                        : new boolean[] {cl.arrayFormula && cl.arrayRows * cl.arrayCols == 1, cl.implicit};
                 values[i][c] = plainValue(firstRow + i, c);
                 held[i][c] = WorkbookHistory.hold(cl);
                 formats[i][c] = getCellFormat(firstRow + i, c);
@@ -2600,6 +2638,7 @@ public final class Sheet extends AbstractTableModel {
                     if (f != null) {
                         Node moved = FormulaParser.shift(f, i - src, 0);
                         putFormula(row, c, FormulaParser.display(moved), moved);
+                        evaluateAs(row, c, flags[src][c][0], flags[src][c][1]);
                     } else {
                         putHeld(row, c, within ? values[src][c] : null, within ? held[src][c] : null);
                     }
@@ -3411,9 +3450,13 @@ public final class Sheet extends AbstractTableModel {
     ///
     /// - `p`: true to protect
     public void setProtected(boolean p) {
-        if (p == protectedSheet) {
-            return;
+        if (p != protectedSheet) {
+            protect(p, null);
         }
+    }
+
+    // both at once, so that a listener that saves the sheet saves the protection whole
+    private void protect(boolean p, String[] attributes) {
         WorkbookHistory history = workbook.history;
         boolean opened = history != null && history.enter();
         try {
@@ -3421,7 +3464,7 @@ public final class Sheet extends AbstractTableModel {
                 history.property(this, PROP_PROTECTED, -1, -1,
                         new Object[] {Boolean.valueOf(protectedSheet), protectionAttributes});
             }
-            protectionAttributes = null;
+            protectionAttributes = attributes;
             protectedSheet = p;
             workbook.sheetsChanged();
         } finally {
@@ -3754,6 +3797,7 @@ public final class Sheet extends AbstractTableModel {
     // every hidden row (index 0) or column (1), as a LineSet
     static final int PROP_HIDDEN = 7;
     static final int PROP_OUTLINE = 8;
+    static final int PROP_MINIMUM = 9;
 
     private void restoreHidden(boolean byRow, LineSet was) {
         LineSet now = byRow ? hiddenRows : hiddenColumns;
@@ -3823,9 +3867,14 @@ public final class Sheet extends AbstractTableModel {
             setTabColor(((Integer) value).intValue());
         } else if (kind == PROP_PROTECTED && value instanceof Object[]) {
             Object[] v = (Object[]) value;
-            setProtected(Boolean.TRUE.equals(v[0]));
             // with the password and the locks it was read with
-            protectionAttributes = v[1] instanceof String[] ? (String[]) v[1] : null;
+            protect(Boolean.TRUE.equals(v[0]), v[1] instanceof String[] ? (String[]) v[1] : null);
+        } else if (kind == PROP_MINIMUM && value instanceof Integer) {
+            if (workbook.history != null) {
+                workbook.history.property(this, PROP_MINIMUM, -1, -1, Integer.valueOf(minimumRows));
+            }
+            minimumRows = ((Integer) value).intValue();
+            fireAll();
         } else if (kind == PROP_HIDDEN && value instanceof LineSet) {
             restoreHidden(index == 0, (LineSet) value);
         } else if (kind == PROP_ROW_HEIGHT && value instanceof Double) {
@@ -3914,7 +3963,9 @@ public final class Sheet extends AbstractTableModel {
             throw new IllegalArgumentException("Not a rectangle of the sheet, or over a merge it has: rows " + firstRow + " to " + lastRow
                     + ", columns " + firstColumn + " to " + lastColumn);
         }
-        mergesEdited(before);
+        if (merges.size() != before.size()) {
+            mergesEdited(before);
+        }
     }
 
     /// Splits a merged region back into its cells. The cells keep what they hold: a merge shows

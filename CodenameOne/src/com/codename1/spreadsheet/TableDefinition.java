@@ -267,7 +267,7 @@ public final class TableDefinition {
     public String columnName(Sheet sheet, int index) {
         if (headerRow && sheet != null) {
             String t = sheet.getCellText(firstRow, firstColumn + index);
-            if (t != null && t.length() > 0) {
+            if (t.length() > 0) {
                 return t;
             }
         }
@@ -352,6 +352,44 @@ public final class TableDefinition {
                 .columnNames(named);
     }
 
+    // the table with the formulas of its columns naming the sheet `old` as `next`
+    TableDefinition renamed(Workbook book, String old, String next) {
+        ArrayList<Column> named = new ArrayList<Column>(columns.size());
+        boolean any = false;
+        for (Column c : columns) {
+            Column k = new Column();
+            k.totalLabel = c.totalLabel;
+            k.totalFunction = c.totalFunction;
+            k.totalFormula = renamedFormula(book, c.totalFormula, old, next);
+            k.formula = renamedFormula(book, c.formula, old, next);
+            k.filter = c.filter;
+            any |= !same(k.totalFormula, c.totalFormula) || !same(k.formula, c.formula);
+            named.add(k);
+        }
+        return any ? withColumns(named) : this;
+    }
+
+    private static String renamedFormula(Workbook book, String formula, String old, String next) {
+        if (formula == null) {
+            return null;
+        }
+        try {
+            Node n = FormulaParser.parse(formula, false);
+            return book.renameRefs(n, old, next, 0) ? FormulaParser.print(n, false) : formula;
+        } catch (FormulaSyntaxException e) {
+            // kept as the file has it
+            return formula;
+        }
+    }
+
+    private TableDefinition withColumns(List<Column> next) {
+        TableDefinition t = new TableDefinition(name, firstRow, firstColumn, lastRow, lastColumn);
+        t.columns.addAll(next);
+        t.totalsRows = totalsRows;
+        return t.headerRow(headerRow).autoFilter(autoFilter).styleName(styleName).rowStripes(rowStripes)
+                .columnNames(columnNames);
+    }
+
     // the table with the formulas of its columns following rows or columns moved on `edited`,
     // the sheet it is on when `own` is set
     TableDefinition formulasMoved(boolean own, String edited, boolean byRows, int at, int delta) {
@@ -373,14 +411,7 @@ public final class TableDefinition {
             k.filter = c.filter;
             next.add(k);
         }
-        if (!any) {
-            return this;
-        }
-        TableDefinition t = new TableDefinition(name, firstRow, firstColumn, lastRow, lastColumn);
-        t.columns.addAll(next);
-        t.totalsRows = totalsRows;
-        return t.headerRow(headerRow).autoFilter(autoFilter).styleName(styleName).rowStripes(rowStripes)
-                .columnNames(columnNames);
+        return any ? withColumns(next) : this;
     }
 
     private static boolean same(String a, String b) {

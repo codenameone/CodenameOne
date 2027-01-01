@@ -580,18 +580,10 @@ public final class SheetChart {
         }
         StringBuilder out = new StringBuilder(xlsxSource.length() + 32);
         int done = 0;
-        for (int i = xlsxSource.indexOf("f>"); i > 0; i = xlsxSource.indexOf("f>", i + 2)) {
-            int open = i - 1;
-            while (open > 0 && "<>/ \t\r\n\"'=".indexOf(xlsxSource.charAt(open)) < 0) {
-                open--;
-            }
-            int end = xlsxSource.indexOf('<', i);
-            if (xlsxSource.charAt(open) != '<' || open != i - 1 && xlsxSource.charAt(i - 1) != ':' || end < 0) {
-                continue;
-            }
+        for (int[] f = XlsxReader.formulaText(xlsxSource, 0); f != null; f = XlsxReader.formulaText(xlsxSource, f[1])) {
             Node n;
             try {
-                n = FormulaParser.parse(XlsxReader.unescapeXml(xlsxSource.substring(i + 2, end)), false);
+                n = FormulaParser.parse(XlsxReader.unescapeXml(xlsxSource.substring(f[0], f[1])), false);
             } catch (FormulaSyntaxException e) {
                 continue;
             }
@@ -601,8 +593,8 @@ public final class SheetChart {
                 n = FormulaParser.restructure(n, false, sheet, byRows, at, delta);
             }
             String text = FormulaParser.print(n, false).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
-            out.append(xlsxSource.substring(done, i + 2)).append(text);
-            done = end;
+            out.append(xlsxSource.substring(done, f[0])).append(text);
+            done = f[1];
         }
         return out.append(xlsxSource.substring(done)).toString();
     }

@@ -127,8 +127,8 @@ class SpillingFunctionsTest {
         spills("BYROW(SEQUENCE(2,3),LAMBDA(r,SUM(r)))", new Object[][] {{d(6)}, {d(15)}});
         spills("BYCOL(SEQUENCE(2,3),LAMBDA(c,SUM(c)))", new Object[][] {{d(5), d(7), d(9)}});
         spills("MAKEARRAY(2,2,LAMBDA(r,c,r*10+c))", new Object[][] {{d(11), d(12)}, {d(21), d(22)}});
-        spills("LET(f,LAMBDA(a,b,IF(ISOMITTED(b),a,a+b)),f(4))", new Object[][] {{d(4)}});
-        spills("LAMBDA(x,x)", new Object[][] {{CellError.VALUE}});
+        spills("LET(f,LAMBDA(a,b,IF(ISOMITTED(b),a,a+b)),f(4,))", new Object[][] {{d(4)}});
+        spills("LAMBDA(x,x)", new Object[][] {{CellError.CALC}});
     }
 
     @Test

@@ -292,11 +292,11 @@ class SpreadsheetHostileFileTest extends UITestBase {
         }
     }
 
-    /// Formatting runs and phonetic guides of shared strings, a comment's runs and author,
-    /// and the source's external links and XML maps survive a save; an edited comment is
-    /// written plain.
+    /// Formatting runs and phonetic guides of shared strings and a comment's runs and author
+    /// survive a save of a file that also has external links and XML maps, which do not; an
+    /// edited comment is written plain.
     @Test
-    void richTextExternalLinksAndXmlMapsSurviveASave() throws IOException {
+    void richTextSurvivesASaveOfAFileWithExternalLinksAndXmlMaps() throws IOException {
         String rich = "<si><r><rPr><b/><sz val=\"11\"/></rPr><t>Bold</t></r><r><t xml:space=\"preserve\"> tail</t></r>"
                 + "<phoneticPr fontId=\"1\"/></si>";
         String note = "<text><r><rPr><b/><color indexed=\"81\"/><rFont val=\"Tahoma\"/></rPr><t>Ann:</t></r>"
@@ -362,6 +362,9 @@ class SpreadsheetHostileFileTest extends UITestBase {
         String strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
         assertTrue(strings.contains(rich), strings);
         assertTrue(strings.contains("<si><t>Same</t></si>"), strings);
+        String cells = new String(unzip(out.toByteArray(), "xl/worksheets/sheet1.xml"), "UTF-8");
+        assertEquals(strings.indexOf(rich) < strings.indexOf("<si><t>Same</t></si>") ? 0 : 1, sharedIndex(cells, "A1"), cells);
+        assertEquals(strings.indexOf(rich) < strings.indexOf("<si><t>Same</t></si>") ? 1 : 0, sharedIndex(cells, "A2"), cells);
         Workbook back = Workbook.read(new ByteArrayInputStream(out.toByteArray()), Workbook.Format.XLSX);
         assertEquals("Same", back.getSheet(0).getCellText(1, 0));
 
@@ -371,6 +374,13 @@ class SpreadsheetHostileFileTest extends UITestBase {
         strings = new String(unzip(out.toByteArray(), "xl/sharedStrings.xml"), "UTF-8");
         assertTrue(!strings.contains("<b/>"), strings);
         assertTrue(strings.contains("<si><t>Same</t></si>"), strings);
+    }
+
+    private static int sharedIndex(String cells, String ref) {
+        int at = cells.indexOf("r=\"" + ref + "\"");
+        int v = cells.indexOf("<v>", at);
+        assertTrue(at > 0 && v > 0, cells);
+        return Integer.parseInt(cells.substring(v + 3, cells.indexOf('<', v + 3)));
     }
 
     /// A custom id declared with a built-in code, an empty number format list, a font no cell

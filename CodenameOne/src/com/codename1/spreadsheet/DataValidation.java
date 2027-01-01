@@ -293,7 +293,7 @@ public final class DataValidation {
     }
 
     // the rule moved for rows or columns inserted (delta > 0) or removed at `at`; null when
-    // the removal took its whole range
+    // the removal took its whole range or the insertion pushed it off the sheet
     DataValidation shifted(boolean byRows, int at, int delta) {
         String from = source;
         int a = byRows ? firstRow : firstColumn;
@@ -305,6 +305,11 @@ public final class DataValidation {
             if (b >= at) {
                 b += delta;
             }
+            int max = byRows ? Node.MAX_ROW : Node.MAX_COL;
+            if (a > max) {
+                return null;
+            }
+            b = Math.min(b, max);
         } else {
             int gone = -delta;
             int na = a >= at + gone ? a - gone : Math.min(a, at);
@@ -322,6 +327,48 @@ public final class DataValidation {
         }
         return byRows ? new DataValidation(type, a, firstColumn, b, lastColumn, from, minimum, maximum, message)
                 : new DataValidation(type, firstRow, a, lastRow, b, from, minimum, maximum, message);
+    }
+
+    // A list rule of these choices exactly. One with a comma in it, or spaces around it, cannot be
+    // written in a comma separated list: the choices are then an array constant.
+    static DataValidation ofChoices(List<String> items) {
+        StringBuilder plain = new StringBuilder();
+        StringBuilder array = new StringBuilder("={");
+        boolean exact = true;
+        for (String item : items) {
+            exact &= item.indexOf(',') < 0 && item.trim().length() == item.length();
+            plain.append(plain.length() == 0 ? "" : ",").append(item);
+            array.append(array.length() == 2 ? "" : ",").append('"').append(item.replace("\"", "\"\"")).append('"');
+        }
+        if (!exact) {
+            return list(0, 0, 0, 0, array.append('}').toString());
+        }
+        DataValidation d = list(0, 0, 0, 0, plain.toString());
+        // quoted where the text by itself would name cells: the one choice A1:A2
+        return d.isRangeSource() || plain.length() > 0 && plain.charAt(0) == '"'
+                ? list(0, 0, 0, 0, "\"" + plain + "\"") : d;
+    }
+
+    // the choices of a list written out, as `ofChoices` has them; null for one read from cells or
+    // made by any other formula
+    List<String> writtenChoices() {
+        if (type == LIST && !isRangeSource()) {
+            return getInlineChoices();
+        }
+        Node n = sourceNode();
+        if (n == null || n.kind != Node.ARRAY) {
+            return null; //NOPMD ReturnEmptyCollectionRatherThanNull - no list is not an empty one
+        }
+        ArrayList<String> out = new ArrayList<String>();
+        for (Object[] line : n.array) {
+            for (Object o : line) {
+                if (!(o instanceof String)) {
+                    return null; //NOPMD ReturnEmptyCollectionRatherThanNull - as above
+                }
+                out.add((String) o);
+            }
+        }
+        return out;
     }
 
     // the formula a list is read from, null for one written out and for text that is no formula

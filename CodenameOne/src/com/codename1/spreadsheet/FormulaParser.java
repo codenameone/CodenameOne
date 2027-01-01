@@ -34,7 +34,7 @@ import java.util.ArrayList;
 /// so `-2^2` is 4, and the power associates to the left.
 final class FormulaParser {
     private static final String[] ERRORS = {
-        "#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"
+        "#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!", "#SPILL!", "#CALC!"
     };
     private static final String[] PREFIXES = {
         "_XLFN._XLWS.", "_XLFN.", "_XLPM.", "_XLWS.", "COM.MICROSOFT.", "ORG.LIBREOFFICE.", "ORG.OPENOFFICE."
@@ -993,6 +993,28 @@ final class FormulaParser {
         print(sb, n, ods, prefixes, null);
     }
 
+    // before a name in a scope: what it is bound to is a function
+    private static final String FUNCTION = "(";
+
+    private static boolean makesFunction(Node n) {
+        return n.kind == Node.FUNC && "LAMBDA".equalsIgnoreCase(n.name());
+    }
+
+    // Whether a call of `name` calls what a LET or a LAMBDA around it named so. One named as a
+    // built-in function, LET(sum,1,SUM(sum,2)), leaves that function its calls unless it is
+    // seen to hold a function itself.
+    private static boolean calledLocal(ArrayList<String> scope, String name) {
+        for (int i = scope == null ? -1 : scope.size() - 1; i >= 0; i--) {
+            if (scope.get(i).equalsIgnoreCase(FUNCTION + name)) {
+                return true;
+            }
+            if (scope.get(i).equalsIgnoreCase(name)) {
+                return Functions.info(asciiUpper(name)) < 0;
+            }
+        }
+        return false;
+    }
+
     // `scope` holds the LET and LAMBDA parameter names around `n`, which an Excel file
     // writes with the `_xlpm.` prefix
     private static void print(StringBuilder sb, Node n, boolean ods, boolean prefixes,
@@ -1027,11 +1049,12 @@ final class FormulaParser {
                 boolean let = "LET".equalsIgnoreCase(n.name());
                 ArrayList<String> inner = let ? scope == null ? new ArrayList<String>()
                         : new ArrayList<String>(scope) : withParams(scope, n);
-                if (prefixes && !ods && inScope(scope, n.name())) {
+                boolean local = calledLocal(scope, n.name());
+                if (prefixes && !ods && local) {
                     // a parameter that is a function, called
                     sb.append("_xlpm.");
                 }
-                sb.append(!prefixes || inScope(scope, n.name()) ? n.name() : ods ? Functions.toOds(n.name())
+                sb.append(!prefixes || local ? n.name() : ods ? Functions.toOds(n.name())
                         : Functions.filePrefix(n.name(), false) + n.name()).append('(');
                 for (int i = 0; i < n.args.length; i++) {
                     if (i > 0) {
@@ -1046,6 +1069,9 @@ final class FormulaParser {
                     if (let && i % 2 != 0 && n.args[i - 1].kind == Node.NAME) {
                         // a name is known after its own value, and not in it
                         inner.add(n.args[i - 1].name());
+                        if (i < n.args.length - 1 && makesFunction(n.args[i])) {
+                            inner.add(FUNCTION + n.args[i - 1].name());
+                        }
                     }
                 }
                 sb.append(')');

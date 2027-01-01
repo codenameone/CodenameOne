@@ -1458,7 +1458,7 @@ final class OdsReader {
     }
 
     // the text of a comment, its paragraphs on lines of their own; its author and date are left
-    private static String annotation(XmlScanner x) throws IOException {
+    private String annotation(XmlScanner x) throws IOException {
         StringBuilder sb = new StringBuilder();
         boolean in = false;
         int depth = 1;
@@ -1482,6 +1482,8 @@ final class OdsReader {
                     sb.append('\n');
                 } else if (in && "s".equals(x.name)) {
                     int n = x.count("text:c", 1, 0, XmlScanner.MAX_TEXT - sb.length());
+                    // counted as the spaces of a cell's text are
+                    book.allocated(n / 36);
                     for (int i = 0; i < n; i++) {
                         sb.append(' ');
                     }

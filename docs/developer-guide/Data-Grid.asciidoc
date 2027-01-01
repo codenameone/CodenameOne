@@ -771,8 +771,9 @@ calls count from zero, and an address such as `"B2"` counts from one, as in Exce
 ==== Rules for what may be typed
 
 A `DataValidation` limits what a person may type into a range: a choice from a list, a
-number between two others, or a text of a certain length. A cell with a list opens a
-picker. The listener hears about an entry that was refused, with the message to show:
+number between two others, or a text of a certain length. The choices a list offers for a
+cell come from `getValidationChoices()`, for an application that shows them in a menu of
+its own. The listener hears about an entry that was refused, with the message to show:
 
 [source,java,role=cn1-no-try]
 ----
@@ -813,8 +814,9 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/D
 
 ==== Passwords and older files
 
-A password encrypts an XLSX or an ODS file as Excel and LibreOffice do, so either opens
-it with the same password:
+A password encrypts an XLSX file as Excel does, and both Excel and LibreOffice open it
+with the same password. An encrypted ODS file is encrypted as LibreOffice does, and opens
+there:
 
 [source,java,role=cn1-no-try]
 ----

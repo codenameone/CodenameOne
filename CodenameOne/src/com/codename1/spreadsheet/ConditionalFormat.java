@@ -311,23 +311,16 @@ public final class ConditionalFormat {
     }
 
     // the rule after rows or columns are inserted (delta > 0) or removed at `at`, or null
-    // when every line it covered was removed
+    // when every line it covered was removed or pushed off the sheet
     ConditionalFormat shifted(boolean byRows, int at, int delta) {
         int first = byRows ? firstRow : firstColumn;
         int last = byRows ? lastRow : lastColumn;
-        int f;
-        int l;
-        if (delta > 0) {
-            f = first >= at ? first + delta : first;
-            l = last >= at ? last + delta : last;
-        } else {
-            int end = at - delta;
-            f = first < at ? first : (first < end ? at : first + delta);
-            l = last < at ? last : (last < end ? at - 1 : last + delta);
-            if (l < f) {
-                return null;
-            }
+        int[] moved = SheetChart.shiftSpan(first, last, at, delta, byRows ? Node.MAX_ROW : Node.MAX_COL);
+        if (moved == null) {
+            return null;
         }
+        int f = moved[0];
+        int l = moved[1];
         if (f == first && l == last) {
             return this;
         }

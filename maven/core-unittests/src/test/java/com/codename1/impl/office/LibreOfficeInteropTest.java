@@ -118,7 +118,8 @@ class LibreOfficeInteropTest extends UITestBase {
     }
 
     private static byte[] resource(String name) throws IOException {
-        InputStream in = LibreOfficeInteropTest.class.getResourceAsStream("/office-crypto/libreoffice/" + name);
-        return PackageCrypto.readAll(in);
+        try (InputStream in = LibreOfficeInteropTest.class.getResourceAsStream("/office-crypto/libreoffice/" + name)) {
+            return PackageCrypto.readAll(in);
+        }
     }
 }

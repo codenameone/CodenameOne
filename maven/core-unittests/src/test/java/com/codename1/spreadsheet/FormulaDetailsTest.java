@@ -222,4 +222,66 @@ class FormulaDetailsTest extends UITestBase {
         assertTrue(eval("TEXTSPLIT(A1,D1:D1000)") instanceof CellError);
         assertEquals(b.toString(), eval("TEXTSPLIT(A1,D1:D5)"));
     }
+
+    @Test
+    void aBuiltInFunctionKeepsItsNameBesideAValueOfThatName() {
+        assertEquals("_xlfn.LET(_xlpm.sum,1,SUM(_xlpm.sum,2))", file("LET(sum,1,SUM(sum,2))"));
+        assertEquals("_xlfn.LET(_xlpm.sum,_xlfn.LAMBDA(_xlpm.x,_xlpm.x),_xlpm.sum(2))", file("LET(sum,LAMBDA(x,x),sum(2))").replace("SUM(", "sum("));
+        assertEquals("_xlfn.LET(_xlpm.f,1,_xlpm.f(2))", file("LET(f,1,f(2))").replace("F(", "f("));
+        assertEquals("_xlfn.LET(_xlpm.sort,1,_xlfn._xlws.SORT(A1:A2,_xlpm.sort))", file("LET(sort,1,SORT(A1:A2,sort))"));
+    }
+
+    private static String file(String formula) {
+        return FormulaParser.print(FormulaParser.parse(formula, false), false);
+    }
+
+    @Test
+    void everyErrorCanBeWrittenInAFormula() {
+        assertEquals(n(0), eval("IFERROR(#SPILL!,0)"));
+        assertEquals(n(0), eval("IFERROR(#CALC!,0)"));
+        assertEquals(CellError.CALC, eval("#CALC!"));
+    }
+
+    @Test
+    void aFunctionIsCalledWithAPlaceForEachParameter() {
+        assertEquals(CellError.VALUE, eval("LET(f,LAMBDA(a,b,a),f(4))"));
+        assertEquals(n(4), eval("LET(f,LAMBDA(a,b,a),f(4,))"));
+        assertEquals(n(5), eval("LAMBDA(x,x)(5)"));
+        assertEquals(CellError.CALC, eval("LAMBDA(x,x)"));
+    }
+
+    // whichever cell is read first, a formula that fills more than its own has filled it
+    @Test
+    void theCellsAFormulaFillsDoNotWaitForIt() {
+        fill(3, 1, 2);
+        for (String f : new String[] {"TEXTSPLIT(\"a,b\",\",\")", "SEQUENCE(1,2)", "TRANSPOSE(A1:A3)",
+            "INDEX(TRANSPOSE(A1:A3),0)", "MMULT({1;2},{3,4})", "LET(x,TEXTSPLIT(\"a b\",\" \"),x)", "OFFSET(A1,0,0,1,2)*1"}) {
+            s.setCellFormula("E5", f);
+            Object first = s.getCellValue("F5");
+            s.getCellValue("E5");
+            assertEquals(s.getCellValue("F5"), first, f);
+        }
+    }
+
+    @Test
+    void aNameThatChangesChangesWhatItsFormulaFilled() {
+        book.setDefinedName("Start", "1");
+        s.setCellFormula("A1", "SEQUENCE(2,1,Start)");
+        assertEquals(n(2), s.getCellValue("A2"));
+        book.setDefinedName("Start", "10");
+        assertEquals(n(11), s.getCellValue("A2"));
+    }
+
+    @Test
+    void aSheetNamedByTextIsLostWhenItIsRenamed() {
+        book.addSheet("Data").setCellValue("A1", n(7));
+        s.setCellFormula("B1", "INDIRECT(\"Data!A1\")");
+        s.setCellFormula("B2", "Later!A1");
+        assertEquals(n(7), s.getCellValue("B1"));
+        assertEquals(CellError.REF, s.getCellValue("B2"));
+        book.renameSheet(1, "Input");
+        assertEquals(CellError.REF, s.getCellValue("B1"));
+        book.addSheet("Data").setCellValue("A1", n(8));
+        assertEquals(n(8), s.getCellValue("B1"));
+    }
 }

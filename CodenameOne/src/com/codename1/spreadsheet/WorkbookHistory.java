@@ -65,6 +65,8 @@ public final class WorkbookHistory {
     private static final int PROPERTY = 11;
     private static final int LINE_STYLE = 12;
     private static final int BOOK = 13;
+    private static final int SHEET_ADDED = 16;
+    private static final int SHEET_REMOVED = 17;
 
     /// One recorded change: a cell's state before it, or a structural change.
     private static final class Change {
@@ -82,6 +84,9 @@ public final class WorkbookHistory {
         Object[] held;
         // whether there was no cell, only what its row or column gives an empty one
         boolean absent;
+        // how its formula is evaluated, which the text does not say
+        boolean array;
+        boolean implicit;
 
         Change(int kind, Sheet sheet, int row, int col, int count, Object value, String formula, String format,
                 CellStyle style, List<Change> cells) {
@@ -321,13 +326,14 @@ public final class WorkbookHistory {
         }
     }
 
-    // the value a cell holds of its own: one a formula elsewhere spilled into it is that
+    // the value a cell holds of its own, a date as the number it is stored as, which no
+    // conversion to a date and back changes: one a formula elsewhere spilled into it is that
     // formula's, and put back as a constant it would block the formula
     private static Object ownValue(Sheet s, int row, int col) {
         // first, as a formula not calculated yet may be the one that fills this cell
         s.getWorkbook().settleSpills(s, row, col);
         Cell c = s.cell(row, col);
-        return c != null && c.isArrayMember() && c.arrayAnchor.dynamic ? null : s.getCellValue(row, col);
+        return c != null && c.isArrayMember() && c.arrayAnchor.dynamic ? null : s.getWorkbook().valueOf(c);
     }
 
     private static Change snapshot(Sheet s, int row, int col) {
@@ -337,6 +343,8 @@ public final class WorkbookHistory {
         ch.held = hold(s.cell(row, col));
         Cell there = s.cell(row, col);
         ch.absent = there == null || there.filler;
+        ch.array = there != null && there.arrayFormula;
+        ch.implicit = there != null && there.implicit;
         return ch;
     }
 
@@ -458,6 +466,22 @@ public final class WorkbookHistory {
         step.add(new Change(SHEET_NAME, s, 0, 0, 0, s.getName(), null, null, null, null));
     }
 
+    // a sheet about to be added
+    void sheetAdded(Sheet s) {
+        if (step != null) {
+            bookSaved = false;
+            step.add(new Change(SHEET_ADDED, s, 0, 0, 0, null, null, null, null, null));
+        }
+    }
+
+    // a sheet about to be taken out by undoing its addition
+    void sheetRemoved(Sheet s, int at) {
+        if (step != null) {
+            bookSaved = false;
+            step.add(new Change(SHEET_REMOVED, s, at, 0, 0, null, null, null, null, null));
+        }
+    }
+
     // a sheet moved from one place to another
     void sheetMove(Sheet s, int from, int to) {
         if (step == null) {
@@ -551,10 +575,17 @@ public final class WorkbookHistory {
                 if (ch.value instanceof String) {
                     Workbook w = ch.sheet.getWorkbook();
                     int at = w.indexOf(ch.sheet);
-                    if (at >= 0) {
+                    Sheet named = w.getSheet((String) ch.value);
+                    if (at >= 0 && (named == null || named == ch.sheet)) { //NOPMD CompareObjectsWithEquals - a sheet is an identity
                         w.renameSheet(at, (String) ch.value);
                     }
                 }
+                break;
+            case SHEET_ADDED:
+                ch.sheet.getWorkbook().restoreSheet(this, ch.sheet, 0, false);
+                break;
+            case SHEET_REMOVED:
+                ch.sheet.getWorkbook().restoreSheet(this, ch.sheet, ch.row, true);
                 break;
             case SHEET_MOVE:
                 Workbook book = ch.sheet.getWorkbook();
@@ -617,6 +648,7 @@ public final class WorkbookHistory {
             if (!c.formula.equals(formula)) {
                 c.sheet.setCellFormula(c.row, c.col, c.formula);
             }
+            c.sheet.evaluateAs(c.row, c.col, c.array, c.implicit);
         } else if (runs || formula != null || (c.value == null ? own != null : !c.value.equals(own))) {
             c.sheet.setCellValue(c.row, c.col, c.value);
             Cell cell = c.sheet.cell(c.row, c.col);

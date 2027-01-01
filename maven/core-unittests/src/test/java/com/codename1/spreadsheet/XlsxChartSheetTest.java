@@ -144,6 +144,7 @@ class XlsxChartSheetTest {
         Workbook book = read(chartBook());
         book.moveSheet(1, 0);
         String wb = part(write(book), "xl/workbook.xml");
+        assertTrue(wb.indexOf("name=\"Graph\"") >= 0, wb);
         assertTrue(wb.indexOf("name=\"Graph\"") < wb.indexOf("name=\"Tail\""), wb);
         assertTrue(wb.indexOf("name=\"Tail\"") < wb.indexOf("name=\"Data\""), wb);
     }

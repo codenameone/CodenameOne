@@ -282,18 +282,10 @@ public final class OdfCrypto {
         // each time, would otherwise derive a key per repeat
         Map<String, Boolean> done = new HashMap<String, Boolean>();
         int from = 0;
-        while (true) {
-            int start = m.indexOf("file-entry", from);
-            if (start < 0) {
-                break;
-            }
-            int next = m.indexOf("file-entry", start + 10);
-            int open = m.lastIndexOf('<', start);
-            from = next < 0 ? m.length() : next;
-            if (open < 0 || m.charAt(open + 1) == '/') {
-                continue;
-            }
-            String block = m.substring(open, from);
+        long[] left = budget(parts);
+        for (int open = entryTag(m, 0); open >= 0; open = from) {
+            from = entryTag(m, open + 1);
+            String block = m.substring(open, from < 0 ? m.length() : from);
             String entry = OoxmlCrypto.element(block, "file-entry");
             String data = OoxmlCrypto.element(block, "encryption-data");
             if (entry == null || data == null) {
@@ -310,7 +302,7 @@ public final class OdfCrypto {
             String derivation = OoxmlCrypto.element(block, "key-derivation");
             byte[] plain;
             try {
-                plain = decryptPart(enc, password, data, algorithm, startKey, derivation, keys, false);
+                plain = decryptPart(enc, password, data, algorithm, startKey, derivation, keys, false, left);
             } catch (EncryptedFileException wrong) {
                 if (!sha1Affected(StringUtil.getBytes(password).length) || !sha1Start(startKey)) {
                     throw wrong;
@@ -318,7 +310,7 @@ public final class OdfCrypto {
                 // OpenOffice.org and LibreOffice before 6.0.1 hashed a password of 52 to 55
                 // bytes (mod 64) with a broken SHA-1, for the start key and the 1K checksum
                 // alike (tdf#114939); LibreOffice still opens those packages, so retry so.
-                plain = decryptPart(enc, password, data, algorithm, startKey, derivation, keys, true);
+                plain = decryptPart(enc, password, data, algorithm, startKey, derivation, keys, true, left);
             }
             parts.put(path, plain);
         }
@@ -374,18 +366,9 @@ public final class OdfCrypto {
         String m = StringUtil.newString(manifest);
         List<String[]> blocks = new ArrayList<String[]>();
         int from = 0;
-        while (true) {
-            int start = m.indexOf("file-entry", from);
-            if (start < 0) {
-                break;
-            }
-            int next = m.indexOf("file-entry", start + 10);
-            int open = m.lastIndexOf('<', start);
-            from = next < 0 ? m.length() : next;
-            if (open < 0 || m.charAt(open + 1) == '/') {
-                continue;
-            }
-            String block = m.substring(open, from);
+        for (int open = entryTag(m, 0); open >= 0; open = from) {
+            from = entryTag(m, open + 1);
+            String block = m.substring(open, from < 0 ? m.length() : from);
             String entry = OoxmlCrypto.element(block, "file-entry");
             String data = OoxmlCrypto.element(block, "encryption-data");
             if (entry == null || data == null) {
@@ -405,6 +388,7 @@ public final class OdfCrypto {
                     OoxmlCrypto.element(block, "key-derivation")});
         }
         DerivedKeys keys = new DerivedKeys();
+        long[] left = budget(parts);
         Map<String, byte[]> plain = new HashMap<String, byte[]>();
         for (String[] b : blocks) {
             byte[] enc = parts.get(b[0]);
@@ -414,12 +398,12 @@ public final class OdfCrypto {
             }
             byte[] p;
             try {
-                p = decryptPart(enc, password, b[2], b[3], b[4], b[5], keys, false);
+                p = decryptPart(enc, password, b[2], b[3], b[4], b[5], keys, false, left);
             } catch (EncryptedFileException wrong) {
                 if (!sha1Affected(StringUtil.getBytes(password).length) || !sha1Start(b[4])) {
                     throw wrong;
                 }
-                p = decryptPart(enc, password, b[2], b[3], b[4], b[5], keys, true);
+                p = decryptPart(enc, password, b[2], b[3], b[4], b[5], keys, true, left);
             }
             plain.put(b[0], p);
         }
@@ -622,8 +606,10 @@ public final class OdfCrypto {
         }
     }
 
+    // `left` holds the bytes the parts may still unpack to, all of them together
+    @SuppressWarnings("PMD.ExcessiveParameterList")
     private static byte[] decryptPart(byte[] enc, String password, String data, String algorithm,
-            String startKey, String derivation, DerivedKeys keys, boolean corruptSha1) throws IOException {
+            String startKey, String derivation, DerivedKeys keys, boolean corruptSha1, long[] left) throws IOException {
         String alg = OoxmlCrypto.attr(algorithm, "algorithm-name");
         int keySize;
         int mode;
@@ -668,7 +654,7 @@ public final class OdfCrypto {
             if (plain == null) {
                 throw new EncryptedFileException("The password is incorrect", true);
             }
-            return inflateIfDeflated(plain);
+            return inflateIfDeflated(plain, left);
         }
         byte[] deflated;
         if (mode == MODE_BLOWFISH) {
@@ -704,7 +690,7 @@ public final class OdfCrypto {
         if (!Hmac.constantTimeEquals(actual, expected)) {
             throw new EncryptedFileException("The password is incorrect", true);
         }
-        return inflate(deflated);
+        return inflate(deflated, left);
     }
 
     // the key a part is encrypted with, derived once per salt and parameters
@@ -867,11 +853,11 @@ public final class OdfCrypto {
         return out;
     }
 
-    private static byte[] inflateIfDeflated(byte[] plain) throws IOException {
+    private static byte[] inflateIfDeflated(byte[] plain, long[] left) throws IOException {
         if (plain.length >= 4 && plain[0] == 'P' && plain[1] == 'K' && plain[2] == 3 && plain[3] == 4) {
             return plain;
         }
-        return inflate(plain);
+        return inflate(plain, left);
     }
 
     /// The manifest with every `encryption-data` element taken out.
@@ -924,15 +910,24 @@ public final class OdfCrypto {
         return out.toByteArray();
     }
 
-    private static byte[] inflate(byte[] b) throws IOException {
+    // What the encrypted parts of one package may unpack to together, in one element that counts
+    // down. They were bounded as a package before, but compress only once they are decrypted.
+    private static long[] budget(Map<String, byte[]> parts) {
+        long packed = 0;
+        for (byte[] b : parts.values()) {
+            packed += b.length;
+        }
+        return new long[] {Math.max(ZipParts.MAX_TOTAL, Math.min(ZipParts.MAX_SCALED, packed * ZipParts.MAX_RATIO))};
+    }
+
+    private static byte[] inflate(byte[] b, long[] left) throws IOException {
         InflaterInputStream in = new InflaterInputStream(new ByteArrayInputStream(b), true);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
-        long left = ZipParts.MAX_TOTAL;
         for (int n = in.read(buf); n > 0; n = in.read(buf)) {
-            left -= n;
-            if (left < 0) {
-                throw new IOException("The document unpacks to more than " + ZipParts.MAX_TOTAL + " bytes");
+            left[0] -= n;
+            if (left[0] < 0) {
+                throw new IOException("The document unpacks to more than it may");
             }
             out.write(buf, 0, n);
         }
@@ -959,19 +954,36 @@ public final class OdfCrypto {
             return r;
         }
         String m = StringUtil.newString(manifest);
-        int from = 0;
-        while (true) {
-            String el = OoxmlCrypto.element(m.substring(from), "file-entry");
+        int from;
+        for (int open = entryTag(m, 0); open >= 0; open = from) {
+            from = entryTag(m, open + 1);
+            String el = OoxmlCrypto.element(m.substring(open, from < 0 ? m.length() : from), "file-entry");
             if (el == null) {
-                return r;
+                continue;
             }
             String path = OoxmlCrypto.attr(el, "full-path");
             String type = OoxmlCrypto.attr(el, "media-type");
             if (path != null && type != null) {
                 r.put(unxml(path), unxml(type));
             }
-            from = m.indexOf(el, from) + el.length();
         }
+        return r;
+    }
+
+    // where the next file-entry element starts, with whatever prefix, or -1. Each character is
+    // looked at once, however many times the manifest says the name.
+    private static int entryTag(String m, int from) {
+        for (int lt = m.indexOf('<', from); lt >= 0; lt = m.indexOf('<', lt + 1)) {
+            int end = lt + 1;
+            while (end < m.length() && "<>/ \t\r\n".indexOf(m.charAt(end)) < 0) {
+                end++;
+            }
+            int name = end - 10;
+            if (name > lt && m.startsWith("file-entry", name) && (name == lt + 1 || m.charAt(name - 1) == ':')) {
+                return lt;
+            }
+        }
+        return -1;
     }
 
     private static void sort(List<String> names) {
@@ -1020,11 +1032,15 @@ public final class OdfCrypto {
         int i = 0;
         while (i < s.length()) {
             char c = s.charAt(i);
-            int end = c == '&' ? s.indexOf(';', i) : -1;
-            int read = end < 0 ? -1 : reference(s.substring(i + 1, end));
+            int end = i + 1;
+            // a reference has no other ampersand in it, so none is looked at again
+            while (c == '&' && end < s.length() && s.charAt(end) != ';' && s.charAt(end) != '&') {
+                end++;
+            }
+            int read = c == '&' && end < s.length() && s.charAt(end) == ';' ? reference(s.substring(i + 1, end)) : -1;
             if (read < 0) {
-                b.append(c);
-                i++;
+                b.append(s, i, end);
+                i = end;
                 continue;
             }
             if (read > 0xffff) {

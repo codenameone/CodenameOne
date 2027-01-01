@@ -62,14 +62,15 @@ class XlsxDrawingReadTest {
 
     private static Map<String, String> parts(byte[] zip) throws IOException {
         Map<String, String> map = new LinkedHashMap<String, String>();
-        ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip));
-        byte[] buf = new byte[8192];
-        for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            for (int n = in.read(buf); n > 0; n = in.read(buf)) {
-                b.write(buf, 0, n);
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip))) {
+            byte[] buf = new byte[8192];
+            for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                for (int n = in.read(buf); n > 0; n = in.read(buf)) {
+                    b.write(buf, 0, n);
+                }
+                map.put(e.getName(), new String(b.toByteArray(), "ISO-8859-1"));
             }
-            map.put(e.getName(), new String(b.toByteArray(), "ISO-8859-1"));
         }
         return map;
     }

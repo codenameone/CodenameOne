@@ -123,7 +123,7 @@ final class Evaluator {
     private Object result(Object v) {
         if (v instanceof Lambda) {
             // a function is not a value a cell can show
-            return CellError.VALUE;
+            return CellError.CALC;
         }
         if (v instanceof Ref) {
             Ref r = (Ref) v;
@@ -1004,7 +1004,7 @@ final class Evaluator {
     }
 
     /// A function made by `LAMBDA`: its parameter names and its body, called by binding the
-    /// names as `LET` does. Never a cell's value: a cell holding one shows `#VALUE!`.
+    /// names as `LET` does. Never a cell's value: a cell holding one shows `#CALC!`.
     static final class Lambda {
         final String[] params;
         final Node body;
@@ -1035,10 +1035,11 @@ final class Evaluator {
         return new Lambda(params, a[a.length - 1], letNames, letValues);
     }
 
-    /// Calls `f` with `args` bound to its parameters; a parameter left out is omitted,
-    /// which `ISOMITTED` tells.
+    /// Calls `f` with `args` bound to its parameters. Each has its place in the call: one left
+    /// empty, `f(1,)`, is omitted, which `ISOMITTED` tells, and a call with fewer places or
+    /// more is an error, as in Excel.
     Object invoke(Lambda f, Object[] args) {
-        if (args.length > f.params.length || nameDepth > 64) {
+        if (args.length != f.params.length || nameDepth > 64) {
             return CellError.VALUE;
         }
         ArrayList<String> savedNames = letNames;
@@ -1050,7 +1051,7 @@ final class Evaluator {
         try {
             for (int i = 0; i < f.params.length; i++) {
                 letNames.add(f.params[i]);
-                letValues.add(i < args.length ? args[i] : MISSING);
+                letValues.add(args[i]);
             }
             charge();
             return eval(f.body);

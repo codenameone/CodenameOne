@@ -56,7 +56,8 @@ class SheetPdfExportTest {
         assertEquals(3, pdf.getPageCount());
         s.setColumnWidth(5, 200);
         s.setCellValue(0, 5, "wide");
-        assertEquals(6, SheetPdfExport.toPdf(book).getPageCount());
+        // the column is wider than a page: it goes on over three of them, and nothing is cut off
+        assertEquals(12, SheetPdfExport.toPdf(book).getPageCount());
         s.setColumnHidden(5, true);
         assertEquals(3, SheetPdfExport.toPdf(book).getPageCount());
         ByteArrayOutputStream out = new ByteArrayOutputStream();

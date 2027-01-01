@@ -677,7 +677,9 @@ public final class SheetTable {
         List<Column> left = new ArrayList<Column>(columns);
         Column[] now = new Column[n];
         for (int i = 0; i < n; i++) {
-            String id = i < names.size() ? names.get(i) : null;
+            // one put in has no name of its own yet, only the one its header is given
+            String id = i < names.size() && names.get(i) != null && names.get(i).length() > 0 ? names.get(i)
+                    : i < names.size() ? d.columnName(sheet, i) : null;
             for (int k = 0; id != null && id.length() > 0 && now[i] == null && k < left.size(); k++) {
                 if (left.get(k).name.equalsIgnoreCase(id)) {
                     now[i] = left.remove(k);
@@ -714,6 +716,10 @@ public final class SheetTable {
         columns.clear();
         columns.addAll(next);
         followed(d);
+        // and not the ones added here, which the sheet does not have yet
+        for (int i = followedNames.size() - 1; i >= n; i--) {
+            followedNames.remove(i);
+        }
     }
 
     private void followed(TableDefinition d) {

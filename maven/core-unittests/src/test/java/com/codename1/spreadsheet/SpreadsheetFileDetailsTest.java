@@ -37,7 +37,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// What the file formats say in more ways than one, and what a save has to keep of it.
@@ -389,29 +391,42 @@ class SpreadsheetFileDetailsTest extends UITestBase {
     /// A workbook of sheets `S1`, `S2` and `S3`, the first with a formula of the given tokens in
     /// A1 whose cached value is 0.
     private static Workbook xls(int[] supBook, int[] externSheet, int... tokens) throws IOException {
+        int[] formula = new int[22 + tokens.length];
+        formula[20] = tokens.length;
+        System.arraycopy(tokens, 0, formula, 22, tokens.length);
+        ByteArrayOutputStream cell = new ByteArrayOutputStream();
+        record(cell, 6, formula);
+        ByteArrayOutputStream names = new ByteArrayOutputStream();
+        if (supBook != null) {
+            record(names, 0x1ae, supBook);
+        }
+        if (externSheet != null) {
+            record(names, 0x17, externSheet);
+        }
+        return xlsOf(cell, null, names);
+    }
+
+    private static Workbook xlsOf(ByteArrayOutputStream cells, ByteArrayOutputStream looks, ByteArrayOutputStream names)
+            throws IOException {
         int[] bof = {0, 6, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
         ByteArrayOutputStream sheet = new ByteArrayOutputStream();
         int[] start = bof.clone();
         start[2] = 0x10;
         record(sheet, 0x809, start);
-        int[] formula = new int[22 + tokens.length];
-        formula[20] = tokens.length;
-        System.arraycopy(tokens, 0, formula, 22, tokens.length);
-        record(sheet, 6, formula);
+        sheet.write(cells.toByteArray());
         record(sheet, 0x0a);
-        int globals = 20 + 3 * 14 + (supBook == null ? 0 : 4 + supBook.length) + (externSheet == null ? 0 : 4 + externSheet.length)
-                + 4;
+        int globals = 20 + 3 * 14 + (looks == null ? 0 : looks.size()) + (names == null ? 0 : names.size()) + 4;
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         record(all, 0x809, bof);
+        if (looks != null) {
+            all.write(looks.toByteArray());
+        }
         for (int i = 1; i <= 3; i++) {
             int at = globals + (i == 1 ? 0 : sheet.size());
             record(all, 0x85, at & 0xff, at >> 8, 0, 0, 0, 0, 2, 0, 'S', '0' + i);
         }
-        if (supBook != null) {
-            record(all, 0x1ae, supBook);
-        }
-        if (externSheet != null) {
-            record(all, 0x17, externSheet);
+        if (names != null) {
+            all.write(names.toByteArray());
         }
         record(all, 0x0a);
         assertEquals(globals, all.size());
@@ -519,5 +534,182 @@ class SpreadsheetFileDetailsTest extends UITestBase {
         }
         s.addConditionalFormat(ConditionalFormat.contains(0, 0, 0, 0, "m", CellStyle.DEFAULT.withBold(true)));
         assertTrue(SheetPdfExport.rowPoints(s, 0) > plain, "bold needs another line");
+    }
+
+    @Test
+    void aRowWiderThanThePageIsPrintedWhole() throws IOException {
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        s.setCellValue(0, 0, "one");
+        s.setColumnWidth(0, 250);
+        s.setCellValue(0, 1, "two");
+        int across = SheetPdfExport.toPdf(b).getPageCount();
+        assertEquals(4, across);
+        assertEquals(4, SheetPdfExport.toPdf(b, new SheetPdfExport.Options().headings(true)).getPageCount());
+        assertTrue(SheetPdfExport.toPdf(b, new SheetPdfExport.Options().fitTo(1, 0)).getPageCount() == 1);
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 120; i++) {
+            text.append(i == 0 ? "" : "\n").append("line").append(i);
+        }
+        b = new Workbook();
+        s = b.addSheet("S");
+        s.setCellValue(0, 0, text.toString());
+        s.setCellStyle(0, 0, CellStyle.DEFAULT.withWrap(true));
+        assertTrue(SheetPdfExport.toPdf(b).getPageCount() > 1);
+    }
+
+    @Test
+    void textPutAtTheTopOfARowIsThere() throws IOException {
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        s.setCellValue(0, 0, "top");
+        s.setRowHeight(0, 20);
+        String middle = textCommands(b);
+        s.setCellStyle(0, 0, CellStyle.DEFAULT.withVerticalAlignment(CellStyle.VALIGN_TOP));
+        assertFalse(middle.equals(textCommands(b)), middle);
+    }
+
+    // where the text of a page is put, and nothing of the file that differs from save to save
+    private static String textCommands(Workbook b) throws IOException {
+        String all = content(SheetPdfExport.toPdf(b));
+        int from = all.indexOf("BT");
+        assertTrue(from > 0, all);
+        return all.substring(from, all.indexOf("ET", from));
+    }
+
+    @Test
+    void aLetterUnderAnotherIsWhole() {
+        assertEquals(java.util.Arrays.asList("a", "e\u0301", "\ud83d\ude00"), Values.letters("ae\u0301\ud83d\ude00"));
+    }
+
+    @Test
+    void choicesOfAnOdsListStayWhatTheyAre() throws IOException {
+        String cond = "of:cell-content-is-in-list(\"Smith, John\";\"5\"\"\")";
+        DataValidation d = OdsWriter.parseValidation(cond);
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        s.setDataValidations(java.util.Arrays.asList(d));
+        assertEquals(java.util.Arrays.asList("Smith, John", "5\""), s.getValidationChoices(0, 0));
+        assertEquals(cond, OdsWriter.condition(d));
+        // said in no Excel list, so the rule is left out and refuses nothing
+        assertTrue(Workbook.read(new ByteArrayInputStream(written(b, Workbook.Format.XLSX)), Workbook.Format.XLSX)
+                .getSheet(0).getDataValidations().isEmpty());
+        cond = "of:cell-content-is-in-list(\"A1:A2\")";
+        d = OdsWriter.parseValidation(cond);
+        assertFalse(d.isRangeSource());
+        assertEquals(java.util.Arrays.asList("A1:A2"), d.getInlineChoices());
+        assertEquals(cond, OdsWriter.condition(d));
+        s.setDataValidations(java.util.Arrays.asList(DataValidation.list(0, 0, 0, 0, "5\",6\"")));
+        byte[] file = written(b, Workbook.Format.XLSX);
+        assertTrue(new String(part(file, "xl/worksheets/sheet1.xml"), "UTF-8").replace("&quot;", "\"").indexOf("\"5\"\",6\"\"\"") > 0);
+        assertEquals(java.util.Arrays.asList("5\"", "6\""), Workbook.read(new ByteArrayInputStream(file), Workbook.Format.XLSX)
+                .getSheet(0).getValidationChoices(0, 0));
+    }
+
+    private static byte[] written(Workbook b, Workbook.Format format) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        b.write(out, format);
+        return out.toByteArray();
+    }
+
+    @Test
+    void theSpacesOfOdsCommentsCount() {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            rows.append("<table:table-row>").append(ONE).append("><office:annotation><text:p><text:s text:c=\"1000000\"/>")
+                    .append("</text:p></office:annotation></table:table-cell></table:table-row>");
+        }
+        long was = Workbook.getCellLimit();
+        Workbook.setCellLimit(100000);
+        try {
+            assertThrows(IOException.class, () -> ods("", false, rows.toString()));
+        } finally {
+            Workbook.setCellLimit(was);
+        }
+    }
+
+    @Test
+    void aFormulaTagMayHaveSpaceAtItsEnd() {
+        SheetChart c = new SheetChart(SheetChart.COLUMN, 4, 1, 8, 1);
+        c.xlsxSource = "<c:chartSpace><c:f >S!$B$5:$B$9</c:f><c:f/></c:chartSpace>";
+        SheetChart moved = c.shifted("S", true, 0, 1);
+        assertTrue(moved.xlsxSource.indexOf("$B$6:$B$10") >= 0, moved.xlsxSource);
+    }
+
+    @Test
+    void aRelationNamesItsPartEscaped() {
+        Map<String, String> renamed = new HashMap<String, String>();
+        renamed.put("xl/media/a&b.png", "xl/media/c&d9001.png");
+        assertEquals("<R Target=\"../media/c&amp;d9001.png\"/><R Target=\"x&amp;y\"/>",
+                XlsxWriter.retargeted("<R Target=\"../media/a&amp;b.png\"/><R Target=\"x&amp;y\"/>", "xl/drawings/", renamed));
+    }
+
+    @Test
+    void theLastXlsFormulaNeedsNoText() throws IOException {
+        int[] formula = new int[22 + 4];
+        formula[6] = 0;
+        formula[12] = 0xff;
+        formula[13] = 0xff;
+        formula[20] = 4;
+        System.arraycopy(new int[] {0x17, 1, 0, 'x'}, 0, formula, 22, 4);
+        ByteArrayOutputStream f = new ByteArrayOutputStream();
+        record(f, 6, formula);
+        Workbook b = xlsOf(f, null, null);
+        assertEquals("=\"x\"", b.getSheet(0).getCellFormula(0, 0));
+        assertEquals("x", b.getSheet(0).getCellValue(0, 0));
+    }
+
+    @Test
+    void xlsBuiltInFormatsNeedNoRecord() throws IOException {
+        int[] number = new int[14];
+        long bits = Double.doubleToLongBits(1.5);
+        for (int i = 0; i < 8; i++) {
+            number[6 + i] = (int) (bits >>> (8 * i)) & 0xff;
+        }
+        ByteArrayOutputStream cell = new ByteArrayOutputStream();
+        record(cell, 0x203, number);
+        ByteArrayOutputStream xf = new ByteArrayOutputStream();
+        int[] look = new int[20];
+        look[2] = 46;
+        record(xf, 0xe0, look);
+        Sheet s = xlsOf(cell, xf, null).getSheet(0);
+        assertEquals("[h]:mm:ss", s.getCellFormat(0, 0));
+        assertEquals("36:00:00", s.getCellText(0, 0));
+    }
+
+    // a chart whose categories are to the right of its values, or whose series are in another
+    // order, is kept as it is written: nothing here could say so
+    @Test
+    void aChartWithItsColumnsInAnotherOrderIsKeptAsWritten() throws IOException {
+        Workbook b = new Workbook();
+        Sheet s = b.addSheet("S");
+        for (int r = 0; r < 4; r++) {
+            for (int c = 0; c < 3; c++) {
+                s.setCellValue(r, c, Double.valueOf(r * c + 1));
+            }
+        }
+        s.setCharts(java.util.Arrays.asList(new SheetChart(SheetChart.COLUMN, 0, 0, 3, 2)));
+        byte[] file = written(b, Workbook.Format.XLSX);
+        assertNull(Workbook.read(new ByteArrayInputStream(file), Workbook.Format.XLSX).getSheet(0).getCharts().get(0).xlsxSource);
+        Map<String, String> parts = new java.util.LinkedHashMap<String, String>();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file))) {
+            for (ZipEntry e = in.getNextEntry(); e != null; e = in.getNextEntry()) {
+                parts.put(e.getName(), new String(part(file, e.getName()), "UTF-8"));
+            }
+        }
+        String chart = parts.get("xl/charts/chart1.xml");
+        for (String[] swap : new String[][] {{"$B$", "$C$"}, {"$A$", "$C$"}}) {
+            String other = chart.replace(swap[0], "$?$").replace(swap[1], swap[0]).replace("$?$", swap[1]);
+            assertFalse(other.equals(chart));
+            parts.put("xl/charts/chart1.xml", other);
+            java.util.List<String> all = new java.util.ArrayList<String>();
+            for (Map.Entry<String, String> e : parts.entrySet()) {
+                all.add(e.getKey());
+                all.add(e.getValue());
+            }
+            SheetChart read = Workbook.read(new ByteArrayInputStream(zip(all.toArray(new String[0]))), Workbook.Format.XLSX)
+                    .getSheet(0).getCharts().get(0);
+            assertNotNull(read.xlsxSource, swap[0] + swap[1]);
+        }
     }
 }

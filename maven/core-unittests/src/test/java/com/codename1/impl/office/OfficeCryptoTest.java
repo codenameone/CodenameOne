@@ -247,8 +247,9 @@ class OfficeCryptoTest extends UITestBase {
     }
 
     private static byte[] resource(String name) throws IOException {
-        InputStream in = OfficeCryptoTest.class.getResourceAsStream("/office-crypto/" + name);
-        return PackageCrypto.readAll(in);
+        try (InputStream in = OfficeCryptoTest.class.getResourceAsStream("/office-crypto/" + name)) {
+            return PackageCrypto.readAll(in);
+        }
     }
 
     private static byte[] bytes(String s) {

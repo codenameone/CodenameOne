@@ -250,7 +250,8 @@ public final class SheetPdfExport {
         return out;
     }
 
-    // runs of shown indexes, each fitting `room` points
+    // runs of shown indexes, each fitting `room` points; a row or column larger than that is a run
+    // of its own for each page it takes, the third element saying which of them it is
     private static List<int[]> pages(double[] at, int from, double room) {
         List<int[]> out = new ArrayList<int[]>();
         int start = -1;
@@ -260,21 +261,25 @@ public final class SheetPdfExport {
                 continue;
             }
             if (start >= 0 && at[i + 1] - at[start] > room) {
-                out.add(new int[]{from + start, from + i});
+                out.add(new int[]{from + start, from + i, 0});
                 start = -1;
             }
-            if (start < 0) {
+            if (at[i + 1] - at[i] > room) {
+                for (int part = 0; at[i] + part * room < at[i + 1] - 0.02; part++) {
+                    out.add(new int[]{from + i, from + i + 1, part});
+                }
+            } else if (start < 0) {
                 start = i;
             }
         }
         if (start >= 0) {
-            out.add(new int[]{from + start, from + n});
+            out.add(new int[]{from + start, from + n, 0});
         }
         return out;
     }
 
     // `scale`, or less where the rows or columns take more than `most` pages of `room` points
-    // with `head` of them for a heading: no row or column is cut, so a page is seldom full
+    // with `head` of them for a heading: no row or column that fits a page is cut, so one is seldom full
     private static float fit(float scale, double[] at, int most, float room, float head) {
         float fitted = scale;
         for (int i = 0; most > 0 && i < 1000 && pages(at, 0, room / fitted - head + 0.01f).size() > most; i++) {
@@ -323,10 +328,18 @@ public final class SheetPdfExport {
                 c.save();
                 c.translate(MARGIN, MARGIN);
                 c.scale(scale, scale);
+                // how much of a row or column larger than a page the pages before showed
+                float pastX = cr[2] * roomW;
+                float pastY = rr[2] * roomH;
                 if (o.headings) {
-                    headings(c, s, rr, cr, headW, headH);
+                    headings(c, s, rr, cr, headW, headH, new float[] {pastX, pastY, roomW, roomH});
                 }
                 c.translate(headW, headH);
+                if (xs[cr[1] - c0] - xs[cr[0] - c0] > roomW || ys[rr[1] - r0] - ys[rr[0] - r0] > roomH) {
+                    // half a line more, for the borders along the edge
+                    c.rect(-0.25f, -0.25f, roomW + 0.5f, roomH + 0.5f).clip();
+                    c.translate(-pastX, -pastY);
+                }
                 page(c, s, rr, cr, grid, new int[] {r0, c0}, ys, xs);
                 c.restore();
             }
@@ -334,7 +347,9 @@ public final class SheetPdfExport {
     }
 
     // the column letters across the top and the row numbers down the side
-    private static void headings(PdfCanvas c, Sheet s, int[] rr, int[] cr, float headW, float headH) {
+    // `view` is where the page starts in its first row and column and what room it has, and a
+    // heading is over what the page shows
+    private static void headings(PdfCanvas c, Sheet s, int[] rr, int[] cr, float headW, float headH, float[] view) {
         PdfFont f = PdfFont.HELVETICA;
         float pt = 8;
         c.setLineWidth(0.5f).setStrokeColor(GRID);
@@ -343,7 +358,7 @@ public final class SheetPdfExport {
             if (s.isColumnHidden(col)) {
                 continue;
             }
-            float cw = columnPoints(s, col);
+            float cw = Math.min(columnPoints(s, col) - view[0], view[2]);
             c.setFillColor(HEADING_FILL).fillRect(x, 0, cw, headH);
             c.strokeRect(x, 0, cw, headH);
             String t = SheetTable.columnLetters(col);
@@ -356,7 +371,7 @@ public final class SheetPdfExport {
             if (s.isRowHidden(r)) {
                 continue;
             }
-            float rh = rowPoints(s, r);
+            float rh = Math.min(rowPoints(s, r) - view[1], view[3]);
             c.setFillColor(HEADING_FILL).fillRect(0, y, headW, rh);
             c.strokeRect(0, y, headW, rh);
             String t = String.valueOf(r + 1);
@@ -473,17 +488,7 @@ public final class SheetPdfExport {
         if (turn == 0) {
             lines(c, st, f, pt, lines(text, st.isWrap(), f, pt, w - 2 * PAD), align, x, y, w, h);
         } else if (turn == CellStyle.ROTATION_STACKED) {
-            List<String> letters = new ArrayList<String>();
-            for (int i = 0; i < text.length();) {
-                int n = i + 1;
-                while (n < text.length() && (Character.isLowSurrogate(text.charAt(n))
-                        || com.codename1.util.Bidi.isMark(text.charAt(n)))) {
-                    n++;
-                }
-                letters.add(text.substring(i, n));
-                i = n;
-            }
-            lines(c, st, f, pt, letters, CellStyle.ALIGN_CENTER, x, y, w, h);
+            lines(c, st, f, pt, Values.letters(text), CellStyle.ALIGN_CENTER, x, y, w, h);
         } else {
             // turned about the middle of the cell, which is where the grid turns it
             c.translate(x + w / 2, y + h / 2).rotate(-Math.toRadians(turn));
@@ -504,7 +509,9 @@ public final class SheetPdfExport {
             float x, float y, float w, float h) {
         float step = f.getLineHeight(pt);
         float all = step * (lines.size() - 1);
-        int v = lines.size() == 1 && h <= 2 * step ? CellStyle.VALIGN_MIDDLE : st.getVerticalAlignment();
+        // the bottom is where text is by default, which in a row of one line reads better centred
+        int v = lines.size() == 1 && h <= 2 * step && st.getVerticalAlignment() != CellStyle.VALIGN_TOP
+                ? CellStyle.VALIGN_MIDDLE : st.getVerticalAlignment();
         float ascent = f.getAscent(pt);
         float descent = Math.abs(f.getDescent(pt));
         // text sits on its baseline: centred by its ascent and descent

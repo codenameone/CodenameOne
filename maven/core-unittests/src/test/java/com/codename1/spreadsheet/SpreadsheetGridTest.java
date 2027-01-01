@@ -42,6 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// A sheet edited through a grid, the way a user does it: a field opened over a cell and
@@ -664,5 +665,31 @@ class SpreadsheetGridTest extends UITestBase {
         grid.refreshLayout();
         assertEquals(Component.BOTTOM, styler.getVerticalAlignment(grid, 0, columns[0]));
         assertEquals(Component.BOTTOM, styler.getVerticalAlignment(grid, 1, columns[0]));
+    }
+
+    // stacked text has the colour level text has: on the selection that of the selection, where
+    // the cell has no fill of its own
+    @FormTest
+    void stackedTextReadsOnTheSelection() {
+        open();
+        CellStyle blue = CellStyle.DEFAULT.withTextColor(0x3366ff).withUnderline(true).withRotation(CellStyle.ROTATION_STACKED);
+        sheet.setCellStyle(1, 0, blue);
+        assertTrue(linesIn(0x3366ff), "blue text");
+        grid.setSelectedCell(0, 0);
+        assertFalse(linesIn(0x3366ff), "blue text on the selection's blue");
+        sheet.setCellStyle(1, 0, blue.withFillColor(0xffffff));
+        assertTrue(linesIn(0x3366ff), "on a fill of its own the text keeps its colour");
+    }
+
+    // whether the grid draws a line, as under the text above, in a colour
+    private boolean linesIn(int color) {
+        implementation.setRecordDrawCalls(true);
+        grid.paintComponent(com.codename1.ui.Image.createImage(1000, 1000).getGraphics());
+        boolean found = false;
+        for (Object[] call : implementation.getDrawCalls()) {
+            found |= "drawLine".equals(call[0]) && ((Integer) call[6]).intValue() == color;
+        }
+        implementation.setRecordDrawCalls(false);
+        return found;
     }
 }

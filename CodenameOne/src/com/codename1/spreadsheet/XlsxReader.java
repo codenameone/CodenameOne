@@ -2130,6 +2130,10 @@ final class XlsxReader {
             }
         }
         String source = formulas.get(0).trim();
+        if (kind == DataValidation.LIST && source.length() > 1 && source.startsWith("\"") && source.endsWith("\"")) {
+            // a text of a formula, which has its own quotes twice
+            source = '"' + source.substring(1, source.length() - 1).replace("\"\"", "\"") + '"';
+        }
         if (kind == DataValidation.LIST && !source.startsWith("\"")
                 && !DataValidation.list(0, 0, 0, 0, source).isRangeSource()) {
             // a name, a cell or a function: the file writes every formula bare
@@ -3397,12 +3401,35 @@ final class XlsxReader {
                 part.block = grow(part.block, r);
             }
         }
-        if (part.type != SheetChart.HISTOGRAM && !(oneSheet && columnsOfOneBlock(data, part.block))
+        if (part.type != SheetChart.HISTOGRAM && !(oneSheet && laidOutAsWritten(data, part, raw))
                 && raw.indexOf(" r:") < 0) {
             // (one that names other parts, a picture it is filled with, cannot go without them)
             part.source = raw;
         }
         return part;
+    }
+
+    // where the text of the next formula of a chart part starts and ends, whatever prefix its
+    // element has and whatever else is in its tag; null when there is no other
+    static int[] formulaText(String xml, int from) {
+        for (int lt = xml.indexOf('<', from); lt >= 0; lt = xml.indexOf('<', lt + 1)) {
+            int end = lt + 1;
+            while (end < xml.length() && "<>/ \t\r\n".indexOf(xml.charAt(end)) < 0) {
+                end++;
+            }
+            if (end < lt + 2 || xml.charAt(end - 1) != 'f' || end > lt + 2 && xml.charAt(end - 2) != ':') {
+                continue;
+            }
+            int open = xml.indexOf('>', end);
+            int close = open < 0 ? -1 : xml.indexOf('<', open);
+            if (close < 0) {
+                break;
+            }
+            if (xml.charAt(open - 1) != '/') {
+                return new int[] {open + 1, close};
+            }
+        }
+        return null; //NOPMD ReturnEmptyCollectionRatherThanNull - no formula is not an empty one
     }
 
     // the chart with its block where the first series left in the part it is kept as is; null
@@ -3411,12 +3438,8 @@ final class XlsxReader {
         int[] block = null;
         String on = null;
         String s = c.xlsxSource;
-        for (int at = s.indexOf("f>"); at >= 0; at = s.indexOf("f>", at + 2)) {
-            int end = s.indexOf('<', at);
-            if (end <= at + 2) {
-                continue;
-            }
-            String f = unescapeXml(s.substring(at + 2, end));
+        for (int[] at = formulaText(s, 0); at != null; at = formulaText(s, at[1])) {
+            String f = unescapeXml(s.substring(at[0], at[1]));
             int[] r = f.indexOf('!') < 0 ? null : chartRange(f);
             if (r != null && (on == null || on.equalsIgnoreCase(sheetOf(f)))) {
                 on = sheetOf(f);
@@ -3427,20 +3450,35 @@ final class XlsxReader {
                 : c.sourced(c.withDataSheet(on).withData(block[0], block[1], block[2], block[3]), s);
     }
 
-    // whether the ranges are columns side by side over the same rows, which is all a chart here
-    // says of its data: rows as series, or columns with others between them, are not
-    private static boolean columnsOfOneBlock(List<int[]> data, int[] block) {
-        if (block == null) {
+    // Whether the series read what `XlsxWriter.plot` would give this block, which is all a chart
+    // here says of its data: columns over the same rows, the first of them the categories of
+    // each, the others the series in their order. Anything else is another chart once rewritten.
+    private static boolean laidOutAsWritten(List<int[]> data, ChartPart part, String raw) {
+        if (part.block == null) {
             return true;
         }
-        HashMap<Integer, Boolean> columns = new HashMap<Integer, Boolean>();
-        for (int[] r : data) {
-            if (r[1] != r[3] || r[0] != data.get(0)[0] || r[2] != data.get(0)[2]) {
-                return false;
-            }
-            columns.put(Integer.valueOf(r[1]), Boolean.TRUE);
+        int first = part.block[1];
+        int last = part.block[3];
+        boolean bubble = part.type == SheetChart.BUBBLE;
+        boolean categories = last > first;
+        if (categories && raw.indexOf("cat>") < 0 && raw.indexOf("xVal>") < 0) {
+            return false;
         }
-        return columns.size() == block[3] - block[1] + 1;
+        int i = 0;
+        for (int col = categories ? first + 1 : first; col <= last; col += bubble ? 2 : 1) {
+            int[] expected = {categories ? first : -1, col, bubble ? Math.min(col + 1, last) : -1};
+            for (int c : expected) {
+                if (c < 0) {
+                    continue;
+                }
+                int[] r = i < data.size() ? data.get(i) : null;
+                i++;
+                if (r == null || r[1] != c || r[3] != c || r[0] != data.get(0)[0] || r[2] != data.get(0)[2]) {
+                    return false;
+                }
+            }
+        }
+        return i == data.size();
     }
 
     private static int[] grow(int[] b, int[] r) {

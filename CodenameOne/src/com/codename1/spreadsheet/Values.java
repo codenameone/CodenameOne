@@ -28,6 +28,22 @@ import com.codename1.util.MathUtil;
 /// TRUE is 1 in arithmetic, text that reads as a number is that number, and an empty cell is
 /// zero or the empty text depending on who asks.
 final class Values {
+    /// The letters of a text set one under the other: a pair of surrogates is one, and a mark
+    /// goes with the letter it is on.
+    static java.util.List<String> letters(String text) {
+        java.util.List<String> out = new java.util.ArrayList<String>();
+        for (int i = 0; i < text.length();) {
+            int n = i + 1;
+            while (n < text.length() && (Character.isLowSurrogate(text.charAt(n))
+                    || com.codename1.util.Bidi.isMark(text.charAt(n)))) {
+                n++;
+            }
+            out.add(text.substring(i, n));
+            i = n;
+        }
+        return out;
+    }
+
     private static final double[] POW10 = {
         1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18,
         1e19, 1e20, 1e21, 1e22

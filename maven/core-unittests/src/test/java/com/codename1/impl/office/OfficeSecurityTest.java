@@ -295,10 +295,25 @@ class OfficeSecurityTest extends UITestBase {
         }
         for (Kind k : Kind.values()) {
             Map<String, byte[]> parts = unzip(base(k));
-            String name = partsOf(k, parts)[0];
+            if (k == Kind.PPTX) {
+                // the presentation has no text of its own
+                String slide = firstSlide(parts);
+                parts.put(slide, b(s(parts.get(slide)).replace("</p:spTree>", "<p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"t\"/>"
+                        + "<p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:p><a:r><a:t>" + MARK
+                        + "</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>")));
+            }
+            // in the part that holds the text, which a reader has to expand to read it
+            String name = null;
+            for (Map.Entry<String, byte[]> e : parts.entrySet()) {
+                if (name == null && e.getKey().endsWith(".xml") && s(e.getValue()).contains(MARK)) {
+                    name = e.getKey();
+                }
+            }
+            assertNotNull(name, k + " has no part with the text");
             String xml = s(parts.get(name));
             String bomb = withDoctype(xml, rootName(xml), subset.toString());
             bomb = bomb.replace(MARK, "&l9;");
+            assertTrue(bomb.contains("&l9;"), k + " " + name);
             parts.put(name, b(bomb));
             long t = System.currentTimeMillis();
             try {
@@ -757,6 +772,8 @@ class OfficeSecurityTest extends UITestBase {
         try {
             w = Workbook.read(new ByteArrayInputStream(zip(parts)), Workbook.Format.XLSX);
         } catch (IOException acceptable) {
+            // a refusal, and not one that came after asking the network
+            assertNoConnection();
             return;
         }
         Sheet s = w.getSheet(0);

@@ -555,6 +555,10 @@ final class XlsReader {
             if (type == EOF) {
                 depth--;
                 if (depth <= 0) {
+                    if (pendingString != null) {
+                        // the last cell, its text left out
+                        loadPending(sheet, pendingString, "", false);
+                    }
                     if (unnamed >= 0) {
                         sheet.loadHidden(true, unnamed, Node.MAX_ROW);
                     }
@@ -572,11 +576,7 @@ final class XlsReader {
                 // with no STRING record (some writers leave the value out) it is recalculated
                 boolean known = type == 0x207;
                 String s = known ? unicode(body, true, body + len, null) : "";
-                if (pendingFormula == null) {
-                    sheet.setCellValue(pendingString[0], pendingString[1], s);
-                } else {
-                    sheet.loadFormula(pendingString[0], pendingString[1], pendingFormula, false, s, known, false);
-                }
+                loadPending(sheet, pendingString, s, known);
                 pendingString = null;
                 if (type == 0x207) {
                     continue;
@@ -688,6 +688,14 @@ final class XlsReader {
         return row <= Node.MAX_ROW && col <= Node.MAX_COL;
     }
 
+    private void loadPending(Sheet sheet, int[] at, String text, boolean known) {
+        if (pendingFormula == null) {
+            sheet.setCellValue(at[0], at[1], text);
+        } else {
+            sheet.loadFormula(at[0], at[1], pendingFormula, false, text, known, false);
+        }
+    }
+
     private void readMulRk(Sheet sheet, int body, int len) {
         if (len < 6) {
             return;
@@ -711,6 +719,10 @@ final class XlsReader {
         }
         int[] xf = xfs.get(ixfe);
         String fmt = formats.get(Integer.valueOf(xf[1]));
+        if (fmt == null) {
+            // a built-in one, which a file need not spell out
+            fmt = CellFormat.builtin(xf[1]);
+        }
         if (fmt != null && !"General".equalsIgnoreCase(fmt)) {
             sheet.setCellFormat(row, col, fmt);
         }

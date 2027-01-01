@@ -559,19 +559,24 @@ final class XlsxWriter {
             if (end < 0) {
                 break;
             }
-            String target = rels.substring(start, end);
+            // the parts are known by their names, and the markup has them escaped
+            String target = XlsxReader.unescapeXml(rels.substring(start, end));
             String abs = target.startsWith("/") ? target.substring(1) : XlsxReader.normalize(dir + target);
             String to = renamed.get(abs);
             b.append(rels, from, start);
             if (to == null) {
-                b.append(target);
+                b.append(rels, start, end);
             } else {
                 int cut = target.lastIndexOf('/');
-                b.append(target, 0, cut + 1).append(to.substring(to.lastIndexOf('/') + 1));
+                b.append(escaped(target.substring(0, cut + 1) + to.substring(to.lastIndexOf('/') + 1)));
             }
             from = end;
         }
         return b.append(rels.substring(from)).toString();
+    }
+
+    private static String escaped(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace("\"", "&quot;");
     }
 
     private static XmlOut part(ZipArchiveOutputStream zip, String name) throws IOException {
@@ -977,8 +982,26 @@ final class XlsxWriter {
     private static final String[] VALIDATION_TYPES = {"list", "whole", "decimal", "textLength"};
 
     private static void writeValidations(XmlOut x, Sheet sheet) throws IOException {
-        List<DataValidation> list = sheet.getDataValidations();
-        if (sheet.xlsxDvSource != null && sheet.xlsxDvModel != null && sheet.xlsxDvModel.equals(list)) {
+        List<DataValidation> list = new ArrayList<DataValidation>();
+        for (DataValidation d : sheet.getDataValidations()) {
+            // A choice with a comma cannot be said in this format, whose list is one text cut at
+            // its commas: cut so, the rule would refuse that very choice, so it is left out.
+            List<String> items = d.isRangeSource() ? d.writtenChoices() : null;
+            if (items == null) {
+                list.add(d);
+                continue;
+            }
+            StringBuilder b = new StringBuilder("\"");
+            boolean said = true;
+            for (String item : items) {
+                said &= item.indexOf(',') < 0;
+                b.append(b.length() == 1 ? "" : ",").append(item);
+            }
+            if (said) {
+                list.add(d.withSource(b.append('"').toString()));
+            }
+        }
+        if (sheet.xlsxDvSource != null && sheet.xlsxDvModel != null && sheet.xlsxDvModel.equals(sheet.getDataValidations())) {
             x.raw(sheet.xlsxDvSource);
             return;
         }
@@ -999,8 +1022,9 @@ final class XlsxWriter {
                     .raw("><formula1>");
             if (d.getType() == DataValidation.LIST) {
                 String src = d.getSource();
-                x.text(src.startsWith("=") ? src.substring(1)
-                        : d.isRangeSource() || src.startsWith("\"") ? src : "\"" + src + "\"", true);
+                boolean quoted = src.length() > 1 && src.startsWith("\"") && src.endsWith("\"");
+                x.text(src.startsWith("=") ? src.substring(1) : d.isRangeSource() ? src
+                        : "\"" + (quoted ? src.substring(1, src.length() - 1) : src).replace("\"", "\"\"") + "\"", true);
                 x.raw("</formula1>");
             } else {
                 x.text(DataValidation.fmt(d.getMinimum()), true).raw("</formula1><formula2>")

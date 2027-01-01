@@ -44,6 +44,7 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// Every office reader is handed damaged copies of real files: truncated, with bytes flipped,
@@ -331,12 +332,24 @@ class OfficeReaderFuzzTest extends UITestBase {
         // one example per distinct failure (kind and place), with how to reproduce it
         Map<String, String> failures = new LinkedHashMap<String, String>();
         for (Fixture f : fixtures()) {
-            try {
-                f.reader.read(f.data);
-                assertFalse(isEncrypted(f), f.name + " was read without its password");
-            } catch (EncryptedFileException locked) {
-                // nothing else may be thrown: a reader that refuses every file passes what follows
-                assertTrue(isEncrypted(f), f.name + " must read undamaged");
+            // the undamaged file, in the same limited time: a reader that refuses every file
+            // would pass what follows
+            final AtomicReference<IOException> refused = new AtomicReference<IOException>();
+            final Reader reader = f.reader;
+            assertNull(attempt(new Reader() {
+                public void read(byte[] data) throws IOException {
+                    try {
+                        reader.read(data);
+                    } catch (IOException e) {
+                        refused.set(e);
+                        throw e;
+                    }
+                }
+            }, f.data), f.name);
+            if (isEncrypted(f)) {
+                assertTrue(refused.get() instanceof EncryptedFileException, f.name + " without its password: " + refused.get());
+            } else {
+                assertNull(refused.get(), f.name + " must read undamaged");
             }
             boolean isZip = isZip(f.data);
             Map<String, byte[]> parts = isZip ? unzip(f.data) : null;

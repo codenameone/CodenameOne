@@ -587,22 +587,18 @@ public final class RawXml {
     }
 
     private static int open(String xml, String qname, int from) {
-        int i = from;
-        while (true) {
-            int lt = xml.indexOf("<" + qname, i);
-            if (lt < 0) {
-                return -1;
-            }
-            int hidden = xml.indexOf("<!", i);
-            if (hidden >= 0 && hidden < lt) {
-                i = skip(xml, hidden);
-                continue;
-            }
-            if (named(xml, lt + 1, qname)) {
+        // tag by tag, so that no more is read than lies before the element
+        int lt = xml.indexOf('<', from);
+        while (lt >= 0) {
+            if (xml.startsWith("<!", lt)) {
+                lt = xml.indexOf('<', skip(xml, lt));
+            } else if (named(xml, lt + 1, qname)) {
                 return lt;
+            } else {
+                lt = xml.indexOf('<', lt + 1);
             }
-            i = lt + 1;
         }
+        return -1;
     }
 
     private static boolean named(String xml, int at, String qname) {

@@ -817,13 +817,13 @@ final class OdsWriter {
             default:
                 break;
         }
-        if (d.isRangeSource()) {
+        List<String> items = d.writtenChoices();
+        if (items == null) {
             String src = d.getSource();
             Node n = d.sourceNode();
             return "of:cell-content-is-in-list(" + (n == null ? src : FormulaParser.print(n, true)) + ")";
         }
         StringBuilder b = new StringBuilder("of:cell-content-is-in-list(");
-        List<String> items = d.getInlineChoices();
         for (int i = 0; i < items.size(); i++) {
             if (i > 0) {
                 b.append(';');
@@ -848,24 +848,27 @@ final class OdsWriter {
                     return null;
                 }
             }
-            StringBuilder items = new StringBuilder();
+            ArrayList<String> items = new ArrayList<String>();
+            StringBuilder item = new StringBuilder();
             boolean quoted = false;
             for (int i = 0; i < body.length(); i++) {
                 char ch = body.charAt(i);
                 if (ch == '"') {
                     if (quoted && i + 1 < body.length() && body.charAt(i + 1) == '"') {
-                        items.append('"');
+                        item.append('"');
                         i++;
                     } else {
                         quoted = !quoted;
                     }
                 } else if (ch == ';' && !quoted) {
-                    items.append(',');
+                    items.add(item.toString());
+                    item.setLength(0);
                 } else if (quoted) {
-                    items.append(ch);
+                    item.append(ch);
                 }
             }
-            return DataValidation.list(0, 0, 0, 0, items.toString());
+            items.add(item.toString());
+            return DataValidation.ofChoices(items);
         }
         int type = c.startsWith("cell-content-is-whole-number()") ? DataValidation.WHOLE
                 : c.startsWith("cell-content-is-decimal-number()") ? DataValidation.DECIMAL

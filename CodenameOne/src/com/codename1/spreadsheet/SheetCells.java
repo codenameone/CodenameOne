@@ -34,6 +34,7 @@ import com.codename1.ui.table.DefaultGridCellRenderer;
 import com.codename1.ui.table.GridCell;
 import com.codename1.ui.table.GridCellStyler;
 import com.codename1.ui.table.GridColumn;
+import java.util.List;
 
 /// How a grid shows and edits the cells of a sheet. A column of a grid has one formatter,
 /// and a column of a sheet has a format for each cell: the total under a column of counts
@@ -131,12 +132,6 @@ final class SheetCells {
             return styledFont(font(cell), (look.isBold() ? GridCellStyler.BOLD : 0) | (look.isItalic() ? GridCellStyler.ITALIC : 0));
         }
 
-        private static int textColor(GridCell cell) {
-            GridCellStyler styler = cell.getColumn().getStyler();
-            int c = styler == null ? -1 : styler.getTextColor(cell.getGrid(), cell.getRow(), cell.getColumn());
-            return c < 0 ? cell.getStyle().getFgColor() : c;
-        }
-
         // text with the lines under and through it, where the grid puts them on level text
         private static void drawLined(Graphics g, Font f, CellStyle look, String text, int x, int y) {
             g.drawString(text, x, y);
@@ -157,7 +152,7 @@ final class SheetCells {
             int[] clip = g.getClip();
             g.clipRect(x, y, width, height);
             g.setFont(f);
-            g.setColor(textColor(cell));
+            g.setColor(shownTextColor(cell));
             drawLined(g, f, look, shownFormula(cell), x + cell.getStyle().getPaddingLeftNoRTL(), y + (height - f.getHeight()) / 2);
             g.setClip(clip);
             g.setColor(oldColor);
@@ -177,16 +172,17 @@ final class SheetCells {
                 return true;
             }
             Font f = turnedFont(cell, look);
-            int color = textColor(cell);
+            int color = shownTextColor(cell);
             int oldColor = g.getColor();
             g.setFont(f);
             g.setColor(color);
             int lineH = f.getHeight();
             if (look.getRotation() == CellStyle.ROTATION_STACKED) {
-                int lines = Math.max(1, Math.min(text.length(), height / Math.max(1, lineH)));
+                List<String> letters = Values.letters(text);
+                int lines = Math.max(1, Math.min(letters.size(), height / Math.max(1, lineH)));
                 int ty = y + (height - lines * lineH) / 2;
                 for (int i = 0; i < lines; i++) {
-                    String ch = text.substring(i, i + 1);
+                    String ch = letters.get(i);
                     drawLined(g, f, look, ch, x + (width - f.stringWidth(ch)) / 2, ty + i * lineH);
                 }
                 g.setColor(oldColor);

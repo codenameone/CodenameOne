@@ -522,7 +522,8 @@ public final class Workbook {
                 return true;
             case Node.FUNC:
                 int info = Functions.info(n.name());
-                if (info < 0 || (info & Functions.CATEGORY) == Functions.ARRAY) {
+                // (the one function of text that gives more than one)
+                if (info < 0 || "TEXTSPLIT".equals(n.name()) || (info & Functions.CATEGORY) == Functions.ARRAY) {
                     return true;
                 }
                 // one that takes single values gives one for each it is given, and IF, LET and
@@ -1149,7 +1150,8 @@ public final class Workbook {
         return history;
     }
 
-    /// Adds an empty sheet after the others.
+    /// Adds an empty sheet after the others. With the undo history on, undoing it takes the sheet
+    /// out again, unless it was the first one.
     ///
     /// #### Parameters
     ///
@@ -1170,10 +1172,42 @@ public final class Workbook {
         // such limit, and a name is not shortened behind the caller's back.
         checkSheetName(name, null);
         Sheet s = new Sheet(this, name);
-        sheets.add(s);
+        boolean opened = history != null && history.enter();
+        try {
+            if (history != null && !sheets.isEmpty()) {
+                // undone first, so that an older rename finds the names as they were; the first
+                // sheet of a workbook is part of making it
+                history.sheetAdded(s);
+            }
+            putSheet(s, sheets.size());
+        } finally {
+            if (history != null) {
+                history.leave(opened);
+            }
+        }
+        return s;
+    }
+
+    private void putSheet(Sheet s, int at) {
+        sheets.add(at, s);
         structureChanged();
         sheetsChanged();
-        return s;
+    }
+
+    // undo of a sheet added, and redo with the same sheet
+    void restoreSheet(WorkbookHistory h, Sheet s, int at, boolean there) {
+        int now = indexOf(s);
+        if (there == now >= 0) {
+            return;
+        }
+        if (there) {
+            h.sheetAdded(s);
+            putSheet(s, Math.min(at, sheets.size()));
+            markAllStale();
+        } else {
+            h.sheetRemoved(s, now);
+            removeSheet(now);
+        }
     }
 
     /// Removes a sheet. Formulas that refer to it evaluate to `#REF!` from then on, except a
@@ -1339,6 +1373,8 @@ public final class Workbook {
             each.sheetRenamed(old, name);
         }
         structureChanged();
+        // INDIRECT("Data!A1") keeps its text, and no longer finds the sheet
+        markAllStale();
         sheetsChanged();
     }
 
@@ -2124,7 +2160,11 @@ public final class Workbook {
                     // nothing a cell reads has changed here, so one that calls a function
                     // this package does not have keeps the value its file stored
                     if (cells[c] != null && cells[c].formula != null && !cells[c].keepsCached) {
+                        boolean clean = cells[c].state == Cell.CLEAN;
                         cells[c].state = Cell.DIRTY;
+                        if (clean) {
+                            markFilled(cells[c], null);
+                        }
                     }
                 }
             }
@@ -2560,20 +2600,28 @@ public final class Workbook {
         if (reader.state == Cell.CLEAN && reader.formula != null && reader.sheet != null) {
             reader.state = Cell.DIRTY;
             queue.add(reader);
-            if (reader.dynamic || !reader.arrayFormula && mayFill(reader.formula, reader.sheet, 0)) {
-                // it may fill more cells than it did, or fewer, and none of them can tell
-                awaitSpill(reader);
-            }
-            if ((reader.arrayFormula || reader.dynamic) && reader.arrayRows * reader.arrayCols > 1) {
-                // the cells it fills change with it, and whatever reads them
-                for (int r = 0; r < reader.arrayRows; r++) {
-                    for (int c = 0; c < reader.arrayCols; c++) {
-                        Cell member = r == 0 && c == 0 ? null : reader.sheet.cell(reader.row + r, reader.col + c);
-                        if (member != null && member.arrayAnchor == reader && member.isArrayMember() //NOPMD CompareObjectsWithEquals - a cell is an identity
-                                && member.state == Cell.CLEAN) {
-                            member.state = Cell.DIRTY;
-                            queue.add(member);
-                        }
+            markFilled(reader, queue);
+        }
+    }
+
+    // the cells a formula that became stale fills are stale with it; `queue`, where there is
+    // one, gets them for what reads them
+    private void markFilled(Cell anchor, ArrayList<Cell> queue) {
+        if (anchor.dynamic || !anchor.arrayFormula && mayFill(anchor.formula, anchor.sheet, 0)) {
+            // it may fill more cells than it did, or fewer, and none of them can tell
+            awaitSpill(anchor);
+        }
+        if (!anchor.arrayFormula && !anchor.dynamic || anchor.arrayRows * anchor.arrayCols <= 1) {
+            return;
+        }
+        for (int r = 0; r < anchor.arrayRows; r++) {
+            for (int c = 0; c < anchor.arrayCols; c++) {
+                Cell member = r == 0 && c == 0 ? null : anchor.sheet.cell(anchor.row + r, anchor.col + c);
+                if (member != null && member.arrayAnchor == anchor && member.isArrayMember() //NOPMD CompareObjectsWithEquals - a cell is an identity
+                        && member.state == Cell.CLEAN) {
+                    member.state = Cell.DIRTY;
+                    if (queue != null) {
+                        queue.add(member);
                     }
                 }
             }

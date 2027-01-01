@@ -77,7 +77,8 @@ public final class SheetSparkline {
             throw new IllegalArgumentException("Unknown sparkline type " + type);
         }
         if (row < 0 || column < 0 || firstRow < 0 || firstColumn < 0 || lastRow < firstRow
-                || lastColumn < firstColumn) {
+                || lastColumn < firstColumn || row > Node.MAX_ROW || column > Node.MAX_COL || lastRow > Node.MAX_ROW
+                || lastColumn > Node.MAX_COL) {
             throw new IllegalArgumentException("A sparkline outside the sheet");
         }
         this.type = type;

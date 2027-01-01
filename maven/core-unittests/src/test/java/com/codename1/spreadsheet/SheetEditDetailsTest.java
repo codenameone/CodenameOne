@@ -615,9 +615,11 @@ class SheetEditDetailsTest extends UITestBase {
     void aTablePushedOverTheEdgeStaysOnTheSheet() {
         s.setTables(Arrays.asList(new TableDefinition("E", LAST_ROW - 1, 0, LAST_ROW, 1)));
         s.insertRows(5, 1);
-        for (TableDefinition t : s.getTables()) {
-            assertTrue(t.getLastRow() <= LAST_ROW, "row " + t.getLastRow());
-        }
+        assertEquals(1, s.getTables().size());
+        TableDefinition t = s.getTables().get(0);
+        assertEquals("E", t.getName());
+        assertEquals(LAST_ROW, t.getFirstRow());
+        assertEquals(LAST_ROW, t.getLastRow());
     }
 
     @Test
@@ -634,5 +636,186 @@ class SheetEditDetailsTest extends UITestBase {
         TableDefinition.Column now = s.getTables().get(0).column(0);
         assertEquals("SUM(Other!B3:B5)", now.totalFormula);
         assertEquals("E1*2", now.formula);
+    }
+
+    @Test
+    void rulesPushedOverTheEdgeEndAtIt() {
+        s.addConditionalFormat(ConditionalFormat.compare(ConditionalFormat.GREATER, 0, 0, LAST_ROW, 0, 1, 0, bold()));
+        s.setDataValidations(Arrays.asList(DataValidation.list(0, 0, LAST_ROW, 0, "a,b"),
+                DataValidation.list(LAST_ROW, 2, LAST_ROW, 2, "c")));
+        s.insertRows(0, 1);
+        ConditionalFormat f = s.getConditionalFormats().get(0);
+        assertEquals(1, f.getFirstRow());
+        assertEquals(LAST_ROW, f.getLastRow());
+        assertEquals(1, s.getDataValidations().size());
+        assertEquals(LAST_ROW, s.getDataValidations().get(0).getLastRow());
+        s.setDataValidations(Arrays.asList(DataValidation.list(0, 0, 0, LAST_COLUMN, "a,b")));
+        s.insertColumns(0, 2);
+        assertEquals(LAST_COLUMN, s.getDataValidations().get(0).getLastColumn());
+    }
+
+    @Test
+    void aSparklineIsOnTheSheet() {
+        assertThrows(IllegalArgumentException.class, () -> new SheetSparkline(SheetSparkline.LINE, LAST_ROW + 1, 0, 0, 0, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> new SheetSparkline(SheetSparkline.LINE, 0, LAST_COLUMN + 1, 0, 0, 1, 1));
+        assertThrows(IllegalArgumentException.class, () -> new SheetSparkline(SheetSparkline.LINE, 0, 0, 0, 0, LAST_ROW + 1, 1));
+        new SheetSparkline(SheetSparkline.LINE, LAST_ROW, LAST_COLUMN, 0, 0, LAST_ROW, LAST_COLUMN);
+    }
+
+    @Test
+    void undoOfAnInsertionGivesTheSizeBack() {
+        s.setMinimumSize(10, 1);
+        WorkbookHistory h = book.getHistory();
+        s.insertRows(0, 1);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(11, s.getRowCount());
+            h.undo();
+            assertEquals(10, s.getRowCount());
+            h.redo();
+        }
+        s.setCellValue(3, 0, "x");
+        s.removeRows(2, 2);
+        h.undo();
+        assertEquals(11, s.getRowCount());
+    }
+
+    @Test
+    void theFormulasOfATableFollowARenamedSheet() {
+        Sheet data = book.addSheet("Data");
+        TableDefinition t = new TableDefinition("T", 0, 0, 3, 0);
+        t.column(0).formula = "Data!$A$1*2";
+        t.column(0).totalFormula = "SUM(Data!A1:A3)+Other!A1";
+        s.setTables(Arrays.asList(t));
+        WorkbookHistory h = book.getHistory();
+        book.renameSheet(1, "My data");
+        assertEquals("'My data'!$A$1*2", s.getTables().get(0).column(0).formula);
+        assertEquals("SUM('My data'!A1:A3)+Other!A1", s.getTables().get(0).column(0).totalFormula);
+        h.undo();
+        assertEquals("Data!$A$1*2", s.getTables().get(0).column(0).formula);
+        assertEquals("Data", data.getName());
+    }
+
+    @Test
+    void protectionComesBackWithItsPassword() {
+        WorkbookHistory h = book.getHistory();
+        s.setProtected(true);
+        final String[] password = {"password", "ABCD"};
+        s.protectionAttributes = password;
+        s.setProtected(false);
+        final List<Object> seen = new ArrayList<Object>();
+        book.addLayoutListener(new SheetLayoutListener() {
+            public void columnWidthChanged(Sheet sheet, int column) {
+                seen.add(null);
+            }
+
+            public void mergesChanged(Sheet sheet) {
+                seen.add(null);
+            }
+
+            public void visibilityChanged(Sheet sheet) {
+                seen.add(null);
+            }
+
+            public void sheetsChanged(Workbook workbook) {
+                seen.add(s.isProtected() ? s.protectionAttributes : null);
+            }
+        });
+        h.undo();
+        assertTrue(s.isProtected());
+        assertEquals(1, seen.size());
+        assertSame(password, seen.get(0));
+    }
+
+    @Test
+    void aMergeOfOneCellIsNoEdit() {
+        WorkbookHistory h = book.getHistory();
+        int before = h.getEditState();
+        s.addMergedRegion(0, 0, 0, 0);
+        assertFalse(h.canUndo());
+        assertEquals(before, h.getEditState());
+    }
+
+    @Test
+    void aColumnPutInKeepsWhatItWasSetTo() {
+        SheetTable t = new SheetTable("T", s, 0, 0);
+        t.addColumn(new SheetTable.Column("A", SheetTable.TEXT));
+        t.addColumn(new SheetTable.Column("B", SheetTable.TEXT));
+        t.save(book);
+        t.append(row("A", "x", "B", "y"));
+        s.insertColumns(1, 1);
+        String name = t.getColumns().get(1).getName();
+        SheetTable.Column put = t.getColumn(name);
+        s.insertRows(1, 1);
+        assertEquals(3, t.getColumns().size());
+        assertSame(put, t.getColumn(name));
+    }
+
+    @Test
+    void aColumnNotSavedYetStaysThroughEveryEdit() {
+        SheetTable t = new SheetTable("T", s, 0, 0);
+        t.addColumn(new SheetTable.Column("A", SheetTable.TEXT));
+        t.save(book);
+        t.append(row("A", "x"));
+        t.addColumn(new SheetTable.Column("New", SheetTable.NUMBER));
+        for (int i = 0; i < 3; i++) {
+            s.insertRows(0, 1);
+            assertNotNull(t.getColumn("New"), "edit " + i);
+        }
+    }
+
+    @Test
+    void theDayBeforeMarch1900ComesBack() {
+        s.setCellValue(0, 0, n(60));
+        s.setCellFormat(0, 0, "yyyy-mm-dd");
+        WorkbookHistory h = book.getHistory();
+        s.setCellValue(0, 0, "x");
+        h.undo();
+        assertEquals(n(60), book.valueOf(s.cell(0, 0)));
+    }
+
+    @Test
+    void aFormulaTakesItsOneValueAfterUndoAndACopy() {
+        s.setCellValue(0, 0, n(-1));
+        s.setCellValue(1, 0, n(-2));
+        s.loadFormula(0, 1, "ABS(A1:A2)", false, null, false, false);
+        s.cell(0, 1).implicit = true;
+        s.setCellValue(1, 1, "kept");
+        assertEquals(n(1), at("B1"));
+        WorkbookHistory h = book.getHistory();
+        s.setCellValue(0, 1, "typed");
+        h.undo();
+        assertEquals(n(1), at("B1"));
+        assertEquals("kept", at("B2"));
+        s.copyCell(0, 1, 0, 3);
+        assertTrue(s.cell(0, 3).implicit);
+        h.undo();
+        h.redo();
+        assertTrue(s.cell(0, 3).implicit);
+        s.loadFormula(0, 5, "SUM(A1:A2*2)", false, null, false, true);
+        s.setCellValue(0, 5, null);
+        h.undo();
+        assertTrue(s.cell(0, 5).arrayFormula);
+    }
+
+    @Test
+    void aSheetAddedIsUndoneBeforeARenameOlderThanIt() {
+        WorkbookHistory h = book.getHistory();
+        book.renameSheet(0, "First");
+        Sheet added = book.addSheet("S");
+        added.setCellValue("A1", n(5));
+        s.setCellFormula("B1", "S!A1");
+        h.undo();
+        h.undo();
+        h.undo();
+        assertEquals(1, book.getSheetCount());
+        h.undo();
+        assertEquals("S", s.getName());
+        assertFalse(h.canUndo());
+        for (int i = 0; i < 4; i++) {
+            h.redo();
+        }
+        assertEquals("First", s.getName());
+        assertSame(added, book.getSheet(1));
+        assertEquals(n(5), at("B1"));
     }
 }

@@ -396,6 +396,9 @@ public final class ZipParts {
                     throw new IOException("The " + kind + " uses an unsupported ZIP compression method");
                 }
                 byte[] bytes = out.toByteArray();
+                if (bytes.length != u32(d, p0 + 24)) {
+                    throw new IOException("The " + kind + " is damaged: " + name + " is not the size it is said to be");
+                }
                 CRC32 crc = new CRC32();
                 crc.update(bytes, 0, bytes.length);
                 if (crc.getValue() != u32(d, p0 + 16)) {
