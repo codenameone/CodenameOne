@@ -229,6 +229,31 @@ class DesktopChromeTest extends UITestBase {
     }
 
     @FormTest
+    void collapsedToolbarGivesTheWindowNoTitleBar() {
+        desktopMode("custom");
+        implementation.setNativeTitleBarInsets(70, 130, 6, 4, 50);
+        Form form = new Form("", new com.codename1.ui.layouts.BorderLayout());
+        Toolbar toolbar = form.getToolbar();
+        toolbar.setHidden(true);
+        form.show();
+        DisplayTest.flushEdt();
+        Graphics graphics = Image.createImage(800, 800).getGraphics();
+        toolbar.paint(graphics);
+        int[] regions = implementation.getLastTitleBarRegions();
+        assertTrue(regions == null || regions.length == 0,
+                "the window's own title bar would cover the top of the form");
+
+        toolbar.setHidden(false);
+        form.revalidate();
+        toolbar.paint(graphics);
+        assertTrue(implementation.getLastTitleBarRegions().length > 0, "shown again, it is the title bar");
+
+        toolbar.setHidden(true);
+        assertEquals(0, implementation.getLastTitleBarRegions().length,
+                "collapsing must clear regions before any subsequent paint");
+    }
+
+    @FormTest
     void removingTitleToolbarBeforeFirstPaintClearsNativeChrome() {
         desktopMode("custom");
         implementation.setNativeTitleBarInsets(70, 130, 6, 4, 50);

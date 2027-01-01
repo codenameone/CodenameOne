@@ -2785,9 +2785,14 @@ public class Toolbar extends Container {
     private int[] laidOutTitleInsets;
     private boolean nativeTitleBarInsetsActive;
 
+    /// A toolbar that is hidden or collapsed with `setHidden` has no title to give the
+    /// window. Integrated chrome without one covers the top of the form's own content.
+    private boolean isTitleBarShown() {
+        return isVisible() && !isHidden() && isWindowTitleBar();
+    }
+
     private int[] titleInsets() {
-        Form form = getComponentForm();
-        int[] insets = isVisible() && form != null && !(form instanceof Dialog) && form.isDesktopToolbarTitle()
+        int[] insets = isTitleBarShown()
                 ? Display.impl.getNativeWindowTitleBarInsets(this) : null;
         // Querying metrics can enable native chrome before paint publishes any
         // regions. Remember that activation until hide/removal clears it.
@@ -2983,6 +2988,15 @@ public class Toolbar extends Container {
     }
 
     @Override
+    public void setHidden(boolean b, boolean changeMargin) {
+        super.setHidden(b, changeMargin);
+        // A collapsed toolbar has no area left, so no paint of its own clears them.
+        if (isHidden()) {
+            clearNativeTitleBarRegions();
+        }
+    }
+
+    @Override
     public void paint(Graphics g) {
         int[] insets = titleInsets();
         boolean changedInsets = (insets == null) != (laidOutTitleInsets == null);
@@ -2995,8 +3009,7 @@ public class Toolbar extends Container {
             setShouldCalcPreferredSize(true);
             revalidateLater();
         }
-        Form parent = getComponentForm();
-        if (isVisible() && parent != null && !(parent instanceof Dialog) && parent.isDesktopToolbarTitle()) {
+        if (isTitleBarShown()) {
             int[] regions = titleBarRegions();
             boolean changed = nativeTitleBarRegions == null || nativeTitleBarRegions.length != regions.length;
             for (int i = 0; !changed && i < regions.length; i++) {
