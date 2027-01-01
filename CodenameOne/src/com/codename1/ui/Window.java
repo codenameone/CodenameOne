@@ -1106,7 +1106,12 @@ public class Window extends Container implements TopLevelContainer {
             return false;
         }
         if (keyCode == KEY_TAB) {
-            return moveFocusByTab(Display.getInstance().isShiftKeyDown());
+            boolean backwards = Display.getInstance().isShiftKeyDown();
+            Component at = getFocused();
+            if (at != null && at.isEnabled() && at.consumesTab(backwards)) {
+                return false;
+            }
+            return moveFocusByTab(backwards);
         }
         if (keyCode == KEY_ESCAPE) {
             if (getKeyInputScope() != null) {

@@ -22,6 +22,8 @@
  */
 package com.codename1.impl.javase;
 
+import com.codename1.db.Cursor;
+import com.codename1.db.Database;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,6 +35,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -85,6 +88,29 @@ public class JavaSEPortDatabaseFileUrlTest {
         String url = database.toURI().toString();
         assertTrue(port.existsDB(url), url);
         assertEquals(url, port.getDatabasePath(url));
+    }
+
+    @Test
+    public void databasesInMemoryAreApartAndLeaveNoFile() throws IOException {
+        assertTrue(port.isInMemoryDatabaseSupported());
+        Database one = port.openInMemoryDB();
+        Database two = port.openInMemoryDB();
+        try {
+            one.execute("CREATE TABLE t (n INTEGER)");
+            one.execute("INSERT INTO t VALUES (7)");
+            Cursor c = one.executeQuery("SELECT n FROM t");
+            assertTrue(c.next());
+            assertEquals(7, c.getRow().getInteger(0));
+            c.close();
+            two.execute("CREATE TABLE t (n INTEGER)");
+            c = two.executeQuery("SELECT n FROM t");
+            assertFalse(c.next());
+            c.close();
+        } finally {
+            one.close();
+            two.close();
+        }
+        assertFalse(new File(":memory:").exists());
     }
 
     private File assertNamesTheFile(Path dir) throws IOException {

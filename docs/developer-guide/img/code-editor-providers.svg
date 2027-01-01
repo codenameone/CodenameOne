@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="330" viewBox="0 0 900 330">
+  <rect x="0" y="0" width="900" height="330" fill="#ffffff"/>
+  <text x="450" y="26" font-family="Arial, sans-serif" font-size="14" font-weight="bold" text-anchor="middle" fill="#222222">Only the newest answer is shown</text>
+  <rect x="60" y="48" width="180" height="34" rx="4" fill="#ffffff" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text x="150" y="70" font-family="Arial, sans-serif" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#4a6fa5">CodeEditor</text>
+  <path d="M 150 82 L 150 310" stroke="#bbbbbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <rect x="660" y="48" width="180" height="34" rx="4" fill="#ffffff" stroke="#4a7a3d" stroke-width="1.5"/>
+  <text x="750" y="70" font-family="Arial, sans-serif" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#4a7a3d">Your provider</text>
+  <path d="M 750 82 L 750 310" stroke="#bbbbbb" stroke-width="1.2" stroke-dasharray="4 4"/>
+  <path d="M 154 118 L 744 118 M 737 114 L 744 118 L 737 122" fill="none" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text x="450" y="110" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#333333">request 1: the pointer rests on "round"</text>
+  <path d="M 154 158 L 744 158 M 737 154 L 744 158 L 737 162" fill="none" stroke="#4a6fa5" stroke-width="1.5"/>
+  <text x="450" y="150" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#333333">request 2: the pointer moves on to "print"</text>
+  <path d="M 746 208 L 156 208 M 163 204 L 156 208 L 163 212" fill="none" stroke="#4a7a3d" stroke-width="1.5"/>
+  <text x="450" y="200" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#333333">answer 2 arrives first</text>
+  <text x="140" y="212" font-family="Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="end" fill="#4a7a3d">shown</text>
+  <path d="M 746 258 L 156 258 M 163 254 L 156 258 L 163 262" fill="none" stroke="#a33a3a" stroke-width="1.5"/>
+  <text x="450" y="250" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#333333">answer 1 arrives late, from a slow server</text>
+  <text x="140" y="262" font-family="Arial, sans-serif" font-size="11" font-weight="bold" text-anchor="end" fill="#a33a3a">dropped</text>
+  <text x="450" y="300" font-family="Arial, sans-serif" font-size="10.5" text-anchor="middle" fill="#555555">A provider may answer from a background thread. The interface stays responsive while it works.</text>
+</svg>

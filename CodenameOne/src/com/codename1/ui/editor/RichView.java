@@ -299,7 +299,7 @@ public class RichView extends EditorView {
         }
         int style = (bold ? Font.STYLE_BOLD : 0) | (italic ? Font.STYLE_ITALIC : 0);
         try {
-            f = base.derive(px, style);
+            f = base.deriveNativeFace(px, style);
         } catch (Throwable t) {
             f = base;
         }

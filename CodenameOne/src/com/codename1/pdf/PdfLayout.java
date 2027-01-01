@@ -66,6 +66,10 @@ public final class PdfLayout {
     /// Images are placed against the right margin.
     public static final int ALIGN_RIGHT = 2;
 
+    /// What a height may exceed its room by, in points: the sums of line heights are rounded, each in its own
+    /// order, and what fits exactly must not move to another page for that.
+    private static final float ROUNDING = 0.05f;
+
     private final PdfDocument document;
     private final PdfPageSize size;
     private float top;
@@ -121,6 +125,39 @@ public final class PdfLayout {
         return size.getWidth() - left - right;
     }
 
+    /// The height left on the current page, down to the bottom margin.
+    public float getRemainingHeight() {
+        getCurrentPage();
+        return Math.max(0, limit() - y);
+    }
+
+    /// The height of `table` in this layout when it is not split, without the space after it. With
+    /// [#getRemainingHeight()] and [#addPageBreak()] this keeps anything together with what follows.
+    public float getHeight(PdfTable table) {
+        float[] colX = table.columnEdges(left, getContentWidth());
+        float height = 0;
+        for (List<PdfTable.Cell> row : table.rows()) {
+            height += rowHeight(table, row, colX);
+        }
+        return height;
+    }
+
+    /// The height of `paragraph` in this layout, without the space before and after it.
+    public float getHeight(PdfParagraph paragraph) {
+        return paragraph.height(getContentWidth());
+    }
+
+    private static float rowHeight(PdfTable table, List<PdfTable.Cell> row, float[] colX) {
+        float height = 0;
+        int col = 0;
+        for (PdfTable.Cell c : row) {
+            float width = colX[col + c.colspan] - colX[col];
+            height = Math.max(height, c.paragraph.height(Math.max(1, width - 2 * table.padding)));
+            col += c.colspan;
+        }
+        return height + 2 * table.padding;
+    }
+
     private float limit() {
         return size.getHeight() - bottom;
     }
@@ -133,7 +170,7 @@ public final class PdfLayout {
 
     private void ensure(float height) {
         getCurrentPage();
-        if (y + height > limit() && y > top) {
+        if (y + height > limit() + ROUNDING && y > top) {
             newPage();
         }
     }
@@ -210,18 +247,14 @@ public final class PdfLayout {
     /// Adds a table, splitting it across pages as needed.
     public PdfLayout add(PdfTable table) {
         getCurrentPage();
-        float total = 0;
-        for (int i = 0; i < table.weights.length; i++) {
-            total += table.weights[i];
-        }
-        float width = getContentWidth();
-        float[] colX = new float[table.weights.length + 1];
-        colX[0] = left;
-        for (int i = 0; i < table.weights.length; i++) {
-            colX[i + 1] = colX[i] + width * table.weights[i] / total;
-        }
+        float[] colX = table.columnEdges(left, getContentWidth());
         List<List<PdfTable.Cell>> rows = table.rows();
         int headers = Math.min(table.headerRows, rows.size());
+        float whole = table.together ? getHeight(table) : 0;
+        if (whole > limit() - y + ROUNDING && whole <= limit() - top + ROUNDING
+                || headers < rows.size() && !startFits(table, rows, headers, colX)) {
+            newPage();
+        }
         boolean repeat = headers > 0;
         float headerHeight = 0;
         for (int r = 0; r < rows.size(); r++) {
@@ -232,7 +265,9 @@ public final class PdfLayout {
                 // since a header can itself cross a page break.
                 repeat = headerHeight <= (limit() - top) / 2;
             }
-            float h = drawRow(table, rows.get(r), colX, r >= headers && repeat ? rows.subList(0, headers) : null);
+            float h = drawRow(table, rows.get(r), colX, r >= headers && repeat ? rows.subList(0, headers) : null,
+                    // The first row also stays below a header that is not repeated.
+                    r == headers || r > headers && repeat ? headerHeight : 0);
             if (r < headers) {
                 headerHeight += h;
             }
@@ -241,10 +276,37 @@ public final class PdfLayout {
         return this;
     }
 
+    /// Whether the header and the start of the first row below it, or all of that row when rows
+    /// are kept together, fit on this page. Also true when another page has no room for them either.
+    private boolean startFits(PdfTable table, List<List<PdfTable.Cell>> rows, int headers, float[] colX) {
+        if (headers <= 0 || y <= top) {
+            return true;
+        }
+        float height = 0;
+        for (int r = 0; r < headers; r++) {
+            height += rowHeight(table, rows.get(r), colX);
+        }
+        List<PdfTable.Cell> first = rows.get(headers);
+        float whole = rowHeight(table, first, colX);
+        if (table.rowsTogether && height + whole <= limit() - top + ROUNDING) {
+            height += whole;
+        } else {
+            float line = 0;
+            int col = 0;
+            for (PdfTable.Cell c : first) {
+                float width = colX[col + c.colspan] - colX[col];
+                line = Math.max(line, c.paragraph.lines(Math.max(1, width - 2 * table.padding)).get(0).height);
+                col += c.colspan;
+            }
+            height += line + 2 * table.padding;
+        }
+        return height <= limit() - y + ROUNDING || height > limit() - top + ROUNDING;
+    }
+
     /// Draws one row, across pages as needed; answers the total height of
     /// its fragments.
     private float drawRow(PdfTable table, List<PdfTable.Cell> row, float[] colX,
-            List<List<PdfTable.Cell>> headerRows) {
+            List<List<PdfTable.Cell>> headerRows, float headerHeight) {
         float drawn = 0;
         int n = row.size();
         float pad = table.padding;
@@ -260,8 +322,22 @@ public final class PdfLayout {
             lines.add(c.paragraph.lines(Math.max(1, cw[i] - 2 * pad)));
         }
         int[] next = new int[n];
+        if (table.rowsTogether) {
+            float whole = 0;
+            for (int i = 0; i < n; i++) {
+                float h = 0;
+                for (PdfParagraph.Line line : lines.get(i)) {
+                    h += line.height;
+                }
+                whole = Math.max(whole, h + 2 * pad);
+            }
+            // On a page that has only the header it gets no more room by moving on.
+            if (whole > limit() - y + ROUNDING && whole <= limit() - top - headerHeight + ROUNDING) {
+                continueOnNewPage(table, headerRows, colX);
+            }
+        }
         while (true) {
-            float avail = limit() - y - 2 * pad;
+            float avail = limit() - y - 2 * pad + ROUNDING;
             float firstLine = 0;
             for (int i = 0; i < n; i++) {
                 if (next[i] < lines.get(i).size()) {
@@ -269,13 +345,8 @@ public final class PdfLayout {
                 }
             }
             if (firstLine > avail && y > top) {
-                newPage();
-                if (headerRows != null) {
-                    for (int h = 0; h < headerRows.size(); h++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
-                        drawRow(table, headerRows.get(h), colX, null);
-                    }
-                }
-                avail = limit() - y - 2 * pad;
+                continueOnNewPage(table, headerRows, colX);
+                avail = limit() - y - 2 * pad + ROUNDING;
             }
             float rowHeight = 0;
             int[] end = new int[n];
@@ -324,11 +395,15 @@ public final class PdfLayout {
             if (done) {
                 return drawn;
             }
-            newPage();
-            if (headerRows != null) {
-                for (int h = 0; h < headerRows.size(); h++) { // NOPMD ForLoopCanBeForeach - indexed like the surrounding decoder loops
-                    drawRow(table, headerRows.get(h), colX, null);
-                }
+            continueOnNewPage(table, headerRows, colX);
+        }
+    }
+
+    private void continueOnNewPage(PdfTable table, List<List<PdfTable.Cell>> headerRows, float[] colX) {
+        newPage();
+        if (headerRows != null) {
+            for (List<PdfTable.Cell> header : headerRows) {
+                drawRow(table, header, colX, null, 0);
             }
         }
     }

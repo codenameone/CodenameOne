@@ -182,6 +182,11 @@ public class CodeView extends EditorView {
         return false;
     }
 
+    @Override
+    boolean mayEdit(int start, int end) {
+        return !isProtectedEdit(start, end);
+    }
+
     /// Finds a marker that stands alone on its line.
     ///
     /// The documented contract is that a protected region is delimited by marker *lines*. Matching
@@ -274,6 +279,32 @@ public class CodeView extends EditorView {
         return false;
     }
 
+    /// Enables or disables hover documentation: when on, resting the mouse on a word or
+    /// long-pressing it asks the host for its documentation through a `hover` editor event.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to ask for hover documentation
+    public void setHoverEnabled(boolean enabled) {
+        hoverEnabled = enabled;
+        if (!enabled) {
+            hideHover();
+        }
+    }
+
+    /// Enables or disables signature help: when on, typing inside the parentheses of a call asks
+    /// the host for the called function's signature through a `signature` editor event.
+    ///
+    /// #### Parameters
+    ///
+    /// - `enabled`: true to ask for signature help
+    public void setSignatureHelpEnabled(boolean enabled) {
+        signatureEnabled = enabled;
+        if (!enabled) {
+            hideSignature();
+        }
+    }
+
     /// Enables or disables the completion popup.
     public void setCompletionEnabled(boolean enabled) {
         this.completionEnabled = enabled;
@@ -314,7 +345,7 @@ public class CodeView extends EditorView {
             int marker = gutterMarkerColor(ln);
             if (marker != -1) {
                 g.setColor(marker);
-                int dia = Math.max(6, lineHeight / 2);
+                int dia = diagnosticIconSize();
                 g.fillArc(getX() + pad / 2, ny + (lineHeight - dia) / 2, dia, dia, 0, 360);
             }
             g.setColor(palette.getGutterForeground());
@@ -452,6 +483,7 @@ public class CodeView extends EditorView {
         if (completionVisible) {
             refilterCompletion();
         }
+        helpDocumentChanged();
     }
 
     // ---- diagnostics ----
@@ -720,6 +752,11 @@ public class CodeView extends EditorView {
     // ---- completion ----
 
     private void onTypedChar(char c) {
+        if (signatureEnabled) {
+            if (c == '(' || c == ',' || c == ')' || signatureText != null) {
+                refreshSignature();
+            }
+        }
         if (!completionEnabled) {
             return;
         }
@@ -856,6 +893,364 @@ public class CodeView extends EditorView {
         hideCompletion();
     }
 
+    // ---- hover documentation and signature help ----
+
+    private boolean hoverEnabled;
+    private boolean signatureEnabled;
+    private boolean docTooltip;
+    private int hoverSeq;
+    private int hoverPending = -1;
+    private int hoverWordStart = -1;
+    private int hoverRequestX;
+    private int hoverRequestY;
+    private int signatureSeq;
+    private int signaturePending = -1;
+    private String signatureText;
+    // the call it is of: where its parenthesis stands, and the line up to there
+    private String signatureCall;
+    // what the last request was about: the caret then, and whether the text changed since
+    private int signatureAskedAt = -1;
+    private boolean signatureEdited;
+
+    /// Asks the host for the documentation of the word at `offset`, shown as a tooltip at the
+    /// given component-local point when the answer arrives.
+    ///
+    /// #### Parameters
+    ///
+    /// - `offset`: the character offset
+    ///
+    /// - `localX`: where to show the tooltip, relative to this view
+    ///
+    /// - `localY`: where to show the tooltip, relative to this view
+    public void requestHover(int offset, int localX, int localY) {
+        if (!hoverEnabled || host() == null) {
+            return;
+        }
+        hoverSeq++;
+        hoverPending = hoverSeq;
+        hoverRequestX = localX;
+        hoverRequestY = localY;
+        host().fireEditorEvent("hover", hoverSeq + ":" + Math.max(0, offset));
+    }
+
+    /// Shows the host's answer to a hover request; an empty or null text shows nothing.
+    ///
+    /// #### Parameters
+    ///
+    /// - `reqId`: the request sequence id
+    ///
+    /// - `text`: the documentation, which may span lines
+    public void showHover(int reqId, String text) {
+        if (reqId != hoverPending) {
+            return;
+        }
+        hoverPending = -1;
+        if (text == null || text.length() == 0) {
+            // the word is remembered: nothing is said about it, and it is not asked about again
+            // for every move of the pointer over it
+            hideTooltip();
+            return;
+        }
+        hoverTooltip = text;
+        docTooltip = true;
+        hoverLocalX = hoverRequestX;
+        hoverLocalY = hoverRequestY;
+        repaint();
+    }
+
+    /// The hover documentation or diagnostic shown, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the tooltip text
+    public String getHoverText() {
+        return hoverTooltip;
+    }
+
+    private void hideHover() {
+        hoverPending = -1;
+        hoverWordStart = -1;
+        hideTooltip();
+    }
+
+    private void hideTooltip() {
+        if (hoverTooltip != null) {
+            hoverTooltip = null;
+            docTooltip = false;
+            repaint();
+        }
+    }
+
+    /// The help shown for what is under the pointer goes when the pointer leaves the editor.
+    @Override
+    public void setHovered(boolean hovered) {
+        boolean left = isHovered() && !hovered;
+        super.setHovered(hovered);
+        if (left) {
+            hideHover();
+        }
+    }
+
+    /// Asks the host for signature help at the caret, or hides it when the caret is not inside
+    /// the parentheses of a call. Typing does this by itself; a host calls it after moving the
+    /// caret.
+    public void requestSignatureHelp() {
+        if (signatureEnabled) {
+            requestSignature();
+        }
+    }
+
+    // The help is for the call the caret is in: moved out, it goes; moved to another argument
+    // or call, it is asked for again.
+    @Override
+    void caretMoved() {
+        // an answer still on its way is for the place the caret has left
+        if (signatureText != null || signaturePending >= 0) {
+            refreshSignature();
+        }
+    }
+
+    // An answer on its way, or shown, is about the text as it was. The caret may stand at the
+    // same offset after an edit, so its move alone does not say so.
+    private void helpDocumentChanged() {
+        // the word under the pointer can be another now, so it is asked about again
+        hoverWordStart = -1;
+        if (docTooltip || hoverPending >= 0) {
+            hideHover();
+        }
+        signatureEdited = true;
+        if (signatureEnabled && (signatureText != null || signaturePending >= 0)) {
+            requestSignature();
+        }
+    }
+
+    // Asks again unless it was asked for this text and place already: an edit is heard of as
+    // a change of the text, of the caret and as a typed character.
+    private void refreshSignature() {
+        if (signatureEdited || signatureAskedAt != getCaretOffset()) {
+            requestSignature();
+        }
+    }
+
+    // Escape closes the help shown, and drops an answer still on its way; whether it had any.
+    private boolean dismissHelp() {
+        if (signatureText == null && signaturePending < 0 && hoverTooltip == null && hoverPending < 0) {
+            return false;
+        }
+        hideSignature();
+        hideHover();
+        return true;
+    }
+
+    private void requestSignature() {
+        int caret = getCaretOffset();
+        signatureEdited = false;
+        signatureAskedAt = caret;
+        if (callArgumentIndex(getText(), caret) < 0) {
+            hideSignature();
+            return;
+        }
+        int open = callStart(getText(), caret);
+        String call = open + ":" + getText().substring(getText().lastIndexOf('\n', open) + 1, open);
+        if (!call.equals(signatureCall)) {
+            // another call: the help of the last one is not shown at it until the answer comes
+            hideSignature();
+            signatureCall = call;
+        }
+        signatureSeq++;
+        signaturePending = signatureSeq;
+        if (host() != null) {
+            host().fireEditorEvent("signature", signatureSeq + ":" + caret);
+        }
+    }
+
+    /// Shows the host's answer to a signature request; an empty or null text hides it.
+    ///
+    /// #### Parameters
+    ///
+    /// - `reqId`: the request sequence id
+    ///
+    /// - `text`: the signature, for example `setCell(sheet, cell, value)`
+    public void showSignature(int reqId, String text) {
+        if (reqId != signaturePending) {
+            return;
+        }
+        signaturePending = -1;
+        signatureText = text == null || text.length() == 0 ? null : text;
+        repaint();
+    }
+
+    /// The signature help shown, or null.
+    ///
+    /// #### Returns
+    ///
+    /// the signature text
+    public String getSignatureText() {
+        return signatureText;
+    }
+
+    private void hideSignature() {
+        signaturePending = -1;
+        if (signatureText != null) {
+            signatureText = null;
+            repaint();
+        }
+    }
+
+    /// The 0-based index of the argument the caret is in, when it is inside the parentheses of a
+    /// call on its own line, or -1. Strings and nested brackets are skipped.
+    ///
+    /// #### Parameters
+    ///
+    /// - `text`: the source
+    ///
+    /// - `caret`: the caret offset
+    ///
+    /// #### Returns
+    ///
+    /// the argument index, or -1 outside a call
+    public static int callArgumentIndex(String text, int caret) {
+        int[] call = enclosingCall(text, caret);
+        return call == null ? -1 : call[1];
+    }
+
+    // where the parenthesis of the call the caret is in stands, or -1
+    private static int callStart(String text, int caret) {
+        int[] call = enclosingCall(text, caret);
+        return call == null ? -1 : call[0];
+    }
+
+    // the offset of the call's parenthesis and the index of the argument, or null outside a call
+    private static int[] enclosingCall(String text, int caret) {
+        if (text == null) {
+            return null;
+        }
+        int end = Math.min(caret, text.length());
+        int lineStart = text.lastIndexOf('\n', end - 1) + 1;
+        // the open brackets of the line before the caret, innermost last, each with its comma count
+        int[] opens = new int[16];
+        int[] commas = new int[16];
+        int[] at = new int[16];
+        int depth = 0;
+        char quote = 0;
+        for (int i = lineStart; i < end; i++) {
+            char ch = text.charAt(i);
+            if (quote != 0) {
+                if (ch == '\\') {
+                    i++;
+                } else if (ch == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (ch == '"' || ch == '\'' || ch == '`') {
+                quote = ch;
+            } else if (ch == '<') {
+                i = pastTypeArguments(text, lineStart, i, end);
+            } else if (ch == '(' || ch == '[' || ch == '{') {
+                if (depth == opens.length) {
+                    return null;
+                }
+                at[depth] = i;
+                // a parenthesis with no name or closing bracket before it only groups
+                opens[depth] = ch == '(' && !followsName(text, lineStart, i) ? 'g' : ch;
+                commas[depth] = 0;
+                depth++;
+            } else if (ch == ')' || ch == ']' || ch == '}') {
+                if (depth > 0) {
+                    depth--;
+                }
+            } else if (ch == ',' && depth > 0) {
+                commas[depth - 1]++;
+            }
+        }
+        // a list, an object or a grouping still open is part of an argument of the call around it
+        while (depth > 0 && opens[depth - 1] != '(') {
+            depth--;
+        }
+        return depth == 0 ? null : new int[] {at[depth - 1], commas[depth - 1]};
+    }
+
+    // The closing bracket of the generic type arguments that open at `at`, whose commas
+    // separate no arguments; `at` itself for a comparison. Type arguments stand right after a
+    // name with a capital, or a dot, hold nothing but types, and are followed by what may
+    // follow a type. `f(A < B, C > (d), ` is read as type arguments on purpose: with capitals
+    // that is a constructor call in Kotlin, C++, Swift and Dart (`Pair<A, B>(d)`), which take no
+    // `new`, and far likelier in any language than two constants compared and a parenthesis.
+    private static int pastTypeArguments(String text, int lineStart, int at, int end) {
+        int s = at;
+        while (s > lineStart && Character.isJavaIdentifierPart(text.charAt(s - 1))) {
+            s--;
+        }
+        boolean type = s < at ? text.charAt(s) >= 'A' && text.charAt(s) <= 'Z'
+                : at > lineStart && text.charAt(at - 1) == '.';
+        if (!type) {
+            return at;
+        }
+        int depth = 0;
+        for (int i = at; i < end; i++) {
+            char c = text.charAt(i);
+            if (c == '<') {
+                depth++;
+            } else if (c == '>') {
+                depth--;
+                if (depth == 0) {
+                    char next = i + 1 < text.length() ? text.charAt(i + 1) : ')';
+                    return next == '\n' || "([{:.,) ".indexOf(next) >= 0 || s == at ? i : at;
+                }
+            } else if (!Character.isJavaIdentifierPart(c) && " ,.?[]&".indexOf(c) < 0) {
+                return at;
+            }
+        }
+        return at;
+    }
+
+    private static boolean followsName(String text, int from, int at) {
+        int i = at - 1;
+        if (i >= from && text.charAt(i) == '>') {
+            // new ArrayList<String>(, but not a > (b
+            return true;
+        }
+        while (i >= from && text.charAt(i) == ' ') {
+            i--;
+        }
+        if (i < from) {
+            return false;
+        }
+        char c = text.charAt(i);
+        return isIdentPart(c) || c > 127 || c == ')' || c == ']';
+    }
+
+    @Override
+    public void longPointerPress(int x, int y) {
+        // a long press that began on the completion popup belongs to the popup
+        if (pressOnCompletion || gutterLine > 0) {
+            return;
+        }
+        super.longPointerPress(x, y);
+        if (hoverEnabled) {
+            requestHover(offsetAtPoint(x, y), x - getAbsoluteX(), y - getAbsoluteY());
+        }
+    }
+
+    private boolean hoverDocumentation(int x, int y) {
+        if (!hoverEnabled) {
+            return false;
+        }
+        int off = offsetAtPoint(x, y);
+        int start = identifierStart(off);
+        if (off >= getDocument().length() || !isIdentPart(getDocument().charAt(off))) {
+            hideHover();
+            return true;
+        }
+        if (start != hoverWordStart) {
+            hideHover();
+            hoverWordStart = start;
+            requestHover(off, x - getAbsoluteX(), y - getAbsoluteY());
+        }
+        return true;
+    }
+
     // ---- popup painting ----
 
     private String hoverTooltip;
@@ -872,14 +1267,30 @@ public class CodeView extends EditorView {
                 hoverTooltip = msg;
                 hoverLocalX = localX;
                 hoverLocalY = y[0] - getAbsoluteY();
+                docTooltip = false;
+                // the word under it is asked about again once the pointer is back on it
+                hoverPending = -1;
+                hoverWordStart = -1;
                 repaint();
                 return;
             }
+        }
+        if (x != null && x.length > 0 && hoverDocumentation(x[0], y[0])) {
+            return;
         }
         if (hoverTooltip != null) {
             hoverTooltip = null;
             repaint();
         }
+    }
+
+    private int diagnosticIconSize() {
+        return Math.max(6, getLineHeight() / 2);
+    }
+
+    // where the icon of a diagnostic ends in the gutter; the line's number is right of it
+    private int diagnosticIconRight() {
+        return getEditorFont().charWidth('0') / 2 + diagnosticIconSize();
     }
 
     private String diagnosticMessageAt(int off, int localX) {
@@ -917,16 +1328,62 @@ public class CodeView extends EditorView {
         if (completionVisible && completionFiltered != null && !completionFiltered.isEmpty()) {
             paintCompletion(g);
         }
+        if (signatureText != null) {
+            paintSignature(g);
+        }
         if (hoverTooltip != null) {
             paintTooltip(g);
         }
     }
 
+    private void paintSignature(Graphics g) {
+        Font f = getEditorFont();
+        int pad = f.charWidth('m');
+        int caret = getCaretOffset();
+        int cl = getDocument().lineOfOffset(caret);
+        int tw = Math.min(getWidth(), f.stringWidth(signatureText) + pad * 2);
+        int th = f.getHeight() + pad;
+        int tx = getX() + getContentLeftInset();
+        int ty = getY() + lineTop(cl) - th;
+        if (ty < getY()) {
+            ty = getY() + lineTop(cl) + getLineHeight();
+        }
+        boolean dark = palette == ThemePalette.DARK; // NOPMD - intentional identity comparison
+        g.setColor(dark ? 0x252526 : 0xf3f3f3);
+        g.fillRect(tx, ty, tw, th);
+        g.setColor(dark ? 0x454545 : 0xc0c0c0);
+        g.drawRect(tx, ty, tw - 1, th - 1);
+        g.setColor(palette.getForeground());
+        g.setFont(f);
+        g.drawString(signatureText, tx + pad, ty + pad / 2);
+    }
+
+    /// Splits a tooltip into its lines.
+    private static List<String> tooltipLines(String text) {
+        List<String> out = new ArrayList<String>();
+        int at = 0;
+        while (at <= text.length() && out.size() < 12) {
+            int nl = text.indexOf('\n', at);
+            if (nl < 0) {
+                out.add(text.substring(at));
+                break;
+            }
+            out.add(text.substring(at, nl));
+            at = nl + 1;
+        }
+        return out;
+    }
+
     private void paintTooltip(Graphics g) {
         Font f = getEditorFont();
         int pad = f.charWidth('m');
-        int tw = f.stringWidth(hoverTooltip) + pad * 2;
-        int th = f.getHeight() + pad;
+        List<String> lines = tooltipLines(hoverTooltip);
+        int widest = 0;
+        for (String l : lines) {
+            widest = Math.max(widest, f.stringWidth(l));
+        }
+        int tw = Math.min(getWidth(), widest + pad * 2);
+        int th = f.getHeight() * lines.size() + pad;
         int tx = getX() + hoverLocalX;
         int ty = getY() + hoverLocalY + getLineHeight() / 2;
         if (tx + tw > getX() + getWidth()) {
@@ -944,7 +1401,9 @@ public class CodeView extends EditorView {
         g.drawRect(tx, ty, tw - 1, th - 1);
         g.setColor(0xf0f0f0);
         g.setFont(f);
-        g.drawString(hoverTooltip, tx + pad, ty + pad / 2);
+        for (int i = 0; i < lines.size(); i++) {
+            g.drawString(lines.get(i), tx + pad, ty + pad / 2 + i * f.getHeight());
+        }
     }
 
     private void paintCompletion(Graphics g) {
@@ -1018,6 +1477,10 @@ public class CodeView extends EditorView {
     private int popupItemH = 1;
     private int popupStart;
     private boolean pressOnCompletion;
+    // the line whose number is pressed, from 1, or 0; and where
+    private int gutterLine;
+    private int gutterX;
+    private int gutterY;
 
     @Override
     public void pointerPressed(int x, int y) {
@@ -1036,7 +1499,21 @@ public class CodeView extends EditorView {
             return;
         }
         pressOnCompletion = false;
+        gutterLine = 0;
         dismissCompletion();
+        // a click or tap on the line-number gutter toggles a breakpoint on that line, unless it
+        // landed on a diagnostic icon, which keeps showing its message below
+        if (showLineNumbers && !singleLine && lx >= 0 && lx < getStyle().getPaddingLeftNoRTL() + gutterWidth()) {
+            int off = offsetAtPoint(x, y);
+            if (diagnostics == null || lx >= diagnosticIconRight() || diagnosticMessageAt(off, lx) == null) {
+                // it acts when it is let go of where it went down: a finger that moves
+                // is scrolling
+                gutterLine = getDocument().lineOfOffset(off) + 1;
+                gutterX = x;
+                gutterY = y;
+                return;
+            }
+        }
         // tap on a squiggle / gutter icon shows its diagnostic (no hover on touch devices)
         if (diagnostics != null) {
             int off = offsetAtPoint(x, y);
@@ -1059,22 +1536,33 @@ public class CodeView extends EditorView {
 
     @Override
     public void pointerDragged(int x, int y) {
-        if (!pressOnCompletion) {
-            super.pointerDragged(x, y);
+        if (pressOnCompletion) {
+            return;
         }
-    }
-
-    @Override
-    public void longPointerPress(int x, int y) {
-        if (!pressOnCompletion) {
-            super.longPointerPress(x, y);
+        if (gutterLine > 0) {
+            int slop = Display.getInstance().convertToPixels(1.5f);
+            if (Math.abs(x - gutterX) <= slop && Math.abs(y - gutterY) <= slop) {
+                return;
+            }
+            // a drag after all, from where it went down
+            gutterLine = 0;
+            super.pointerPressed(gutterX, gutterY);
         }
+        super.pointerDragged(x, y);
     }
 
     @Override
     public void pointerReleased(int x, int y) {
         if (pressOnCompletion) {
             pressOnCompletion = false;
+            return;
+        }
+        if (gutterLine > 0) {
+            int line = gutterLine;
+            gutterLine = 0;
+            if (host() != null) {
+                host().fireEditorEvent("gutter", String.valueOf(line));
+            }
             return;
         }
         super.pointerReleased(x, y);
@@ -1116,6 +1604,8 @@ public class CodeView extends EditorView {
             return;
         }
         if (singleLine && keyCode == 27) {
+            // the host hears of it as well
+            dismissHelp();
             singleLineKey("escape");
             return;
         }
@@ -1128,6 +1618,9 @@ public class CodeView extends EditorView {
                 acceptCompletion();
                 return;
             }
+        }
+        if (keyCode == 27 && dismissHelp()) {
+            return;
         }
         super.keyReleased(keyCode);
     }
@@ -1158,6 +1651,7 @@ public class CodeView extends EditorView {
                 return;
             }
             if (command == KEY_ESCAPE) {
+                dismissHelp();
                 singleLineKey("escape");
                 return;
             }
@@ -1177,6 +1671,9 @@ public class CodeView extends EditorView {
                 hideCompletion();
                 return;
             }
+        }
+        if (command == KEY_ESCAPE && dismissHelp()) {
+            return;
         }
         super.onKeyCommand(command, modifiers);
     }

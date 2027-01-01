@@ -181,4 +181,41 @@ class FontTest extends UITestBase {
         field.setAccessible(true);
         field.set(null, value);
     }
+
+    @com.codename1.junit.FormTest
+    void aStyledNativeFontIsTheFaceThatHasTheStyle() {
+        implementation.setNativeFontSchemeSupported(true);
+        implementation.setPlatformName("ios");
+        Font regular = Font.createTrueTypeFont("native:MainRegular", "native:MainRegular").derive(20, Font.STYLE_PLAIN);
+        assertSame(face("native:MainBold", Font.STYLE_BOLD), regular.deriveNativeFace(20, Font.STYLE_BOLD));
+        assertSame(face("native:ItalicRegular", Font.STYLE_ITALIC), regular.deriveNativeFace(20, Font.STYLE_ITALIC));
+        int both = Font.STYLE_BOLD | Font.STYLE_ITALIC;
+        assertSame(face("native:ItalicBold", both), regular.deriveNativeFace(20, both));
+        assertSame(regular, regular.deriveNativeFace(20, Font.STYLE_PLAIN));
+        Font light = Font.createTrueTypeFont("native:MainLight", "native:MainLight").derive(20, Font.STYLE_PLAIN);
+        assertSame(face("native:ItalicLight", Font.STYLE_ITALIC), light.deriveNativeFace(20, Font.STYLE_ITALIC));
+        Font spaced = regular.deriveLetterSpacing(0.1f);
+        assertSame(spaced.derive(20, Font.STYLE_BOLD), spaced.deriveNativeFace(20, Font.STYLE_BOLD), "spacing stays");
+        assertSame(face("native:MainBold", Font.STYLE_BOLD), BoldCell.of(regular), "and a bold cell is drawn in it");
+    }
+
+    // Android's native:MainBold is condensed: bold words of a paragraph came out narrower than the rest
+    @com.codename1.junit.FormTest
+    void aPlatformThatBoldsTheFaceItselfDerivesIt() {
+        implementation.setNativeFontSchemeSupported(true);
+        implementation.setPlatformName("and");
+        Font regular = Font.createTrueTypeFont("native:MainRegular", "native:MainRegular").derive(20, Font.STYLE_PLAIN);
+        assertSame(regular.derive(20, Font.STYLE_BOLD), regular.deriveNativeFace(20, Font.STYLE_BOLD));
+        assertSame(regular.derive(20, Font.STYLE_ITALIC), regular.deriveNativeFace(20, Font.STYLE_ITALIC));
+    }
+
+    private static Font face(String name, int style) {
+        return Font.createTrueTypeFont(name, name).derive(20, style);
+    }
+
+    private static final class BoldCell extends com.codename1.ui.table.DefaultGridCellRenderer {
+        static Font of(Font f) {
+            return styledFont(f, com.codename1.ui.table.GridCellStyler.BOLD);
+        }
+    }
 }

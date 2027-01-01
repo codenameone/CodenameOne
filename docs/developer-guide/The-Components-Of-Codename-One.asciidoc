@@ -303,6 +303,21 @@ the border with nothing to paint.
 
 Then style the `PopupDialog` UIID with the image for the `Dialog` itself.
 
+==== Popup menu
+
+On a desktop, a button that shows the current choice opens its menu over itself, with the current item where the button's text was. `showPopupMenu` places a dialog that way. When the menu doesn't fit there, it opens below the button. It always stays inside the window, and scrolls when it's taller than the window:
+
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/dialogs/PopupMenuSnippet.java[tag=popup-menu,indent=0]
+----
+
+A click outside the menu or the Escape key closes it, and the call returns `null`. Pass `null` as the second argument to open the menu below the button.
+
+==== Dialog buttons on a desktop
+
+The commands of a dialog are separate buttons at the trailing edge on a desktop, with the default one accented. On a phone they keep the layout of the theme. Set the theme constant `dlgDesktopButtonsBool` to `false` to use the theme's layout on a desktop too.
+
 === InteractionDialog
 
 Dialogs in Codename One can be modal or modeless, the former blocks the calling thread and the latter doesn't.
@@ -2931,6 +2946,12 @@ image::img/generated/chart-financial.png["Candles in an upper chart and volume b
 
 `syncWith` links two charts so that panning and zooming in one follow the other, which is how a price pane and a volume or RSI pane stay aligned. With `setTooltipMode(Chart.TOOLTIP_SHARED)` on both, the crosshair follows too. `SessionTimeAxis` places one candle per index so that weekends and holidays leave no gaps.
 
+==== Selecting a day or an hour
+
+A tap selects the point under it, and a second tap clears the selection. `setSelectionMode(Chart.SELECT_COLUMN)` is for a chart in which one day or hour is always selected. A tap anywhere in the column of a bar selects it, a drag along the axis or an arrow key moves the selection, and a `SelectionListener` hears of each change, with every tooltip mode. The bars that aren't selected are paler.
+
+`Annotation.point(x, value, label)` marks one value, such as a peak, with a dot and a label. `Series.setUIID` takes the color of a series from a style in `theme.css`, which can have another color for dark mode.
+
 ==== Parts of a whole
 
 `PieSeries` divides a circle by share. Labels go outside with leader lines, and labels for thin slices are spread out so that they never overlap:
@@ -3062,6 +3083,8 @@ include::../demos/common/src/main/java/com/codenameone/developerguide/charts/Mod
 
 .A log axis
 image::img/generated/chart-log-axis.png["A rising line on an axis marked 100, 1K, 10K, 100K and 1M at equal steps",scaledwidth=40%]
+
+`NumberAxis.setTickStep` puts the ticks at multiples of a number, such as 3 for the hours of a day. Where they don't all fit, the step doubles. The axis picks the ticks itself when fewer than two multiples are in view, or when doubling would leave out an end that you set with `setRange` and that's a multiple. Without a step they're at round values, and an axis whose end you set with `setRange` has a tick at that end when a round step leads there.
 
 A series can use a secondary Y axis on the right: give the chart one with `Chart.setSecondaryYAxis`, then call `setSecondaryAxis(true)` on each series that should use it:
 

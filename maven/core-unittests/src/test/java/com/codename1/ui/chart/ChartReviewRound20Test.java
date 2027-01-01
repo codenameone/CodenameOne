@@ -203,7 +203,7 @@ public class ChartReviewRound20Test extends UITestBase {
         r.addRange(0, 100, 120);
         Chart c = new Chart().addSeries(a).addSeries(r).setAnimationDuration(0);
         String d = c.describe();
-        assertTrue(d.contains("alpha: 2 values"), d);
+        assertTrue(d.contains("alpha: 0 1, 2 3."), d);
         assertTrue(d.contains(r.formatValue(null, 100)) && d.contains(r.formatValue(null, 120)), "a range reads as its span: " + d);
         a.setVisible(false);
         r.setVisible(false);

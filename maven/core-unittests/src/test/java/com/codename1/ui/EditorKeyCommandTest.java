@@ -46,6 +46,14 @@ class EditorKeyCommandTest extends UITestBase {
     }
 
     @FormTest
+    void anUnnamedEditorIsNotNamedByItsWholeDocument() {
+        EditorView v = show("class A {}\nclass B {}");
+        assertNull(v.getAccessibilityText(), "the document is the field's value, not its name");
+        ((CodeEditor) v.getParent()).setAccessibilityText("Source");
+        assertEquals("Source", v.getAccessibilityText());
+    }
+
+    @FormTest
     void altArrowJumpsByWord() {
         EditorView v = show("alpha beta gamma");
         v.setSelectionRange(16, 16); // end of "gamma"

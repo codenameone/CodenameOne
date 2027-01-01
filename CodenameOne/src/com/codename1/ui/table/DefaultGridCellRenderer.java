@@ -43,6 +43,15 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         int padR = st.getPaddingRightNoRTL();
         GridColumn c = cell.getColumn();
         int align = mirror(c.resolveAlignment(v), cell.getGrid() != null && cell.getGrid().isRTL());
+        GridCellStyler styler = cell.isGroupRow() ? null : c.getStyler();
+        int valign = -1;
+        if (styler != null) {
+            int own = styler.getAlignment(cell.getGrid(), cell.getRow(), c);
+            if (own >= 0) {
+                align = mirror(own, cell.getGrid() != null && cell.getGrid().isRTL());
+            }
+            valign = styler.getVerticalAlignment(cell.getGrid(), cell.getRow(), c);
+        }
         if (v instanceof Image) {
             Image img = (Image) v;
             int ih = Math.max(1, height - st.getPaddingTop() - st.getPaddingBottom());
@@ -53,13 +62,17 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         }
         if (!cell.isGroupRow() && c.resolveKind(v) == GridColumn.Kind.BOOLEAN) {
             boolean on = v instanceof Boolean && ((Boolean) v).booleanValue();
-            int box = Math.min(height - 2, GridLook.mm(3.4f));
+            int box = Math.min(height - 2, checkSize(cell));
             int bx = place(align, x + padL, width - padL - padR, box);
-            paintCheck(g, cell, bx, y + (height - box) / 2, box, on);
+            paintCheck(g, cell, bx, top(valign, st, y, height, box), box, on);
             return;
         }
         String text = text(cell);
         if (text.length() == 0) {
+            return;
+        }
+        if (styler != null) {
+            paintStyled(g, cell, styler, text, align, valign, x, y, width, height);
             return;
         }
         Font f = font(cell);
@@ -71,6 +84,126 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         g.drawString(shown, tx, y + (height - f.getHeight()) / 2);
     }
 
+    /// Paints text in the look its column's styler gives the cell.
+    private void paintStyled(Graphics g, GridCell cell, GridCellStyler styler, String text, int align,
+            int valign, int x, int y, int width, int height) {
+        Style st = cell.getStyle();
+        DataGrid grid = cell.getGrid();
+        GridColumn c = cell.getColumn();
+        int padL = st.getPaddingLeftNoRTL();
+        int avail = width - padL - st.getPaddingRightNoRTL();
+        int bits = styler.getTextStyle(grid, cell.getRow(), c);
+        int color = styler.getTextColor(grid, cell.getRow(), c);
+        if (cell.shownSelected) {
+            int fill = styler.getFillColor(grid, cell.getRow(), c);
+            if (fill >= 0) {
+                // a filled cell keeps its fill under the selection's wash, so its text
+                // reads against that, not against the selection colour
+                if (color < 0) {
+                    color = textOverSelectedFill(fill);
+                }
+            } else {
+                color = -1;
+            }
+        }
+        Font f = styledFont(font(cell), bits);
+        g.setFont(f);
+        g.setColor(color >= 0 ? color : textColor(cell, st.getFgColor()));
+        int lineH = Math.max(1, f.getHeight());
+        String[] lines;
+        if ((bits & GridCellStyler.WRAP) != 0) {
+            // text at the top or the bottom starts at the padding there, which leaves less room
+            int room = height - (valign == Component.TOP ? st.getPaddingTop()
+                    : valign == Component.BOTTOM ? st.getPaddingBottom() : 0);
+            lines = wrap(text, f, avail, Math.max(1, room / lineH));
+        } else {
+            lines = new String[] {GridLook.fit(text, f, avail)};
+        }
+        int total = lines.length * lineH;
+        int ty = top(valign, st, y, height, total);
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            int lw = f.stringWidth(line);
+            int tx = place(align, x + padL, avail, lw);
+            int ly = ty + i * lineH;
+            g.drawString(line, tx, ly);
+            if ((bits & GridCellStyler.UNDERLINE) != 0) {
+                int uy = ly + f.getAscent() + 1;
+                g.drawLine(tx, uy, tx + lw, uy);
+            }
+            if ((bits & GridCellStyler.STRIKETHROUGH) != 0) {
+                int sy = ly + f.getAscent() * 2 / 3;
+                g.drawLine(tx, sy, tx + lw, sy);
+            }
+        }
+    }
+
+    // Where content of a height starts in a cell: at the top or bottom padding, or centered.
+    private static int top(int valign, Style st, int y, int height, int content) {
+        if (valign == Component.TOP) {
+            return y + st.getPaddingTop();
+        }
+        if (valign == Component.BOTTOM) {
+            return y + height - st.getPaddingBottom() - content;
+        }
+        return y + (height - content) / 2;
+    }
+
+    // The side of a check box, which grows with the grid's zoom as text does.
+    private static int checkSize(GridCell cell) {
+        return GridLook.mm(cell.getGrid() == null ? 3.4f : 3.4f * (float) cell.getGrid().getZoom());
+    }
+
+    /// The lines `text` breaks into at spaces to fit `width`, at most `max` of them.
+    static String[] wrap(String text, Font f, int width, int max) {
+        java.util.ArrayList<String> out = new java.util.ArrayList<String>();
+        int n = text.length();
+        int start = 0;
+        while (start < n && out.size() < max) {
+            int end = start;
+            int lastBreak = -1;
+            while (end < n && text.charAt(end) != '\n' && f.substringWidth(text, start, end - start + 1) <= width) {
+                if (text.charAt(end) == ' ') {
+                    lastBreak = end;
+                }
+                end++;
+            }
+            if (end < n && text.charAt(end) != '\n' && lastBreak > start) {
+                end = lastBreak;
+            } else if (end == start && end < n && text.charAt(end) != '\n') {
+                end = start + 1;
+            }
+            out.add(text.substring(start, end));
+            start = end;
+            // the spaces a line was broken at go with the break; a line break of the text's
+            // own ends one line, so two of them leave an empty one
+            while (start < n && text.charAt(start) == ' ') {
+                start++;
+            }
+            if (start < n && text.charAt(start) == '\n') {
+                start++;
+            }
+        }
+        if (out.isEmpty()) {
+            out.add("");
+        }
+        return out.toArray(new String[out.size()]);
+    }
+
+    /// `f` in bold, italic or both as `bits` asks; `f` itself when it asks neither.
+    protected static Font styledFont(Font f, int bits) {
+        int style = ((bits & GridCellStyler.BOLD) != 0 ? Font.STYLE_BOLD : 0)
+                | ((bits & GridCellStyler.ITALIC) != 0 ? Font.STYLE_ITALIC : 0);
+        if (style == 0) {
+            return f;
+        }
+        if (f.isTTFNativeFont()) {
+            float px = f.getPixelSize();
+            return f.deriveNativeFace(px > 0 ? px : f.getHeight(), style);
+        }
+        return Font.createSystemFont(f.getFace(), style, f.getSize());
+    }
+
     @Override
     public int getPreferredWidth(GridCell cell) {
         Object v = cell.getValue();
@@ -80,9 +213,14 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
             return pad + GridLook.mm(6);
         }
         if (cell.getColumn().resolveKind(v) == GridColumn.Kind.BOOLEAN) {
-            return pad + GridLook.mm(3.4f);
+            return pad + checkSize(cell);
         }
-        return pad + font(cell).stringWidth(text(cell));
+        Font f = font(cell);
+        GridCellStyler styler = cell.isGroupRow() ? null : cell.getColumn().getStyler();
+        if (styler != null && cell.getGrid() != null) {
+            f = styledFont(f, styler.getTextStyle(cell.getGrid(), cell.getRow(), cell.getColumn()));
+        }
+        return pad + f.stringWidth(text(cell));
     }
 
     /// The text a cell shows; by default its column's format of the value.
@@ -147,5 +285,16 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
             return x + (avail - w) / 2;
         }
         return x;
+    }
+
+    /// The text colour that reads on a filled cell under the selection's wash.
+    static int textOverSelectedFill(int fill) {
+        int under = GridLook.mix(fill, GridLook.selected("DataGridRow").getBgColor(), DataGrid.SELECTED_FILL_TINT);
+        return luma(under) > 140 ? 0x1a1a1a : 0xf2f2f2;
+    }
+
+    /// The rough brightness of an RGB colour, 0 to 255.
+    private static int luma(int rgb) {
+        return (((rgb >> 16) & 0xff) * 299 + ((rgb >> 8) & 0xff) * 587 + (rgb & 0xff) * 114) / 1000;
     }
 }

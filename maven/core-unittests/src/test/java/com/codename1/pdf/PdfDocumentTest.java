@@ -57,6 +57,61 @@ class PdfDocumentTest {
     }
 
     @Test
+    void aLetterAndItsAccentAreDrawnAsOne() throws Exception {
+        PdfDocument doc = new PdfDocument();
+        doc.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA, 12).drawText("Zoe\u0308 Lo\u0301dz", 40, 40);
+        assertEquals("Zo\u00eb L\u00f3dz", PdfReader.open(doc.toByteArray()).extractText(0).trim());
+        PdfDocument laidOut = new PdfDocument();
+        PdfLayout layout = new PdfLayout(laidOut, PdfPageSize.A4, 40);
+        layout.add(new PdfParagraph("Zoe\u0308", PdfFont.HELVETICA, 12));
+        layout.finish();
+        assertEquals("Zo\u00eb", PdfReader.open(laidOut.toByteArray()).extractText(0).trim());
+    }
+
+    @Test
+    void textIsMeasuredTheWayItIsDrawn() {
+        PdfFont f = PdfFont.HELVETICA;
+        assertEquals(f.getStringWidth("\u00ef", 1000), f.getStringWidth("i\u0308", 1000), 0.01f);
+        assertEquals("\u00ef", f.composed("i\u0308"));
+        // the accents of one letter that the font lacks do not keep the others apart
+        assertEquals("\u00ef \u3042\u0301 \u00e9", f.composed("i\u0308 \u3042\u0301 e\u0301"));
+        assertEquals("\u0301a", f.composed("\u0301a"));
+        assertEquals("plain", f.composed("plain"));
+    }
+
+    @Test
+    void aLongTextWithAnAccentIsComposedInOnePass() {
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < 400000; i++) {
+            text.append(i < 200000 ? 'a' : 'b');
+        }
+        String longText = text.append("e\u0301").toString();
+        String composed = org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+                () -> PdfFont.HELVETICA.composed(longText));
+        assertEquals(400001, composed.length());
+    }
+
+    @Test
+    void controlCharactersAreSpacesAndLineEnds() throws Exception {
+        PdfDocument doc = new PdfDocument();
+        PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 40);
+        PdfParagraph p = new PdfParagraph("one\u0085two\u0090three", PdfFont.HELVETICA, 10);
+        assertEquals(2, p.lines(500).size());
+        layout.add(p);
+        layout.finish();
+        assertFalse(PdfReader.open(doc.toByteArray()).extractText(0).contains("?"));
+    }
+
+    @Test
+    void lettersTheFontLacksAreQuestionMarks() throws Exception {
+        assertFalse(PdfFont.HELVETICA.canDisplay('\u65e5'));
+        assertFalse(PdfFont.HELVETICA.canDisplay('\u017a'));
+        PdfDocument doc = new PdfDocument();
+        doc.addPage(PdfPageSize.A4).getCanvas().setFont(PdfFont.HELVETICA, 12).drawText("a\u65e5b\u2011c 1\u202f234", 40, 40);
+        assertEquals("a?b-c 1 234", PdfReader.open(doc.toByteArray()).extractText(0).replace('\u00a0', ' ').trim());
+    }
+
+    @Test
     void layoutPaginatesAndRepeatsHeaders() throws Exception {
         PdfDocument doc = new PdfDocument();
         PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 48);
@@ -87,6 +142,48 @@ class PdfDocumentTest {
             assertTrue(text.contains("Page " + (i + 1) + " of " + pages), text);
         }
         assertTrue(r.extractText().contains("Widget 120"));
+    }
+
+    /// Rows of different heights each stay on one page, under the repeated header, and one
+    /// that is higher than a page is still split.
+    @Test
+    void rowsStayWholeWhenAsked() throws Exception {
+        for (boolean keep : new boolean[] {true, false}) {
+            PdfDocument doc = new PdfDocument();
+            PdfLayout layout = new PdfLayout(doc, PdfPageSize.A5, 40);
+            PdfTable t = new PdfTable(3, 1).setHeaderRows(1).setKeepRowsTogether(keep);
+            t.addCell("Item").addCell("Sum");
+            for (int i = 1; i <= 40; i++) {
+                StringBuilder text = new StringBuilder("begin" + i + ".");
+                for (int k = 0; k < i * 37 % 90; k++) {
+                    text.append(" word");
+                }
+                t.addCell(text + " end" + i + ".").addCell("$1");
+            }
+            StringBuilder high = new StringBuilder("begin41.");
+            for (int k = 0; k < 1500; k++) {
+                high.append(" word");
+            }
+            t.addCell(high + " end41.").addCell("$1");
+            layout.add(t);
+            layout.finish();
+            PdfReader r = PdfReader.open(doc.toByteArray());
+            int split = 0;
+            for (int p = 0; p < r.getPageCount(); p++) {
+                String text = r.extractText(p);
+                assertTrue(text.contains("Item"), "header on page " + (p + 1));
+                for (int i = 1; i <= 41; i++) {
+                    if (text.contains("begin" + i + ".") != text.contains("end" + i + ".")) {
+                        split++;
+                    }
+                }
+            }
+            if (keep) {
+                assertEquals(2, split, "the first and the last page of the high row");
+            } else {
+                assertTrue(split > 2, "rows are split by default");
+            }
+        }
     }
 
     @Test
@@ -356,8 +453,153 @@ class PdfDocumentTest {
     }
 
     @Test
+    void aColumnWithoutAWeightIsAsWideAsItsLongestLine() {
+        PdfTable t = new PdfTable(1, 0, 0).setCellPadding(4);
+        t.addCell("Item").addCell("Quantity").addCell("Sum");
+        t.addCell("A long description that needs several lines in its column").addCell("3").addCell("1,234,567.00");
+        float[] edges = t.columnEdges(50, 200);
+        assertEquals(50, edges[0], 0.01f);
+        assertEquals(250, edges[3], 0.01f);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("Quantity", 10) + 8, edges[2] - edges[1], 0.2f);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("1,234,567.00", 10) + 8, edges[3] - edges[2], 0.2f);
+
+        float[] crowded = new PdfTable(1, 0).addCell("x").addCell("a very long line that takes all of it")
+                .columnEdges(0, 100);
+        assertEquals(20, crowded[1], 0.01f, "the other columns keep a fifth");
+        float[] none = new PdfTable(0, 0).addCell("aa").addCell("aa").columnEdges(0, 100);
+        assertEquals(50, none[1], 0.01f);
+        assertEquals(100, none[2], 0.01f);
+        assertEquals(50, new PdfTable(0, 0).columnEdges(0, 100)[1], 0.01f, "without cells");
+
+        float[] span = new PdfTable(0, 0, 1).addCell(new PdfParagraph("Two columns", PdfFont.HELVETICA, 10), 2, -1)
+                .addCell("rest").columnEdges(0, 300);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("Two columns", 10) + 8, span[2], 0.2f);
+        assertEquals(span[2] / 2, span[1], 0.01f);
+        float[] allZero = new PdfTable(0, 0, 0).addCell(new PdfParagraph("aa", PdfFont.HELVETICA, 10), 2, -1)
+                .addCell("aa").columnEdges(0, 100);
+        assertEquals(50, allZero[2], 0.01f);
+    }
+
+    @Test
+    void aTableIsKeptTogetherAndItsHeaderIsNotLeftAlone() throws Exception {
+        PdfDocument doc = new PdfDocument();
+        PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+        PdfTable sums = new PdfTable(1, 1).setKeepTogether(true).setSpaceAfter(0);
+        for (int i = 0; i < 5; i++) {
+            sums.addCell("Sum " + i).addCell("$" + i);
+        }
+        float height = layout.getHeight(sums);
+        layout.addSpace(layout.getRemainingHeight() - height + 2);
+        layout.add(sums);
+        assertEquals(2, doc.getPageCount(), "all of it went on");
+        assertEquals(54 + height, layout.getY(), 0.05f, "the height is the one it was said to have");
+
+        layout.addSpace(layout.getRemainingHeight() - 30);
+        PdfTable items = new PdfTable(1).setHeaderRows(1);
+        items.addCell("Header").addCell("First");
+        layout.add(items);
+        assertEquals(3, doc.getPageCount());
+        PdfReader r = PdfReader.open(doc.toByteArray());
+        assertFalse(r.extractText(1).contains("Header"));
+        assertTrue(r.extractText(2).contains("Header"));
+
+        PdfTable high = new PdfTable(1).setKeepTogether(true);
+        for (int i = 0; i < 100; i++) {
+            high.addCell("Row " + i);
+        }
+        layout.add(high);
+        assertEquals(5, doc.getPageCount(), "one that is higher than a page starts where it is");
+    }
+
+    @Test
+    void codesOfTheSymbolicFontsAreLeftAlone() {
+        assertEquals("a\u0301", PdfFont.SYMBOL.composed("a\u0301"));
+        PdfParagraph p = new PdfParagraph("\u0080\u0085\u0007", PdfFont.ZAPF_DINGBATS, 12);
+        java.util.List<PdfParagraph.Line> lines = p.lines(400);
+        assertEquals(1, lines.size());
+        assertEquals("\u0080\u0085 ", lines.get(0).fragments.get(0).text);
+    }
+
+    @Test
+    void theLongestLineIsMeasuredInOnePass() {
+        PdfParagraph p = new PdfParagraph("ab cd\nlonger line", PdfFont.HELVETICA, 10).setFirstLineIndent(7);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("longer line", 10), p.longestLine(), 0.2f);
+        assertEquals(PdfFont.HELVETICA.getStringWidth("ab", 10) + 90,
+                new PdfParagraph("ab\nx", PdfFont.HELVETICA, 10).setFirstLineIndent(90).longestLine(), 0.2f);
+        StringBuilder many = new StringBuilder();
+        for (int i = 0; i < 200000; i++) {
+            many.append("a ");
+        }
+        PdfParagraph longOne = new PdfParagraph(many.toString(), PdfFont.HELVETICA, 10);
+        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10), longOne::longestLine);
+    }
+
+    @Test
+    void aTallHeaderKeepsItsFirstRow() throws Exception {
+        PdfDocument doc = new PdfDocument();
+        PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+        float room = layout.getRemainingHeight();
+        PdfTable t = new PdfTable(1).setHeaderRows(1).setKeepRowsTogether(true);
+        t.addCell("Header" + lines(room * 0.6f)).addCell("First" + lines(room * 0.5f));
+        layout.add(t);
+        String page = PdfReader.open(doc.toByteArray()).extractText(0);
+        assertTrue(page.contains("Header"));
+        assertTrue(page.contains("First"), page);
+    }
+
+    private static String lines(float height) {
+        StringBuilder b = new StringBuilder();
+        for (float h = 0; h < height; h += PdfFont.HELVETICA.getLineHeight(10)) {
+            b.append("\nx");
+        }
+        return b.toString();
+    }
+
+    @Test
+    void theHeightOfAParagraphIsWhatItTakes() {
+        PdfLayout layout = new PdfLayout(new PdfDocument(), PdfPageSize.A4, 54);
+        PdfParagraph p = new PdfParagraph("one\r\ntwo\rthree\tfour\u0007", PdfFont.HELVETICA, 10).setSpaceAfter(0);
+        float height = layout.getHeight(p);
+        layout.add(p);
+        assertEquals(54 + height, layout.getY(), 0.01f);
+        java.util.List<PdfParagraph.Line> lines = p.lines(400);
+        assertEquals(3, lines.size(), "each kind of line end is one");
+        assertEquals("three four ", lines.get(2).fragments.get(0).text);
+    }
+
+    @Test
+    void anEndOfALineInTwoRunsIsOne() {
+        PdfFont f = PdfFont.HELVETICA;
+        assertEquals(2, new PdfParagraph("one\r", f, 10).append("\ntwo", f, 10).lines(400).size());
+        assertEquals(2, new PdfParagraph("one\r", f, 10).append("", f, 10)
+                .appendLink("\ntwo", "https://example.com", f, 10, 0).lines(400).size());
+        assertEquals(3, new PdfParagraph("one\r", f, 10).append("\n\ntwo", f, 10).lines(400).size());
+        assertEquals(3, new PdfParagraph("one\n", f, 10).append("\ntwo", f, 10).lines(400).size());
+    }
+
+    @Test
+    void aTableThatExactlyFitsStaysOnThePage() {
+        for (int mode = 0; mode < 3; mode++) {
+            for (int rows = 1; rows <= 30; rows++) {
+                for (float size = 7; size < 13; size += 0.7f) {
+                    PdfDocument doc = new PdfDocument();
+                    PdfLayout layout = new PdfLayout(doc, PdfPageSize.A4, 54);
+                    PdfTable t = new PdfTable(1, 1).setSpaceAfter(0).setKeepTogether(mode == 1)
+                            .setKeepRowsTogether(mode == 2).setFont(PdfFont.HELVETICA, size);
+                    for (int r = 0; r < rows; r++) {
+                        t.addCell("a").addCell("b");
+                    }
+                    layout.addSpace(layout.getRemainingHeight() - layout.getHeight(t));
+                    layout.add(t);
+                    assertEquals(1, doc.getPageCount(), mode + " with " + rows + " rows of " + size);
+                }
+            }
+        }
+    }
+
+    @Test
     void tableRejectsWeightsThatAreNotPositive() {
-        assertThrows(IllegalArgumentException.class, () -> new PdfTable(0f, 0f));
+        assertThrows(IllegalArgumentException.class, () -> new PdfTable(1f, Float.NaN));
         assertThrows(IllegalArgumentException.class, () -> new PdfTable(1f, -1f));
     }
 

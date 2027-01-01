@@ -34,6 +34,8 @@ public final class GridCell {
     GridColumn column;
     Object value;
     boolean rowSelected;
+    // whether the cell shows as selected: a cell range leaves the rest of its rows out
+    boolean shownSelected;
     boolean lead;
     boolean group;
     boolean editable;
