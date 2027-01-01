@@ -3468,10 +3468,17 @@ public class IOSImplementation extends CodenameOneImplementation {
      * On Mac Catalyst (isDesktop()) the app should feel like a desktop app: enable the
      * cross-platform interactive scrollbars and the native window chrome (OS title bar +
      * native menu bar). These theme constants are injected only on the desktop so iOS
-     * phones/tablets are unaffected. Mirrors JavaSEPort.injectDesktopThemeConstants.
+     * phones/tablets are unaffected; the focus of a list is styled on a TV as well. Mirrors JavaSEPort.injectDesktopThemeConstants.
      */
     private void injectDesktopThemeConstants(HashMap<String, Object> tp) {
-        if (tp == null || !isDesktop()) {
+        if (tp == null) {
+            return;
+        }
+        if (isTV()) {
+            // A TV always shows the focus, so it paints the overlay of a list as a desktop does.
+            injectListFocusStyle(tp);
+        }
+        if (!isDesktop()) {
             return;
         }
         // Opt-in via the desktop.interactiveScrollbars build hint; default off so existing Catalyst
@@ -3483,7 +3490,9 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     /*
-     * Gives "ListRendererFocus" a definition, because nothing else does.
+     * Gives "ListRendererFocus" and "MultiButtonFocus", the same overlay in a
+     * MultiList, a definition in a theme that has none: the iOS 7 and iPhone
+     * themes, and an application's own. The modern themes define both.
      *
      * List.paintFocus() draws DefaultListCellRenderer's focus Label, and that
      * Label's UIID is "ListRendererFocus" -- a name referenced exactly once in
@@ -3509,9 +3518,14 @@ public class IOSImplementation extends CodenameOneImplementation {
      * leaves any theme that does define the UIID alone.
      */
     private void injectListFocusStyle(HashMap<String, Object> tp) {
+        injectFocusRing(tp, "ListRendererFocus");
+        injectFocusRing(tp, "MultiButtonFocus");
+    }
+
+    private void injectFocusRing(HashMap<String, Object> tp, String uiid) {
         // Any entry at all under the UIID means the theme has an opinion; leave it.
         for (Object key : tp.keySet()) {
-            if (key instanceof String && ((String) key).indexOf("ListRendererFocus") > -1) {
+            if (key instanceof String && ((String) key).indexOf(uiid) > -1) {
                 return;
             }
         }
@@ -3519,11 +3533,11 @@ public class IOSImplementation extends CodenameOneImplementation {
         int darkRing = 0x0a84ff;
         int thickness = Math.max(1, Display.getInstance().convertToPixels(0.4f));
         for (String prefix : new String[] {"", "sel#", "press#", "dis#"}) {
-            tp.put("ListRendererFocus." + prefix + Style.TRANSPARENCY, "0");
-            tp.put("ListRendererFocus." + prefix + Style.BORDER,
+            tp.put(uiid + "." + prefix + Style.TRANSPARENCY, "0");
+            tp.put(uiid + "." + prefix + Style.BORDER,
                     Border.createLineBorder(thickness, ring));
-            tp.put("$DarkListRendererFocus." + prefix + Style.TRANSPARENCY, "0");
-            tp.put("$DarkListRendererFocus." + prefix + Style.BORDER,
+            tp.put("$Dark" + uiid + "." + prefix + Style.TRANSPARENCY, "0");
+            tp.put("$Dark" + uiid + "." + prefix + Style.BORDER,
                     Border.createLineBorder(thickness, darkRing));
         }
     }

@@ -549,7 +549,7 @@ ListRenderer.hover {
     padding: 1.1mm 2.5mm 1.1mm 2.5mm;
 }
 
-ListRendererFocus {
+ListRendererFocus, MultiButtonFocus {
     background-color: transparent;
     border: 0.53mm solid var(--accent-color, #007aff);
     border-radius: 1.41mm;
@@ -854,7 +854,7 @@ RightSideCommand.hover { color: var(--text-color, #000000); background-color: #e
     ListRenderer { color: #ffffff; background-color: transparent; }
     ListRenderer.selected { color: #ffffff; background-color: #0064e1; }
     ListRenderer.hover { color: #ffffff; background-color: #3c3c3c; }
-    ListRendererFocus { border: 0.53mm solid #007aff; border-radius: 1.41mm; }
+    ListRendererFocus, MultiButtonFocus { border: 0.53mm solid #007aff; border-radius: 1.41mm; }
 
     /* cn1-derive is flattened against the LIGHT parent at compile time, so a UIID
        that derives in the light block gets a concrete COPY of the light colours and

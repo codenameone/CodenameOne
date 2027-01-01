@@ -27,6 +27,8 @@ import com.codename1.components.RangeSlider;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
+import com.codename1.ui.list.GenericListCellRenderer;
+import com.codename1.ui.list.MultiList;
 import com.codename1.ui.util.Resources;
 import org.junit.jupiter.api.Test;
 
@@ -127,6 +129,50 @@ public class NativeThemeLightDarkConsistencyTest extends UITestBase {
                         assertNotEquals(0, c.getSelectedStyle().getBgTransparency(), what + " focused");
                         assertEquals(c.getUnselectedStyle().getPadding(Component.LEFT),
                                 c.getSelectedStyle().getPadding(Component.LEFT), what + " moves with the focus");
+                    }
+                }
+            }
+        } finally {
+            Display.getInstance().setDarkMode(dark);
+        }
+    }
+
+    /// A list paints its focus over the row that has it, so the row has to show through, a ring
+    /// has to mark it, and its text has to differ from what is behind it. On a TV, which always
+    /// shows the focus, the row was white on white.
+    @Test
+    public void theFocusedRowOfAListCanBeRead() throws Exception {
+        Boolean dark = Display.getInstance().isDarkMode();
+        try {
+            for (String name : new String[] {"iOSModernTheme.res", "iOSModern27Theme.res", "AndroidMaterialTheme.res",
+                    "MacOSAquaTheme.res", "WindowsFluentTheme.res", "GnomeAdwaitaTheme.res"}) {
+                InputStream stream = new FileInputStream(locateNativeTheme(name));
+                try {
+                    Resources res = Resources.open(stream);
+                    UIManager.getInstance().setThemeProps(res.getTheme(res.getThemeResourceNames()[0]));
+                } finally {
+                    stream.close();
+                }
+                for (boolean mode : new boolean[] {false, true}) {
+                    Display.getInstance().setDarkMode(mode);
+                    UIManager.getInstance().refreshTheme();
+                    String what = name + " dark " + mode;
+                    com.codename1.ui.List list = new com.codename1.ui.List(new Object[] {"One", "Two"});
+                    Style row = list.getRenderer().getListCellRendererComponent(list, "One", 0, true)
+                            .getSelectedStyle();
+                    assertNotEquals(0, row.getBgTransparency(), what + " row has no mark");
+                    assertNotEquals(row.getFgColor(), row.getBgColor(), what + " text on itself");
+                    // the renderer it installs once it is on a form
+                    MultiList multi = new MultiList();
+                    Component multiFocus = new GenericListCellRenderer(multi.getSelectedButton(),
+                            multi.getUnselectedButton()).getListFocusComponent(multi);
+                    assertEquals("MultiButtonFocus", multiFocus.getUIID(), what);
+                    for (Component focus : new Component[] {list.getRenderer().getListFocusComponent(list),
+                            multiFocus}) {
+                        Style s = focus.getSelectedStyle();
+                        assertEquals(0, s.getBgTransparency(), what + " " + focus.getUIID() + " covers the row");
+                        assertTrue(s.getBorder() != null && !s.getBorder().isEmptyBorder(),
+                                what + " " + focus.getUIID() + " has no ring");
                     }
                 }
             }
