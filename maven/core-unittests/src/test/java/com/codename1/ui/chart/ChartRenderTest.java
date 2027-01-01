@@ -27,6 +27,7 @@ import com.codename1.junit.UITestBase;
 import com.codename1.ui.Image;
 import com.codename1.ui.chart.axis.Axis;
 import com.codename1.ui.chart.axis.CategoryAxis;
+import com.codename1.ui.chart.axis.NumberAxis;
 import com.codename1.ui.chart.series.BarSeries;
 import com.codename1.ui.chart.series.BoxPlotSeries;
 import com.codename1.ui.chart.series.CandlestickSeries;
@@ -202,8 +203,23 @@ public class ChartRenderTest extends UITestBase {
         assertEquals("y", rows.get(3)[1]);
         String d = c.getAccessibilityText();
         assertTrue(d.startsWith("Sales."), d);
-        assertTrue(d.contains("2025: 2 values from 10 to 20"), d);
+        assertTrue(d.contains("2025: Q1 10, Q2 20."), d);
         assertEquals(4, c.toTableModel().getRowCount());
+
+        LineSeries hours = new LineSeries("Use");
+        double[] values = new double[24];
+        for (int i = 0; i < values.length; i++) {
+            values[i] = i == 3 ? Double.NaN : 100 + i;
+        }
+        hours.setValues(values);
+        Chart day = new Chart().setXAxis(new NumberAxis(Axis.BOTTOM)).addSeries(hours);
+        day.addAnnotation(Annotation.point(23, 123, "Peak"));
+        d = day.describe();
+        assertTrue(d.startsWith("Use: 0 100, 1 101, 2 102, 4 104"), d);
+        assertTrue(d.endsWith("23 123. Peak."), d);
+        assertTrue(!d.contains("more"), d);
+        hours.setValues(new double[25]);
+        assertTrue(day.describe().startsWith("Use: 25 values from 0 to 0."), day.describe());
     }
 
     @FormTest
