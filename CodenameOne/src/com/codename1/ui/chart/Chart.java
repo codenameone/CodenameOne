@@ -93,9 +93,9 @@ import java.util.List;
 /// The arrow keys and a screen reader's step up and down select the next point with a value, or
 /// the one before, and call the selection listeners as a tap does. There is nothing to write for it.
 ///
-/// With `SELECT_COLUMN` the bars that are not selected are paler. A line shows the selected point
-/// as a larger dot, and `TOOLTIP_SHARED` adds a vertical line there. A single value between two gaps
-/// (`Double.NaN`) is drawn as a dot.
+/// With `SELECT_COLUMN` the bars that are not selected are paler. On a line, `TOOLTIP_SHARED` marks
+/// the selected point with a dot and a vertical line; without a tooltip nothing on the line shows it.
+/// A single value between two gaps (`Double.NaN`) is drawn as a dot.
 ///
 /// A chart asks for 60 by 45 millimetres and takes the size its layout gives it: the center of a
 /// `BorderLayout` for one that fills the screen, `setPreferredH` for a height of its own.
@@ -955,6 +955,8 @@ public class Chart extends Component {
     protected void initComponent() {
         super.initComponent();
         for (Series s : series) {
+            // a theme change while this was not on a form did not reach it
+            s.styleChanged();
             s.attached();
         }
         if (!themeSet) {
@@ -1344,11 +1346,13 @@ public class Chart extends Component {
         if (cartesian) {
             g.clipRect(plotX, plotY - above, plotW, plotH + above);
         }
+        ChartPoint early = null;
         // before the series paint, which show what is selected; one whose layout makes its points
         // has none yet and is asked again below
         if (pendingSelection != null && pendingSelection.isVisible() && pendingSelection.visibility > 0
                 && !pendingSelection.isPointCountFromLayout() && selectQuietly(pendingSelection, pendingSelectionIndex)) {
             pendingSelection = null;
+            early = selected;
         }
         for (Series s : series) {
             if (s.visibility > 0) {
@@ -1356,6 +1360,11 @@ public class Chart extends Component {
             }
         }
         g.setClip(clip);
+        if (early != null) {
+            // where a series such as a gauge draws its point is known once it painted
+            ChartPoint painted = early.getSeries().getPoint(ctx, early.getIndex());
+            selected = painted == null ? early : painted;
+        }
         // after the series paint, so a layout-driven series has laid out the point. A series
         // not painted this time (hidden or faded out) keeps its selection waiting until it is;
         // one that painted gets one attempt, and a point that still does not exist is dropped
