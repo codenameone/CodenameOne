@@ -178,12 +178,12 @@ public final class Workbook {
 
     /// The XLSX source's fonts as written, null for one naming a namespace the writer would
     /// not declare, so a save keeps the ones no cell uses; null for a book not read from one.
-    java.util.List<String> xlsxFonts;
+    List<String> xlsxFonts;
 
     /// The XLSX source's named cell styles as `{font, fill, border, format code, xf open tag,
     /// xf body, low fill id}` per `cellStyleXfs` entry, and its `cellStyles` element as
     /// written; both null for a book that did not come from one.
-    java.util.List<String[]> xlsxNamedStyles;
+    List<String[]> xlsxNamedStyles;
     String xlsxCellStyles;
 
     /// The XLSX source's custom table styles as `{tableStyles element, looks}`, the looks
@@ -195,7 +195,7 @@ public final class Workbook {
     /// the worksheet it stood before (null at the end), parts by source path, content types
     /// by source path, the sheet names its chart's formulas name}` in source order. A save
     /// writes each back while its worksheet and those sheets remain; null when it had none.
-    java.util.List<Object[]> xlsxChartSheets;
+    List<Object[]> xlsxChartSheets;
 
     /// The XLSX source's differential formats as written, by the look each reads as, so a
     /// conditional format whose look is unchanged writes back the source's record (theme
@@ -213,13 +213,13 @@ public final class Workbook {
     /// `{name, text, localSheetId, hidden}`, the last two null when absent, and the names of the sheets in the order its
     /// `localSheetId` counts them. Written back only while the sheets are those, in that
     /// order; null for a book not read from one.
-    java.util.List<String[]> xlsxBuiltinNames;
+    List<String[]> xlsxBuiltinNames;
     String[] xlsxBuiltinSheets;
 
     /// The XLSX source's custom number formats declared with a built-in code, as
     /// `{numFmtId, formatCode}`; empty when the source declared none of those but had a
     /// `numFmts` element, null when it had no element at all.
-    java.util.List<String[]> xlsxBuiltinCodedFormats;
+    List<String[]> xlsxBuiltinCodedFormats;
 
     /// The XLSX source's first border, which every unbordered cell uses, as written: Strict
     /// and newer files spell its sides `start` and `end`. Null when the source had none or
@@ -584,9 +584,9 @@ public final class Workbook {
     private boolean date1904;
     /// Set while a file is read: cells change and nobody is told.
     boolean silent;
-    private java.util.List<WorkbookListener> listeners;
-    private java.util.List<SheetChartListener> chartListeners;
-    private java.util.List<SheetLayoutListener> layoutListeners;
+    private List<WorkbookListener> listeners;
+    private List<SheetChartListener> chartListeners;
+    private List<SheetLayoutListener> layoutListeners;
 
     // Which formulas read which cells. Entries are only ever added: one left behind by a
     // formula that changed marks a cell stale that need not be, which costs a calculation
