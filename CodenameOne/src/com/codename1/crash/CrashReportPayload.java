@@ -90,7 +90,7 @@ final class CrashReportPayload {
     /// Recent platform-log output captured at crash time. Provides
     /// context the Java stack frame alone can't (NSLog/os_log on iOS,
     /// logcat on Android). `null` if the platform has no readable log
-    /// or the snapshot failed.
+    /// or the snapshot failed. Scrubbed like `rawStack`.
     final String nativeLog;
     /// Raw native backtrace string for crashes captured by the
     /// platform native crash handler (signal/Mach exception/uncaught

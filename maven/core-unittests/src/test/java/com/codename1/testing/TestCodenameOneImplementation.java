@@ -228,6 +228,18 @@ public class TestCodenameOneImplementation extends CodenameOneImplementation {
         nativeTitleBarInsets = values;
     }
 
+    private String nativeLog;
+
+    /** The platform log a crash report picks up; null for a port that has none. */
+    public void setNativeLogSnapshot(String log) {
+        nativeLog = log;
+    }
+
+    @Override
+    public String getNativeLogSnapshot() {
+        return nativeLog;
+    }
+
     @Override
     public int[] getNativeWindowTitleBarInsets(Component toolbar) {
         return nativeTitleBarInsets;

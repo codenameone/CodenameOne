@@ -240,7 +240,9 @@ public final class CrashProtection {
         String exClass = t.getClass().getName();
         String message = scrubber.scrubMessage(t.getMessage());
         List<Frame> frames = extractFrames(t);
-        String nativeLog = safeNativeLog();
+        // The log repeats exception messages and traces, so it gets the rules of the raw stack.
+        // Before the payload trims it: a cut through an address would hide it from the scrubber.
+        String nativeLog = scrubber.scrubRawStack(safeNativeLog());
         String rawStack = scrubber.scrubRawStack(safeRawStack(t));
         return new CrashReportPayload(newEventId(), exClass, message,
                 frames, nativeLog, null, rawStack);
