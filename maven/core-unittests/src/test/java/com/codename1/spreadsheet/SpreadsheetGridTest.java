@@ -172,6 +172,8 @@ class SpreadsheetGridTest extends UITestBase {
         try {
             open();
             Form form = Display.getInstance().getCurrent();
+            // Tab goes across where cells are selected; over whole rows it leaves the grid
+            grid.setSelectionMode(DataGrid.SelectionMode.CELL_RANGE);
             // before the session: the Tab reaches the form, as a browser hands over a key its
             // field has not got the focus for yet
             grid.setSelectedCell(0, 0);
