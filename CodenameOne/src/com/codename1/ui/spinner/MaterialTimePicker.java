@@ -96,12 +96,12 @@ public class MaterialTimePicker extends Container implements InternalPickerWidge
     private boolean updating;
 
     private final Label overline = new Label("", "PickerMaterialOverline");
-    private final RadioButton hourField = new RadioButton("");
-    private final RadioButton minuteField = new RadioButton("");
+    private final RadioButton hourField = new Choice();
+    private final RadioButton minuteField = new Choice();
     private final TextField hourInput = new TextField();
     private final TextField minuteInput = new TextField();
-    private final RadioButton am = new RadioButton("");
-    private final RadioButton pm = new RadioButton("");
+    private final RadioButton am = new Choice();
+    private final RadioButton pm = new Choice();
     // Two rows of one height each, so AM and PM together are as tall as
     // the hour beside them whatever a theme pads them with.
     private final Container periods = new Container(new GridLayout(2, 1));
@@ -186,6 +186,21 @@ public class MaterialTimePicker extends Container implements InternalPickerWidge
         add(BorderLayout.SOUTH, modeRow);
         buildTime();
         refresh();
+    }
+
+    /// A field that looks chosen while it has the focus too. A toggle button with the focus is
+    /// painted in its selected style, which is that of an idle field here: with a keyboard or on
+    /// a TV nothing said whether the face showed the hour or the minute.
+    private static final class Choice extends RadioButton {
+        Choice() {
+            super("");
+        }
+
+        @Override
+        public Style getStyle() {
+            Style s = super.getStyle();
+            return isSelected() && isEnabled() ? getPressedStyle() : s;
+        }
     }
 
     private void field(RadioButton b, ButtonGroup g) {

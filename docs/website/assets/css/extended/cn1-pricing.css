@@ -540,3 +540,14 @@ body.dark .cn1-price-card--featured .cn1-price-card__cta:hover {
     grid-template-columns: 1fr;
   }
 }
+
+.cn1-pricing-header > p.cn1-pricing-which.cn1-pricing-which {
+  margin: 0 auto 30px;
+  padding: 14px 18px;
+  border: 1px solid var(--cn1-border);
+  border-radius: var(--cn1-radius);
+  background: var(--cn1-accent-soft);
+  color: var(--cn1-text);
+  font-size: 15px;
+  line-height: 1.6;
+}

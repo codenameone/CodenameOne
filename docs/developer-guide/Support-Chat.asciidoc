@@ -289,6 +289,14 @@ The inbox search matches the visitor's name and address, the tags, the
 assigned agent and the text of every message in the conversation, ignoring
 case.
 
+When an account is deleted, call `SupportService.forgetAccount(accountId)`
+from the deletion. Every conversation that account signed in to is closed
+and emptied: each message, the agents' replies included, becomes a deleted
+message; the files are removed; the name, addresses, push target, rating and
+context go; and the conversation is no longer tied to the account. The
+conversations stay in the inbox's counts, but nothing in them leads back to
+the person.
+
 The handler limits how often a client can start a conversation (20 an
 hour) or post a message, and answers too-frequent requests with `429`. The
 limits count per client address. Behind a reverse proxy or a load balancer,

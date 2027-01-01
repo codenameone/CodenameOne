@@ -115,10 +115,20 @@ jobs:
       - name: Interop stub bindings
         run: node scripts/test-javascript-native-stub-bindings.mjs
 
+      # Log.print sent DEBUG and INFO to console.error, so routine logging read
+      # as errors in the browser console.
+      - name: Log levels reach the matching console method
+        run: node scripts/test-javascript-log-levels.mjs
+
       # setMarginUnit(unit) is a varargs call; the port read the three sides it
       # did not name as pixels, so gaps in millimetres vanished in the browser.
       - name: Style unit coercion
         run: node scripts/test-javascript-style-units.mjs
+
+      # Which half handles a key, a touch and a focus change: the page or the worker.
+      # Nothing ran it, and it went stale without a word.
+      - name: Text, focus and keyboard ownership
+        run: node scripts/test-javascript-text-interactions.mjs
 
       # Plain JVM, no build, so it also runs ahead of the ParparVM build. The
       # sink the Java-side captures ship through must redial after the test

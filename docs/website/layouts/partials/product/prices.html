@@ -1,0 +1,15 @@
+{{- /* Plans beside each other, with what each has. */ -}}
+{{ partial "product/head.html" . }}
+<div class="cn1-pricing-grid">
+  {{- range .s.plans }}
+  <article class="cn1-price-card{{ if .featured }} cn1-price-card--featured{{ end }}">
+    <header>
+      <p class="cn1-price-card__fit">{{ .fit }}</p>
+      <h3 class="cn1-price-card__tier">{{ .title }}</h3>
+      <p class="cn1-price-card__price"><span>${{ .price }}</span> <small>a month</small></p>
+      <p class="cn1-price-card__bill">{{ .bill }}</p>
+    </header>
+    <ul>{{ range .items }}<li>{{ . }}</li>{{ end }}</ul>
+  </article>
+  {{- end }}
+</div>

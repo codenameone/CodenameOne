@@ -86,6 +86,7 @@ public final class InMemorySupportStore implements SupportStore {
         SupportMessage m = new SupportMessage(nextId++, conversationId, author, authorName, text,
                 timestamp);
         m.setPayload(payload);
+        eraseIfForgotten(m);
         messages.add(m);
         return m;
     }
@@ -93,6 +94,14 @@ public final class InMemorySupportStore implements SupportStore {
     @Override
     public synchronized void update(SupportMessage message) {
         // the stored object is the one the caller changed
+        eraseIfForgotten(message);
+    }
+
+    private void eraseIfForgotten(SupportMessage m) {
+        SupportConversation c = conversations.get(m.getConversationId());
+        if (c != null && c.isForgotten()) {
+            m.erase();
+        }
     }
 
     @Override
@@ -178,6 +187,15 @@ public final class InMemorySupportStore implements SupportStore {
         SupportFile f = files.remove(id);
         if (f != null) {
             fileBytes -= f.getData().length;
+        }
+    }
+
+    @Override
+    public synchronized void deleteFiles(String conversationId) {
+        for (SupportFile f : new ArrayList<SupportFile>(files.values())) {
+            if (f.getConversationId().equals(conversationId)) {
+                deleteFile(f.getId());
+            }
         }
     }
 

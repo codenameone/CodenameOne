@@ -329,6 +329,10 @@ public final class DesktopTileRunner {
                 throw new IllegalStateException("no themes inside " + themeRes);
             }
             UIManager.getInstance().setThemeProps(r.getTheme(names[0]));
+            // Every state here is set from code, and the focus of an application nobody has
+            // pressed a key or a mouse button in yet is hidden: a selected row was painted as an
+            // ordinary one. After the theme, whose pureTouchBool constant would set this again.
+            Display.getInstance().setPureTouch(false);
         } finally {
             in.close();
         }

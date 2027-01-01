@@ -66,6 +66,7 @@ import java.util.Set;
 /// animation we need to use the content pane directly e.g. `form.getContentPane().animateLayout(200)`
 /// will work whereas `form.animateLayout(200)` will fail.
 public class Form extends Container implements TopLevelContainer {
+    private String documentFile;
     static int activePeerCount;
     static int rippleX;
     static int rippleY;
@@ -221,6 +222,7 @@ public class Form extends Container implements TopLevelContainer {
     private boolean themeTintColorKnown;
     /// Listeners for key release events
     private HashMap<Integer, ArrayList<ActionListener>> keyListeners;
+    private ArrayList<Command> keyboardShortcuts;
     /// Listeners for game key release events
     private HashMap<Integer, ArrayList<ActionListener>> gameKeyListeners;
     /// Indicates whether focus should cycle within the form
@@ -1347,12 +1349,8 @@ public class Form extends Container implements TopLevelContainer {
             super.paintGlassImpl(g);
             return;
         }
-        if (glassPane != null) {
-            int tx = g.getTranslateX();
-            int ty = g.getTranslateY();
-            g.translate(-tx, -ty);
-            glassPane.paint(g, getBounds());
-            g.translate(tx, ty);
+        if (!tint) {
+            paintGlassPaneOnly(g);
         }
         paintGlass(g);
         if (dragged != null && dragged.isDragAndDropInitialized()) {
@@ -3408,6 +3406,30 @@ public class Form extends Container implements TopLevelContainer {
         }
     }
 
+    /// Names the file this form shows, for a desktop window that can say so. On macOS
+    /// the window's title then carries the file's icon, and a Command-click on the title
+    /// lists the folders the file is in, as in every Mac document window. Platforms
+    /// without such a window keep the value and ignore it. Pair it with
+    /// `#setDocumentModified(boolean)` for the unsaved-changes indicator.
+    ///
+    /// #### Parameters
+    ///
+    /// - `path`: the file's absolute path or `file:` URL, or null for a form that shows
+    ///   no saved file (an unsaved document, a list of files)
+    public void setDocumentFile(String path) {
+        documentFile = path;
+        Display.impl.documentFileChanged(this);
+    }
+
+    /// The file this form shows, see `#setDocumentFile(String)`.
+    ///
+    /// #### Returns
+    ///
+    /// the path or `file:` URL, or null
+    public String getDocumentFile() {
+        return documentFile;
+    }
+
     /// Marks the document this form shows as having unsaved changes, the way the platform
     /// shows it in the window's title bar: the dot in the close button on macOS, a leading `*`
     /// in the title on Windows and Linux. `#getTitle()` keeps answering the title as set, and
@@ -4281,6 +4303,9 @@ public class Form extends Container implements TopLevelContainer {
         if (!Display.getInstance().isDesktop()) {
             return false;
         }
+        if (runKeyboardShortcut(keyCode)) {
+            return true;
+        }
         if (keyCode == KEY_TAB) {
             // Known limitation, on the two ParparVM desktop ports: this is not reached while a
             // native text editor holds the keystroke. The Win32 EDIT control answers
@@ -4295,6 +4320,11 @@ public class Form extends Container implements TopLevelContainer {
             // ports that cannot be exercised from here. Left for a change that can be run on
             // both, rather than written blind against the one path with a history of
             // swallowing every keystroke.
+            if (focused instanceof com.codename1.ui.table.DataGrid && focused.handlesInput()
+                    && focused.getComponentForm() == this) { //NOPMD CompareObjectsWithEquals
+                // a grid moves between its cells on Tab, as a desktop table does
+                return false;
+            }
             return moveFocusByTab(Display.getInstance().isShiftKeyDown());
         }
         if (keyCode == KEY_ESCAPE) {
@@ -4305,6 +4335,88 @@ public class Form extends Container implements TopLevelContainer {
             // Not consumed -- no back command to run. Fall through so the existing MenuBar
             // path keeps whatever it did before, including minimizeOnBack.
             return false;
+        }
+        return false;
+    }
+
+    /// Binds a command to the keyboard while this form or dialog is showing, through the
+    /// accelerator set with `Command#setDesktopShortcut(char, int)`: Cmd+W on a Mac and
+    /// Ctrl+W elsewhere for `setDesktopShortcut('W')`. It is how a window that has no menu
+    /// bar of its own -- a Settings window, an inspector, any dialog -- answers the
+    /// shortcuts a desktop user expects of it, closing on Cmd+W above all.
+    ///
+    /// The command runs when the key is pressed with exactly the modifiers it asks for; the
+    /// keystroke then goes no further. Only desktops deliver modifiers, so elsewhere the
+    /// binding does nothing. A command already on the platform's menu bar needs no binding:
+    /// the menu answers its accelerator itself.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmd`: a command with a desktop shortcut
+    public void addKeyboardShortcut(Command cmd) {
+        if (keyboardShortcuts == null) {
+            keyboardShortcuts = new ArrayList<Command>();
+        }
+        if (!keyboardShortcuts.contains(cmd)) {
+            keyboardShortcuts.add(cmd);
+        }
+        // tells a desktop port to hand this form Ctrl and Cmd combinations it would otherwise
+        // keep for itself
+        putClientProperty("cn1$shortcutKeys", Boolean.TRUE);
+    }
+
+    /// Removes a binding made with `#addKeyboardShortcut(Command)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `cmd`: the command to unbind
+    public void removeKeyboardShortcut(Command cmd) {
+        if (keyboardShortcuts != null) {
+            keyboardShortcuts.remove(cmd);
+        }
+    }
+
+    // runs the keyboard shortcut the key and the modifiers held name, if one is bound
+    private boolean runKeyboardShortcut(int keyCode) {
+        if (keyboardShortcuts == null || keyCode <= 0 || keyCode > 0xffff) {
+            return false;
+        }
+        Display d = Display.getInstance();
+        int mods = 0;
+        // the primary modifier is Command on Apple platforms and Control everywhere else; on a
+        // Mac, Control+W is an ordinary key (Emacs-style editing), never Close
+        String platform = d.getPlatformName();
+        if ("HTML5".equals(platform)) {
+            // a browser: the primary modifier is the one of the computer it runs on
+            platform = d.getProperty("HTML5.platformName", platform);
+        }
+        boolean apple = "mac".equals(platform) || "ios".equals(platform);
+        if (apple ? d.isMetaKeyDown() : d.isControlKeyDown()) {
+            mods |= Command.DESKTOP_SHORTCUT_MODIFIER_PRIMARY;
+        } else if (apple ? d.isControlKeyDown() : d.isMetaKeyDown()) {
+            // the other modifier names no shortcut on this platform
+            return false;
+        }
+        if (d.isShiftKeyDown()) {
+            mods |= Command.DESKTOP_SHORTCUT_MODIFIER_SHIFT;
+        }
+        if (d.isAltKeyDown()) {
+            mods |= Command.DESKTOP_SHORTCUT_MODIFIER_ALT;
+        }
+        if (mods == 0) {
+            // a bare letter is typing, never a shortcut
+            return false;
+        }
+        int key = Character.toUpperCase((char) keyCode);
+        for (Command c : keyboardShortcuts) {
+            if (c.getDesktopShortcutKeyChar() == key && c.getDesktopShortcutModifiers() == mods && c.isEnabled()) {
+                ActionEvent ev = new ActionEvent(c, ActionEvent.Type.KeyPress, keyCode);
+                c.actionPerformed(ev);
+                if (!ev.isConsumed()) {
+                    actionCommandImpl(c, ev);
+                }
+                return true;
+            }
         }
         return false;
     }
@@ -4359,9 +4471,20 @@ public class Form extends Container implements TopLevelContainer {
         return true;
     }
 
+    /// Whether Tab has nowhere to go on to from the focus, or Shift-Tab for backwards. That is so
+    /// both ways when there is no more than one component. A component that names the next one
+    /// itself is at no end, wherever it stands.
+    boolean isAtTabEnd(boolean backwards) {
+        TabIterator order = buildDesktopTabIterator(this, focused);
+        return (backwards ? order.getPrevious() : order.getNext()) == null;
+    }
+
     /// Escape on an ordinary form: the back command when there is one, nothing otherwise.
     /// `Dialog` overrides this to close itself.
     boolean escapePressed() {
+        if (closeShowingSideMenu()) {
+            return true;
+        }
         Command back = getBackCommand();
         if (back == null) {
             return false;
@@ -4386,6 +4509,23 @@ public class Form extends Container implements TopLevelContainer {
         if (!ev.isConsumed()) {
             actionCommandImpl(back, ev);
         }
+        return true;
+    }
+
+    /// Back, and Escape on a desktop, close an open side menu before anything else, as Back
+    /// dismisses a drawer on every platform that has one. Without this the back command behind
+    /// the menu ran: the app left the screen with the menu still drawn over it, or, on a screen
+    /// with no back command, Android minimized the app.
+    ///
+    /// #### Returns
+    ///
+    /// true when a side menu was open and is now closing
+    boolean closeShowingSideMenu() {
+        Toolbar t = getToolbar();
+        if (t == null || !t.isSideMenuShowing()) {
+            return false;
+        }
+        t.closeSideMenu();
         return true;
     }
 
@@ -5819,6 +5959,16 @@ public class Form extends Container implements TopLevelContainer {
         contentPane.setRTL(r);
     }
 
+    private void paintGlassPaneOnly(Graphics g) {
+        if (glassPane != null) {
+            int tx = g.getTranslateX();
+            int ty = g.getTranslateY();
+            g.translate(-tx, -ty);
+            glassPane.paint(g, getBounds());
+            g.translate(tx, ty);
+        }
+    }
+
     /// {@inheritDoc}
     @Override
     public void paint(Graphics g) {
@@ -5827,6 +5977,13 @@ public class Form extends Container implements TopLevelContainer {
         }
         super.paint(g);
         if (tint) {
+            // A tinted form is the one under a dialog, painted as that dialog's background
+            // through this method rather than paintComponent, so its glass pane was never
+            // painted while the dialog was up: whatever the pane draws over the content (an
+            // editor's recolouring, a caret overlay) vanished and came back when the dialog
+            // closed. It is painted here, before the tint, so the dialog dims what the form
+            // really looks like; paintGlassImpl skips it while tinted so it is not drawn twice.
+            paintGlassPaneOnly(g);
             g.setColor(tintColor);
             g.fillRect(0, 0, getWidth(), getHeight(), (byte) ((tintColor >> 24) & 0xff));
         }

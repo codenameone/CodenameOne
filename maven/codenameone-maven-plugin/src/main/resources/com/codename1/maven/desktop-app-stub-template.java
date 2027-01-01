@@ -180,6 +180,9 @@ public class __MAIN_NAME__Stub implements Runnable, WindowListener {
         Display.getInstance().callSerially(new Runnable() {
             @Override
             public void run() {
+                if (!Display.getInstance().requestExit()) {
+                    return; // an exit request listener keeps the application open
+                }
                 mainApp.stop();
                 mainApp.destroy();
                 Display.getInstance().exitApplication();

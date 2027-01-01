@@ -435,7 +435,7 @@ String mapTileText = UIManager.getInstance().getThemeConstant("mapTileLoadingTex
 | `iosScrollMotionBool` | Use iOS-style rubber-band scroll physics (default `true` on iOS). |
 | `iosStyleBackArrowBool` | Use the iOS chevron back arrow icon. |
 | `paintsTitleBarBool` | Whether the title bar contributes a background fill. |
-| `pureTouchBool` | Disable focus visuals (mouse/keyboard cues) — use on pure-touch builds. |
+| `pureTouchBool` | Default `true`: a touch hides the `.selected` (focused) style, a mouse click or a key press shows it. `false` always shows it. |
 | `dlgCommandGridBool` | Lay dialog buttons out in a grid for uniform sizing. |
 | `dlgInvisibleButtons` | Hex color for the separator between dialog buttons. |
 | `dialogTransitionInImage` / `dialogTransitionOutImage` | Custom `Timeline` transition images for dialogs. |
@@ -478,7 +478,7 @@ int unselectedBg = cmp.getUnselectedStyle().getBgColor();   // (3) read a specif
   | Java getter | CSS selector | When in effect |
   | --- | --- | --- |
   | `getUnselectedStyle()` | `UIID { ... }` | Default rendering. |
-  | `getSelectedStyle()` | `UIID.selected { ... }` | Focused. In **touch mode** focus is not rendered, so this matters on desktop/JavaScript and for arrow-key navigation; on phones the user never sees it. |
+  | `getSelectedStyle()` | `UIID.selected { ... }` | **Focused** (the equivalent of `:focus`; there is no separate focus ring). A mouse click or a key such as Tab shows it and it stays, because Enter triggers the focused component. A touch shows it only while it lasts (`pureTouchBool`, on by default on every platform). Style it for every focusable UIID, with the same border width, padding and margin as the default rule, or keyboard users cannot see where they are. |
   | `getPressedStyle()` | `UIID.pressed { ... }` | While a finger / mouse is held down on the component. |
   | `getDisabledStyle()` | `UIID.disabled { ... }` | `cmp.setEnabled(false)`. |
 

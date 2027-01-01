@@ -451,6 +451,32 @@ class UtilCoverageTest extends UITestBase {
         }
     }
 
+    @FormTest
+    void glassTutorialClosesWhenCloserRunsBeforeShowOn() {
+        // Forces the interleaving behind an old intermittent timeout: the closer is
+        // already running when showOn starts, so showModal's flushEdt pumps the
+        // serial queue with a close in it. The closer must neither keep that queue
+        // busy forever nor give up before the dialog is current.
+        final Form form = new Form();
+        form.show();
+        final boolean[] finished = new boolean[1];
+        closeDialogUntil(finished, new Runnable() {
+            public void run() {
+                CN.callSerially(new Runnable() {
+                    public void run() {
+                        new GlassTutorial().showOn(form);
+                        finished[0] = true;
+                    }
+                });
+            }
+        });
+        assertTrue(finished[0], "showOn returned once its dialog closed");
+    }
+
+    private static void closeDialogUntil(final boolean[] finished) {
+        closeDialogUntil(finished, null);
+    }
+
     /// Close showOn's modal dialog and wait until showOn has returned.
     ///
     /// The test thread is the EDT, so the first wait enters showOn's modal loop
@@ -462,7 +488,7 @@ class UtilCoverageTest extends UITestBase {
     /// test timeout made a slow runner stop closing just before the dialog was
     /// current, and the test hung (build-test (21) on master). It stops when
     /// showOn returns, or when the test abandons it through `stop`.
-    private static void closeDialogUntil(final boolean[] finished) {
+    private static void closeDialogUntil(final boolean[] finished, Runnable afterCloserStarts) {
         // A dialog backed by a native window is never Display.getCurrent(), so
         // the closer below could not find it; a test that leaves the default
         // native mode on would hang this one. Pin it off for the showing.
@@ -498,6 +524,9 @@ class UtilCoverageTest extends UITestBase {
         }, "glass-tutorial-dialog-closer");
         closer.setDaemon(true);
         closer.start();
+        if (afterCloserStarts != null) {
+            afterCloserStarts.run();
+        }
         try {
             // Bounded: a dialog the closer cannot reach used to spin here
             // forever and hold the EDT, failing every later test in the JVM.

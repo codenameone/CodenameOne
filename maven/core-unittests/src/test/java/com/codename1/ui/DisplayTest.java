@@ -90,9 +90,8 @@ public class DisplayTest extends UITestBase {
                     display.flushEdt();
                 } catch (Throwable t) {
                     // Caught rather than allowed to escape. An exception leaving here never
-                    // reaches the test thread -- RunnableWrapper would not mark itself done,
-                    // so the wait below would burn its full timeout and then find a counted-down
-                    // latch and report success, losing the failure and charging 30s for it.
+                    // reaches the test thread: the dispatch loop reports it, and the wait
+                    // below finds a counted-down latch and reports success, losing the failure.
                     failure[0] = t;
                 } finally {
                     done.countDown();

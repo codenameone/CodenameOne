@@ -184,10 +184,29 @@ public class SupportAccount extends MessagingAccount {
         // A sign-out while this runs ends the session; the conversation the
         // create POST answers must not be saved for the next user then.
         final int session = currentSession();
+        // The token of that session: read again later it could be the next user's.
+        final String token = bearer();
         String key = PREF + "conversation." + config.getServer();
         String id = Preferences.get(key, null);
         Map c = id == null ? null : SupportJson.call("GET", base() + "/" + SupportJson.encode(id)
-                + "?after=0", null, bearer());
+                + "?after=0", null, token);
+        if (session != currentSession()) {
+            // signed out while the GET was in flight: the conversation is the last user's,
+            // neither to be shown to the next one nor bound to their account
+            throw signedOut();
+        }
+        if (c != null && token != null && !SupportJson.bool(c, "signedIn")) {
+            // Started before the user signed in to the app, and reopened with
+            // the app's token: move it to the account as signIn(token) does,
+            // or it stays anonymous while the app shows the user signed in.
+            String own = base() + "/" + SupportJson.encode(id);
+            if (SupportJson.call("POST", own + "/account", "{}", token) != null) {
+                Map bound = SupportJson.call("GET", own + "?after=0", null, token);
+                if (bound != null) {
+                    c = bound;
+                }
+            }
+        }
         if (c == null) {
             String visitor = Preferences.get(PREF + "visitor", null);
             if (visitor == null) {
@@ -200,16 +219,19 @@ public class SupportAccount extends MessagingAccount {
                     "email", getEmail(), "channel", "app");
             start = start.substring(0, start.length() - 1) + (start.length() > 2 ? "," : "")
                     + "\"context\":" + SupportJson.map(context()) + "}";
-            c = SupportJson.call("POST", base(), start, bearer());
+            c = SupportJson.call("POST", base(), start, token);
             if (c == null) {
                 throw new java.io.IOException("the support server could not be reached");
             }
             if (session != currentSession()) {
                 // signed out while the POST was in flight: saving the id would
                 // hand this conversation to whoever opens the chat next
-                return;
+                throw signedOut();
             }
             Preferences.set(key, SupportJson.str(c, "id"));
+        }
+        if (session != currentSession()) {
+            throw signedOut();
         }
         synchronized (this) {
             serverId = SupportJson.str(c, "id");
@@ -227,6 +249,11 @@ public class SupportAccount extends MessagingAccount {
             }
         }, "support-poll");
         t.start();
+    }
+
+    // connect() reports whatever returns as connected
+    private static java.io.IOException signedOut() {
+        return new java.io.IOException("signed out while connecting");
     }
 
     @Override

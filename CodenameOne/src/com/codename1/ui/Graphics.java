@@ -73,6 +73,9 @@ public final class Graphics {
     private Object[] nativeGraphicsState;
     private float scaleX = 1;
     private float scaleY = 1;
+    /// True for the graphics of a mutable image (`Image#getGraphics()`): nothing a port overlays
+    /// on the screen, a native text editor above all, is in what it draws.
+    boolean offscreenImage;
 
     /// Constructing new graphics with a given javax.microedition.lcdui.Graphics
     ///
