@@ -300,7 +300,9 @@ public class IOSImplementation extends CodenameOneImplementation {
         if(InterpIOSLinker.isAvailable()) {
             com.codename1.impl.interp.InterpPlatform.register(new InterpIOSLinker());
         }
+        IOSMediaFiles.sweepStale(nativeInstance);
     }
+
     
     @Override
     public void setDisableScreenshots(boolean disable) {
@@ -434,6 +436,16 @@ public class IOSImplementation extends CodenameOneImplementation {
 
     @Override
     public boolean isDesktop() {
+        return nativeInstance.isRunningOnMac();
+    }
+
+    /// AppKit re-sends a held key as repeated keyDown events at the user's repeat rate.
+    ///
+    /// #### Returns
+    ///
+    /// true on the native Mac port
+    @Override
+    public boolean isNativeKeyRepeat() {
         return nativeInstance.isRunningOnMac();
     }
 
@@ -2324,6 +2336,15 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public void selectAllNativeEditorText(Component c) {
+        // A rename field opens with its name selected, so typing replaces it. With no
+        // override here the request did nothing and the typing went after the old name.
+        if (isEditingText(c)) {
+            nativeInstance.selectAllNativeEditorText();
+        }
+    }
+
+    @Override
     public boolean nativeEditorPaintsHint() {
         return true;
     }
@@ -2523,6 +2544,18 @@ public class IOSImplementation extends CodenameOneImplementation {
         Desktop.getInstance().monitorsChanged();
     }
 
+    /// Invoked on the main thread when a font the platform was fetching in the
+    /// background became available: a name `#loadInstalledFont(String, int)` answered
+    /// null for now resolves.
+    public static void installedFontsChangedCallback() {
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                instance.installedFontsChanged();
+            }
+        });
+    }
+
     /// Invoked when a trackpad magnify gesture ends.
     ///
     /// The AppKit port is the one that needs this: a trackpad pinch produces no
@@ -2606,9 +2639,42 @@ public class IOSImplementation extends CodenameOneImplementation {
                 if (top == null) {
                     return;
                 }
+                // what the application selected outside a text field -- grid cells, shapes --
+                // through its own Copy command, which the Mac's stock Copy stands in for
+                if (top instanceof com.codename1.ui.Form && com.codename1.ui.Display.getInstance()
+                        .runDesktopRoleCommand((com.codename1.ui.Form) top, com.codename1.ui.Command.DESKTOP_ROLE_COPY)) {
+                    return;
+                }
                 com.codename1.ui.TextSelection sel = top.getTextSelection();
                 if (sel != null && sel.isEnabled()) {
                     sel.copy();
+                }
+            }
+        });
+    }
+
+    /// The Mac's stock Cut (`action` 1) or Paste (2) with no text field being edited: the
+    /// application's own command of that role on the window's form, if it has one. Copy is
+    /// `#macCopyTextSelection(int)`.
+    ///
+    /// #### Parameters
+    ///
+    /// - `windowId`: the window the keystroke arrived in, 0 for the main one
+    /// - `action`: 1 cut, 2 paste
+    public static void macStockEditAction(final int windowId, final int action) {
+        com.codename1.ui.Display.getInstance().callSerially(new Runnable() {
+            public void run() {
+                com.codename1.ui.TopLevelContainer top = null;
+                if (windowId > 0) {
+                    top = com.codename1.ui.Desktop.getInstance().windowById(windowId);
+                }
+                if (top == null) {
+                    top = com.codename1.ui.Display.getInstance().getCurrent();
+                }
+                if (top instanceof com.codename1.ui.Form) {
+                    com.codename1.ui.Display.getInstance().runDesktopRoleCommand((com.codename1.ui.Form) top,
+                            action == 1 ? com.codename1.ui.Command.DESKTOP_ROLE_CUT
+                                    : com.codename1.ui.Command.DESKTOP_ROLE_PASTE);
                 }
             }
         });
@@ -7435,6 +7501,8 @@ public class IOSImplementation extends CodenameOneImplementation {
         // the content key session instead of a plain URL.
         private com.codename1.media.DrmConfig fairPlay;
         private int pendingTime = -1;
+        // the file createMedia(InputStream...) copied the clip to, deleted on cleanup
+        private String tempFile;
         
         
         
@@ -7625,7 +7693,10 @@ public class IOSImplementation extends CodenameOneImplementation {
                 }
                 unmarkActive();
             }
-            
+            if (tempFile != null) {
+                nativeInstance.deleteFile(tempFile);
+                tempFile = null;
+            }
         }
         
         protected void finalize() {
@@ -7865,8 +7936,37 @@ public class IOSImplementation extends CodenameOneImplementation {
     
 
     public Media createMedia(InputStream stream, String mimeType, Runnable onCompletion) throws IOException {
-        return new IOSMedia(stream, mimeType, onCompletion);
+        String suffix = IOSMediaFiles.suffix(mimeType);
+        if (suffix == null) {
+            return new IOSMedia(stream, mimeType, onCompletion);
+        }
+        // A stream of a known type is played from a file of its own, named for the type. The
+        // native byte paths write every clip to a .mp4, which misnames a QuickTime movie or an
+        // MP3 to any player that picks a demuxer by extension, and they hold the whole clip in
+        // memory twice on the way. Copying in chunks keeps one buffer of it.
+        String path = IOSMediaFiles.tempPath(nativeInstance, suffix);
+        OutputStream out = openFileOutputStream(path);
+        try {
+            Util.copy(stream, out);
+        } finally {
+            Util.cleanup(out);
+            Util.cleanup(stream);
+        }
+        // As a file: URL, the form the native players turn into a file URL. A bare path
+        // reaches NSURL URLWithString as a URL with no scheme, which no player opens,
+        // and as nil when the path has a space in it. The type is ASCII by
+        // specification and compared without folding.
+        // Lifetime of the file: IOSMedia.cleanup() deletes it (finalize() calls cleanup(), but a
+        // Media is held by its completion callback in mediaCallbacks until cleanup(), so it is
+        // not collected before then). It is NOT deleted on completion,
+        // because a completed Media may be played again. Files a killed process left behind
+        // are swept at the next start (IOSMediaFiles.sweepStale). The copy is synchronous, as
+        // the byte path it replaces was: that one read the whole stream into memory first.
+        IOSMedia m = new IOSMedia("file://" + path, mimeType.regionMatches(true, 0, "video/", 0, 6), onCompletion);
+        m.tempFile = path;
+        return m;
     }
+
 
     @Override
     public boolean isSoundPoolSupported() {
@@ -8658,7 +8758,17 @@ public class IOSImplementation extends CodenameOneImplementation {
         public void pushClip(){
             
             ClipShape newClip = ClipShape.create();
-            newClip.setShape(clip, null);
+            if (clip == null) {
+                // a graphics no clip was ever set on (a new mutable image's) clips to its whole
+                // surface, as applyClip() treats it; pushing the missing shape dereferenced null
+                // and threw a NullPointerException from every Graphics.pushClip() on it -- a
+                // Keynote deck's thumbnail on macOS
+                newClip.setBounds(0, 0,
+                        associatedImage == null ? Display.getInstance().getDisplayWidth() : associatedImage.width,
+                        associatedImage == null ? Display.getInstance().getDisplayHeight() : associatedImage.height);
+            } else {
+                newClip.setShape(clip, null);
+            }
             clipStack[clipStackPtr++] = newClip;
             
         }
@@ -8667,6 +8777,9 @@ public class IOSImplementation extends CodenameOneImplementation {
             ClipShape s = clipStack[--clipStackPtr];
             //Log.p("Popping clip "+s);
             clipApplied = false;
+            if (clip == null) {
+                clip = new ClipShape();
+            }
             clip.setShape(s, null);
             ClipShape.recycle(s);
             applyClip();
@@ -12323,8 +12436,53 @@ public class IOSImplementation extends CodenameOneImplementation {
     }
 
     @Override
+    public Object loadInstalledFont(String family, int style) {
+        boolean bold = (style & com.codename1.ui.Font.STYLE_BOLD) != 0;
+        boolean italic = (style & com.codename1.ui.Font.STYLE_ITALIC) != 0;
+        // A weighted face first, by PostScript name and then by full name, so a family that
+        // ships a real bold or italic draws it; the plain family last, which deriving then
+        // bolds or slants.
+        String[] candidates;
+        if (bold && italic) {
+            candidates = new String[] {family + "-BoldItalic", family + "-BoldOblique",
+                family + " Bold Italic", family};
+        } else if (bold) {
+            candidates = new String[] {family + "-Bold", family + " Bold", family};
+        } else if (italic) {
+            candidates = new String[] {family + "-Italic", family + "-Oblique",
+                family + " Italic", family};
+        } else {
+            candidates = new String[] {family, family + "-Regular"};
+        }
+        for (String name : candidates) {
+            long peer = nativeInstance.createTruetypeFont(name);
+            if (peer != 0) {
+                NativeFont fnt = new NativeFont();
+                fnt.face = com.codename1.ui.Font.FACE_SYSTEM;
+                fnt.size = com.codename1.ui.Font.SIZE_MEDIUM;
+                fnt.style = com.codename1.ui.Font.STYLE_PLAIN;
+                fnt.name = name;
+                fnt.peer = peer;
+                return fnt;
+            }
+        }
+        // Only the family the application named is offered to the downloadable-font match.
+        // The candidates above are guesses at variant names (Foo-BoldOblique, "Foo Bold
+        // Italic"), most of which exist nowhere; each would otherwise start a Core Text
+        // match, possibly a network fetch. A family match activates its faces, and the
+        // installed-fonts callback then repeats this lookup, which finds the variant.
+        nativeInstance.requestDownloadableFont(family);
+        return null;
+    }
+
+    @Override
     public boolean isTrueTypeStreamSupported() {
         return true;
+    }
+
+    @Override
+    public byte[] getSystemFontData(String postScriptName) {
+        return postScriptName == null ? null : IOSFontData.systemFontData(postScriptName);
     }
 
     @Override
@@ -12716,6 +12874,10 @@ public class IOSImplementation extends CodenameOneImplementation {
        
         public NativeIPhoneView(Object nativePeer) {
             super(nativePeer);
+            // focusable, but no longer unconditionally: isFocusable() used to answer true
+            // whatever setFocusable said, so a presentation's movie took the focus from the
+            // show and its keys stopped moving it (found by the Office native journey)
+            setFocusable(true);
             this.nativePeer = ((long[])nativePeer)[0];
             nativeInstance.retainPeer(this.nativePeer);
         }
@@ -12727,10 +12889,6 @@ public class IOSImplementation extends CodenameOneImplementation {
             }
         }
         
-        public boolean isFocusable() {
-            return true;
-        }
-
         public void setFocus(boolean b) {
         }
         

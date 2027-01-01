@@ -135,10 +135,25 @@ def waits(shots):
         check(name != "waits.Deleted" or "Yes" not in texts, "the question is still there after the answer")
 
 
+def toured(out):
+    """screens.tsv of the run with WaitingTour, which ends the process at its third screen."""
+    with open(os.path.join(out, "screens.tsv"), encoding="utf-8") as f:
+        rows = {r[0]: r[1:] for r in (line.rstrip("\n").split("\t") for line in f)}
+    for name, expected in (("waits.Home", ["flow", "waits.flow", "ok"]),
+                           ("waits.Tour", ["tour", "com.example.WaitingTour", "ok"])):
+        check(rows.get(name) == expected, f"{name} is listed as {rows.get(name)}")
+    check(rows.get("Ends", ["", "", "ok"])[2] != "ok", f"Ends is listed as {rows.get('Ends')}")
+    check(os.path.isfile(os.path.join(out, "phone-light", "tour-step-1.error.txt")),
+          "nothing says that waits.Home was taken")
+
+
 def main():
     mode, path = sys.argv[1], sys.argv[2]
     if mode == "waits":
         waits(path)
+        return done()
+    if mode == "toured":
+        toured(path)
         return done()
     report, screens = load(path)
     if mode == "id":

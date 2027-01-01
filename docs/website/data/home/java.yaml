@@ -11,23 +11,17 @@ hero:
   title_em: Compiled to native.
   lead: "Java from UI to server to serverless. Full-stack programming with shared code as WORA always intended on iOS, Android, Windows, Linux, Mac and JavaScript (web). Ship native apps and a native backend executable with no JVM install. Open source and free."
   ctas:
-  - label: Create a project
+  - label: Create a Java project
     href: /initializr/
     event: home-primary-project
-  - label: Try it in your browser
-    href: https://cloud.codenameone.com/ide/
-    event: home-primary-browser-ide
+  - label: Vibe a project
+    href: /vibe/
+    event: home-hero-vibe
     variant: secondary
-    external: true
-  - label: View source on GitHub
-    href: https://github.com/codenameone/CodenameOne?utm_source=codenameone&utm_medium=website&utm_campaign=homepage&utm_content=source
-    event: home-source
-    variant: secondary
-    external: true
   note: GPLv2 with the Classpath Exception. Free for commercial use. No royalties.
   compare:
     title: How does Codename One compare?
-    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust and more: the features each one has, and our own measurements where we built the same app in both."
+    text: "Flutter, React Native, .NET MAUI, Compose, Qt, Electron, Spring Boot, Rust, Lovable, Bubble and more: the features each one has, and our own measurements where we built the same app in both."
     label: Compare frameworks
     href: /vs/
   code:
@@ -41,6 +35,7 @@ hero:
       app.add(SOUTH, buildTabs());
       app.show();
 sections:
+- kind: vibe
 - kind: agent
   source: Java source
 - kind: templates
@@ -429,11 +424,10 @@ sections:
   - label: Create a Java project
     href: /initializr/
     event: home-final-project
-  - label: Try it in your browser
-    href: https://cloud.codenameone.com/ide/
-    event: home-final-browser-ide
+  - label: Vibe a project
+    href: /vibe/
+    event: home-final-vibe
     variant: secondary
-    external: true
   - label: Follow the build guide
     href: /getting-started/
     variant: secondary

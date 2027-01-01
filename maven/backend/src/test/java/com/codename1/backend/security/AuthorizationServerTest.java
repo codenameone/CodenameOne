@@ -288,6 +288,35 @@ class AuthorizationServerTest {
         }
     }
 
+    /// While the server has no address it can sign nothing, and says so before it spends the
+    /// code or the refresh token: the same request works once the address is back.
+    @Test
+    void aRequestRefusedForWantOfAnIssuerCanBeSentAgain() throws Exception {
+        final String[] address = {null};
+        final java.util.List<com.codename1.backend.security.crypto.Jwk> keys = AuthorizationServerKeys.load(
+                Config.of(new Properties(), "dev")).getKeys();
+        try (SecuredServer server = start(as -> as.jwkSource(() -> keys).settings(AuthorizationServerSettings.builder()
+                .issuerSource(() -> address[0]).build()), "prod")) {
+            address[0] = issuer;
+            String verifier = OAuth2Parameters.random(32);
+            String exchange = form("grant_type", "authorization_code", "client_id", "app", "code",
+                    code(server, "app", APP_REDIRECT, "openid", verifier), "redirect_uri", APP_REDIRECT,
+                    "code_verifier", verifier);
+            address[0] = null;
+            assertEquals(503, server.post("/oauth2/token", exchange).status);
+            address[0] = issuer;
+            Reply first = server.post("/oauth2/token", exchange);
+            assertEquals(200, first.status, first.toString());
+            String renewal = form("grant_type", "refresh_token", "client_id", "app",
+                    "refresh_token", (String) json(first).get("refresh_token"));
+            address[0] = "";
+            assertEquals(503, server.post("/oauth2/token", renewal).status);
+            address[0] = issuer;
+            Reply renewed = server.post("/oauth2/token", renewal);
+            assertEquals(200, renewed.status, renewed.toString());
+        }
+    }
+
     private String proof(com.codename1.backend.security.crypto.Jwk key, String uri) {
         return DPoPTest.proof(key, "POST", uri, null, clock.currentTimeMillis() / 1000L, "dpop+jwt",
                 OAuth2Parameters.random(12));
@@ -337,18 +366,30 @@ class AuthorizationServerTest {
                 User.withUsername("ada").password("{noop}ada-pw").roles("USER").build())};
     }
 
+    /// The same user where a plain text password is refused: outside a development profile.
+    private static Object[] hashedUsers() {
+        return new Object[] {new InMemoryUserDetailsManager(User.withUsername("ada").password("{bcrypt}"
+                + new com.codename1.backend.security.crypto.BCryptPasswordEncoder(4).encode("ada-pw"))
+                .roles("USER").build())};
+    }
+
     private SecuredServer start() throws Exception {
         return start(as -> { });
     }
 
     private SecuredServer start(Customizer<AuthorizationServerConfigurer> more) throws Exception {
+        return start(more, "test");
+    }
+
+    private SecuredServer start(Customizer<AuthorizationServerConfigurer> more, String profile)
+            throws Exception {
         int port = OAuth2Testing.freePort();
         issuer = "http://127.0.0.1:" + port;
         Properties settings = new Properties();
         settings.setProperty(Config.SERVER_PORT, String.valueOf(port));
         settings.setProperty(AuthorizationServerSettings.ISSUER, issuer);
         final RegisteredClientRepository clients = clients();
-        return SecuredServer.start(settings, "test", users(), APP,
+        return SecuredServer.start(settings, profile, "prod".equals(profile) ? hashedUsers() : users(), APP,
                 http -> http.authorizeHttpRequests(auth -> auth.anyRequest().authenticated())
                         .formLogin(Customizer.withDefaults())
                         .authorizationServer(as -> {

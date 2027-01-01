@@ -29,7 +29,6 @@ import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.util.Log;
 import android.view.*;
-import android.view.inputmethod.EditorInfo;
 import android.os.Build;
 import com.codename1.security.TapjackingPolicy;
 import com.codename1.ui.Component;
@@ -37,7 +36,6 @@ import com.codename1.ui.Display;
 import com.codename1.ui.Form;
 import com.codename1.ui.PeerComponent;
 import com.codename1.ui.Sheet;
-import com.codename1.ui.TextArea;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import java.lang.reflect.Method;
@@ -59,6 +57,7 @@ public class CodenameOneView {
     private final Rect safeArea = new Rect();
 
     private static final int VERSION_CODE_P = 28;
+    private static final int VERSION_CODE_O = 26;
     private static final int VERSION_CODE_M = 23;
 
     public CodenameOneView(Activity activity, View androidView, AndroidImplementation implementation, boolean drawing) {
@@ -73,6 +72,14 @@ public class CodenameOneView {
         androidView.setEnabled(true);
         androidView.setClickable(true);
         androidView.setLongClickable(false);
+        if (Build.VERSION.SDK_INT >= VERSION_CODE_O) {
+            // Codename One paints its own focus. Left on, Android 8 and later lays the theme's
+            // highlight colour (colorControlHighlight, 12% black) over a focused view that has
+            // no focus state of its own whenever the window is out of touch mode. Enter is a
+            // navigation key that takes it out, and closing a text field with it hands focus
+            // to this view, so the whole application went grey until the focus moved.
+            androidView.setDefaultFocusHighlightEnabled(false);
+        }
         
         /**
          * tell the system that we do our own caching and it does not need to
@@ -496,6 +503,134 @@ public class CodenameOneView {
         }
     }
 
+    /// The Codename One key code each held Android key delivered on its press, keyed by the
+    /// Android key code. UI thread only, like every key callback.
+    private final android.util.SparseIntArray pressedKeys = new android.util.SparseIntArray();
+
+    /// Releases in Codename One a key whose press it received, with the code it was pressed
+    /// with. Answers that code, or 0 for a key whose press went elsewhere.
+    private int releasePressedKey(int rawKeyCode) {
+        int pressed = pressedKeys.get(rawKeyCode, 0);
+        if (pressed != 0) {
+            pressedKeys.delete(rawKeyCode);
+            if (pressed == AndroidImplementation.DROID_IMPL_KEY_BACK) {
+                PredictiveBackBridge.keyEventBackFinished();
+            }
+            if (pressed == AndroidImplementation.DROID_IMPL_KEY_FIRE) {
+                // directional keys are dropped while it is held
+                fireKeyDown = false;
+            }
+            Display.getInstance().keyReleased(pressed);
+        }
+        return pressed;
+    }
+
+    /// A key that reached this view while a native editor is open or being opened. The typing
+    /// belongs to that editor: a key is held for it while it opens (InPlaceEditView.holdKey)
+    /// and dropped once it is open. A key whose press Codename One received is released there
+    /// all the same, or Display would repeat it -- and since a field types its letter on the
+    /// release, which an editor being opened takes nothing from, that letter goes to the
+    /// editor too: typed quickly into a field, it was lost.
+    boolean onKeyWhileEditing(boolean down, int rawKeyCode, KeyEvent event) {
+        if (!down) {
+            int pressed = releasePressedKey(rawKeyCode);
+            if (pressed != 0) {
+                if (InPlaceEditView.isTypedCharacter(pressed)) {
+                    if (InPlaceEditView.isEditStarting()) {
+                        InPlaceEditView.holdRolledOverKey(pressed);
+                    } else {
+                        InPlaceEditView.typeIntoOpenEditor(pressed);
+                    }
+                }
+                return true;
+            }
+        }
+        InPlaceEditView.holdKey(event);
+        return true;
+    }
+
+    // Releases of typed keys sent to Codename One whose outcome has not come back yet: any of
+    // them may open a native editor. UI thread only.
+    private int keyBarriers;
+
+    private final android.os.Handler uiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    // A typed key opens a field's editor on its release, on the EDT, and keys typed after it
+    // used to go on to Codename One before the EDT got there. Those reached the field once its
+    // edit had begun, where Display.editString drops a key, so the second letter of a burst
+    // (a barcode scanner, "input text") was lost in about one launch in three. The keys after
+    // such a release now wait here, in the order they were typed, until the EDT has handled
+    // it: then they go to the editor it opened (InPlaceEditView.typeAhead) or, when it opened
+    // none, on to Codename One. Nothing but the UI thread sees keys in the order they were
+    // typed, so this is where the choice is made; letting the EDT forward keys to the editor
+    // could put them behind keys typed later.
+    private void armKeyBarrier() {
+        keyBarriers++;
+        Display.getInstance().callSerially(new KeyBarrier());
+    }
+
+    // Runs once every input event queued before it has been handled. An EDT cycle handles the
+    // input queued before it starts, then runs the serial calls queued before that point; a
+    // call queued after a key went in can therefore run in the cycle before the one that
+    // handles the key, but never two cycles before it. Queued again once, it runs after.
+    private final class KeyBarrier implements Runnable {
+        private boolean behindInput;
+
+        @Override
+        public void run() {
+            if (!behindInput) {
+                behindInput = true;
+                Display.getInstance().callSerially(this);
+                return;
+            }
+            uiHandler.post(new Runnable() {
+                @Override
+                public void run() {
+                    keyBarrierPassed();
+                }
+            });
+        }
+    }
+
+    private void keyBarrierPassed() {
+        keyBarriers--;
+        if (keyBarriers > 0 || InPlaceEditView.isEditing() || InPlaceEditView.isEditStarting()) {
+            // still waiting, or an editor opened and the keys held are typed into it
+            return;
+        }
+        // No editor opened, so Codename One took the releases of the keys that rolled over,
+        // and the held keys are its own
+        InPlaceEditView.dropRolledOverKeys();
+        KeyEvent held;
+        while (keyBarriers == 0 && !InPlaceEditView.isEditing() && !InPlaceEditView.isEditStarting()
+                && (held = InPlaceEditView.takeHeldKey()) != null) {
+            onKeyUpDown(held.getAction() == KeyEvent.ACTION_DOWN, held.getKeyCode(), held);
+        }
+    }
+
+    /// Offers a hardware key to the rendering surface before the input method sees it; the
+    /// `View.onKeyPreIme` of every view that hands its keys to this one calls it. Returns true
+    /// when the surface took the key.
+    ///
+    /// With no editor bound the surface tells the input method there is no text to type into
+    /// (`TYPE_NULL`), and the input method hands every key back -- asynchronously: the key waits
+    /// in the input method's queue while later keys arrive. A key that opens an editor moves the
+    /// focus to it and the input method follows, and a key still waiting at that moment was kept
+    /// by the input method and never typed. Gboard lost one letter of six typed in a burst onto
+    /// a search field, about one launch in four. Taken here, the key gets the answer the input
+    /// method would have given, without the wait, and in the order the keys arrived.
+    ///
+    /// A key the surface declines (a modifier, a volume key) goes on as before: through the input
+    /// method, back to the surface, which declines it again, and to the platform's fallback.
+    /// Declining has no effect, so offering it twice changes nothing. A bound pure editor needs
+    /// the input method for every key, and a system key is the platform's to route.
+    static boolean takeKeyBeforeInputMethod(View view, KeyEvent event) {
+        if (event.isSystem() || AndroidImplementation.hasActiveInputClient()) {
+            return false;
+        }
+        return event.dispatch(view, view.getKeyDispatcherState(), view);
+    }
+
     public boolean onKeyUpDown(boolean down, int keyCode, KeyEvent event) {
         // Capture the raw Android keycode before translation so we can ask the
         // KeyEvent for the unicode mapping (event.getUnicodeChar expects the
@@ -530,6 +665,33 @@ public class CodenameOneView {
              * EDT. if we send events before the form has been set we might
              * deadlock!
              */
+            return true;
+        }
+
+        // A key whose press Codename One received is released there, with the code it was
+        // pressed with, even if an editor bound a session in between. The press was typed by
+        // then and the release is what ends it: routed to the session instead, the press was
+        // never released and Display's key repeat typed that letter every 10ms. The key held
+        // as the first letter typed into a sheet cell bound the editor was the one repeated.
+        if (!down) {
+            int pressed = releasePressedKey(rawKeyCode);
+            if (pressed != 0) {
+                if (InPlaceEditView.isTypedCharacter(pressed)) {
+                    if (keyBarriers > 0) {
+                        // pressed before a release that may be opening an editor, and
+                        // released after it: the editor, if one opens, types it
+                        InPlaceEditView.holdRolledOverKey(pressed);
+                    }
+                    armKeyBarrier();
+                }
+                return true;
+            }
+        }
+
+        // An earlier release may be opening an editor: wait, in order, for its outcome. A
+        // system key (Back) is not held -- it is claimed from the platform as it arrives.
+        if (keyBarriers > 0 && !event.isSystem()) {
+            InPlaceEditView.deferKey(event);
             return true;
         }
 
@@ -593,6 +755,7 @@ public class CodenameOneView {
                 }
             }
             if (down) {
+                pressedKeys.put(rawKeyCode, keyCode);
                 Display.getInstance().keyPressed(keyCode);
             } else {
                 Display.getInstance().keyReleased(keyCode);
@@ -620,9 +783,13 @@ public class CodenameOneView {
             return true;
         }
         if (down) {
+            pressedKeys.put(rawKeyCode, nextchar);
             Display.getInstance().keyPressed(nextchar);
         } else {
             Display.getInstance().keyReleased(nextchar);
+            if (InPlaceEditView.isTypedCharacter(nextchar)) {
+                armKeyBarrier();
+            }
         }
         return true;
     }
@@ -1122,53 +1289,6 @@ public class CodenameOneView {
 
     public Rect getSafeArea() {
         return safeArea;
-    }
-
-    public void setInputType(EditorInfo editorInfo) {
-
-        /**
-         * do not use the enter key to fire some kind of action!
-         */
-//        editorInfo.imeOptions |= EditorInfo.IME_ACTION_NONE;
-        Component txtCmp = Display.getInstance().getCurrent().getFocused();
-        if (txtCmp != null && txtCmp instanceof TextArea) {
-            TextArea txt = (TextArea) txtCmp;
-            if (txt.isSingleLineTextArea()) {
-                editorInfo.imeOptions |= EditorInfo.IME_ACTION_DONE;
-
-            } else {
-                editorInfo.imeOptions |= EditorInfo.IME_ACTION_NONE;
-            }
-            int inputType = 0;
-            // The base type only. PASSWORD was already being stripped by hand here, which
-            // is the same intent applied to one modifier out of six: every other bit above
-            // the base -- SENSITIVE, NON_PREDICTIVE, USERNAME, UPPERCASE, ONE_TIME_CODE --
-            // fell through to the text keyboard and took the numeric one with it.
-            int constraint = txt.getConstraint() & 0xffff;
-            switch (constraint) {
-                case TextArea.NUMERIC:
-                    inputType = EditorInfo.TYPE_CLASS_NUMBER | EditorInfo.TYPE_NUMBER_FLAG_SIGNED;
-                    break;
-                case TextArea.DECIMAL:
-                    inputType = EditorInfo.TYPE_CLASS_NUMBER | EditorInfo.TYPE_NUMBER_FLAG_DECIMAL;
-                    break;
-                case TextArea.PHONENUMBER:
-                    inputType = EditorInfo.TYPE_CLASS_PHONE;
-                    break;
-                case TextArea.EMAILADDR:
-                    inputType = EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_EMAIL_ADDRESS;
-                    break;
-                case TextArea.URL:
-                    inputType = EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_URI;
-                    break;
-                default:
-                    inputType = EditorInfo.TYPE_CLASS_TEXT;
-                    break;
-
-            }
-
-            editorInfo.inputType = inputType;
-        }
     }
 
     

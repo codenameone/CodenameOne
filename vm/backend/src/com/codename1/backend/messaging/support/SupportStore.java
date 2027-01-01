@@ -45,7 +45,11 @@ public interface SupportStore {
     /// - `limit`: at most this many
     List<SupportConversation> list(SupportConversation.Status status, int limit);
 
-    /// Appends a message, assigning its id.
+    /// Appends a message, assigning its id. One appended to a conversation whose account was
+    /// erased ([SupportService#forgetAccount]) is kept without its text, payload and visitor's
+    /// name, and returned that way: whether it was is read in the same transaction that writes
+    /// the message, holding the conversation's row, so an erasure sees the message or the
+    /// message sees the erasure.
     ///
     /// #### Returns
     ///
@@ -58,7 +62,8 @@ public interface SupportStore {
     SupportMessage append(String conversationId, SupportMessage.Author author, String authorName,
             String text, String payload, long timestamp);
 
-    /// Saves a change to a stored message: its guard note.
+    /// Saves a change to a stored message, with the same regard for an erased conversation
+    /// as [#append].
     void update(SupportMessage message);
 
     /// How many messages a conversation holds.
@@ -79,6 +84,10 @@ public interface SupportStore {
     /// Removes an attached file, when the visitor or agent who sent it
     /// deletes the message; nothing happens for an unknown id.
     void deleteFile(String id);
+
+    /// Removes every file attached to a conversation, when the account it belongs to is erased:
+    /// also one no message names any more.
+    void deleteFiles(String conversationId);
 
     /// The ids of conversations with a message whose text contains `query`,
     /// ignoring ASCII case, most recent message first; what the inbox search

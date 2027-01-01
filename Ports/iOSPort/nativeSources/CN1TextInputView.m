@@ -56,6 +56,7 @@ extern JAVA_INT com_codename1_impl_ios_IOSImplementation_tiOffsetAtPoint___int_i
 #define CN1_KEY_DOWN 4
 #define CN1_KEY_HOME 5
 #define CN1_KEY_END 6
+#define CN1_KEY_BACKSPACE 9
 #define CN1_KEY_DELETE 10
 #define CN1_KEY_ESCAPE 11
 #define CN1_KEY_COPY 12
@@ -399,7 +400,9 @@ static CN1TextInputView* cn1TextInputView = nil;
 
 #pragma mark UIKeyInput
 
-- (BOOL)hasText { return _shadow.length > 0; }
+// An empty paragraph of a document is not an empty document, and UIKit may leave the delete key
+// dead while this says there is nothing to delete.
+- (BOOL)hasText { return _shadow.length > 0 || self.multiline; }
 
 - (void)insertText:(NSString *)text {
     if (text == nil) {
@@ -432,6 +435,10 @@ static CN1TextInputView* cn1TextInputView = nil;
         // never split into a lone surrogate
         NSRange r = [_shadow rangeOfComposedCharacterSequenceAtIndex:(NSUInteger)(_selectedRange.location - 1)];
         [self cn1EditRange:r with:@"" notify:YES];
+    } else {
+        // The mirror holds what the client reported, which for a document is the caret's
+        // paragraph: at its start the client joins it to the one before.
+        [self cn1KeyCommand:CN1_KEY_BACKSPACE mods:0];
     }
 }
 

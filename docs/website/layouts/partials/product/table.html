@@ -1,0 +1,12 @@
+{{- /* Things beside each other, a row for each question. */ -}}
+{{ partial "product/head.html" . }}
+<div class="cn1-product-table" tabindex="0" role="region" aria-label="{{ .s.title }}">
+  <table>
+    <thead><tr>{{ range .s.head }}<th scope="col">{{ . }}</th>{{ end }}</tr></thead>
+    <tbody>
+      {{- range .s.rows }}
+      <tr>{{ range $i, $c := . }}{{ if eq $i 0 }}<th scope="row">{{ $c }}</th>{{ else }}<td>{{ $c | $.page.RenderString }}</td>{{ end }}{{ end }}</tr>
+      {{- end }}
+    </tbody>
+  </table>
+</div>

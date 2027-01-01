@@ -549,6 +549,9 @@ class WatchNativeBuilder {
                 + CommerceBuildHints.stubProperties(request)
                 + "        if(!initialized) {\n"
                 + "            initialized = true;\n"
+                // Hints the application lists in appProperties (AppPropertyHints), once: run()
+                // is also the return to the foreground, and what the application set since stays.
+                + AppPropertyHints.stubProperties(request)
                 // The SAME registry installs the phone stub emits.
                 //
                 // They are static references, and that is the whole point: every one of these

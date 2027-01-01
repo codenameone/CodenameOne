@@ -437,9 +437,9 @@ class PdfDocumentTest {
     @Test
     void longWordsBreakBetweenClustersOnly() {
         String emoji = "\ud83d\ude00";
-        assertEquals(2, PdfParagraph.nextCluster(emoji + "a", 0, 3));
-        assertEquals(2, PdfParagraph.nextCluster("e\u0301x", 0, 3));
-        assertEquals(5, PdfParagraph.nextCluster(emoji + "\u200d" + emoji, 0, 5));
+        assertEquals(2, com.codename1.impl.TextClusters.next(emoji + "a", 0, 3));
+        assertEquals(2, com.codename1.impl.TextClusters.next("e\u0301x", 0, 3));
+        assertEquals(5, com.codename1.impl.TextClusters.next(emoji + "\u200d" + emoji, 0, 5));
         PdfDocument doc = new PdfDocument();
         PdfLayout layout = new PdfLayout(doc,
                 PdfPageSize.A5, 20);

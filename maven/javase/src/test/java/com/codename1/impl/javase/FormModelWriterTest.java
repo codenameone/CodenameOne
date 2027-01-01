@@ -106,7 +106,8 @@ class FormModelWriterTest {
         // An icon font's glyph has no pixels of its own to read, and is fingerprinted all the same.
         assertTrue(drawn(written[1], "Glyph", 10).matches("\\d+x\\d+:[0-9a-f]+"), written[1]);
         for (String set : new String[]{"\t40\t-\tcom.codename1.ui.Slider\n",
-                "\ton\t-\tcom.codename1.components.Switch\n", "\tinvisible\t-\tcom.codename1.ui.Label\n", "\t9x8:",
+                "\ton\t-\tcom.codename1.components.Switch\n", "\tinvisible\t-\tcom.codename1.ui.Label\n",
+                "\tinvisible 7\t-\tcom.codename1.ui.Slider\n", "\t9x8:",
                 "\tYour name\t", "\ttwo lines\tQuiet\n"}) {
             assertTrue(written[1].contains(set), set.trim() + " in " + written[1]);
         }
@@ -184,6 +185,10 @@ class FormModelWriterTest {
         Label hidden = new Label("Hidden");
         hidden.setVisible(false);
         row.add(hidden);
+        com.codename1.ui.Slider collapsed = new com.codename1.ui.Slider();
+        collapsed.setProgress(7);
+        collapsed.setHidden(true);
+        row.add(collapsed);
         row.add(new TextField("", "Your\tname"));
         row.add(new TextField("s3cret", "Password", 10, com.codename1.ui.TextArea.PASSWORD));
         row.add(new TextField("", "PIN", 10, com.codename1.ui.TextArea.PASSWORD | com.codename1.ui.TextArea.NUMERIC));

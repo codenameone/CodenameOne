@@ -54,9 +54,38 @@ public class Accessor {
     @com.codename1.html5.js.JSBody(params={"owner", "baseKind"}, script="return true;")
     private static native boolean hasCustomPointerHandlers(Component owner, int baseKind);
 
+    /**
+     * Whether a right click at a point of the form opens an application menu: a component
+     * under it, or an ancestor, has a context menu listener or commands. The browser's own
+     * menu must then stay closed, or it opens over the application's.
+     */
+    public static boolean hasContextMenuAt(Form f, int x, int y) {
+        if (f == null) return false;
+        for (Component c = f.getComponentAt(x, y); c != null; c = c.getParent()) {
+            if (c.contextMenuListeners != null && c.contextMenuListeners.hasListeners()) return true;
+            Command[] cmds = c.getContextMenuCommands();
+            if (cmds != null && cmds.length > 0) return true;
+        }
+        return false;
+    }
+
     /** Use the same traversal order and wrapping as the desktop key handler. */
     public static void moveFocusByTab(Form form, boolean backwards) {
         form.moveFocusByTab(backwards);
+    }
+
+    /** Whether Tab, or Shift and Tab for backwards, has no further component to go to. */
+    public static boolean isAtTabEnd(Form form, boolean backwards) {
+        return form.isAtTabEnd(backwards);
+    }
+
+    /** Shows the focus of a pure touch interface too, after the browser's own Tab moved it. */
+    public static void focusedByKeyboard(Form form) {
+        Display.getInstance().focusedByKeyboard();
+        Component focused = form.getFocused();
+        if (focused != null) {
+            focused.repaint();
+        }
     }
 
     /** Reserved width from the actual CN1 row layout. */

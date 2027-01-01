@@ -54,7 +54,7 @@ public final class InterpBundleReader {
             throw new IOException("not a Codename One interpreter bundle");
         }
         int version = in.readInt();
-        if (version != InterpBundle.VERSION) {
+        if (version != InterpBundle.VERSION && version != InterpBundle.VERSION_NO_LOCALS) {
             throw new IOException("bundle format version " + version
                     + " but this runtime speaks " + InterpBundle.VERSION
                     + " -- rebuild the bundle against the installed app");
@@ -90,7 +90,7 @@ public final class InterpBundleReader {
         // interpreted classes resolves without ordering constraints.
         String[][] pendingSupers = new String[classCount][];
         for (int i = 0; i < classCount; i++) {
-            pendingSupers[i] = readClass(in, b, i);
+            pendingSupers[i] = readClass(in, b, i, version);
         }
         for (int i = 0; i < classCount; i++) {
             InterpClass c = b.classes[i];
@@ -134,7 +134,7 @@ public final class InterpBundleReader {
             b.sources.put(fileName, new String(utf8, "UTF-8"));
         }
 
-        // The version is an exact match by the check above, so the section is
+        // The version is 7 or 8 by the check above, so the section is
         // always present -- a bundle from an older desktop was already refused.
         int resourceCount = count(in);
         for (int i = 0; i < resourceCount; i++) {
@@ -291,7 +291,8 @@ public final class InterpBundleReader {
         return c.name.substring(0, slash + 1) + c.sourceFile;
     }
 
-    private static String[] readClass(DataInputStream in, InterpBundle b, int index)
+    private static String[] readClass(DataInputStream in, InterpBundle b, int index,
+            int version)
             throws IOException {
         String name = str(in, b);
         InterpClass c = new InterpClass(name);
@@ -355,7 +356,7 @@ public final class InterpBundleReader {
         int methodCount = count(in);
         c.methods = new InterpMethod[methodCount];
         for (int i = 0; i < methodCount; i++) {
-            c.methods[i] = readMethod(in, b, c);
+            c.methods[i] = readMethod(in, b, c, version);
         }
 
         b.classes[index] = c;
@@ -399,7 +400,8 @@ public final class InterpBundleReader {
         }
     }
 
-    private static InterpMethod readMethod(DataInputStream in, InterpBundle b, InterpClass owner)
+    private static InterpMethod readMethod(DataInputStream in, InterpBundle b, InterpClass owner,
+            int version)
             throws IOException {
         InterpMethod m = new InterpMethod(owner);
         m.name = str(in, b);
@@ -427,6 +429,21 @@ public final class InterpBundleReader {
         m.lineTable = new int[lineCount * 2];
         for (int i = 0; i < m.lineTable.length; i++) {
             m.lineTable[i] = in.readInt();
+        }
+        // Version 7 has no local variable table; the writer emits 8 only
+        // when local names were asked for.
+        int localCount = version == InterpBundle.VERSION_NO_LOCALS ? 0 : count(in);
+        if (localCount > 0) {
+            m.localRanges = new int[localCount * 3];
+            m.localNames = new String[localCount];
+            m.localDescs = new String[localCount];
+            for (int i = 0; i < localCount; i++) {
+                m.localRanges[i * 3] = in.readInt();
+                m.localRanges[i * 3 + 1] = in.readInt();
+                m.localRanges[i * 3 + 2] = in.readInt();
+                m.localNames[i] = str(in, b);
+                m.localDescs[i] = str(in, b);
+            }
         }
 
         m.argKinds = InterpValues.argumentKinds(m.desc);

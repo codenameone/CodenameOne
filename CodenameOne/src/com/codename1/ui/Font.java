@@ -409,6 +409,55 @@ public class Font extends CN {
         return f;
     }
 
+    /// Creates a font installed on the device by its family or PostScript name, in a weight,
+    /// slant and pixel size. Unlike `#createTrueTypeFont(String, String)` this never substitutes
+    /// another face: when no installed font has the name it answers null, so the caller can pick
+    /// its own fallback.
+    ///
+    /// A platform may fetch a font it does not have yet in the background (Apple's
+    /// downloadable fonts): this still answers null at once, and
+    /// `#getInstalledFontGeneration()` changes when asking again is worthwhile.
+    ///
+    /// #### Parameters
+    ///
+    /// - `family`: the family name (e.g. `Georgia`) or PostScript name of the font
+    ///
+    /// - `style`: a combination of `#STYLE_BOLD` and `#STYLE_ITALIC`, or `#STYLE_PLAIN`
+    ///
+    /// - `sizePixels`: the size of the font in pixels
+    ///
+    /// #### Returns
+    ///
+    /// the font, or null if the platform has no installed font with that name or cannot look
+    /// fonts up by name
+    public static Font createInstalledFont(String family, int style, float sizePixels) {
+        if (family == null || family.length() == 0) {
+            return null;
+        }
+        Object font = Display.impl.loadInstalledFont(family, style);
+        if (font == null) {
+            return null;
+        }
+        Font f = new Font(font);
+        f.ttf = true;
+        f.fontUniqueId = "installed:" + family + "|" + style;
+        return f.derive(sizePixels, style);
+    }
+
+    /// A number that changes when `#createInstalledFont(String, int, float)` may answer
+    /// differently than before, because a font the platform was fetching in the
+    /// background arrived. Code that caches a replacement for a missing font compares
+    /// this with the value it saw and looks the font up again when they differ. The
+    /// current form is repainted when it changes.
+    ///
+    /// #### Returns
+    ///
+    /// the generation
+    public static int getInstalledFontGeneration() {
+        // a measurer made before the display is initialized starts at the first generation
+        return Display.impl == null ? 0 : Display.impl.getInstalledFontGeneration();
+    }
+
     /// Returns true if the underlying platform can create a TrueType or OpenType font
     /// from data in memory, see `#createTrueTypeFontFromData(String, InputStream)`.
     ///
@@ -469,6 +518,25 @@ public class Font extends CN {
         } finally {
             Util.cleanup(data);
         }
+    }
+
+    /// The file bytes of an installed system font, so a document can embed it (a PDF export
+    /// does). Most platforms keep their fonts in files an application reads directly and
+    /// answer null here; iOS keeps them out of reach and rebuilds the file from the font's
+    /// tables.
+    ///
+    /// #### Parameters
+    ///
+    /// - `postScriptName`: the font's PostScript name, `Helvetica-Bold` for instance
+    ///
+    /// #### Returns
+    ///
+    /// a TrueType or OpenType file, or null when the platform cannot give one
+    public static byte[] getSystemFontData(String postScriptName) {
+        if (postScriptName == null || Display.impl == null) {
+            return null;
+        }
+        return Display.impl.getSystemFontData(postScriptName);
     }
 
     /// Creates a TrueType or OpenType font from the bytes of a font file, see

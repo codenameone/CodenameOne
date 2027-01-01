@@ -460,6 +460,25 @@ class CN1CSSCLIEndToEndTest {
         assertTrue(storesTrueTypeFont(res, "Kept.font"), "the unchanged rule keeps its native font");
     }
 
+    /// The second compile reads the theme that the first one wrote. Its default font size asks for
+    /// a native font, and this compiler has none to give.
+    @Test
+    void aStylesheetWithADefaultFontSizeCompilesAgainAfterAnEdit(@TempDir Path tmp) throws Exception {
+        File common = mavenProject(tmp.toFile());
+        String constants = "#Constants { defaultFontSizeInt: 18; defaultDesktopFontSizeInt: 14; defaultTabletFontSizeInt: 20; }\n";
+        File css = write(new File(common, "src/main/css/theme.css"), constants + "Edited { color: #000001; }\n");
+        File res = new File(common, "target/classes/theme.res");
+        String[] args = {"-input", css.getPath(), "-output", res.getPath()};
+        assertEquals(0, CN1CSSCLI.run(args), stderr());
+
+        long built = res.lastModified();
+        write(css, constants + "Edited { color: #000002; }\n");
+        assertTrue(css.setLastModified(built + 5000));
+        assertEquals(0, CN1CSSCLI.run(args), stderr());
+        assertEquals("2", theme(res).get("Edited.fgColor"));
+        assertEquals("18", theme(res).get("@defaultFontSizeInt"));
+    }
+
     @Test
     void aBuildDirectoryOutsideTheProjectIsStillAProjectBuild(@TempDir Path tmp) throws Exception {
         File common = mavenProject(new File(tmp.toFile(), "project"));

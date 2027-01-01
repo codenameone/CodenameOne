@@ -1241,20 +1241,29 @@ public final class Backend {
             // Whether what the chain produced is only "nothing here": no answer,
             // or a static directory's 404 for a file that is not there.
             boolean unserved = false;
+            // A directory's 404 for a file it does not have, kept while the rest of the
+            // chain is tried: a later directory may hold it. A website at / and the
+            // app's web build at /app are two, and the site's 404 for /app/ hid the app.
+            HttpServer.Response missed = null;
             for (int i = 0 ; response == null && i < chain.length ; i++) {
                 response = chain[i].handle(request);
                 if (response != null && response.getStatus() == 404
                         && chain[i] instanceof StaticFiles) {
-                    unserved = true;
-                    if (notFound != null) {
-                        // A file that is not there is a path nothing serves, and the
-                        // application's NoHandlerFoundException handler answers it --
-                        // not the directory's plain-text 404 (issue 6240).
-                        HttpServer.Response own = notFound.notFound(request);
-                        if (own != null) {
-                            response = own;
-                            unserved = false;
-                        }
+                    missed = response;
+                    response = null;
+                }
+            }
+            if (response == null && missed != null) {
+                response = missed;
+                unserved = true;
+                if (notFound != null) {
+                    // A file that is not there is a path nothing serves, and the
+                    // application's NoHandlerFoundException handler answers it --
+                    // not the directory's plain-text 404 (issue 6240).
+                    HttpServer.Response own = notFound.notFound(request);
+                    if (own != null) {
+                        response = own;
+                        unserved = false;
                     }
                 }
             }

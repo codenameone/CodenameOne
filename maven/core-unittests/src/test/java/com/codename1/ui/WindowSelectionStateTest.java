@@ -25,6 +25,7 @@ package com.codename1.ui;
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.testing.TestWindowManager;
+import com.codename1.ui.events.PointerEvent;
 import com.codename1.ui.layouts.BorderLayout;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,8 +81,8 @@ class WindowSelectionStateTest extends UITestBase {
     @FormTest
     void aReleaseInOneWindowLeavesTheOtherWindowsSelectionAlone() {
         implementation.setMultiWindowSupported(true);
+        implementation.setPointerType(PointerEvent.TYPE_TOUCH);
         Display d = Display.getInstance();
-        d.setPureTouch(true);
         try {
             Window a = new Window("a", new BorderLayout());
             a.setWindowSize(400, 300);
@@ -107,16 +108,16 @@ class WindowSelectionStateTest extends UITestBase {
             assertTrue(d.shouldRenderSelection(inA),
                     "A is still held: releasing in another window must not clear it");
         } finally {
+            implementation.resetPointerEventMetadata();
             disposeAll();
-            d.setPureTouch(false);
         }
     }
 
     @FormTest
     void aComponentIsTestedAgainstItsOwnWindowsCoordinates() {
         implementation.setMultiWindowSupported(true);
+        implementation.setPointerType(PointerEvent.TYPE_TOUCH);
         Display d = Display.getInstance();
-        d.setPureTouch(true);
         try {
             Window a = new Window("a", new BorderLayout());
             a.setWindowSize(200, 200);
@@ -142,8 +143,8 @@ class WindowSelectionStateTest extends UITestBase {
             assertTrue(d.shouldRenderSelection(inA),
                     "A's component must still be tested against A's own press, not B's");
         } finally {
+            implementation.resetPointerEventMetadata();
             disposeAll();
-            d.setPureTouch(false);
         }
     }
 }

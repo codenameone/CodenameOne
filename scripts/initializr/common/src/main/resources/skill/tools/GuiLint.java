@@ -20,7 +20,10 @@
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 
 /// A static linter for Codename One screens. It reads a form model (from
 /// `tools/DumpForm.java`) and flags the bug patterns that are invisible in a
@@ -46,14 +49,26 @@ import java.util.List;
 ///     java tools/GuiLint.java target/form-model.tsv [more.tsv ...]
 ///   (`tools/UiShots.java` captures every screen and runs this over all of them)
 ///
+///   `--allow RULE:UIID[,RULE:UIID...]` accepts a finding made on purpose, by rule
+///   and exact UIID (`--allow IMAGE-BORDER:PopupDialog`): the same rule on any
+///   other UIID still fails, and the accepted ones are counted in the output.
+///   Record why next to the style it excuses.
+///
 /// Self-contained; no Codename One jars needed.
 /// Exit codes: 0 clean, 1 issues found, 2 usage error.
 public class GuiLint {
 
+    static boolean unshown(N n) {
+        for (N a = n; a != null; a = a.parent) {
+            if (a.hidden) return true;
+        }
+        return false;
+    }
+
     static final class N {
         int depth; String cls, uiid, layout, bg, border, name, text;
         int x, y, w, h, bgAlpha;
-        boolean sx, sy, svis, opaque, imgBorder;
+        boolean sx, sy, svis, opaque, imgBorder, hidden;
         N parent;
         String label() {
             return (!uiid.equals("-") ? uiid : cls) + (text.isEmpty() ? "" : " '" + trunc(text, 28) + "'");
@@ -61,7 +76,19 @@ public class GuiLint {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length < 1) { System.err.println("Usage: java GuiLint.java <form-model.tsv> [more.tsv ...]"); System.exit(2); }
+        List<String> paths = new ArrayList<>();
+        for (int i = 0; i < args.length; i++) {
+            if (args[i].equals("--allow") && i + 1 < args.length) {
+                for (String a : args[++i].split(",")) if (!a.isBlank()) ALLOW.add(a.trim());
+            } else {
+                paths.add(args[i]);
+            }
+        }
+        if (paths.isEmpty()) {
+            System.err.println("Usage: java GuiLint.java [--allow RULE:UIID,...] <form-model.tsv> [more.tsv ...]");
+            System.exit(2);
+        }
+        args = paths.toArray(new String[0]);
         int total = 0, components = 0;
         for (String path : args) {
             List<String> issues = new ArrayList<>();
@@ -71,6 +98,9 @@ public class GuiLint {
             System.out.println((args.length > 1 ? path + ": " : "") + issues.size() + " issue(s) found:\n");
             for (String s : issues) System.out.println(s);
             System.out.println();
+        }
+        if (allowed > 0) {
+            System.out.println(allowed + " finding(s) accepted by --allow " + String.join(",", new TreeSet<>(ALLOW)) + ".");
         }
         if (total == 0) {
             System.out.println("CLEAN - no lint issues found in " + components + " components"
@@ -86,6 +116,12 @@ public class GuiLint {
         int displayW = 0;
         for (String line : Files.readAllLines(Paths.get(path))) {
             if (line.startsWith("DISPLAY\t")) { displayW = pi(line.split("\t")[1]); continue; }
+            if (line.startsWith("S\t") && !nodes.isEmpty()) {
+                // the S line after a C line says when that component is not shown at all
+                String[] sf = line.split("\t", -1);
+                if (sf.length > 13 && sf[13].startsWith("invisible")) nodes.get(nodes.size() - 1).hidden = true;
+                continue;
+            }
             if (!line.startsWith("C\t")) continue;
             String[] f = line.split("\t", -1);
             if (f.length < 18) continue;
@@ -100,20 +136,22 @@ public class GuiLint {
             if (n.depth < stack.length) stack[n.depth] = n;
             nodes.add(n);
         }
-
+        // what is not on screen has no size to get wrong -- a tool collapsed into an overflow
+        // menu, details behind "Show details" -- and neither has anything inside it
+        nodes.removeIf(GuiLint::unshown);
 
         for (N n : nodes) {
             // 1) nested scrolling (same axis). The Form/ContentPane is the natural
             //    scroll root, so only flag a scrollable inside ANOTHER scrollable.
             if (n.sy) {
                 N a = scrollableAncestor(n, true);
-                if (a != null) issue(issues, "NESTED-SCROLL", n.label()
+                if (a != null) issue(issues, n, "NESTED-SCROLL", n.label()
                         + " scrolls vertically inside " + a.label() + " which also scrolls vertically"
                         + " -- the inner one usually wins and the outer cannot scroll. Make one of them non-scrollable.");
             }
             if (n.sx) {
                 N a = scrollableAncestor(n, false);
-                if (a != null) issue(issues, "NESTED-SCROLL", n.label()
+                if (a != null) issue(issues, n, "NESTED-SCROLL", n.label()
                         + " scrolls horizontally inside " + a.label() + " which also scrolls horizontally.");
             }
 
@@ -123,7 +161,7 @@ public class GuiLint {
             //    intentional styled box / chip, not the white-box trap).
             boolean noBorder = n.border.equals("none") || n.border.equals("empty");
             if (sized && (n.cls.equals("Label") || n.cls.equals("SpanLabel")) && n.opaque && noBorder) {
-                issue(issues, "OPAQUE-LABEL", n.label() + " has a solid background (#" + n.bg
+                issue(issues, n, "OPAQUE-LABEL", n.label() + " has a solid background (#" + n.bg
                         + "). Text labels should normally be 'background-color: transparent' so the surface shows through"
                         + " (otherwise it is a coloured box behind the text, e.g. white-on-white in dark mode).");
             }
@@ -132,28 +170,28 @@ public class GuiLint {
             if (sized && n.cls.equals("Container") && n.opaque && n.bg.equals("ffffff")
                     && (n.border.equals("none") || n.border.equals("empty"))
                     && !n.layout.equals("-")) {
-                issue(issues, "OPAQUE-CONTAINER", n.label() + " is an opaque white " + n.layout
+                issue(issues, n, "OPAQUE-CONTAINER", n.label() + " is an opaque white " + n.layout
                         + " with no border. A plain layout container should usually be transparent so the parent background"
                         + " shows through; an opaque one paints a white box (and breaks dark mode).");
             }
 
             // 4) image border generated by CSS.
             if (n.imgBorder) {
-                issue(issues, "IMAGE-BORDER", n.label() + " uses a raster (9-piece) image border. The CN1 CSS compiler"
+                issue(issues, n, "IMAGE-BORDER", n.label() + " uses a raster (9-piece) image border. The CN1 CSS compiler"
                         + " falls back to one for combinations it cannot draw as a vector; prefer a plain border /"
                         + " border-radius so it stays sharp when scaled and does not bloat the theme.");
             }
 
             // 5) restyled base Container UIID.
             if (n.uiid.equals("Container") && (n.opaque || (!n.border.equals("none") && !n.border.equals("empty")))) {
-                issue(issues, "RESTYLED-CONTAINER", "A component keeps the base \"Container\" UIID but is styled"
+                issue(issues, n, "RESTYLED-CONTAINER", "A component keeps the base \"Container\" UIID but is styled"
                         + " (opaque=" + n.opaque + ", border=" + n.border + "). Styling the load-bearing default Container"
                         + " style cascades into unrelated screens; give it its own UIID instead.");
             }
 
             // 6) zero-size component that still carries text.
             if (!n.text.isEmpty() && (n.w <= 0 || n.h <= 0)) {
-                issue(issues, "ZERO-SIZE", n.label() + " has text but is " + n.w + "x" + n.h
+                issue(issues, n, "ZERO-SIZE", n.label() + " has text but is " + n.w + "x" + n.h
                         + " -- it is collapsed/clipped and will not be visible. Check its layout constraint or parent size"
                         + " (a SpanLabel in BorderLayout EAST/WEST, or before the end of a BoxLayout.X row, takes the"
                         + " whole row and squeezes its neighbours to 0).");
@@ -163,7 +201,7 @@ public class GuiLint {
             //    primary action is normal; on a desktop-width screen it is a bar.
             if (n.cls.equals("Button") && n.parent != null && n.parent.layout.equals("BoxLayout-Y")
                     && displayW >= 900 && n.w >= displayW * 0.6) {
-                issue(issues, "STRETCHED-BUTTON", n.label() + " is " + n.w + " px wide on a " + displayW
+                issue(issues, n, "STRETCHED-BUTTON", n.label() + " is " + n.w + " px wide on a " + displayW
                         + " px screen: a Button added straight to a BoxLayout.Y spans the column. Wrap it:"
                         + " FlowLayout.encloseIn(button) (or encloseRight) keeps its natural width.");
             }
@@ -181,7 +219,12 @@ public class GuiLint {
         return null;
     }
 
-    private static void issue(List<String> out, String code, String msg) {
+    /// `RULE:UIID` pairs the caller accepted on purpose (`--allow`).
+    private static final Set<String> ALLOW = new HashSet<>();
+    private static int allowed;
+
+    private static void issue(List<String> out, N n, String code, String msg) {
+        if (ALLOW.contains(code + ":" + n.uiid)) { allowed++; return; }
         out.add("[" + code + "] " + msg);
     }
 

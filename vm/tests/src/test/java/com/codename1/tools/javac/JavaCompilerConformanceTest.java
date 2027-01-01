@@ -158,6 +158,80 @@ class JavaCompilerConformanceTest {
         });
     }
 
+    /// A local is listed from its first store to the end of its block, a parameter always, and
+    /// a name that starts with a dollar sign like any other.
+    @Test
+    void aLocalIsListedOnlyWhileItHasAValue() throws Exception {
+        String src = "class A { static int f(int p) {\n"
+                + "int late; int never; int $cash = 1;\n"
+                + "{ int inner = 2; $cash += inner; }\n"
+                + "for (int i = 0; i < p; i++) { $cash += i; }\n"
+                + "late = $cash;\n"
+                + "return late; } }";
+        JavaCompiler.Result r = new JavaCompiler(RuntimeLibraryCompile.RUNTIME).setLocalVariableTable(true)
+                .addSource("A.java", src).compile();
+        assertTrue(r.isSuccess(), String.valueOf(r.getDiagnostics()));
+        org.objectweb.asm.tree.ClassNode c = new org.objectweb.asm.tree.ClassNode();
+        new org.objectweb.asm.ClassReader(r.getClasses().get("A")).accept(c, 0);
+        StringBuilder lines = new StringBuilder();
+        for (Object o : c.methods) {
+            org.objectweb.asm.tree.MethodNode m = (org.objectweb.asm.tree.MethodNode) o;
+            if (!"f".equals(m.name)) {
+                continue;
+            }
+            for (Object v : m.localVariables) {
+                org.objectweb.asm.tree.LocalVariableNode lv = (org.objectweb.asm.tree.LocalVariableNode) v;
+                lines.append(lv.name).append(' ').append(lineAt(m, m.instructions.indexOf(lv.start))).append('-')
+                        .append(lineAt(m, m.instructions.indexOf(lv.end))).append('\n');
+            }
+        }
+        assertTrue("p 0-6\nlate 5-6\n$cash 2-6\ninner 3-3\ni 4-4\n".equals(lines.toString()), lines.toString());
+    }
+
+    /** The source line of the code before an instruction, 0 before the first. */
+    private static int lineAt(org.objectweb.asm.tree.MethodNode m, int index) {
+        int line = 0;
+        for (int i = 0; i < index; i++) {
+            org.objectweb.asm.tree.AbstractInsnNode n = m.instructions.get(i);
+            if (n instanceof org.objectweb.asm.tree.LineNumberNode) {
+                line = ((org.objectweb.asm.tree.LineNumberNode) n).line;
+            }
+        }
+        return line;
+    }
+
+    /// The debugger shows a local under its name only when the class file has it; without
+    /// the option the output is what it always was.
+    @Test
+    void localsAreNamedOnlyWhenAsked() throws Exception {
+        String src = "class A { static int f(int first, long wide) { String text = \"x\"; return first + text.length(); } }";
+        for (final boolean on : new boolean[] {false, true}) {
+            JavaCompiler.Result r = new JavaCompiler(RuntimeLibraryCompile.RUNTIME).setLocalVariableTable(on)
+                    .addSource("A.java", src).compile();
+            assertTrue(r.isSuccess(), String.valueOf(r.getDiagnostics()));
+            final List<String> named = new ArrayList<String>();
+            new org.objectweb.asm.ClassReader(r.getClasses().get("A")).accept(
+                    new org.objectweb.asm.ClassVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                        @Override
+                        public org.objectweb.asm.MethodVisitor visitMethod(int access, String name, String desc,
+                                String signature, String[] exceptions) {
+                            if (!"f".equals(name)) {
+                                return null;
+                            }
+                            return new org.objectweb.asm.MethodVisitor(org.objectweb.asm.Opcodes.ASM9) {
+                                @Override
+                                public void visitLocalVariable(String local, String type, String sig,
+                                        org.objectweb.asm.Label start, org.objectweb.asm.Label end, int index) {
+                                    named.add(index + " " + local + " " + type);
+                                }
+                            };
+                        }
+                    }, 0);
+            assertTrue(named.equals(on ? java.util.Arrays.asList("0 first I", "1 wide J",
+                    "3 text Ljava/lang/String;") : new ArrayList<String>()), on + ": " + named);
+        }
+    }
+
     @Test
     void stubLibraryKeepsNonAsciiClassNames() {
         // The JavaSE Playground packs every run's classes through StubLibrary; a name
