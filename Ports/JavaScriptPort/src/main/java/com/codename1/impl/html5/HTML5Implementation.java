@@ -258,6 +258,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // JavaScriptKeyboardInteractionAdapter.PressedKeys says why lastCharCode cannot be used.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys pressedKeys =
             new JavaScriptKeyboardInteractionAdapter.PressedKeys();
+    // The keys held down whose press a field took, and that the framework never heard of.
+    private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysPressedInField =
+            new JavaScriptKeyboardInteractionAdapter.PressedKeys();
     // The typed keys held down that went down on the page rather than in a field, with the code
     // each went down with; see insertLateKey.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysPressedOutsideText =
@@ -4079,8 +4082,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return;
                 }
                 if (isTypedInField(kevt)) {
+                    // A repeat is of a press that may have been passed on before the field had the
+                    // focus. That one still needs its release.
+                    if (!kevt.isRepeat()) {
+                        keysPressedInField.pressed(kevt.getKeyCode(), 0);
+                    }
                     return;
                 }
+                keysPressedInField.released(kevt.getKeyCode(), 0);
                 if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
                     // The Enter that ends an edit. Its keyup is dropped below, so the framework took
                     // the key for one that is held down and repeated it: a DataGrid, which has the
@@ -4212,8 +4221,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 }
                 // The press of a letter that a field took was not passed on, so its release is not
                 // either: with multi-key mode on, a release without a press reaches the focused
-                // component, and a text area would open again and type the letter twice.
-                if (isTypedInField(kevt) && !pressedKeys.isDown(kevt.getKeyCode())) {
+                // component, and a text area would open again and type the letter twice. What counts
+                // is where the press went, not where the focus is by now: a press that was passed on
+                // may still be queued, and without its release the key would stay held.
+                if (keysPressedInField.isDown(kevt.getKeyCode())) {
+                    keysPressedInField.released(kevt.getKeyCode(), 0);
                     return;
                 }
                 JavaScriptKeyboardInteractionAdapter.handleKeyUp(new JavaScriptKeyboardInteractionAdapter.BacksideHooks() {
