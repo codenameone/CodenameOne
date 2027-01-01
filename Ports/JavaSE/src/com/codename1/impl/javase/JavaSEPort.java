@@ -15737,6 +15737,10 @@ public class JavaSEPort extends CodenameOneImplementation {
     /// Mac). The look and feel binds them to Control, so in a Mac simulator Command-A typed
     /// into a field reached the window's menu bar instead of the field.
     static void bindMenuShortcutEditKeys(javax.swing.text.JTextComponent tf) {
+        if (GraphicsEnvironment.isHeadless()) {
+            // there is no menu key, and asking for it throws
+            return;
+        }
         int mask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMask();
         InputMap input = tf.getInputMap();
         input.put(KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_A, mask), javax.swing.text.DefaultEditorKit.selectAllAction);
