@@ -57,6 +57,8 @@ final class SourceChanges {
     private static final Pattern PLACE = Pattern.compile("\\{\\d*\\}|%[sd]|\\$\\{[^}]*\\}|\\$\\w+");
     private static final Pattern PHRASE = Pattern.compile("\\p{L}[,;:]? \\p{L}");
     /// Where a line is: see `Near`.
+    /// What an animation is made with.
+    private static final Pattern MOTION = Pattern.compile("[aA]nimat|Transition|Motion|[rR]evalidate|morph");
     private static final int OWN = 0;
     private static final int USED = 1;
     private static final int OTHER = 2;
@@ -358,7 +360,18 @@ final class SourceChanges {
     List<Cause> explain(Change c, String screenClass) {
         List<Cause> out = new ArrayList<Cause>();
         pair();
+        if (c.problem != null) {
+            Cause at = at(c.problem);
+            if (at != null) {
+                out.add(at);
+            }
+            return out;
+        }
         Near near = near(c, screenClass);
+        if (Change.ANIMATED.equals(c.kind)) {
+            add(motion(c, near), out);
+            return out;
+        }
         boolean words = Change.ADDED.equals(c.kind) || Change.REMOVED.equals(c.kind)
                 || Change.REWORDED.equals(c.kind);
         if (c.isOfScreen()) {
@@ -390,6 +403,94 @@ final class SourceChanges {
             add(edited(c, null, OTHER), out);
         }
         return out;
+    }
+
+    /// The edit another way of moving comes from: the one that says the new transition, or else the new length,
+    /// which many a line may say, or else the only one there is. Null when several could be it.
+    private Line motion(Change c, Near near) {
+        List<Pattern> transitions = new ArrayList<Pattern>();
+        List<Pattern> lengths = new ArrayList<Pattern>();
+        for (Change.Sighting seen : c.sightings.values()) {
+            for (Change.Value v : seen.values) {
+                Matcher n = Pattern.compile("(\\d+) ms$").matcher(v.after == null ? "" : v.after);
+                if ("transition".equals(v.property) && n.find()) {
+                    String[] words = v.after.split(" ");
+                    transitions.add(Pattern.compile("(?i)" + Pattern.quote(words[0]) + ".*\\b" + n.group(1) + "\\b"));
+                } else if ("length".equals(v.property) && n.find()) {
+                    // A film ends with the frame the animation ends in, up to one after its own time.
+                    int end = Integer.parseInt(n.group(1));
+                    StringBuilder numbers = new StringBuilder();
+                    for (int i = Math.max(1, end - 16); i <= end + 16; i++) {
+                        numbers.append(numbers.length() == 0 ? "" : "|").append(i);
+                    }
+                    lengths.add(Pattern.compile("\\b(?:" + numbers + ")\\b"));
+                }
+            }
+        }
+        List<Line> all = new ArrayList<Line>();
+        for (Line l : lines) {
+            if (!l.moved && !l.removed && MOTION.matcher(l.statement).find()
+                    && (near.anywhere || near.files.contains(l.file) || near.used.contains(l.file))) {
+                all.add(l);
+            }
+        }
+        Line said = theOne(all, transitions);
+        if (said == null) {
+            said = theOne(all, lengths);
+        }
+        return said == null && all.size() == 1 ? all.get(0) : said;
+    }
+
+    /// The one line any of `says` is found in, or null for none and for several.
+    private static Line theOne(List<Line> of, List<Pattern> says) {
+        Line found = null;
+        for (Line l : of) {
+            for (Pattern p : says) {
+                if (p.matcher(l.text).find()) {
+                    if (found != null) {
+                        return null;
+                    }
+                    found = l;
+                    break;
+                }
+            }
+        }
+        return found;
+    }
+
+    /// The line that broke an animation, changed or not: a new `animateLayout` can be undone by a
+    /// `revalidate` that was always there. Null for one that is not in the project's sources.
+    private Cause at(Film.Problem p) {
+        if (p.line == 0) {
+            return null;
+        }
+        int dot = p.cls.lastIndexOf('.');
+        String path = (dot < 0 ? "" : p.cls.substring(0, dot + 1).replace('.', '/')) + p.file;
+        String found = null;
+        for (String s : sources) {
+            if (s.equals(path) || s.endsWith("/" + path)) {
+                found = s;
+            }
+        }
+        if (found == null) {
+            // Kotlin lets a file be in another directory than its package says.
+            for (String s : sources) {
+                if (s.endsWith("/" + p.file)) {
+                    found = s;
+                }
+            }
+        }
+        String text = "";
+        if (found != null) {
+            try {
+                String[] all = new String(java.nio.file.Files.readAllBytes(new File(root, found).toPath()),
+                        java.nio.charset.StandardCharsets.UTF_8).split("\r?\n", -1);
+                text = p.line <= all.length ? all[p.line - 1].trim() : "";
+            } catch (IOException gone) {
+                found = null;
+            }
+        }
+        return new Cause(Cause.SOURCE, found == null ? path : found, p.line, false, text);
     }
 
     /// An edit to a part of what the component says, as in `"Add" + " " + price`.

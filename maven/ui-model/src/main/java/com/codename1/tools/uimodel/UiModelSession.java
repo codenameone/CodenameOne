@@ -22,6 +22,7 @@
  */
 package com.codename1.tools.uimodel;
 
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -30,6 +31,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import javax.imageio.ImageIO;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -179,7 +181,7 @@ public final class UiModelSession {
             }
             if (req.startsWith("parts ")) {
                 JSONObject of = new JSONObject(req.substring(6));
-                return parts(new Report(all), of.getString("screen"), of.getString("variant"));
+                return parts(new Report(all), of.getString("screen"), of.getString("variant"), of.optInt("ms", -1));
             }
             return "screens".equals(req) ? all.toString() : error("unknown request " + req);
         } catch (IOException | JSONException e) {
@@ -188,17 +190,21 @@ public final class UiModelSession {
     }
 
     /// Every component a screen shows on either side, changed or not: what it is, and where.
-    private String parts(Report report, String name, String variant) throws IOException {
+    ///
+    /// @param ms of a frame of the film that leads to the screen, or -1 for the screen. The answer then also
+    ///     has the `diff` of the two frames, as a picture.
+    private String parts(Report report, String name, String variant, int ms) throws IOException {
         JSONObject screen = report.find(name);
         if (screen == null) {
             return error("no screen or change " + name);
         }
         JSONObject shot = screen.getJSONObject("shots").optJSONObject(variant);
         JSONObject answer = new JSONObject();
+        List<File> frames = new ArrayList<File>();
         for (String side : new String[]{"before", "after"}) {
             JSONArray list = new JSONArray();
             Map<Node, Integer> listed = new IdentityHashMap<Node, Integer>();
-            String picture = shot == null ? "" : shot.optString(side);
+            String picture = shot == null ? "" : ms < 0 ? shot.optString(side) : frame(shot, side, ms);
             File model = new File(picture.replaceAll("\\.png$", ".tsv")).getCanonicalFile();
             // The report does not get to name a file elsewhere.
             if (picture.length() > 0 && model.isFile() && model.toPath().startsWith(out.getCanonicalFile().toPath())) {
@@ -219,12 +225,39 @@ public final class UiModelSession {
                 }
             }
             answer.put(side, list);
+            File frame = new File(picture).getCanonicalFile();
+            if (ms >= 0 && frame.isFile() && frame.toPath().startsWith(out.getCanonicalFile().toPath())) {
+                frames.add(frame);
+            }
+        }
+        if (frames.size() == 2) {
+            BufferedImage before = ImageIO.read(frames.get(0));
+            BufferedImage after = ImageIO.read(frames.get(1));
+            // A file for each: while a film plays, the window asks for the next before it has read this one.
+            File diff = new File(reportFile(out).getParentFile(), "frame." + Hash.of(frames.toString(), 12)
+                    + ".diff.png").getCanonicalFile();
+            ImageIO.write(PixelDiff.compare(before, after).picture(after), "png", diff);
+            answer.put("diff", diff.getPath());
         }
         double density = density(report.json.optString("run.sizes"), variant);
         if (density > 0) {
             answer.put("density", density);
         }
         return answer.toString();
+    }
+
+    /// The picture that a film of a shot shows at `ms`, or empty.
+    private static String frame(JSONObject shot, String side, int ms) {
+        JSONObject film = shot.optJSONObject("film");
+        film = film == null ? null : film.optJSONObject(side);
+        String picture = "";
+        for (JSONObject f : film == null ? Collections.<JSONObject>emptyList()
+                : Report.objects(film.getJSONArray("frames"))) {
+            if (picture.length() == 0 || f.getInt("ms") <= ms) {
+                picture = f.getString("picture");
+            }
+        }
+        return picture;
     }
 
     /// Pixels to a millimeter in the pictures of a variant, or 0 when the run did not say:

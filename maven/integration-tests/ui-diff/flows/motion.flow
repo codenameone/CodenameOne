@@ -1,0 +1,29 @@
+# Every film starts from the same form, which another one may have left.
+form com.example.MotionForm
+film Layout = tap Layout
+form com.example.MotionForm
+film Early = tap Early
+form com.example.MotionForm
+film Late = tap Late
+form com.example.MotionForm
+film Jump = tap Jump
+form com.example.MotionForm
+film Hierarchy = tap Hierarchy
+form com.example.MotionForm
+film Unlayout = tap Unlayout
+form com.example.MotionForm
+film Replace = tap Replace
+form com.example.MotionForm
+film Sheet = tap Sheet
+form com.example.MotionForm
+film Next = tap Next
+form com.example.MotionForm
+film Timer = tap Timer
+form com.example.MotionForm
+film Wait = tap Wait
+form com.example.MotionForm
+film Two = tap Two
+form com.example.MotionForm
+film Hidden = tap Hidden
+form com.example.MotionForm
+film Long = tap Long

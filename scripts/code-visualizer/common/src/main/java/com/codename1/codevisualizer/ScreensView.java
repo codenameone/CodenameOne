@@ -794,7 +794,15 @@ final class ScreensView {
         final Details details = new Details(report, s, shown);
         final Container stage = new Container(new BorderLayout());
         final ScreenCompare[] on = new ScreenCompare[1];
-        details.onPick = id -> on[0].pick(id);
+        final FilmFrames film = film(s, shown, images, on);
+        details.onPick = id -> {
+            on[0].pick(id);
+            for (Map<String, Object> c : Data.maps(s, "changes")) {
+                if (film != null && id.equals(Data.s(c, "id")) && c.get("ms") != null) {
+                    film.strip.showAt(Data.i(c, "ms", 0));
+                }
+            }
+        };
         final List<Button> modes = new ArrayList<Button>();
         Container modeBar = segment("Comparison");
         for (final String m : ScreenCompare.MODES) {
@@ -805,6 +813,9 @@ final class ScreensView {
             b.addActionListener(e -> {
                 mode = m;
                 compare(s, shown, images, marks, details, stage, on, modes);
+                if (film != null) {
+                    film.again();
+                }
                 stage.revalidate();
             });
             modes.add(b);
@@ -814,6 +825,11 @@ final class ScreensView {
         for (final String v : variants) {
             Object f = Data.map(Data.map(s, "shots"), v).get("fraction");
             boolean differs = f instanceof Number && ((Number) f).doubleValue() > 0;
+            // The picture is of the screen at rest. Another way there is a difference too.
+            for (Map<String, Object> c : Data.maps(s, "changes")) {
+                differs |= Data.map(c, "seen") != null && Data.map(c, "seen").containsKey(v)
+                        && !"true".equals(String.valueOf(c.get("unstable")));
+            }
             Button b = new Button(v.replace('-', ' '), v.equals(shown) ? "VizSegButtonOn" : "VizSegButton");
             b.setName(v);
             b.setTooltip(differs ? "Differs from the base" : "The same as at the base");
@@ -856,7 +872,12 @@ final class ScreensView {
             if (turn == sized) {
                 tools.setDensity(density instanceof Number ? ((Number) density).floatValue() : 0);
             }
-            on[0].setParts(parts(r, "before"), parts(r, "after"));
+            if (film != null) {
+                film.rest = r;
+            }
+            if (film == null || film.strip.getTime() < 0) {
+                on[0].setParts(parts(r, "before"), parts(r, "after"));
+            }
         });
         Container top = BoxLayout.encloseY(bars);
         if (yes(Data.map(Data.map(s, "shots"), shown), "asLight")) {
@@ -868,7 +889,128 @@ final class ScreensView {
         }
         middle.add(BorderLayout.NORTH, top);
         middle.add(BorderLayout.CENTER, stage);
+        if (film != null) {
+            middle.add(BorderLayout.SOUTH, film.strip);
+        }
         return new SplitPane(Theme.split("35%", "64%", "100%"), middle, details.view);
+    }
+
+    private FilmFrames film(Map<String, Object> s, String shown, Image[] images, ScreenCompare[] on) {
+        Map<String, Object> film = Data.map(Data.map(Data.map(s, "shots"), shown), "film");
+        if (film == null) {
+            return null;
+        }
+        if (images[2] == null && Data.map(film, "before") != null && Data.map(film, "after") != null) {
+            // The same at rest, and its frames can differ all the same.
+            images[2] = images[1];
+        }
+        return new FilmFrames(s, shown, film, images, on);
+    }
+
+    /// Puts the frames of a film where the pictures of its screen are. They are read once the film is first
+    /// moved, by one thread, and the last one asked for is what shows.
+    private final class FilmFrames {
+        final FilmStrip strip;
+        /// What the screen at rest consists of, once that is known.
+        private Map<String, Object> rest;
+        private final Map<String, Object> film;
+        private final Map<String, Object> of = new LinkedHashMap<String, Object>();
+        private final Image[] images;
+        private final ScreenCompare[] on;
+        private final Map<String, Image> read = new LinkedHashMap<String, Image>();
+        private boolean reading;
+        private int turn;
+
+        FilmFrames(Map<String, Object> s, String shown, Map<String, Object> film, Image[] images, ScreenCompare[] on) {
+            this.film = film;
+            this.images = images;
+            this.on = on;
+            of.put("screen", Data.s(s, "name", ""));
+            of.put("variant", shown);
+            strip = new FilmStrip(film, this::show);
+        }
+
+        /// The picture a side shows at `ms`.
+        private String path(String side, int ms) {
+            String path = null;
+            for (Map<String, Object> f : Data.maps(Data.map(film, side), "frames")) {
+                if (path == null || Data.i(f, "ms", 0) <= ms) {
+                    path = Data.s(f, "picture");
+                }
+            }
+            return path;
+        }
+
+        /// That picture, or that of the screen on a side that was not filmed.
+        private Image picture(int side, int ms) {
+            Image i = read.get(path(side == 0 ? "before" : "after", ms));
+            return i == null ? images[side] : i;
+        }
+
+        /// The comparison was made again, with the pictures of the screen at rest.
+        void again() {
+            if (strip.getTime() >= 0) {
+                show(strip.getTime());
+            }
+        }
+
+        private void show(final int ms) {
+            final int mine = ++turn;
+            if (ms < 0) {
+                on[0].setPictures(images[0], images[1], images[2], false);
+                if (rest != null) {
+                    on[0].setParts(parts(rest, "before"), parts(rest, "after"));
+                }
+                return;
+            }
+            if (read.isEmpty()) {
+                if (!reading) {
+                    reading = true;
+                    readAll();
+                }
+                return;
+            }
+            boolean differences = ScreenCompare.DIFFERENCE.equals(on[0].getMode());
+            if (!differences) {
+                on[0].setPictures(picture(0, ms), picture(1, ms), images[2], true);
+            }
+            on[0].setParts(new ArrayList<ScreenCompare.Part>(), new ArrayList<ScreenCompare.Part>());
+            if (strip.isPlaying() && !differences) {
+                // Nobody measures what is gone in a moment.
+                return;
+            }
+            of.put("ms", Integer.valueOf(ms));
+            app.ask("ui parts " + JSONParser.toJson(of), r -> {
+                if (mine != turn) {
+                    return;
+                }
+                Image diff = load(Data.s(r, "diff"));
+                on[0].setPictures(picture(0, ms), picture(1, ms), diff == null ? images[2] : diff, true);
+                on[0].setParts(parts(r, "before"), parts(r, "after"));
+            });
+        }
+
+        private void readAll() {
+            final Map<String, Image> all = new LinkedHashMap<String, Image>();
+            for (String side : new String[]{"before", "after"}) {
+                for (Map<String, Object> f : Data.maps(Data.map(film, side), "frames")) {
+                    all.put(Data.s(f, "picture"), null);
+                }
+            }
+            CN.startThread(() -> {
+                for (Map.Entry<String, Image> e : all.entrySet()) {
+                    try {
+                        e.setValue(load(e.getKey()));
+                    } catch (RuntimeException | Error ex) {
+                        Log.e(ex);
+                    }
+                }
+                CN.callSerially(() -> {
+                    read.putAll(all);
+                    again();
+                });
+            }, "film-pictures").start();
+        }
     }
 
     private static Container segment(String name) {

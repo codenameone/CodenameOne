@@ -56,6 +56,14 @@ final class ScreenDiff {
         File after;
         File diff;
         double fraction;
+        Film filmBefore;
+        Film filmAfter;
+        /// Both films in one picture.
+        File sheet;
+        /// The problems of `filmAfter` that were there before.
+        final Set<String> known = new LinkedHashSet<String>();
+        /// What the comparison of the films cannot say.
+        String filmNote = "";
     }
 
     final String name;
@@ -215,6 +223,12 @@ final class ScreenDiff {
             seen.steadyChecksum = unsteady.content(m.root, picture);
             seen.moment = unsteady.moment();
             whole.sightings.put(variant, seen);
+            if (onlyBefore) {
+                s.filmBefore = side.film(nameThere, variant);
+            } else {
+                s.filmAfter = side.film(nameThere, variant);
+                broken(s, variant, m.root);
+            }
         }
         if (onlyBefore) {
             state = a == null ? REMOVED : UNCOMPARED;
@@ -232,7 +246,7 @@ final class ScreenDiff {
                     : "it cannot be shown at the base: " + b.state;
         }
         if (whole != null && isDifferent()) {
-            changes.add(whole);
+            changes.add(0, whole);
         }
     }
 
@@ -288,12 +302,76 @@ final class ScreenDiff {
             s.diff = out;
         }
         shots.put(variant, s);
+        s.filmBefore = before.film(nameBefore, variant);
+        s.filmAfter = after.film(nameAfter, variant);
+        broken(s, variant, ma.root);
+        filmed(s, variant, ma, again == null ? null : again.film(nameAfter, variant),
+                diff.changes.isEmpty() && s.fraction == 0, diffDir);
         String moment = diff.unsteadyBefore.moment() + "/" + diff.unsteadyAfter.moment();
         for (Change c : diff.changes) {
             c.sightings.get(variant).moment = moment;
             c.sightings.get(variant).place = place(c.beforeNode) + "/" + place(c.afterNode);
             merge(c, variant);
         }
+    }
+
+    /// Adds what is wrong with the animation now. What was wrong at the base too is only noted.
+    private void broken(Shot s, String variant, Node root) {
+        if (s.filmAfter == null) {
+            return;
+        }
+        if (s.filmBefore != null) {
+            s.known.addAll(s.filmAfter.known(s.filmBefore));
+        }
+        boolean blind = s.filmBefore != null && !s.filmBefore.trace;
+        for (Film.Problem p : s.filmAfter.problems) {
+            if (p.isHint() || s.known.contains(p.key())) {
+                continue;
+            }
+            if (blind && p.needsTrace()) {
+                s.filmNote = "the base has a release that cannot tell who laid something out, so whether this was wrong "
+                        + "there too is not known";
+            }
+            Change c = Change.ofFilm(Change.BROKEN, p.key(), p.component, root);
+            c.problem = p;
+            Change.Sighting seen = new Change.Sighting();
+            String what = p.what + ", at " + p.ms + " ms";
+            seen.values.add(Change.Value.painted(what, p.what));
+            c.sightings.put(variant, seen);
+            merge(c, variant);
+        }
+    }
+
+    private void filmed(Shot s, String variant, FormModel now, Film again, boolean still, File diffDir)
+            throws IOException {
+        if (s.filmBefore == null && s.filmAfter != null) {
+            // A release that stops no clock is not filmed: it would be another film on every run.
+            s.filmNote = "the base was not filmed: its release has no animation clock, or the film failed there. How "
+                    + "things moved, and whether what is broken was broken there too, is not known";
+        } else if (s.filmBefore != null && s.filmAfter == null) {
+            s.filmNote = "only the base was filmed, so how things move now was not compared";
+        }
+        if (s.filmBefore == null || s.filmAfter == null) {
+            return;
+        }
+        FilmDiff d = FilmDiff.of(s.filmBefore, s.filmAfter, now.ignoring, still);
+        FilmDiff noise = again == null ? null : FilmDiff.of(s.filmAfter, again, now.ignoring, true);
+        Change.Sighting seen = new Change.Sighting();
+        if (!still) {
+            s.filmNote += (s.filmNote.length() == 0 ? "" : "; ") + "the screen it ends on is different too, so only how "
+                    + "things move was compared and not each frame";
+        }
+        if (!d.into(seen, noise)) {
+            return;
+        }
+        Change c = Change.ofFilm(Change.ANIMATED, "motion", "the animation", now.root);
+        c.sightings.put(variant, seen);
+        merge(c, variant);
+        if (!diffDir.isDirectory() && !diffDir.mkdirs() && !diffDir.isDirectory()) {
+            throw new IOException("cannot create " + diffDir);
+        }
+        s.sheet = new File(diffDir, name + "." + variant + ".film.diff.png");
+        FilmDiff.sheet(s.filmBefore, s.filmAfter, s.sheet);
     }
 
     /// Where a component is in its tree, by position alone.
@@ -350,6 +428,9 @@ final class ScreenDiff {
             return false;
         }
         Change.Sighting is = c.sightings.get(variant);
+        if (have.isOfFilm()) {
+            return false;
+        }
         for (Map.Entry<String, Change.Sighting> e : have.sightings.entrySet()) {
             if (e.getKey().startsWith(variant.substring(0, dash + 1)) && e.getValue().place.equals(is.place)
                     && e.getValue().unstable == is.unstable
@@ -539,7 +620,7 @@ final class ScreenDiff {
         s.sized = diff.unsteadyAfter.sized(n, picture);
     }
 
-    private static void clear(PixelDiff pixels, int[] box) {
+    static void clear(PixelDiff pixels, int[] box) {
         if (pixels != null && box != null) {
             // Smoothed edges reach a pixel or two outside a component.
             pixels.clear(box[0] - 2, box[1] - 2, box[2] + 4, box[3] + 4);

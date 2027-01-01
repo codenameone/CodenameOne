@@ -85,7 +85,7 @@ final class UiDiffRun {
     private static final String SIZES = "phone=390x844@6:ios,desktop=1280x800@3.78";
     /// Goes up when a base has to be captured again though its commit and settings are the
     /// same: when what `Project` builds changes.
-    private static final String CACHE_FORMAT = "5";
+    private static final String CACHE_FORMAT = "6";
     /// The next display number to start looking from, apart from another run's on this machine.
     private static final AtomicInteger DISPLAYS =
             new AtomicInteger(100 + ThreadLocalRandom.current().nextInt(500) * 10);
@@ -102,6 +102,8 @@ final class UiDiffRun {
     String sizes = SIZES;
     String modes;
     String forms;
+    /// `true` to film how every form comes up as well.
+    String transitions;
     String maven;
     /// Whether this is "Compare Again": it runs as the last one did, whatever that was.
     boolean again;
@@ -122,6 +124,7 @@ final class UiDiffRun {
         sizes = last.optString("run.sizes", sizes);
         modes = last.optString("run.modes", null);
         forms = last.optString("run.forms", null);
+        transitions = last.optString("run.transitions", null);
         flows = file(last, "run.flows");
         review = file(last, "reviewFile");
     }
@@ -213,6 +216,7 @@ final class UiDiffRun {
     /// Writes down how this run was made, for `likeLast`.
     void describe(Map<String, String> about) {
         String[][] run = {{"base", base}, {"module", module}, {"sizes", sizes}, {"modes", modes}, {"forms", forms},
+                {"transitions", transitions},
                 {"flows", flows == null ? null : flows.getAbsolutePath()}};
         for (String[] s : run) {
             if (s[1] != null) {
@@ -297,7 +301,7 @@ final class UiDiffRun {
         final File tools = new File(out, "tools");
         Proc.mkdirs(tools);
         StringBuilder settings = new StringBuilder(CACHE_FORMAT + "|" + now.path() + "|" + sizes + "|" + modes
-                + "|" + forms + "|" + System.getProperty("java.version") + "|" + content(buildArgs));
+                + "|" + forms + "|" + isOn(transitions) + "|" + System.getProperty("java.version") + "|" + content(buildArgs));
         for (String t : TOOLS) {
             String text = Report.resource("/tools/" + t);
             Files.write(new File(tools, t).toPath(), text.getBytes(StandardCharsets.UTF_8));
@@ -527,7 +531,9 @@ final class UiDiffRun {
             for (JSONObject s : Report.objects(Report.read(json).json.getJSONArray("screens"))) {
                 JSONObject shots = s.getJSONObject("shots");
                 for (String variant : shots.keySet()) {
-                    String diff = shots.getJSONObject(variant).optString("diff");
+                    JSONObject film = shots.getJSONObject(variant).optJSONObject("film");
+                    String diff = shots.getJSONObject(variant).optString("diff", film == null ? ""
+                            : film.optString("sheet"));
                     if (diff.length() > 0) {
                         return name.equals(new File(diff).getParentFile().getName());
                     }
@@ -689,6 +695,9 @@ final class UiDiffRun {
         option(cmd, "--sizes", sizes);
         option(cmd, "--modes", modes);
         option(cmd, "--forms", forms);
+        if (isOn(transitions)) {
+            cmd.add("--transitions");
+        }
         File log = new File(named.getParentFile(), named.getName() + ".log");
         Proc.run(p.module, log, cmd);
         // The directory was empty, and the list is written once every size was captured. The
@@ -696,6 +705,10 @@ final class UiDiffRun {
         if (!new File(dir, "screens.tsv").isFile()) {
             throw new IOException("capturing " + p.root + " failed; the end of " + log + ":\n" + Proc.tail(log));
         }
+    }
+
+    private static boolean isOn(String value) {
+        return value != null && "true".equalsIgnoreCase(value.trim());
     }
 
     private static void option(List<String> cmd, String name, String value) {

@@ -152,9 +152,11 @@ final class ScreenCompare extends ScrollSurface {
     /// or what is measured from one point to another.
     private enum Grip { NONE, BAR, LINE, FADE, GUIDE, RULE }
 
-    private final Image before;
-    private final Image after;
-    private final Image diff;
+    private Image before;
+    private Image after;
+    private Image diff;
+    /// Whether the pictures are of an animation under way, where nothing is yet where its outline is.
+    private boolean moving;
     private final List<Mark> marks;
     private final Set<Kind> outlined;
     private final String mode;
@@ -207,6 +209,19 @@ final class ScreenCompare extends ScrollSurface {
 
     String getMode() {
         return mode;
+    }
+
+    /// Shows another moment of the same screen, as large and in the same place.
+    void setPictures(Image ofBefore, Image ofAfter, Image difference, boolean isMoving) {
+        before = ofBefore;
+        after = ofAfter;
+        diff = difference;
+        moving = isMoving;
+        repaint();
+    }
+
+    private List<Mark> outlines() {
+        return moving ? new ArrayList<Mark>() : marks;
     }
 
     void setTools(LayoutTools to) {
@@ -477,7 +492,7 @@ final class ScreenCompare extends ScrollSurface {
     /// The other picture's `p`, or null when it is not on that.
     private Part other(Part p, boolean ofAfter) {
         int[] box = null;
-        for (Mark m : marks) {
+        for (Mark m : outlines()) {
             int[] here = ofAfter ? m.after : m.before;
             int[] there = ofAfter ? m.before : m.after;
             if (here != null && there != null && Arrays.equals(here, p.box) && p.what.equals(called(m, ofAfter))) {
@@ -531,7 +546,7 @@ final class ScreenCompare extends ScrollSurface {
     /// only resized with that, so of two as large it is the one that was changed itself.
     private Mark markOf(int[] box, boolean ofAfter) {
         Mark best = null;
-        for (Mark m : marks) {
+        for (Mark m : outlines()) {
             if (Arrays.equals(box, ofAfter ? m.after : m.before) && (best == null || m.isCloserThan(best))) {
                 best = m;
             }
@@ -543,7 +558,7 @@ final class ScreenCompare extends ScrollSurface {
     /// everything it holds.
     private Mark smallestAt(boolean ofAfter, int x, int y) {
         Mark best = null;
-        for (Mark m : marks) {
+        for (Mark m : outlines()) {
             int[] box = ofAfter ? m.after : m.before;
             if (box != null && isIn(placed(box, ofAfter), x, y) && (best == null || area(m, ofAfter)
                     < area(best, ofAfter) || area(m, ofAfter) == area(best, ofAfter) && m.isCloserThan(best))) {
@@ -1210,7 +1225,7 @@ final class ScreenCompare extends ScrollSurface {
         Mark on = null;
         Object over = getHoverTarget();
         int thin = Math.max(1, Theme.px(0.25f));
-        for (Mark m : marks) {
+        for (Mark m : outlines()) {
             boolean with = m.id.equals(picked);
             if (with && !m.follows) {
                 on = m;
