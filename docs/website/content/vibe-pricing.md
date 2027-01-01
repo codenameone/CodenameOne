@@ -88,7 +88,7 @@ product:
     - title: What you sell
       text: "No cut for us. Card payments go to your own Stripe account, and Stripe takes its usual fee."
     - title: Changing your mind
-      text: "Ask within 30 days of paying and we give the money back."
+      text: "Cancel in two presses. Ask within 30 days of paying and we give the money back. See [what we promise](/vibe/promises/)."
   - kind: questions
     id: questions
     eyebrow: Pricing FAQ
@@ -97,7 +97,7 @@ product:
     - title: "I already pay for Codename One. Do I pay again?"
       text: "They are two products with two subscriptions. A Vibe plan pays for hosting your Vibe apps, and a framework plan for your own work with the framework. Neither includes the other, and your one account works in both. The free Vibe plan is open to everybody."
     - title: "What happens when I reach a limit?"
-      text: "Everybody who is in stays in, and nothing is deleted. We write to you when your storage is 80% full. Once it is full, the app takes no new entries and photos until you make room or move up. When you have as many people as your plan covers, nobody new can sign up until you move up."
+      text: "Everybody who is in stays in, and nothing is deleted. We write to you when 80% of your storage or your people is used, and again when a limit is reached. Your app then goes on as before for two weeks, with room for half as much again. After that it takes no new entries and photos, or no new people, until you make room or move up."
     - title: "How far do 5 MB go?"
       text: "Further than it sounds. A booking takes less than 2 KB, a photo from a customer about 60 KB and one on your website about 150 KB. A studio with 100 customers, 300 bookings and 25 photos fits. The pictures that come with Vibe take none. You see what each thing takes, and delete what you don't need any more."
     - title: "What happens to a free app nobody uses?"
