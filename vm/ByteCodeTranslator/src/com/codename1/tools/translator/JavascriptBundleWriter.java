@@ -1756,7 +1756,12 @@ final class JavascriptBundleWriter {
                         || "translated_app.js".equals(name)
                         || "worker.js".equals(name)
                         || "sw.js".equals(name)
-                        || "browser_bridge.js".equals(name)) {
+                        || "browser_bridge.js".equals(name)
+                        // The OAuth popup's redirect page script. It runs on load and ends by
+                        // calling close(), which inside a worker terminates the worker: the VM
+                        // stopped silently after its first host call and the app sat on its
+                        // loading screen. It belongs to oauth-redirect.html alone.
+                        || "oauth-redirect.js".equals(name)) {
                     continue;
                 }
                 // translated_app_NN.js are class-definition chunks split off
@@ -2253,6 +2258,9 @@ final class JavascriptBundleWriter {
         Util.copyIfPresent(new File(webApp, "manifest.json"), new File(outputDirectory, "manifest.json"), none);
         Util.copyIfPresent(new File(webApp, "sw.js"), new File(outputDirectory, "sw.js"), none);
         Util.copyIfPresent(new File(webApp, "port.js"), new File(outputDirectory, "port.js"), none);
+        // SystemBrowser's popup sign-in redirects here (HTML5SystemBrowser).
+        Util.copyIfPresent(new File(webApp, "oauth-redirect.html"), new File(outputDirectory, "oauth-redirect.html"), none);
+        Util.copyIfPresent(new File(webApp, "oauth-redirect.js"), new File(outputDirectory, "oauth-redirect.js"), none);
     }
 
     private static File locateJavaScriptPortWebApp() {

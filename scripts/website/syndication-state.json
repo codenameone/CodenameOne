@@ -4215,6 +4215,26 @@
         "url": "https://dev.to/codenameone/ai-built-uis-that-dont-look-ai-built-2lfa",
         "syndicated_at": "2026-12-31T17:31:47+00:00"
       }
+    },
+    "we-looked-at-116-competitors": {
+      "hashnode": {
+        "url": "https://debugagent.com/we-looked-at-116-competitors-and-here-s-why-we-re-better",
+        "published": true,
+        "draft_url": "https://hashnode.com/draft/6b36fa9ce782e992697281fc",
+        "cover_set": true,
+        "subheading_set": true,
+        "tags_set": true,
+        "canonical_set": true,
+        "syndicated_at": "2027-01-01T01:01:08+00:00"
+      },
+      "foojay": {
+        "id": 623,
+        "url": "https://github.com/foojayio/website/pull/623",
+        "pull_request_url": "https://github.com/foojayio/website/pull/623",
+        "status": "submitted",
+        "published": false,
+        "syndicated_at": "2027-01-01T01:01:37+00:00"
+      }
     }
   }
 }

@@ -68,6 +68,22 @@ public final class TextInputGeometry {
         if (client instanceof Provider) {
             return ((Provider) client).getGeometrySnapshot();
         }
+        return measure(client);
+    }
+
+    /// Captures the geometry by asking the client offset by offset, never through its
+    /// Provider. A Provider that wants the generic walk calls this one: calling capture
+    /// from getGeometrySnapshot recurses without end, which the JVM reports as a stack
+    /// overflow and a native build compiles to a loop that never returns.
+    ///
+    /// #### Parameters
+    ///
+    /// - `client`: the editor to measure
+    ///
+    /// #### Returns
+    ///
+    /// the geometry around the caret
+    public static TextInputGeometry measure(TextInputClient client) {
         TextInputState state = client.getEditingState();
         int caret = state.getSelectionFocus();
         int first = caret;

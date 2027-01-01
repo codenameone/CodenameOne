@@ -75,7 +75,9 @@ The claims are still checked then, but they're only as trustworthy as the TLS co
 
 For mobile apps, use a *custom scheme* unique to your app, for example `com.example.app:/oauth2redirect`. Register the scheme with the OS via the build hints below so the system browser can hand the redirect back to your app.
 
-For web / simulator runs, use a normal HTTPS URL pointing at a page you control. The Codename One fallback `BrowserWindow` closes as soon as the URL matches.
+For simulator runs, use a normal HTTPS URL pointing at a page you control. The Codename One fallback `BrowserWindow` closes as soon as the URL matches.
+
+For the Web port, the build puts a page named `oauth-redirect.html` next to your application, and the sign-in runs in a popup that this page reports back from. `SystemBrowser.getPlatformRedirectUri()` returns its full address. Pass that address to `setRedirectUri` when it isn't `null`, and register it with the provider: as a "Web application" client at Google, or on the "Single-page application" platform at Microsoft. If the browser blocks the popup, it opens on the person's next tap.
 
 ===== Signing in through the user's own browser on the simulator and desktop
 

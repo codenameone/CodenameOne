@@ -113,7 +113,11 @@ static NSMenu *cn1TopLevelMenu(NSMenu *mainMenu, NSString *title, BOOL createIfM
     NSMenu *menu = [[NSMenu alloc] initWithTitle:title];
     item.submenu = menu;
     NSInteger insertAt = mainMenu.numberOfItems;
-    for (NSInteger i = 0; i < mainMenu.numberOfItems; i++) {
+    // File comes straight after the application menu, ahead of the stock Edit
+    // menu: appended before Window it read Edit, File, which no Mac app does.
+    if ([title isEqualToString:@"File"] && mainMenu.numberOfItems > 0) {
+        insertAt = 1;
+    } else for (NSInteger i = 0; i < mainMenu.numberOfItems; i++) {
         NSMenu *sub = [mainMenu itemAtIndex:i].submenu;
         if (sub != nil && [sub.title isEqualToString:@"Window"]) {
             insertAt = i;
@@ -525,6 +529,16 @@ static void cn1ApplyMenuCommands(NSArray *rows) {
                 continue;
             }
         }
+        if (placeAtStart && target == appMenu && ((rowFlags >> 8) & 0xff) == 13) {
+            // Settings (role 13, which AppKit has no stock item for) is the first entry under
+            // About in every Mac application, whatever order the other application-menu
+            // commands arrived in.
+            NSValue *menuKey = [NSValue valueWithNonretainedObject:target];
+            NSNumber *seen = appended[menuKey];
+            [target insertItem:item atIndex:cn1AppMenuStart(target)];
+            appended[menuKey] = @((seen != nil ? seen.integerValue : 0) + 1);
+            continue;
+        }
         cn1AddMenuItem(target, item, placeAtStart, appended);
     }
     // The application's own items in the application menu are a group of their own,
@@ -610,12 +624,34 @@ void com_codename1_impl_mac_MacNative_macTitleBarInsets___int_1ARRAY(CODENAME_ON
     dispatch_async(dispatch_get_main_queue(), ^{ cn1MacUpdateTitleInsets(); });
 }
 
+// Edit > Emoji & Symbols. The registration domain is not persisted, so claiming the
+// entry lasts for this run only and never leaks into another application's defaults.
+void com_codename1_impl_mac_MacNative_macCharacterPalette___boolean(CODENAME_ONE_THREAD_STATE,
+        JAVA_OBJECT __cn1ThisObject, JAVA_BOOLEAN open) {
+    BOOL show = open ? YES : NO;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (show) {
+            [NSApp orderFrontCharacterPalette:nil];
+        } else {
+            [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"NSDisabledCharacterPaletteMenuItem": @YES}];
+        }
+    });
+}
+
 void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
     dispatch_async(dispatch_get_main_queue(), ^{
         NSWindow *w = [CN1MacHost sharedHost].window;
         if (w == nil) {
             return;
         }
+        // The frame is what setFrameAutosaveName saves and restores, so it must come
+        // out of a chrome change exactly as it went in. Adding or removing the full
+        // size content view and the unified toolbar makes AppKit keep the CONTENT
+        // rectangle and move the frame by the title bar/toolbar difference instead:
+        // every launch restored the saved frame, the custom title bar then took
+        // 32pt off it, and that smaller frame was saved again (685, 653, 621...).
+        NSRect frameBefore = w.frame;
+        BOOL keepFrame = (w.styleMask & NSWindowStyleMaskFullScreen) == 0;
         if (undecorated) {
             // Full size content rather than a borderless window: the title bar
             // goes away and the traffic lights stay, which is what a desktop
@@ -625,7 +661,29 @@ void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
             w.titlebarAppearsTransparent = YES;
             w.titleVisibility = NSWindowTitleHidden;
             w.movableByWindowBackground = YES;
+            // An empty unified toolbar makes AppKit itself lay the title bar out at
+            // the 52pt unified height and centre the traffic lights in it, as
+            // Keynote does. Moving the buttons' superview by hand had to be
+            // repeated on resize, live resize, full-screen exit and key changes,
+            // and AppKit still put them back on its own relayouts.
+            if (w.toolbar == nil) {
+                NSToolbar *bar = [[NSToolbar alloc] initWithIdentifier:@"cn1.customTitleBar"];
+                bar.showsBaselineSeparator = NO;
+                bar.allowsUserCustomization = NO;
+                w.toolbar = bar;
+#ifndef CN1_USE_ARC
+                [bar release];
+#endif
+            }
+            if (@available(macOS 11.0, *)) {
+                w.toolbarStyle = NSWindowToolbarStyleUnified;
+                // The hairline under the title bar area; the application's own
+                // top bar draws whatever edge it wants.
+                w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+            }
             cn1MacUpdateTitleInsets();
+            // The buttons move on the next AppKit layout pass; publish their new place.
+            dispatch_async(dispatch_get_main_queue(), ^{ cn1MacUpdateTitleInsets(); });
         } else {
             // Restored, unlike the Catalyst path, which only ever undecorates:
             // a form that set custom chrome and then navigated away left the
@@ -634,10 +692,19 @@ void CN1MacHostSetWindowUndecorated(BOOL undecorated) {
             w.titlebarAppearsTransparent = NO;
             w.titleVisibility = NSWindowTitleVisible;
             w.movableByWindowBackground = NO;
+            if ([w.toolbar.identifier isEqualToString:@"cn1.customTitleBar"]) {
+                w.toolbar = nil;
+            }
+            if (@available(macOS 11.0, *)) {
+                w.titlebarSeparatorStyle = NSTitlebarSeparatorStyleAutomatic;
+            }
             NSView *view = [CN1MacHost sharedHost].renderingView;
             if ([view isKindOfClass:[METALView class]]) {
                 ((METALView *)view).cn1TitleBarRegions = nil;
             }
+        }
+        if (keepFrame && !NSEqualRects(w.frame, frameBefore)) {
+            [w setFrame:frameBefore display:YES];
         }
     });
 }

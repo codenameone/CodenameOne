@@ -268,10 +268,12 @@ final class Symtab {
             } else {
                 ms.params.addAll(sigs.descriptorParams((String) m[2]));
                 ms.returnType = sigs.descriptorType(((String) m[2]).substring(((String) m[2]).indexOf(')') + 1));
-                if (m[4] != null) {
-                    for (String ex : (String[]) m[4]) {
-                        ms.thrown.add(type(ex));
-                    }
+            }
+            // A generic signature names the exceptions only when one of them is generic itself
+            // (JVMS 4.7.9.1), so without any there the Exceptions attribute has them.
+            if (ms.thrown.isEmpty() && m[4] != null) {
+                for (String ex : (String[]) m[4]) {
+                    ms.thrown.add(type(ex));
                 }
             }
             if (ms.isConstructor()) {

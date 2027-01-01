@@ -709,7 +709,13 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                         a.getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
                 if (imm != null) {
                     imm.restartInput(v);
-                    imm.showSoftInput(v, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+                    // asked for explicitly, as an EditText asks on a tap: the input method
+                    // refuses an implicit request on a device that reports a hardware keyboard
+                    // (even a hidden one, as an emulator does) and when it would edit full
+                    // screen, so the first tap on a text left the keyboard down and only a
+                    // second tap (showSoftInputForActiveClient, already explicit) brought it up.
+                    // A keyboard that is attached and open still keeps the soft one away
+                    imm.showSoftInput(v, 0);
                 }
                 updateEditorAutofill(v, true);
             }
@@ -2606,7 +2612,7 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     }
 
     public void editString(final Component cmp, int maxSize, final int constraint, String text, int keyCode) {
-        InPlaceEditView.edit(this, cmp, constraint);
+        InPlaceEditView.edit(this, cmp, constraint, keyCode);
     }
 
     protected boolean editInProgress() {
@@ -2634,6 +2640,16 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
     @Override
     public boolean isNativeEditorVisible(Component c) {
         return super.isNativeEditorVisible(c) && !InPlaceEditView.isActiveTextEditorHidden();
+    }
+
+    @Override
+    public void selectAllNativeEditorText(Component c) {
+        // A rename field opens with its name selected, so typing replaces it. With no
+        // override here the request did nothing on Android and the typing went after
+        // the old name.
+        if (c instanceof TextArea && isEditingText(c)) {
+            InPlaceEditView.selectAll(this, (TextArea) c);
+        }
     }
 
     public static void stopEditing() {
@@ -2692,21 +2708,58 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
 
     @Override
     public void stopTextEditing(final Runnable onFinish) {
+        if (onFinish == null) {
+            // The callback is optional -- the Toolbar stops editing with none when it opens
+            // its side menu. Waiting on the next size change to call nothing threw a
+            // NullPointerException on the EDT once the keyboard went down.
+            stopEditing(true);
+            return;
+        }
         final Form f = Display.getInstance().getCurrent();
-        f.addSizeChangedListener(new ActionListener() {
+        // The callback waits for the window to settle at its size without the keyboard: the
+        // resize the keyboard going down brings. Not every keyboard brings one -- a window that
+        // pans, a floating keyboard, a hardware keyboard with none on screen, or a keyboard
+        // already down -- and waiting on the resize alone never called back then: the Toolbar's
+        // menu did not open when tapped while a field was edited. So it runs on the resize or
+        // after KEYBOARD_SETTLE_MS, whichever comes first, and once. Both run on the EDT.
+        final boolean[] finished = new boolean[1];
+        final ActionListener[] resized = new ActionListener[1];
+        // setTimeout starts a Timer, and with it a thread, per call: cancelled once called back
+        final java.util.Timer[] settle = new java.util.Timer[1];
+        final Runnable finish = new Runnable() {
+            @Override
+            public void run() {
+                if (finished[0]) {
+                    return;
+                }
+                finished[0] = true;
+                if (settle[0] != null) {
+                    settle[0].cancel();
+                }
+                if (f != null) {
+                    f.removeSizeChangedListener(resized[0]);
+                }
+                onFinish.run();
+            }
+        };
+        resized[0] = new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent evt) {
-                f.removeSizeChangedListener(this);
-                Display.getInstance().callSerially(new Runnable() {
-                    @Override
-                    public void run() {
-                        onFinish.run();
-                    }
-                });
+                Display.getInstance().callSerially(finish);
             }
-        });
+        };
+        if (f != null) {
+            f.addSizeChangedListener(resized[0]);
+        }
         stopEditing(true);
+        settle[0] = CN.setTimeout(KEYBOARD_SETTLE_MS, finish);
     }
+
+    /**
+     * How long stopTextEditing(Runnable) waits for the resize the keyboard going down brings
+     * before it calls back without one. Long enough for the keyboard's own hide animation.
+     */
+    private static final int KEYBOARD_SETTLE_MS = 500;
 
 
     protected void setLastSizeChangedWH(int w, int h) {

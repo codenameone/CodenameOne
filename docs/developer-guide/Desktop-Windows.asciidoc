@@ -171,6 +171,11 @@ doesn't land under the task bar or the dock. `centerOn(other)` centers it over a
 top level. `minimize()`, `restore()` and `toggleMaximize()` do what they say, where the
 platform allows a program to ask.
 
+`setFullScreen(true)` makes a window cover its whole display, as a slide show or a video player
+does. Other windows keep their place, so a presenter's view on a second display isn't
+disturbed. Call it again with `false` to go back. A platform without such a mode leaves the window
+as it is.
+
 === Styling
 
 A window is a top level surface, so it starts out with the styles a theme already
