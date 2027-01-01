@@ -228,6 +228,10 @@ public class LineSeries extends XYSeries {
                     } else {
                         g.drawShape(p, stroke);
                     }
+                } else if (!markers) {
+                    // a value between two gaps has no line that would show it
+                    int d = Math.max(3, Math.max(ctx.mm(1.2f), (int) (w * 2)));
+                    g.fillArc((int) px[i] - d / 2, (int) py[i] - d / 2, d, d, 0, 360);
                 }
                 start = i + 1;
             }
@@ -235,7 +239,7 @@ public class LineSeries extends XYSeries {
         if (markers && m <= ctx.getPlotWidth() / Math.max(1, ctx.mm(2.5f))) {
             int d = Math.max(4, ctx.mm(1.6f));
             for (int i = 0; i < m; i++) {
-                g.setColor(ctx.getChart().getStyle().getBgColor());
+                g.setColor(ctx.getBackgroundColor());
                 g.fillArc((int) px[i] - d / 2 - 1, (int) py[i] - d / 2 - 1, d + 2, d + 2, 0, 360);
                 g.setColor(color);
                 g.fillArc((int) px[i] - d / 2, (int) py[i] - d / 2, d, d, 0, 360);

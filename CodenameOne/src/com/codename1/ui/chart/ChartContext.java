@@ -22,6 +22,7 @@
  */
 package com.codename1.ui.chart;
 
+import com.codename1.ui.Component;
 import com.codename1.ui.Font;
 import com.codename1.ui.Graphics;
 import com.codename1.ui.chart.axis.Axis;
@@ -59,6 +60,33 @@ public final class ChartContext {
     /// The theme.
     public ChartTheme getTheme() {
         return chart.getTheme();
+    }
+
+    /// The colour behind the chart: its own background, and where that is transparent or translucent
+    /// the ones of its parents through it. For a ring around a point or a patch under a label.
+    public int getBackgroundColor() {
+        return backgroundOf(chart, chart.getStyle().getBgColor() & 0xffffff);
+    }
+
+    private static int backgroundOf(Component c, int nothing) {
+        if (c == null) {
+            return nothing;
+        }
+        int alpha = c.getStyle().getBgTransparency() & 0xff;
+        int own = c.getStyle().getBgColor() & 0xffffff;
+        if (alpha == 0xff) {
+            return own;
+        }
+        int below = backgroundOf(c.getParent(), nothing);
+        if (alpha == 0) {
+            return below;
+        }
+        int out = 0;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            int mixed = (own >> shift & 0xff) * alpha + (below >> shift & 0xff) * (0xff - alpha);
+            out |= (mixed + 0x7f) / 0xff << shift;
+        }
+        return out;
     }
 
     /// Left of the plot area, in the parent's paint coordinates (the coordinate space of
