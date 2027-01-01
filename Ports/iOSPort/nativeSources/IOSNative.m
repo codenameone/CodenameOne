@@ -1076,8 +1076,9 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_realPath___java_lang_String_R_java_
         // The directory carries the links; the last component is the name the engine is about
         // to make, so resolving the directory answers the same before and after creation.
         NSString* directory = [input stringByDeletingLastPathComponent];
-        const char* directoryUtf8 = [directory fileSystemRepresentation];
-        if([directory length] > 0 && directoryUtf8 != NULL
+        // A bare name such as :memory: has no directory, and Foundation raises for an empty string.
+        const char* directoryUtf8 = [directory length] > 0 ? [directory fileSystemRepresentation] : NULL;
+        if(directoryUtf8 != NULL
                 && realpath(directoryUtf8, resolved) != NULL) {
             NSString* real = [[NSFileManager defaultManager]
                     stringWithFileSystemRepresentation:resolved length:strlen(resolved)];
