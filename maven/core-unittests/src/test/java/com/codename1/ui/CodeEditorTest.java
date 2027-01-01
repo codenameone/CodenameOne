@@ -430,4 +430,65 @@ class CodeEditorTest extends UITestBase {
         editor.getCursorPosition(cursor::set);
         assertEquals(Integer.valueOf(7), cursor.get());
     }
+
+    /// Dictating over the text is the user's edit: a locked region stays, and it can be undone.
+    @FormTest
+    void aScreenReaderSetsTheTextAsTheUserWould() {
+        implementation.setEditorNativePeerSupported(false);
+        String source = "// <lock>\ngenerated();\n// </lock>\nmine();\n";
+        CodeEditor editor = new CodeEditor("java", source);
+        Form form = new Form("code", new BorderLayout());
+        form.add(BorderLayout.CENTER, editor);
+        form.show();
+        pump();
+        editor.setProtectedRegionMarkers("// <lock>", "// </lock>");
+        com.codename1.ui.editor.EditorView view =
+                (com.codename1.ui.editor.EditorView) editor.getComponentAt(0);
+        com.codename1.ui.accessibility.AccessibilityAction set = setText(form, view);
+        assertFalse(set.perform(view, source.replace("generated", "changed")));
+        assertEquals(source, view.getText(), "the locked region stays");
+        String edited = source.replace("mine", "yours");
+        assertTrue(set.perform(view, edited));
+        assertEquals(edited, view.getText());
+        view.performUndo();
+        assertEquals(source, view.getText(), "undone like typing");
+        view.setEditableState(false);
+        assertFalse(set.perform(view, edited), "read-only since it was offered");
+        assertNull(setText(form, view), "and no longer offered");
+        assertEquals(source, view.getText());
+        view.setEditableState(true);
+        assertNotNull(setText(form, view));
+    }
+
+    /// A line added or removed right above a locked region leaves the region as it was.
+    @FormTest
+    void aScreenReaderEditsTheLineAboveALockedRegion() {
+        implementation.setEditorNativePeerSupported(false);
+        String locked = "// <lock>\ngenerated();\n// </lock>\n";
+        CodeEditor editor = new CodeEditor("java", "a();\n" + locked);
+        Form form = new Form("code", new BorderLayout());
+        form.add(BorderLayout.CENTER, editor);
+        form.show();
+        pump();
+        editor.setProtectedRegionMarkers("// <lock>", "// </lock>");
+        com.codename1.ui.editor.EditorView view =
+                (com.codename1.ui.editor.EditorView) editor.getComponentAt(0);
+        com.codename1.ui.accessibility.AccessibilityAction set = setText(form, view);
+        assertTrue(set.perform(view, "a();\nb();\n" + locked));
+        assertEquals("a();\nb();\n" + locked, view.getText());
+        assertTrue(set.perform(view, "a();\n" + locked));
+        assertEquals("a();\n" + locked, view.getText());
+        assertFalse(set.perform(view, "a();\n"), "the region itself cannot go");
+    }
+
+    private static com.codename1.ui.accessibility.AccessibilityAction setText(Form form, Component view) {
+        for (com.codename1.ui.accessibility.AccessibilityNodeSnapshot n
+                : com.codename1.ui.accessibility.AccessibilityInspector.snapshot(form).getNodes().values()) {
+            if (n.getComponent() == view) {
+                return n.getAction(com.codename1.ui.accessibility.AccessibilityAction.SET_TEXT);
+            }
+        }
+        fail("the editor has no node");
+        return null;
+    }
 }

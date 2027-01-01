@@ -10450,10 +10450,14 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_createSecurityScopedBookmark___java
     JAVA_OBJECT result = JAVA_NULL;
     POOL_BEGIN();
     NSString *p = toNSString(CN1_THREAD_STATE_PASS_ARG path);
+    // Reads the volume, which may be a slow or remote one: the collector does not wait for it.
+    CN1_YIELD_THREAD;
     NSString *b64 = p.length == 0 ? nil : cn1BookmarkFor([NSURL fileURLWithPath:p]);
+    CN1_RESUME_THREAD;
     if (b64 != nil) {
         result = fromNSString(CN1_THREAD_STATE_PASS_ARG b64);
     }
+    CN1_KEEP_ALIVE(path); // p is the string it caches
     POOL_END();
     return result;
 }
@@ -10477,18 +10481,24 @@ JAVA_OBJECT com_codename1_impl_ios_IOSNative_resolveSecurityScopedBookmark___jav
 #endif
         BOOL stale = NO;
         NSError *err = nil;
+        NSString *answer = nil;
+        // Reads the volume, which may be a slow or remote one: the collector does not wait for it.
+        CN1_YIELD_THREAD;
         NSURL *url = [NSURL URLByResolvingBookmarkData:data options:opts relativeToURL:nil bookmarkDataIsStale:&stale error:&err];
         if (url != nil && url.path.length > 0) {
             // Access is kept for the life of the process: the app reads the file or folder
             // whenever the person opens it, so there is no matching stop call.
             [url startAccessingSecurityScopedResource];
-            NSString *answer;
             NSString *fresh = stale ? cn1BookmarkFor(url) : nil;
             if (fresh != nil) {
                 answer = [NSString stringWithFormat:@"1%@\n%@", url.path, fresh];
             } else {
                 answer = [@"0" stringByAppendingString:url.path];
             }
+        }
+        CN1_RESUME_THREAD;
+        CN1_KEEP_ALIVE(bookmark); // its cached string is read above
+        if (answer != nil) {
             result = fromNSString(CN1_THREAD_STATE_PASS_ARG answer);
         }
     }
@@ -21000,6 +21010,11 @@ void com_codename1_impl_ios_IOSNative_announceForAccessibility___java_lang_Strin
 // to a scrolling ancestor from a node that does not scroll itself.
 @property(nonatomic, assign) long long cn1ParentId;
 @property(nonatomic, retain) NSArray *cn1Actions;
+/* The open menu or dialog that VoiceOver's escape gesture closes, 0 for none. The gesture
+ * goes to the element being read, which is seldom the menu itself. */
+@property(nonatomic, assign) long long cn1EscapeNodeId;
+/* Whether a modal menu or dialog is open, which the escape gesture then belongs to. */
+@property(nonatomic, assign) BOOL cn1ModalOpen;
 @end
 #endif
 
@@ -21045,6 +21060,13 @@ static void CN1PerformAccessibilityAction(long long nodeId, NSString *actionId, 
 }
 
 - (BOOL)accessibilityPerformEscape {
+    if (self.cn1ModalOpen) {
+        // before what the element itself can dismiss: a chip in a dialog is removed by its
+        // own action, listed with the element's custom ones
+        if (self.cn1EscapeNodeId == 0) return NO;
+        CN1PerformAccessibilityAction(self.cn1EscapeNodeId, @"dismiss", nil);
+        return YES;
+    }
     NSString *action = CN1AccessibilityActionId(self.cn1Actions, @"dismiss");
     if (action == nil) return NO;
     CN1PerformAccessibilityAction(self.cn1NodeId, action, nil);
@@ -21254,7 +21276,8 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
                 NSString *actionId = [action objectForKey:@"id"];
                 if ([actionId isEqualToString:@"activate"] || [actionId isEqualToString:@"focus"]
                         || [actionId isEqualToString:@"increment"] || [actionId isEqualToString:@"decrement"]
-                        || [actionId isEqualToString:@"dismiss"] || [actionId isEqualToString:@"scrollForward"]
+                        || ([actionId isEqualToString:@"dismiss"] && element.accessibilityViewIsModal)
+                        || [actionId isEqualToString:@"scrollForward"]
                         || [actionId isEqualToString:@"scrollBackward"] || ![[action objectForKey:@"enabled"] boolValue]) continue;
                 NSString *name = CN1JSONValue(action, @"label");
                 if (name == nil) name = actionId;
@@ -21277,6 +21300,20 @@ void com_codename1_impl_ios_IOSNative_updateAccessibilityTree___java_lang_String
                 }
                 [cn1AccessibilityLiveValues setObject:newValue forKey:nodeId];
             }
+        }
+        long long escapeNode = 0;
+        BOOL modalOpen = NO;
+        for (CN1AccessibilityElement *element in elements) {
+            // The last modal one is the one on top. While it cannot be dismissed the escape
+            // gesture does nothing: it must not reach the dialog underneath.
+            if (element.accessibilityViewIsModal) {
+                modalOpen = YES;
+                escapeNode = CN1AccessibilityActionId(element.cn1Actions, @"dismiss") != nil ? element.cn1NodeId : 0;
+            }
+        }
+        for (CN1AccessibilityElement *element in elements) {
+            element.cn1EscapeNodeId = escapeNode;
+            element.cn1ModalOpen = modalOpen;
         }
         container.isAccessibilityElement = NO;
         container.accessibilityElements = elements;

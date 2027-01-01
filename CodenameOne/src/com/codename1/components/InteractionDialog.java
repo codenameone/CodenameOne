@@ -36,6 +36,7 @@ import com.codename1.ui.TopLevelContainer;
 import com.codename1.ui.Window;
 import com.codename1.ui.Image;
 import com.codename1.ui.Label;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.WindowEvent;
@@ -189,7 +190,8 @@ public class InteractionDialog extends Container implements AbstractDialog {
     /// released event occurred out of the dialog content.
     ///
     /// Such a dialog is also modal to a screen reader, which reads the dialog alone while it
-    /// shows: nothing under it can be reached without closing it first.
+    /// shows: nothing under it can be reached without closing it first. The screen reader's own
+    /// gesture or command for closing disposes it, unless it has a dismiss action already.
     ///
     /// #### Parameters
     ///
@@ -205,11 +207,42 @@ public class InteractionDialog extends Container implements AbstractDialog {
                 getSemantics().setModal(true);
                 modalForDispose = true;
             }
-        } else if (modalForDispose) {
-            getSemantics().setModal(false);
-            modalForDispose = false;
+            if (dismissForDispose == null && !hasDismissAction()) {
+                // there is no outside to tap on for who hears the dialog alone
+                dismissForDispose = new AccessibilityAction(AccessibilityAction.DISMISS,
+                        getUIManager().localize("close", "Close"), new AccessibilityAction.Handler() {
+                            @Override
+                            public boolean perform(Component component, Object argument) {
+                                dispose();
+                                return true;
+                            }
+                        });
+                getSemantics().addAction(dismissForDispose);
+            }
+        } else {
+            if (modalForDispose) {
+                getSemantics().setModal(false);
+                modalForDispose = false;
+            }
+            // one the application put in its place since is kept
+            if (dismissForDispose != null && getSemantics().getActions().contains(dismissForDispose)) {
+                getSemantics().removeAction(AccessibilityAction.DISMISS);
+            }
+            dismissForDispose = null;
         }
     }
+
+    private boolean hasDismissAction() {
+        for (AccessibilityAction action : getSemantics().getActions()) {
+            if (AccessibilityAction.DISMISS.equals(action.getId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// The dismiss action [#setDisposeWhenPointerOutOfBounds(boolean)] added, or null.
+    private AccessibilityAction dismissForDispose;
 
     /// True when the screen-reader modality was turned on by
     /// [#setDisposeWhenPointerOutOfBounds(boolean)] rather than by the application.
@@ -530,7 +563,13 @@ public class InteractionDialog extends Container implements AbstractDialog {
         }
         Style s = getUnselectedStyle();
         s.setMargin(BOTTOM, Math.max(0, surface.getHeight() - s.getMarginTop() - popupHeight));
-        s.setMargin(RIGHT, Math.max(0, surface.getWidth() - s.getMarginLeftNoRTL() - popupWidth));
+        // right to left, the layout reads the two side margins the other way round: the one
+        // that keeps the popup's place is the right one
+        if (getParent().isRTL()) {
+            s.setMargin(LEFT, Math.max(0, surface.getWidth() - s.getMarginRightNoRTL() - popupWidth));
+        } else {
+            s.setMargin(RIGHT, Math.max(0, surface.getWidth() - s.getMarginLeftNoRTL() - popupWidth));
+        }
         pane.revalidate();
     }
 

@@ -229,5 +229,10 @@ class RichTextComponentTest extends UITestBase {
         // a second pass at another width with the same font: the base size must survive it
         r.preferredSizeForWidth(301);
         assertEquals(first, r.preferredSizeForWidth(300).getHeight());
+        // and the first one was measured with it: ten lines are ten of the font's lines
+        RichTextComponent lines = new RichTextComponent();
+        lines.setMarkdown("a\n\nb\n\nc\n\nd\n\ne\n\nf\n\ng\n\nh\n\ni\n\nj");
+        int font = lines.getUnselectedStyle().getFont().getHeight();
+        assertTrue(lines.preferredSizeForWidth(300).getHeight() >= 10 * font, "ten paragraphs of " + font);
     }
 }

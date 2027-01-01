@@ -182,6 +182,25 @@ final class FlatRows extends GridRows {
     }
 
     @Override
+    boolean isEditableOf(Object key, int modelColumn) {
+        if (!(key instanceof Integer)) {
+            return false;
+        }
+        int r = ((Integer) key).intValue();
+        return r >= 0 && r < model.getRowCount() && model.isCellEditable(r, modelColumn);
+    }
+
+    @Override
+    void setValueOf(Object key, int modelColumn, Object value) {
+        if (key instanceof Integer) {
+            int r = ((Integer) key).intValue();
+            if (r >= 0 && r < model.getRowCount()) {
+                model.setValueAt(r, modelColumn, value);
+            }
+        }
+    }
+
+    @Override
     int modelRow(int row) {
         return view[row];
     }

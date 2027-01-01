@@ -1010,3 +1010,12 @@ PickerMaterialDial.selected {
     TabIcon.pressed { color: var(--accent-color-dark, #ff5fb0); }
 }
 /* end::native-themes-tab-bar-accent[] */
+
+/* tag::css-focus-selected-style[] */
+BookButton {
+    border: 0.3mm solid #c9c9c9;
+}
+BookButton.selected {
+    border: 0.3mm solid #1565c0;
+}
+/* end::css-focus-selected-style[] */

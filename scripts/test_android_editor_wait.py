@@ -104,5 +104,93 @@ METHOD
                                    check=True, timeout=10)
 
 
+class AndroidHeldKeysTest(unittest.TestCase):
+    """Runs the editor's own type-ahead methods over stub keys: an Enter held while the editor
+    opened closes it, and the keys behind it went to a field that was gone."""
+
+    def test_keys_behind_the_one_that_closes_the_editor(self):
+        source = (ROOT / "Ports/Android/src/com/codename1/impl/android/InPlaceEditView.java").read_text()
+
+        def method(signature):
+            start = source.index(signature)
+            return source[start:source.index("\n    }\n", start) + 7]
+
+        methods = "".join(method(s) for s in (
+            "    private static void endEditStart()",
+            "    static KeyEvent takeHeldKey()",
+            "    private static void replayKeysBehindClosedEdit(",
+            "    private static void dropReleasesOfTypedKeys()",
+            "    private void typeAhead("))
+        harness = r'''
+import java.util.ArrayList;
+public class HeldKeysTest {
+    static final Object editingLock = new Object();
+    static boolean editStarting = true, heldKeysOutliveEdit, editing = true;
+    static int editOpenedByKey;
+    static final ArrayList<KeyEvent> heldKeys = new ArrayList<KeyEvent>();
+    static final ArrayList<Integer> rolledOverKeys = new ArrayList<Integer>();
+    static final StringBuilder log = new StringBuilder();
+    EditView mEditText = new EditView(this);
+    static class KeyEvent {
+        static final int ACTION_DOWN = 0, ACTION_UP = 1;
+        final int action, code;
+        KeyEvent(int action, int code) { this.action = action; this.code = code; }
+        int getAction() { return action; }
+        int getKeyCode() { return code; }
+        boolean dispatch(View receiver, Object state, Object target) {
+            log.append(" app").append(this);
+            return true;
+        }
+        public String toString() { return (action == ACTION_DOWN ? "+" : "-") + (char) code; }
+    }
+    static class View {
+        Object getKeyDispatcherState() { return null; }
+        // As Android's while the application's view does not hold the focus: the key is dropped.
+        void dispatchKeyEvent(KeyEvent e) { log.append(" dropped").append(e); }
+    }
+    static class EditView extends View {
+        HeldKeysTest owner;
+        EditView(HeldKeysTest owner) { this.owner = owner; }
+        void dispatchKeyEvent(KeyEvent e) {
+            if (owner.mEditText != this) throw new NullPointerException("the editor is closed");
+            log.append(" edit").append(e);
+            if (e.code == 'E' && e.action == KeyEvent.ACTION_DOWN) owner.mEditText = null;
+        }
+    }
+    static boolean isEditing() { return editing; }
+    static boolean isEditStarting() { return editStarting; }
+    static boolean isTypedCharacter(int code) { return code >= 'a'; }
+    static void typeCharacter(EditView edit, char c) { log.append(" type").append(c); }
+METHODS
+    static String run(String keys, boolean anotherEdit) {
+        log.setLength(0); heldKeys.clear(); editStarting = true; editing = true; heldKeysOutliveEdit = false;
+        for (String k : keys.split(" ")) heldKeys.add(new KeyEvent(k.charAt(0) == '+' ? 0 : 1, k.charAt(1)));
+        new HeldKeysTest().typeAhead('q');
+        endEditStart();
+        editing = anotherEdit;
+        replayKeysBehindClosedEdit(new View());
+        return log.toString().trim() + " left " + heldKeys.size();
+    }
+    static void check(String expected, String actual) {
+        if (!expected.equals(actual)) throw new AssertionError(expected + " but was " + actual);
+    }
+    public static void main(String[] args) {
+        check("typeq edit+a edit-a edit+b edit-b left 0", run("+a -a +b -b", false));
+        check("typeq edit+a edit-a edit+E app+b app-b app+E app-E left 0", run("+a -a +E -E +b -b +E -E", false));
+        check("typeq edit+E left 0", run("+E -E", false));
+        check("typeq edit+E left 2", run("+E -E +b -b", true));
+    }
+}
+'''.replace("METHODS", methods)
+        java_home = os.environ.get("JAVA_HOME")
+        javac = str(Path(java_home) / "bin/javac") if java_home else "javac"
+        java = str(Path(java_home) / "bin/java") if java_home else "java"
+        with tempfile.TemporaryDirectory(prefix="cn1-held-keys-") as directory:
+            test = Path(directory) / "HeldKeysTest.java"
+            test.write_text(harness)
+            subprocess.run([javac, "-encoding", "UTF-8", str(test)], check=True)
+            subprocess.run([java, "-cp", directory, "HeldKeysTest"], check=True, timeout=10)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -21,6 +21,8 @@ from fieldline import appconfig
 from fieldline.net import api, session
 
 _client = None
+# How long signing out waits for the server to forget this phone.
+_PATIENCE = 5000
 _subscription = None
 
 
@@ -45,8 +47,9 @@ def signedIn():
 
 def signingOut(then):
     """Someone is signing out: the server forgets this phone for them, and then
-    ``then`` runs. It runs whether or not the server could be reached; signing
-    out never waits on a notification."""
+    ``then`` runs. It runs whether or not the server could be reached, and after
+    ``_PATIENCE`` when it has not said: signing out never waits long on a
+    notification."""
     device = _device()
     if device is None or session.user() is None:
         then()
@@ -55,7 +58,22 @@ def signingOut(then):
     # phone's token, and the next sign-in on the phone takes that row over for
     # whoever signs in, as the server keeps a phone on the account that signed
     # in on it last.
-    api.account().unregisterPush(device, Net.to(lambda gone: then(), lambda status, message: then()))
+    over = []
+
+    def once():
+        if not over:
+            over.append(True)
+            then()
+
+    def answered():
+        # One that was not waited for can reach the server after the same
+        # account signed in again, and takes its new row away: it is put back.
+        if over:
+            signedIn()
+        once()
+
+    CN.setTimeout(_PATIENCE, once)
+    api.account().unregisterPush(device, Net.to(lambda gone: answered(), lambda status, message: answered()))
 
 
 def available():

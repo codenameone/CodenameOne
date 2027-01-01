@@ -22,6 +22,7 @@
  */
 package com.codename1.settings;
 
+import com.codename1.ui.events.ActionEvent;
 import com.codename1.io.Preferences;
 import com.codename1.io.Storage;
 import com.codename1.junit.EdtTest;
@@ -481,5 +482,203 @@ class SettingsTest extends UITestBase {
             }
         }
         return n;
+    }
+
+    @com.codename1.junit.FormTest
+    void aSectionOpenedWithNoFormBehindGoesBackToTheList() {
+        Settings.add(new BooleanSetting("back.one", "One", true).setGroup("Network"));
+        SettingsForm f = new SettingsForm(null);
+        f.show();
+        f.getPanel().setPresentation(SettingsPanel.NAVIGATION);
+        assertNull(f.getBackCommand(), "the list has nowhere to go");
+        f.getPanel().setSection("Network");
+        assertNotNull(f.getBackCommand());
+        assertEquals("Network", f.getTitle());
+        f.getBackCommand().actionPerformed(new ActionEvent(f));
+        assertNull(f.getPanel().getSection());
+        assertNull(f.getBackCommand());
+        f.getPanel().setSection("Network");
+        f.getPanel().setPresentation(SettingsPanel.NAVIGATION);
+        assertEquals(Settings.getTitle(), f.getTitle(), "the list again, under its own title");
+    }
+
+    @com.codename1.junit.FormTest
+    void aPanelMadeBeforeItsSettingsSelectsTheFirstTab() {
+        SettingsPanel p = new SettingsPanel();
+        p.setPresentation(SettingsPanel.TABS);
+        Settings.add(new BooleanSetting("tab.one", "One", true).setGroup("Network"));
+        p.rebuild();
+        assertNotNull(p.getSection());
+    }
+
+    @com.codename1.junit.FormTest
+    void anUntouchedFieldKeepsAValueSetElsewhere() {
+        implementation.setDesktop(true);
+        try {
+            IntSetting size = new IntSetting("other", "Other", 10, 0, 100);
+            size.setStep(10);
+            Settings.add(size);
+            SettingsPanel panel = new SettingsPanel();
+            com.codename1.ui.TextField field = (com.codename1.ui.TextField) named(panel, "settingsStepper.other.field");
+            size.set(20);
+            ((SettingsPanel.Stepper) field.getParent()).commit();
+            assertEquals(20, size.get());
+            assertEquals("20", field.getText());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    @com.codename1.junit.FormTest
+    void debugSettingsCanBeHiddenAgainFromTheSectionList() {
+        Settings.add(new BooleanSetting("dbg.one", "One", true).setGroup("Network"));
+        SettingsPanel p = new SettingsPanel();
+        p.setPresentation(SettingsPanel.NAVIGATION);
+        assertFalse(texts(p).contains("Hide debug settings"));
+        Settings.setDebugUnlocked(true);
+        p.rebuild();
+        assertTrue(texts(p).contains("Hide debug settings"));
+    }
+
+    private static String texts(com.codename1.ui.Container c) {
+        StringBuilder b = new StringBuilder();
+        for (com.codename1.ui.Component x : c) {
+            if (x instanceof com.codename1.ui.Label) {
+                b.append(((com.codename1.ui.Label) x).getText()).append('\n');
+            } else if (x instanceof com.codename1.ui.Container) {
+                b.append(texts((com.codename1.ui.Container) x));
+            }
+        }
+        return b.toString();
+    }
+
+    @EdtTest
+    void aSectionThatGoesOrArrivesIsAnnounced() {
+        final SettingsPanel panel = new SettingsPanel();
+        panel.setPresentation(SettingsPanel.TABS);
+        final int[] fired = new int[1];
+        panel.addSectionListener(new com.codename1.ui.events.ActionListener<com.codename1.ui.events.ActionEvent>() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent e) {
+                fired[0]++;
+            }
+        });
+        IntSetting size = new IntSetting("size", "Size", 5, 0, 100);
+        size.setGroup("Looks");
+        Settings.add(size);
+        panel.rebuild();
+        assertEquals("Looks", panel.getSection());
+        assertEquals(1, fired[0], "the first section arrived");
+        panel.rebuild();
+        assertEquals(1, fired[0], "nothing changed");
+        panel.setPresentation(SettingsPanel.LIST);
+        fired[0] = 0;
+        panel.setPresentation(SettingsPanel.TABS);
+        assertEquals(1, fired[0], "announced once");
+        panel.setPresentation(SettingsPanel.NAVIGATION);
+        panel.setSection("Looks");
+        fired[0] = 0;
+        Settings.remove("size");
+        panel.rebuild();
+        assertNull(panel.getSection(), "back to the list");
+        assertEquals(1, fired[0]);
+    }
+
+    @EdtTest
+    void aStepperTakesAMinusOnlyBelowZero() {
+        implementation.setDesktop(true);
+        try {
+            Settings.add(new IntSetting("offset", "Offset", 0, -10, 10));
+            Settings.add(new IntSetting("size", "Size", 5, 0, 10));
+            SettingsPanel panel = new SettingsPanel();
+            com.codename1.ui.TextField offset = (com.codename1.ui.TextField) named(panel, "settingsStepper.offset.field");
+            com.codename1.ui.TextField size = (com.codename1.ui.TextField) named(panel, "settingsStepper.size.field");
+            assertTrue(offset.validChar("-"));
+            assertTrue(offset.validChar("7"));
+            assertFalse(offset.validChar("x"));
+            assertFalse(size.validChar("-"));
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    @EdtTest
+    void aPanelInATinyAreaHasNoNegativeHeight() {
+        SettingsPanel panel = new SettingsPanel();
+        panel.setPresentation(SettingsPanel.TABS);
+        panel.setFitArea(200, 5);
+        assertTrue(panel.getPreferredH() >= 0, "" + panel.getPreferredH());
+    }
+
+    @EdtTest
+    void aWideControlGoesUnderItsTitleByTheWidthOfThePanel() {
+        ChoiceSetting theme = new ChoiceSetting("theme", "Theme", "auto",
+                new String[] {"light", "dark", "auto"}, new String[] {"Light", "Dark", "Automatic"});
+        theme.setPresentation(ChoiceSetting.SEGMENTED);
+        Settings.add(theme);
+        SettingsPanel panel = new SettingsPanel();
+        com.codename1.ui.Component track = find(panel, "Dark").getParent();
+        com.codename1.ui.Container box = track.getParent();
+        com.codename1.ui.layouts.BorderLayout row = (com.codename1.ui.layouts.BorderLayout) box.getParent().getLayout();
+        int w = track.getPreferredW();
+        panel.setHeight(400);
+        panel.setWidth(w * 4);
+        panel.layoutContainer();
+        assertSame(box, row.getEast(), "room for it beside the title");
+        panel.setWidth(w * 2);
+        panel.layoutContainer();
+        assertSame(box, row.getSouth());
+        assertNull(row.getEast());
+        assertSame(track, find(panel, "Dark").getParent(), "the control itself did not move");
+        panel.setPresentation(SettingsPanel.TABS);
+        panel.setFitArea(w * 4, 400);
+        row = (com.codename1.ui.layouts.BorderLayout) find(panel, "Dark").getParent().getParent().getParent().getLayout();
+        assertNotNull(row.getEast());
+        panel.setFitArea(w * 2, 400);
+        assertNotNull(row.getSouth(), "the area it fits in is narrower now");
+    }
+
+    @com.codename1.junit.FormTest
+    void aNumberTypedIsKeptWhenItsWindowCloses() {
+        implementation.setDesktop(true);
+        try {
+            IntSetting size = new IntSetting("typed", "Typed", 10, 0, 100);
+            Settings.add(size);
+            com.codename1.ui.Form form = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+            SettingsPanel panel = new SettingsPanel();
+            form.add(com.codename1.ui.layouts.BorderLayout.CENTER, panel);
+            form.show();
+            flushSerialCalls();
+            com.codename1.ui.TextField field = (com.codename1.ui.TextField) named(panel, "settingsStepper.typed.field");
+            field.setText("27");
+            new com.codename1.ui.Form().show();
+            flushSerialCalls();
+            flushSerialCalls();
+            assertEquals(27, size.get());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    @com.codename1.junit.FormTest
+    void aValueSetAfterTheWindowClosedIsTheOneThatStays() {
+        implementation.setDesktop(true);
+        try {
+            IntSetting size = new IntSetting("later", "Later", 10, 0, 100);
+            Settings.add(size);
+            com.codename1.ui.Form form = new com.codename1.ui.Form(new com.codename1.ui.layouts.BorderLayout());
+            SettingsPanel panel = new SettingsPanel();
+            form.add(com.codename1.ui.layouts.BorderLayout.CENTER, panel);
+            form.show();
+            flushSerialCalls();
+            ((com.codename1.ui.TextField) named(panel, "settingsStepper.later.field")).setText("27");
+            new com.codename1.ui.Form().show();
+            size.set(50);
+            flushSerialCalls();
+            flushSerialCalls();
+            assertEquals(50, size.get());
+        } finally {
+            implementation.setDesktop(false);
+        }
     }
 }

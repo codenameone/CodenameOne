@@ -185,7 +185,7 @@ class InstrumentedList:
         self._owner = owner
         self._prop = prop
         self._items = []
-        # A many-to-many collection's members as the association table holds them.
+        # The members as the database has them: a flush writes what differs.
         self._db = []
 
     def _raw_add(self, x):
@@ -391,8 +391,16 @@ class RelationshipProperty:
             value = InstrumentedList(obj, self)
         else:
             value = None
-        obj._sa_v[self.idx] = value
+        self._loaded(obj, value)
         return value
+
+    def _loaded(self, obj, value):
+        """Holds what was read. A flush writes a foreign key for what was set
+        since, and leaves alone one that was only read."""
+        obj._sa_v[self.idx] = value
+        obj._sa_state.snapshot[self.idx] = value
+        if isinstance(value, InstrumentedList):
+            value._db = list(value._items)
 
     def __set__(self, obj, value):
         self._setup()
@@ -401,27 +409,41 @@ class RelationshipProperty:
             st.session._touch(obj)
         if self.uselist:
             lst = InstrumentedList(obj, self)
-            if self.direction == _MANYTOMANY:
-                old = self.__get__(obj)
-                lst._db = list(old._db)
+            old = self.__get__(obj)
+            lst._db = list(old._db)
+            value = list(value)
+            for x in list(old._items):
+                if not any(x is y for y in value):
+                    old._removed(x)
             obj._sa_v[self.idx] = lst
             for x in value:
                 lst.append(x)
             return
-        old = _peek(obj, self.idx)
-        obj._sa_v[self.idx] = value
         other = self._other()
+        if other is not None and other.uselist:
+            self._leave(obj, value)
+        obj._sa_v[self.idx] = value
         if other is None:
             return
         if other.uselist:
-            if old is not None and old is not value:
-                ol = old._sa_v[other.idx]
-                if isinstance(ol, InstrumentedList):
-                    ol._items = [i for i in ol._items if i is not obj]
             if value is not None:
                 other.__get__(value)._raw_add(obj)
         elif value is not None:
             value._sa_v[other.idx] = obj
+
+    def _leave(self, obj, value):
+        """Takes ``obj`` out of the collection of the one it refers to, which is
+        about to be ``value``. One that was never read is not read for this."""
+        old = obj._sa_v[self.idx]
+        st = obj._sa_state
+        if old is _UNSET and st.session is not None:
+            fk = _peek(obj, _attr_idx(type(obj).__sa_mapper__, self.local))
+            old = st.session._identity.get((self.target.__sa_mapper__.identity_class, (fk,)))
+        if old is None or old is _UNSET or old is value:
+            return
+        ol = old._sa_v[self._other().idx]
+        if isinstance(ol, InstrumentedList):
+            ol._items = [i for i in ol._items if i is not obj]
 
     def _back_set(self, owner, child, add):
         """``child`` was added to or removed from ``owner``'s collection: update the other side."""
@@ -437,7 +459,12 @@ class RelationshipProperty:
             elif isinstance(lst, InstrumentedList):
                 lst._raw_remove(owner)
             return
+        if add and self.uselist:
+            other._leave(child, owner)
         child._sa_v[other.idx] = owner if add else None
+        st = child._sa_state
+        if st.session is not None and st.persistent:
+            st.session._touch(child)
 
 
 def relationship(argument=None, **kw):
@@ -515,6 +542,13 @@ class _State:
         self.persistent = False
         # Slot number -> the value the database last held.
         self.snapshot = {}
+        # Whether the database chose its key.
+        self.numbered = False
+        # Whether its row was deleted: a collection that still holds it does not
+        # store it again.
+        self.gone = False
+        # Slots of foreign keys that follow a parent whose own key changed.
+        self.followed = []
 
 
 def _state(obj):
@@ -568,7 +602,7 @@ class Mapper:
     def _identity(self, obj):
         return tuple(_peek(obj, i) for k, c, i in self.pk)
 
-    def _load_row(self, session, values, cols=None):
+    def _load_row(self, session, values, cols=None, populate=False):
         if cols is None:
             cols = self.columns
         origs = [getattr(c, "_proxied", c) for c in cols]
@@ -596,10 +630,17 @@ class Mapper:
         sv = obj._sa_v
         for i in range(len(origs)):
             j = _attr_idx(m, origs[i])
-            if fresh or sv[j] is _UNSET:
+            if fresh or populate or sv[j] is _UNSET:
                 v = origs[i].type.result(values[i])
                 sv[j] = v
                 st.snapshot[j] = v
+        if populate and not fresh:
+            # What it refers to is read again too, or a flush would put the
+            # foreign key of the old one back.
+            for k in m.relationships:
+                i = m.relationships[k].idx
+                sv[i] = _UNSET
+                st.snapshot.pop(i, None)
         if fresh and session is not None:
             st.session = session
             st.persistent = True
@@ -876,7 +917,7 @@ class Session:
 
     def _cascade_one(self, x):
         st = x._sa_state
-        if st.persistent and st.session is self:
+        if st.persistent and st.session is self or st.gone:
             return
         self.add(x)
 
@@ -917,20 +958,56 @@ class Session:
         return st.session is self
 
     def _sync(self, obj):
+        """Copies the foreign keys of the relationships that were changed."""
         m = type(obj).__sa_mapper__
+        sv = obj._sa_v
+        seen = obj._sa_state.snapshot
         for key in m.relationships:
             rel = m.relationships[key]
             rel._setup()
-            v = _peek(obj, rel.idx)
-            if v is None:
+            v = sv[rel.idx]
+            if v is _UNSET:
                 continue
             if rel.direction == _MANYTOONE and not isinstance(v, InstrumentedList):
-                obj._sa_v[_attr_idx(m, rel.local)] = _peek(v, _attr_idx(rel.target.__sa_mapper__, rel.remote))
+                if rel.idx in seen and seen[rel.idx] is v:
+                    continue
+                pk = None if v is None else _peek(v, _attr_idx(rel.target.__sa_mapper__, rel.remote))
+                sv[_attr_idx(m, rel.local)] = pk
+                if v is None or pk is not None:
+                    # Until then it is a row that this flush has yet to insert.
+                    seen[rel.idx] = v
             elif rel.direction == _ONETOMANY and isinstance(v, InstrumentedList):
                 pk = _peek(obj, _attr_idx(m, rel.local))
-                tm = rel.target.__sa_mapper__
+                if pk is None:
+                    continue
+                ri = _attr_idx(rel.target.__sa_mapper__, rel.remote)
+                had = set([id(x) for x in v._db])
+                li = _attr_idx(m, rel.local)
+                renamed = li in seen and seen[li] != pk
                 for child in v._items:
-                    child._sa_v[_attr_idx(tm, rel.remote)] = pk
+                    if id(child) in had:
+                        had.discard(id(child))
+                        if renamed and not self._is_deleted(child):
+                            # Its row follows by the database's ON UPDATE,
+                            # unless there is something else to write to it.
+                            cs = child._sa_state
+                            if ri in cs.snapshot and cs.snapshot[ri] == child._sa_v[ri]:
+                                cs.followed.append(ri)
+                            self._set_key(child, ri, pk)
+                    else:
+                        self._set_key(child, ri, pk)
+                if had:
+                    for child in v._db:
+                        # Unless it went to another parent.
+                        if id(child) in had and _peek(child, ri) == pk:
+                            self._set_key(child, ri, None)
+                v._db = list(v._items)
+
+    def _set_key(self, child, i, value):
+        child._sa_v[i] = value
+        st = child._sa_state
+        if st.persistent and st.session is self:
+            self._touch(child)
 
     def _is_deleted(self, obj):
         return any(o is obj for o in self._deleted)
@@ -961,12 +1038,19 @@ class Session:
             self._sync(obj)
             self._insert(conn, obj)
             self._sync(obj)
-        live = []
+        # All of them first: one may set the key of a row before it.
         for obj in list(self._active.values()):
-            if self._is_deleted(obj):
-                continue
-            live.append(obj)
-            self._sync(obj)
+            if not self._is_deleted(obj):
+                self._sync(obj)
+        live = [obj for obj in list(self._active.values()) if not self._is_deleted(obj)]
+        if live:
+            # A row before those that refer to it, whose keys may change with it.
+            if not order:
+                tables = type(live[0]).metadata.sorted_tables
+                for i in range(len(tables)):
+                    order[tables[i].name] = i
+            live = sorted(live, key=lambda o: order.get(type(o).__sa_mapper__.tables[0].name, 0))
+        for obj in live:
             self._update(conn, obj)
         done = []
         for obj in live:
@@ -993,6 +1077,8 @@ class Session:
                 del self._identity[key]
             self._active.pop(key, None)
             obj._sa_state.persistent = False
+            obj._sa_state.gone = True
+            obj._sa_state.session = None
             self._tx_deleted.append(obj)
 
     def _sync_m2m(self, conn, obj, done):
@@ -1066,11 +1152,13 @@ class Session:
                 for k, c, i in m.pk:
                     if _peek(obj, i) is None:
                         sv[i] = res.lastrowid
+                        st.numbered = True
         for k, c, i in m.attrs:
             if sv[i] is _UNSET:
                 sv[i] = None
             st.snapshot[i] = sv[i]
         st.persistent = True
+        st.gone = False
         st.session = self
         key = (m.identity_class, m._identity(obj))
         self._identity[key] = obj
@@ -1085,8 +1173,18 @@ class Session:
         for k, c, i in m.attrs:
             if sv[i] is not _UNSET and (i not in st.snapshot or st.snapshot[i] != sv[i]):
                 changed.append((c, i))
+        followed = st.followed
+        st.followed = []
         if not changed:
             return
+        if all([i in followed for c, i in changed]):
+            for c, i in changed:
+                st.snapshot[i] = sv[i]
+            return
+        for k, c, i in m.pk:
+            if i in followed:
+                # The database gave the row this key with its parent's.
+                st.snapshot[i] = sv[i]
         for t in m.tables:
             ch = {}
             for c, i in changed:
@@ -1140,12 +1238,21 @@ class Session:
             st = obj._sa_state
             st.persistent = False
             st.session = None
+            # Nothing of it is stored any more, should it be added again.
+            st.snapshot = {}
+            for k in m.relationships:
+                v = obj._sa_v[m.relationships[k].idx]
+                if isinstance(v, InstrumentedList):
+                    v._db = []
             for k, c, i in m.pk:
-                if c.autoincrement and isinstance(c.type, Integer):
+                if st.numbered and c.autoincrement and isinstance(c.type, Integer):
                     obj._sa_v[i] = None
+            st.numbered = False
         for obj in deleted:
             st = obj._sa_state
             st.persistent = True
+            st.session = self
+            st.gone = False
             m = type(obj).__sa_mapper__
             key = (m.identity_class, m._identity(obj))
             self._identity[key] = obj
@@ -1159,13 +1266,18 @@ class Session:
     def expire(self, obj, attribute_names=None):
         m = type(obj).__sa_mapper__
         sv = obj._sa_v
+        obj._sa_state.followed = []
         pk = [k for k, c, i in m.pk]
         for k, c, i in m.attrs:
             if k not in pk and (attribute_names is None or k in attribute_names):
                 sv[i] = _UNSET
+                # Not known any more: what is set now is written, whatever it was.
+                obj._sa_state.snapshot.pop(i, None)
         for k in m.relationships:
             if attribute_names is None or k in attribute_names:
-                sv[m.relationships[k].idx] = _UNSET
+                i = m.relationships[k].idx
+                sv[i] = _UNSET
+                obj._sa_state.snapshot.pop(i, None)
 
     def refresh(self, obj, attribute_names=None):
         self.expire(obj, attribute_names)
@@ -1182,7 +1294,8 @@ class Session:
         sv = obj._sa_v
         for j in range(len(m.attrs)):
             i = m.attrs[j][2]
-            sv[i] = row[j]
+            if sv[i] is _UNSET:
+                sv[i] = row[j]
             st.snapshot[i] = row[j]
         self._touch(obj)
 
@@ -1198,7 +1311,6 @@ class Session:
                 stmt = stmt.order_by(rel.order_by)
             for x in stmt._execute_on(self.connection(), None, self).scalars():
                 lst._items.append(x)
-            lst._db = list(lst._items)
             return lst
         if rel.direction == _ONETOMANY:
             lst = InstrumentedList(obj, rel)
@@ -1270,7 +1382,7 @@ class Session:
         tm = rel.target.__sa_mapper__
         if rel.direction == _MANYTOMANY:
             for o in todo:
-                o._sa_v[rel.idx] = self._lazy_load(o, rel)
+                rel._loaded(o, self._lazy_load(o, rel))
             return
         rk = _attr_idx(tm, rel.remote)
         keys = [_peek(o, _attr_idx(type(o).__sa_mapper__, rel.local)) for o in todo]
@@ -1294,9 +1406,9 @@ class Session:
             if rel.direction == _ONETOMANY:
                 lst = InstrumentedList(o, rel)
                 lst._items = list(found)
-                o._sa_v[rel.idx] = lst if rel.uselist else (found[0] if found else None)
+                rel._loaded(o, lst if rel.uselist else (found[0] if found else None))
             else:
-                o._sa_v[rel.idx] = found[0] if found else None
+                rel._loaded(o, found[0] if found else None)
 
     # -- queries
     def _autoflush(self):
@@ -1313,20 +1425,33 @@ class Session:
     def scalar(self, statement, params=None, **kw):
         return self.execute(statement, params).scalar()
 
-    def get(self, entity, ident, **kw):
+    def get(self, entity, ident, options=None, populate_existing=False, with_for_update=None, identity_token=None,
+            execution_options=None):
         m = entity.__sa_mapper__
         if isinstance(ident, dict):
             ident = tuple(ident[k] for k, c, i in m.pk)
         if not isinstance(ident, tuple):
             ident = (ident,)
-        obj = self._identity.get((m.identity_class, ident))
-        if obj is not None and isinstance(obj, entity):
-            return obj
+        # True or the arguments of Select.with_for_update().
+        lock = with_for_update is not None and with_for_update is not False
+        if not lock and not populate_existing:
+            obj = self._identity.get((m.identity_class, ident))
+            # An expired one is read now, and is None when its row is gone.
+            if (obj is not None and isinstance(obj, entity)
+                    and not any(obj._sa_v[i] is _UNSET for k, c, i in m.attrs)):
+                return obj
+        else:
+            self._autoflush()
         where = [m.pk[i][1] == ident[i] for i in range(len(m.pk))]
-        return self._run(select(entity).where(*where), None).scalars().first()
+        stmt = select(entity).where(*where)
+        if lock:
+            stmt = stmt.with_for_update(**(with_for_update if isinstance(with_for_update, dict) else {}))
+        if populate_existing:
+            stmt = stmt.execution_options(populate_existing=True)
+        return self._run(stmt, None).scalars().first()
 
     def get_one(self, entity, ident, **kw):
-        obj = self.get(entity, ident)
+        obj = self.get(entity, ident, **kw)
         if obj is None:
             raise exc.NoResultFound("No row was found when one was required")
         return obj
@@ -1350,7 +1475,7 @@ class Session:
             st = obj._sa_state
             m = type(obj).__sa_mapper__
             for k, c, i in m.attrs:
-                if obj._sa_v[i] is not _UNSET and i in st.snapshot and st.snapshot[i] != obj._sa_v[i]:
+                if obj._sa_v[i] is not _UNSET and (i not in st.snapshot or st.snapshot[i] != obj._sa_v[i]):
                     out.append(obj)
                     break
         return out

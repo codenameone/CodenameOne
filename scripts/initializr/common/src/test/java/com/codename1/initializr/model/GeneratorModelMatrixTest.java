@@ -992,7 +992,7 @@ public class GeneratorModelMatrixTest extends AbstractTest {
                 .withLayout(GeneratorModel.LAYOUT_PIP).collectProjectEntries().containsKey("pyproject.toml"),
                 "--build pip makes the empty Python app");
 
-        String floor = GeneratorModel.PIP_EDITIONS_SINCE;
+        String pipSince = GeneratorModel.PIP_EDITIONS_SINCE;
         byte[] icon = {(byte) 0x89, 'P', 'N', 'G', 1, 2, 3};
         String[] stale = {"common/src/main/python", "run-server", "python-backend", "mvnw", "pom.xml"};
         for (Template t : Template.values()) {
@@ -1001,10 +1001,11 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             }
             String label = "pip " + t + ": ";
             ProjectOptions full = ProjectOptions.defaults().forFullStack();
-            String below = GeneratorModel.templateSince(t);
-            assertFalse(GeneratorModel.isVersionAtLeast(below, floor), label + "the edition predates the floor");
-            assertFalse(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full, below)
-                    .usesPipLayout(), label + "below the floor the page generates Maven");
+            // An edition first offered after the pip floor is a pip project from its first release:
+            // it has no Maven release to compare with.
+            String since = GeneratorModel.templateSince(t);
+            boolean newer = GeneratorModel.isVersionAtLeast(since, pipSince);
+            String floor = newer ? since : pipSince;
             assertTrue(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full, floor)
                     .usesPipLayout(), label + "from the floor the page generates pip");
             assertTrue(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full,
@@ -1012,12 +1013,16 @@ public class GeneratorModelMatrixTest extends AbstractTest {
             assertFalse(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full, floor)
                     .withLayout(GeneratorModel.LAYOUT_MAVEN).usesPipLayout(), label + "--build maven stays Maven");
 
-            // --build maven is the project the page made before the floor, byte for byte.
-            byte[] today = zipOf(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "MyBank", "com.acme.bank",
-                    full, below));
-            byte[] asked = zipOf(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "MyBank", "com.acme.bank",
-                    full, below).withLayout(GeneratorModel.LAYOUT_MAVEN));
-            assertTrue(sameEntries(today, asked), label + "--build maven is the Maven edition");
+            if (!newer) {
+                assertFalse(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t, "MyBank", "com.acme.bank", full,
+                        since).usesPipLayout(), label + "below the floor the page generates Maven");
+                // --build maven is the project the page made before the floor, byte for byte.
+                byte[] today = zipOf(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "MyBank",
+                        "com.acme.bank", full, since));
+                byte[] asked = zipOf(GeneratorModel.createForPluginVersion(IDE.INTELLIJ, t, "MyBank",
+                        "com.acme.bank", full, since).withLayout(GeneratorModel.LAYOUT_MAVEN));
+                assertTrue(sameEntries(today, asked), label + "--build maven is the Maven edition");
+            }
 
             ProjectOptions styled = full.withScheme(0x2a9d8f, false).withIcon(icon);
             Map<String, byte[]> pip = readZipEntries(zipOf(GeneratorModel.createForPluginVersion(IDE.VS_CODE, t,

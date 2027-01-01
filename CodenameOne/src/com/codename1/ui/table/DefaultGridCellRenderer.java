@@ -43,6 +43,15 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         int padR = st.getPaddingRightNoRTL();
         GridColumn c = cell.getColumn();
         int align = mirror(c.resolveAlignment(v), cell.getGrid() != null && cell.getGrid().isRTL());
+        GridCellStyler styler = cell.isGroupRow() ? null : c.getStyler();
+        int valign = -1;
+        if (styler != null) {
+            int own = styler.getAlignment(cell.getGrid(), cell.getRow(), c);
+            if (own >= 0) {
+                align = mirror(own, cell.getGrid() != null && cell.getGrid().isRTL());
+            }
+            valign = styler.getVerticalAlignment(cell.getGrid(), cell.getRow(), c);
+        }
         if (v instanceof Image) {
             Image img = (Image) v;
             int ih = Math.max(1, height - st.getPaddingTop() - st.getPaddingBottom());
@@ -53,18 +62,17 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         }
         if (!cell.isGroupRow() && c.resolveKind(v) == GridColumn.Kind.BOOLEAN) {
             boolean on = v instanceof Boolean && ((Boolean) v).booleanValue();
-            int box = Math.min(height - 2, GridLook.mm(3.4f));
+            int box = Math.min(height - 2, checkSize(cell));
             int bx = place(align, x + padL, width - padL - padR, box);
-            paintCheck(g, cell, bx, y + (height - box) / 2, box, on);
+            paintCheck(g, cell, bx, top(valign, st, y, height, box), box, on);
             return;
         }
         String text = text(cell);
         if (text.length() == 0) {
             return;
         }
-        GridCellStyler styler = cell.isGroupRow() ? null : c.getStyler();
         if (styler != null) {
-            paintStyled(g, cell, styler, text, align, x, y, width, height);
+            paintStyled(g, cell, styler, text, align, valign, x, y, width, height);
             return;
         }
         Font f = font(cell);
@@ -78,18 +86,13 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
 
     /// Paints text in the look its column's styler gives the cell.
     private void paintStyled(Graphics g, GridCell cell, GridCellStyler styler, String text, int align,
-            int x, int y, int width, int height) {
+            int valign, int x, int y, int width, int height) {
         Style st = cell.getStyle();
         DataGrid grid = cell.getGrid();
         GridColumn c = cell.getColumn();
         int padL = st.getPaddingLeftNoRTL();
         int avail = width - padL - st.getPaddingRightNoRTL();
         int bits = styler.getTextStyle(grid, cell.getRow(), c);
-        int own = styler.getAlignment(grid, cell.getRow(), c);
-        if (own >= 0) {
-            align = mirror(own, grid != null && grid.isRTL());
-        }
-        int valign = styler.getVerticalAlignment(grid, cell.getRow(), c);
         int color = styler.getTextColor(grid, cell.getRow(), c);
         if (cell.shownSelected) {
             int fill = styler.getFillColor(grid, cell.getRow(), c);
@@ -109,19 +112,15 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         int lineH = Math.max(1, f.getHeight());
         String[] lines;
         if ((bits & GridCellStyler.WRAP) != 0) {
-            lines = wrap(text, f, avail, Math.max(1, height / lineH));
+            // text at the top or the bottom starts at the padding there, which leaves less room
+            int room = height - (valign == Component.TOP ? st.getPaddingTop()
+                    : valign == Component.BOTTOM ? st.getPaddingBottom() : 0);
+            lines = wrap(text, f, avail, Math.max(1, room / lineH));
         } else {
             lines = new String[] {GridLook.fit(text, f, avail)};
         }
         int total = lines.length * lineH;
-        int ty;
-        if (valign == Component.TOP) {
-            ty = y + st.getPaddingTop();
-        } else if (valign == Component.BOTTOM) {
-            ty = y + height - st.getPaddingBottom() - total;
-        } else {
-            ty = y + (height - total) / 2;
-        }
+        int ty = top(valign, st, y, height, total);
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
             int lw = f.stringWidth(line);
@@ -139,8 +138,24 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         }
     }
 
+    // Where content of a height starts in a cell: at the top or bottom padding, or centered.
+    private static int top(int valign, Style st, int y, int height, int content) {
+        if (valign == Component.TOP) {
+            return y + st.getPaddingTop();
+        }
+        if (valign == Component.BOTTOM) {
+            return y + height - st.getPaddingBottom() - content;
+        }
+        return y + (height - content) / 2;
+    }
+
+    // The side of a check box, which grows with the grid's zoom as text does.
+    private static int checkSize(GridCell cell) {
+        return GridLook.mm(cell.getGrid() == null ? 3.4f : 3.4f * (float) cell.getGrid().getZoom());
+    }
+
     /// The lines `text` breaks into at spaces to fit `width`, at most `max` of them.
-    private static String[] wrap(String text, Font f, int width, int max) {
+    static String[] wrap(String text, Font f, int width, int max) {
         java.util.ArrayList<String> out = new java.util.ArrayList<String>();
         int n = text.length();
         int start = 0;
@@ -160,7 +175,12 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
             }
             out.add(text.substring(start, end));
             start = end;
-            while (start < n && (text.charAt(start) == ' ' || text.charAt(start) == '\n')) {
+            // the spaces a line was broken at go with the break; a line break of the text's
+            // own ends one line, so two of them leave an empty one
+            while (start < n && text.charAt(start) == ' ') {
+                start++;
+            }
+            if (start < n && text.charAt(start) == '\n') {
                 start++;
             }
         }
@@ -179,7 +199,7 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         }
         if (f.isTTFNativeFont()) {
             float px = f.getPixelSize();
-            return f.derive(px > 0 ? px : f.getHeight(), style);
+            return f.deriveNativeFace(px > 0 ? px : f.getHeight(), style);
         }
         return Font.createSystemFont(f.getFace(), style, f.getSize());
     }
@@ -193,7 +213,7 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
             return pad + GridLook.mm(6);
         }
         if (cell.getColumn().resolveKind(v) == GridColumn.Kind.BOOLEAN) {
-            return pad + GridLook.mm(3.4f);
+            return pad + checkSize(cell);
         }
         Font f = font(cell);
         GridCellStyler styler = cell.isGroupRow() ? null : cell.getColumn().getStyler();

@@ -244,6 +244,12 @@ jobs:
       env:
         JAVA_HOME: ${{ env.JDK_8_HOME }}
         RETRY_ONLY_MATCHING: transient
+    - name: Run the app kit's own server tests
+      working-directory: maven
+      run: |
+        mvn -B -pl cn1-app-kit/backend test -Dmaven.repo.local="$GITHUB_WORKSPACE/.m2-repo"
+      env:
+        JAVA_HOME: ${{ env.JDK_8_HOME }}
     - name: 'bastion: Run the server tests on the JVM and compiled'
       working-directory: scripts/bastion
       run: |

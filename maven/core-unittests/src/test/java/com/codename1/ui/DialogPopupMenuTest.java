@@ -125,4 +125,283 @@ class DialogPopupMenuTest extends UITestBase {
         }
         return null;
     }
+
+    @FormTest
+    void aMenuTallerThanTheWindowScrolls() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog("Choices", BoxLayout.y());
+        final Button item = new Button(new Command("0"));
+        menu.add(item);
+        for (int i = 1; i < 200; i++) {
+            menu.add(new Button("Item " + i));
+        }
+        final int[] height = new int[2];
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                height[0] = menu.getContentPane().getHeight();
+                height[1] = item.getHeight();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(menu.getContentPane().isScrollableY(), "the later items are reached by scrolling");
+        assertTrue(height[1] > 0 && height[0] <= f.getHeight());
+    }
+
+    @FormTest
+    void aTitledMenuHasRoomForItsItems() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog("Choices", BoxLayout.y());
+        menu.add(new Button("One"));
+        menu.add(new Button("Two"));
+        final int[] got = new int[2];
+        // it is placed as it shows, not before
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                got[0] = Display.getInstance().getDisplayHeight() - menu.getDialogStyle().getMarginTop()
+                        - menu.getDialogStyle().getMarginBottom() - menu.getDialogStyle().getVerticalPadding();
+                got[1] = menu.getTitleComponent().getOuterPreferredH() + menu.getContentPane().getOuterPreferredH();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(got[1] > 0 && got[0] >= got[1], "room for " + got[1] + ", got " + got[0]);
+    }
+
+    @FormTest
+    void aCommandBarBelowTheItemsDoesNotMoveThem() {
+        assertEquals(topOfMenu(false), topOfMenu(true), "the item lies over the button either way");
+    }
+
+    private int topOfMenu(boolean bar) {
+        Form f = new Form("F", BoxLayout.y());
+        for (int i = 0; i < 40; i++) {
+            f.add(new Button("Row " + i));
+        }
+        Button anchor = new Button("100%");
+        f.add(anchor);
+        f.show();
+        final int[] shownAt = {-1};
+        Dialog menu = new Dialog(BoxLayout.y()) {
+            @Override
+            public Command show(int top, int bottom, int left, int right, boolean includeTitle, boolean modal) {
+                shownAt[0] = top;
+                return null;
+            }
+        };
+        Button item = new Button(new Command("200%"));
+        menu.add(new Button("50%")).add(item);
+        if (bar) {
+            menu.placeButtonCommands(new Command[] {new Command("Cancel")});
+        }
+        menu.showPopupMenu(anchor, item);
+        assertTrue(shownAt[0] > 0 && shownAt[0] < anchor.getAbsoluteY(), "over the button, at " + shownAt[0]);
+        return shownAt[0];
+    }
+
+    /// A desktop message leaves the focus to the buttons, but one too long for its window can take
+    /// it: a text area that cannot does not scroll.
+    @FormTest
+    void aLongDesktopMessageScrolls() {
+        implementation.setDesktop(true);
+        try {
+            StringBuilder words = new StringBuilder();
+            for (int i = 0; i < 4000; i++) {
+                words.append("word ").append(i).append('\n');
+            }
+            TextArea t = Dialog.messageText(words.toString());
+            assertTrue(!t.isFocusable(), "nor before it is laid out");
+            Form f = new Form("F", new BorderLayout());
+            f.add(BorderLayout.CENTER, t);
+            f.show();
+            f.revalidate();
+            assertTrue(t.isScrollableY());
+            t.setText("Short");
+            f.revalidate();
+            assertTrue(!t.isScrollableY() && !t.isFocusable());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
+
+    /// Stretched along an edge a dialog is as wide as its host, and so is its text: measured
+    /// narrower it was given lines it does not have.
+    @FormTest
+    void aStretchedDialogIsAsTallAsItsTextAtTheHostsWidth() {
+        new Form("Host").show();
+        Dialog d = new Dialog("", new com.codename1.ui.layouts.BorderLayout());
+        com.codename1.ui.TextArea text = new com.codename1.ui.TextArea(
+                "one two three four five six seven eight nine ten eleven twelve thirteen fourteen", 1, 8);
+        text.setGrowByContent(true);
+        text.setGrowLimit(-1);
+        d.add(com.codename1.ui.layouts.BorderLayout.CENTER, text);
+        d.showStretched(com.codename1.ui.layouts.BorderLayout.SOUTH, false);
+        try {
+            d.revalidate();
+            text.setShouldCalcPreferredSize(true);
+            int needed = text.getOuterPreferredH();
+            assertTrue(text.getHeight() + text.getStyle().getVerticalMargins() <= needed + 2,
+                    text.getHeight() + " given to text " + needed + " tall");
+        } finally {
+            d.dispose();
+        }
+    }
+
+    @FormTest
+    void aMenuWhoseItemsWrapIsAsHighAsTheyAre() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            words.append("word ");
+        }
+        // narrower than the window, in which it needed fewer lines
+        final TextArea item = new TextArea(words.toString());
+        item.setEditable(false);
+        item.setRows(2);
+        item.setColumns(10);
+        item.setGrowByContent(true);
+        menu.add(item);
+        final int[] got = new int[3];
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                got[0] = Display.getInstance().getDisplayHeight() - menu.getDialogStyle().getMarginTop()
+                        - menu.getDialogStyle().getMarginBottom() - menu.getDialogStyle().getVerticalPadding();
+                got[1] = menu.getTitleComponent().getOuterPreferredH() + menu.getContentPane().getOuterPreferredH();
+                got[2] = item.getLines();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(got[2] > 2, "it wraps: " + got[2]);
+        assertTrue(got[0] >= got[1], got[0] + " for " + got[1]);
+    }
+
+    @FormTest
+    void aMenuThatGrewToFillTheWindowKeepsNoMargins() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        menu.add(new Button("One"));
+        final int[] margins = new int[1];
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                margins[0] = menu.getDialogStyle().getVerticalMargins() + menu.getDialogStyle().getHorizontalMargins();
+                menu.actionCommandImpl(menu.getBackCommand());
+            }
+        });
+        menu.showPopupMenu(anchor, null);
+        assertTrue(margins[0] > 0);
+        Label big = new Label("Big");
+        big.setPreferredSize(new com.codename1.ui.geom.Dimension(5000, 5000));
+        menu.add(big);
+        menu.showPopupMenu(anchor, null);
+        assertEquals(0, margins[0], "inset by where the small one stood");
+    }
+
+    @FormTest
+    void theApplicationsOwnBackCommandIsNoChoiceEither() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        final Command cancel = new Command("Cancel");
+        menu.setBackCommand(cancel);
+        menu.add(new Button("One"));
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                menu.cancel();
+            }
+        });
+        assertNull(menu.showPopupMenu(anchor, null));
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                menu.actionCommandImpl(cancel);
+            }
+        });
+        assertSame(cancel, menu.showPopupMenu(anchor, null), "picked in the menu it is one");
+    }
+
+    @FormTest
+    void theKeyboardStartsOnTheCurrentChoice() {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        final Button one = new Button("One");
+        final Button two = new Button("Two");
+        menu.add(one).add(two);
+        final com.codename1.ui.Component[] on = new com.codename1.ui.Component[2];
+        final int[] shown = new int[1];
+        menu.addShowListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                on[shown[0]++] = menu.getFocused();
+                menu.cancel();
+            }
+        });
+        menu.showPopupMenu(anchor, two);
+        menu.showPopupMenu(anchor, one);
+        assertSame(two, on[0]);
+        assertSame(one, on[1], "and again when the choice is another");
+    }
+
+    @FormTest
+    void aChoiceMadeAfterACancelThatWasRefusedCounts() {
+        assertEquals("One", cancelThenPick(false));
+        assertNull(cancelThenPick(true), "the listener closed the menu itself");
+    }
+
+    private static String cancelThenPick(final boolean closes) {
+        Form f = new Form("F", new BorderLayout());
+        Button anchor = new Button("100%");
+        f.add(BorderLayout.NORTH, anchor);
+        f.show();
+        final Dialog menu = new Dialog(BoxLayout.y());
+        final Command back = new Command("Cancel");
+        final Command one = new Command("One");
+        menu.setBackCommand(back);
+        menu.add(new Button(one));
+        menu.addCommandListener(new com.codename1.ui.events.ActionListener() {
+            @Override
+            public void actionPerformed(com.codename1.ui.events.ActionEvent evt) {
+                if (evt.getCommand() == back) {
+                    evt.consume();
+                    if (closes) {
+                        menu.dispose();
+                    }
+                }
+            }
+        });
+        Display.getInstance().callSerially(new Runnable() {
+            @Override
+            public void run() {
+                menu.cancel();
+                if (!closes) {
+                    menu.actionCommandImpl(one);
+                }
+            }
+        });
+        Command picked = menu.showPopupMenu(anchor, null);
+        return picked == null ? null : picked.getCommandName();
+    }
 }

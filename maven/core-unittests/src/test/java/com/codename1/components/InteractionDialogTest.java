@@ -1064,4 +1064,31 @@ class InteractionDialogTest extends UITestBase {
         DisplayTest.flushEdt();
         assertFalse(dialog.isShowing(), "a disposed popup stays disposed when the form resizes");
     }
+
+    @Test
+    void aPopupKeepsItsPlaceRightToLeftToo() {
+        implementation.setDisplaySize(480, 800);
+        implementation.setPortrait(true);
+        com.codename1.ui.plaf.UIManager.getInstance().getLookAndFeel().setRTL(true);
+        try {
+            Form form = new Form(new BorderLayout());
+            implementation.setCurrentForm(form);
+            InteractionDialog dialog = new InteractionDialog();
+            dialog.setAnimateShow(false);
+            dialog.addComponent(new Label("Name"));
+            dialog.showPopupDialog(new Rectangle(140, 30, 60, 40));
+            DisplayTest.flushEdt();
+            int left = dialog.getAbsoluteX();
+            int width = dialog.getWidth();
+            assertTrue(width > 0 && left + width <= 400, "it fits the narrower form: " + left + " " + width);
+            Display.getInstance().sizeChanged(400, 800);
+            DisplayTest.flushEdt();
+            assertEquals(left, dialog.getAbsoluteX());
+            assertEquals(width, dialog.getWidth());
+            dialog.dispose();
+            DisplayTest.flushEdt();
+        } finally {
+            com.codename1.ui.plaf.UIManager.getInstance().getLookAndFeel().setRTL(false);
+        }
+    }
 }

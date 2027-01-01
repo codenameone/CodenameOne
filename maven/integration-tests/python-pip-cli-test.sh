@@ -205,7 +205,13 @@ if [ -z "${CN1_AGENT_SITE:-}" ]; then
   export CN1_AGENT_SITE="file://$WORKDIR/site/agents"
 fi
 TEMPLATES="${CN1_PIP_TEMPLATES:-bastion ledge}"
+# A template that uses API newer than the last release is refused by the
+# generator until the next one (GeneratorModel's *_SINCE). `cn1` lists it all the
+# same, so "all" passes over it; a template asked for by name must be there.
+EVERY=
+MADE=0
 if [ "$TEMPLATES" = all ]; then
+  EVERY=1
   TEMPLATES=$("$CN1" new --list-templates | awk '{print $1}')
 fi
 for t in $TEMPLATES; do
@@ -213,7 +219,14 @@ for t in $TEMPLATES; do
   echo "== $t, a pip full-stack project"
   cd "$WORKDIR"
   "$CN1" new "pip-$t" --template "$t" --package "com.acme.pip$t" > "$WORKDIR/new-$t.log" 2>&1 \
-    || { cat "$WORKDIR/new-$t.log"; fail "cn1 new --template $t"; }
+    || {
+      if [ -n "$EVERY" ] && grep -q "^error: template .* is not offered at this release" "$WORKDIR/new-$t.log"; then
+        echo "   SKIPPED: $t waits for the next Codename One release"
+        continue
+      fi
+      cat "$WORKDIR/new-$t.log"; fail "cn1 new --template $t"
+    }
+  MADE=$((MADE + 1))
   P="$WORKDIR/pip-$t"
   for f in pyproject.toml src/main.py shared server/pyproject.toml server/src/main.py; do
     [ -e "$P/$f" ] || fail "the $t project is missing $f"
@@ -267,5 +280,6 @@ PY
   case "$code" in 5*) tail -80 "$log"; fail "the $t server answered / with $code";; esac
   if grep -aq "Traceback" "$log"; then tail -80 "$log"; fail "the $t server raised"; fi
 done
+[ "$MADE" -gt 0 ] || fail "no full-stack template was made"
 
 echo "python-pip-cli-test: OK"

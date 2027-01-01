@@ -10,7 +10,7 @@ whether it still matches.
 from java.com.codename1.appkit import Net
 from java.com.codename1.components import SignatureComponent
 from java.com.codename1.io import Log
-from java.com.codename1.ui import Container, FontImage
+from java.com.codename1.ui import CN, Container, FontImage
 from java.com.codename1.ui.layouts import BorderLayout, FlowLayout
 from java.com.codename1.ui.util import ImageIO
 from java.com.codename1.util import Base64
@@ -38,7 +38,7 @@ def show(previous, job, signed):
             passed += 1
         elif c.result() == "FAIL":
             failed += 1
-        else:
+        elif c.result() == "NA":
             na += 1
     counts = Container(FlowLayout())
     counts.add(ui.badge(lang.tr("{0} passed", str(passed)), "FlBadgeDone"))
@@ -69,7 +69,8 @@ def show(previous, job, signed):
     def sealed(answer):
         telemetry.signed()
         ui.say("Signed and sealed")
-        previous.showBack()
+        if CN.getCurrentForm() is f:
+            previous.showBack()
         signed()
 
     def refused(status, message):

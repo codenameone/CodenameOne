@@ -515,4 +515,29 @@ class DialogTest extends UITestBase {
             implementation.setDesktop(false);
         }
     }
+
+    @FormTest
+    void aButtonNoLongerTheDefaultIsMeasuredInItsOwnStyleAgain() {
+        Hashtable<String, Object> theme = new Hashtable<String, Object>();
+        theme.put("DialogDefaultButton.padding", "0,0,0,0");
+        theme.put("DialogButton.padding", "0,0,60,60");
+        theme.put("DialogDefaultButton.sel#padding", "0,0,0,0");
+        theme.put("DialogButton.sel#padding", "0,0,60,60");
+        theme.put("@dlgButtonCommandUIID", "DialogButton");
+        UIManager.getInstance().setThemeProps(theme);
+        implementation.setDesktop(true);
+        try {
+            Dialog dialog = new Dialog("Save?", new BorderLayout());
+            Command save = new Command("Save");
+            dialog.placeButtonCommands(new Command[]{save});
+            int own = findButton(dialog, save).getPreferredW();
+            dialog.setDefaultCommand(save);
+            assertTrue(findButton(dialog, save).getPreferredW() < own);
+            dialog.setDefaultCommand(null);
+            assertEquals("DialogButton", findButton(dialog, save).getUIID());
+            assertEquals(own, findButton(dialog, save).getPreferredW());
+        } finally {
+            implementation.setDesktop(false);
+        }
+    }
 }

@@ -24,7 +24,7 @@
 # Holds the Apple ports' Font.stringWidth native (CN1StringWidth.h, used by
 # stringWidthNativeImpl in CodenameOne_GLViewController.m) to the contract
 # every other port keeps: a lone space has width, and a trailing space adds
-# width -- for right-to-left text too. Apple's own sizing drops an RTL
+# width -- for right-to-left text too, and left-to-right text keeps Apple's measure. Apple's own sizing drops an RTL
 # string's trailing whitespace, which made Hebrew words touch in the Office
 # app on the native macOS build while every JVM test passed.
 #
@@ -45,11 +45,19 @@ static void expectMore(NSFont* f, NSString* label, NSString* a, NSString* b) {
         wa > wb ? "ok" : "FAIL");
     if (wa <= wb) { fails++; }
 }
+// Left-to-right text is laid out as Apple measures it, a kerned space included.
+static void expectAsMeasured(NSFont* f, NSString* s) {
+    CGFloat got = CN1StringWidthOf(s, f), want = CN1_SW_SIZE(s, f);
+    printf("%-28s \"%s\" %.3f = %.3f %s\n", [[f fontName] UTF8String], [s UTF8String], got, want,
+        got == want ? "ok" : "FAIL");
+    if (got != want) { fails++; }
+}
 int main(void) {
     @autoreleasepool {
         NSString* he = @"שלום";
         NSString* ar = @"مرحبا";
-        NSArray* fonts = @[[NSFont systemFontOfSize:14], [NSFont systemFontOfSize:11]];
+        NSArray* fonts = @[[NSFont systemFontOfSize:14], [NSFont systemFontOfSize:11],
+            [NSFont systemFontOfSize:29]];
         NSFont* arial = [NSFont fontWithName:@"Arial" size:14];
         if (arial != nil) { fonts = [fonts arrayByAddingObject:arial]; }
         for (NSFont* f in fonts) {
@@ -58,6 +66,9 @@ int main(void) {
             expectMore(f, @"he+space", [he stringByAppendingString:@" "], he);
             expectMore(f, @"he+2space", [he stringByAppendingString:@"  "], [he stringByAppendingString:@" "]);
             expectMore(f, @"ar+space", [ar stringByAppendingString:@" "], ar);
+            for (NSString* s in @[@"region, ", @"r. ", @"y  ", @"AV "]) {
+                expectAsMeasured(f, s);
+            }
         }
     }
     return fails == 0 ? 0 : 1;

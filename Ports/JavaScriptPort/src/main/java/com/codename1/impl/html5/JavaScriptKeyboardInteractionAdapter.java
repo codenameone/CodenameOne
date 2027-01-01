@@ -156,6 +156,9 @@ public final class JavaScriptKeyboardInteractionAdapter {
         private final int[] keyCodes = new int[SIZE];
         private final int[] codes = new int[SIZE];
         private int count;
+        // which press each is, counted from 1
+        private final int[] presses = new int[SIZE];
+        private int lastPress;
 
         /// Remembers `code` as the code `keyCode` went down with, and returns it.
         int pressed(int keyCode, int code) {
@@ -169,10 +172,13 @@ public final class JavaScriptKeyboardInteractionAdapter {
             if (n == SIZE) {
                 System.arraycopy(keyCodes, 1, keyCodes, 0, n - 1);
                 System.arraycopy(codes, 1, codes, 0, n - 1);
+                System.arraycopy(presses, 1, presses, 0, n - 1);
                 n--;
             }
             keyCodes[n] = keyCode;
             codes[n] = code;
+            lastPress++;
+            presses[n] = lastPress;
             count = n + 1;
             return code;
         }
@@ -187,6 +193,28 @@ public final class JavaScriptKeyboardInteractionAdapter {
             return false;
         }
 
+        /// The number of the latest press with `code` that has not come up, or 0.
+        int pressOf(int code) {
+            int press = 0;
+            for (int i = 0; i < count; i++) {
+                if (codes[i] == code && presses[i] > press) {
+                    press = presses[i];
+                }
+            }
+            return press;
+        }
+
+        /// Forgets a press by its number, if it has not come up. By number, as the same key can
+        /// be down again: the second letter of `aa`, still to be typed on its release.
+        void forgetPress(int press) {
+            for (int i = 0; i < count; i++) {
+                if (presses[i] == press) {
+                    released(keyCodes[i], 0);
+                    return;
+                }
+            }
+        }
+
         /// The code `keyCode` went down with, forgotten now that it is up, or `code` when
         /// its press was never seen.
         int released(int keyCode, int code) {
@@ -196,6 +224,7 @@ public final class JavaScriptKeyboardInteractionAdapter {
                     int pressedCode = codes[i];
                     System.arraycopy(keyCodes, i + 1, keyCodes, i, n - i - 1);
                     System.arraycopy(codes, i + 1, codes, i, n - i - 1);
+                    System.arraycopy(presses, i + 1, presses, i, n - i - 1);
                     count = n - 1;
                     return pressedCode;
                 }
@@ -208,6 +237,9 @@ public final class JavaScriptKeyboardInteractionAdapter {
         return !editing && (event.getKeyCode() == 9 || event.getKeyCode() == 11);
     }
 
+    /** How many keys were pressed while Shift was held, Shift itself among them. */
+    private static int pressesWithShift;
+
     public static void handleKeyDown(final EditingState editingState, final BacksideHooks hooks, final KeyDispatch dispatch, final KeyEventView event,
             final PressedKeys pressedKeys) {
         if (shouldPreventDefaultOnKeyDown(editingState.isEditing(), event)) {
@@ -217,9 +249,13 @@ public final class JavaScriptKeyboardInteractionAdapter {
         dispatch.nativeCallSerially(new Runnable() {
             @Override
             public void run() {
-                if (event.getKeyCode() == 16) {
-                    dispatch.setShiftKeyDown(true);
+                // Every key says whether Shift is held: a key sent by a tool, or one whose Shift was
+                // pressed while another window had the keyboard, comes without a Shift of its own.
+                boolean shift = event.getKeyCode() == 16 || event.isShiftKey();
+                if (shift) {
+                    pressesWithShift++;
                 }
+                dispatch.setShiftKeyDown(shift);
                 if (event.getCharCode() != 0) {
                     dispatch.setLastCharCode(event.getCharCode());
                 }
@@ -235,7 +271,24 @@ public final class JavaScriptKeyboardInteractionAdapter {
             @Override
             public void run() {
                 if (event.getKeyCode() == 16) {
-                    dispatch.setShiftKeyDown(false);
+                    final int before = pressesWithShift;
+                    // Behind the keys that were pressed with it, which may still be waiting for the
+                    // event thread: a quick Shift-Tab went forward. The first turn may belong to the
+                    // cycle that has not looked at those keys yet, the one after it cannot.
+                    dispatch.callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            dispatch.callSerially(new Runnable() {
+                                @Override
+                                public void run() {
+                                    // Unless it is down again by now.
+                                    if (before == pressesWithShift) {
+                                        dispatch.setShiftKeyDown(false);
+                                    }
+                                }
+                            });
+                        }
+                    });
                 }
                 dispatch.keyReleased(pressedKeys.released(event.getKeyCode(), dispatch.translateKeyCode(event)));
             }

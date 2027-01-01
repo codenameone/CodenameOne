@@ -74,6 +74,18 @@ public class IPhoneBuilderIconsTest {
     }
 
     @Test
+    public void aTransparentSourceIsWrittenOpaque() throws Exception {
+        BufferedImage source = new BufferedImage(1024, 1024, BufferedImage.TYPE_INT_ARGB);
+        File dir = tmp.newFolder("opaque");
+        new IPhoneBuilder().writeAppIcons(source, dir);
+        BufferedImage store = ImageIO.read(new File(dir, "AppStore.png"));
+        assertEquals(1024, store.getWidth());
+        assertFalse("App Store Connect refuses a large icon with an alpha channel",
+                store.getColorModel().hasAlpha());
+        assertEquals(0xffffffff, store.getRGB(0, 0));
+    }
+
+    @Test
     public void everyCatalogIconIsNamedByTheCatalog() throws Exception {
         String contents = new String(Files.readAllBytes(
                 Paths.get("..", "..", "vm", "ByteCodeTranslator", "src", "Icons.json")), StandardCharsets.UTF_8);

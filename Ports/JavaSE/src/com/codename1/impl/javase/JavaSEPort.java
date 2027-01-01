@@ -3768,6 +3768,68 @@ public class JavaSEPort extends CodenameOneImplementation {
         return null;
     }
 
+    // the hint as it was written, empty included, or null when there is none
+    private static String hintAsSet(String name) {
+        String v = System.getProperty("codename1.arg." + name);
+        if (v == null) {
+            Properties cnop = loadCodenameOneSettings();
+            v = cnop == null ? null : cnop.getProperty("codename1.arg." + name);
+        }
+        return v;
+    }
+
+    /**
+     * The value of a build hint the project lists in {@code appProperties}, or null. A builder
+     * copies each of them into the application's properties; nothing does for the simulator, so
+     * it answers from the hints, and only for a listed name, as a device would.
+     *
+     * @param key the property asked for
+     * @param list the value of the {@code appProperties} hint, or null
+     */
+    static String appPropertyHint(String key, String list) {
+        if (list == null) {
+            return null;
+        }
+        for (String name : expandHintVariables(list, new ArrayList<String>()).split(",")) {
+            if (name.trim().equals(key)) {
+                String value = buildHint(key);
+                value = value == null ? "" : expandHintVariables(value, new ArrayList<String>()).trim();
+                return value.length() == 0 ? null : value;
+            }
+        }
+        return null;
+    }
+
+    // ${var.name} and ${var.name:default}, as the builders read them (BuildRequest.getArg)
+    // -- one that names itself, directly or through others, is left as it is written
+    private static String expandHintVariables(String value, java.util.List<String> within) {
+        StringBuilder out = new StringBuilder();
+        int at = 0;
+        while (true) {
+            int open = value.indexOf("${var.", at);
+            int close = open < 0 ? -1 : value.indexOf('}', open);
+            if (close < 0) {
+                return out.append(value.substring(at)).toString();
+            }
+            String name = value.substring(open + 2, close);
+            int colon = name.indexOf(':');
+            String key = colon < 0 ? name : name.substring(0, colon);
+            // an empty one is set: only a missing one takes the default
+            String set = hintAsSet(key);
+            out.append(value, at, open);
+            if (within.contains(key)) {
+                out.append(value, open, close + 1);
+            } else if (set != null) {
+                within.add(key);
+                out.append(expandHintVariables(set, within));
+                within.remove(key);
+            } else {
+                out.append(colon < 0 ? value.substring(open, close + 1) : name.substring(colon + 1));
+            }
+            at = close + 1;
+        }
+    }
+
     private static Properties cachedCnopProperties;
     private static long cachedCnopMtime = -1L;
 
@@ -5869,6 +5931,15 @@ public class JavaSEPort extends CodenameOneImplementation {
 
         // A grid's arrows, Home and End with Control or Command held go to the edge of the
         // data, as a spreadsheet's do, so they are not blocked as other modified keys are
+        // Whether this is the release of an arrow or page key whose press was delivered.
+        private boolean isPressedNavigation(KeyEvent e, Integer pressedCode) {
+            int vk = e.getKeyCode();
+            return pressedCode != null && (isGridPageKey(e) || vk == KeyEvent.VK_UP || vk == KeyEvent.VK_DOWN
+                    || vk == KeyEvent.VK_LEFT || vk == KeyEvent.VK_RIGHT);
+        }
+
+        // The modifiers are read from the port's last event when the press is dispatched, as
+        // every shortcut of this port reads them: Display queues a key as its code alone.
         private boolean isGridNavigationChord(KeyEvent e) {
             int vk = e.getKeyCode();
             boolean nav = isGridPageKey(e) || vk == KeyEvent.VK_UP || vk == KeyEvent.VK_DOWN
@@ -5928,7 +5999,8 @@ public class JavaSEPort extends CodenameOneImplementation {
         // does not change with the modifiers. A release delivers the code its press did: the
         // key character is read when the key comes up, so Shift let go before T released a
         // 't' after pressing a 'T', and Codename One -- which drops a release whose press it
-        // did not see, and enters characters on the release -- lost the capital letter.
+        // did not see, and enters characters on the release -- lost the capital letter. The focus
+        // may also have left a grid in between, and an arrow whose release is dropped repeats.
         private final HashMap<Integer, Integer> pressedKeyCodes = new HashMap<Integer, Integer>();
         private boolean isShortcutKeysFocused() {
             com.codename1.ui.TopLevelContainer f = canvasTopLevel();
@@ -6115,9 +6187,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                 return;
             }
             // block key combos that might generate unreadable events, unless a pure editor is focused
-            // (a grid's navigation was pressed with them, and an arrow whose release is dropped repeats)
+            // (a grid's navigation was pressed with them, and an arrow whose release is dropped
+            // repeats, also when the grid has lost the focus since)
             if (!editorFocused && (e.isAltDown() || e.isControlDown() || e.isMetaDown() || e.isAltGraphDown())
-                    && !isGridNavigationChord(e)) {
+                    && !isGridNavigationChord(e) && !isPressedNavigation(e, pressedCode)) {
                 return;
             }
             if (editorFocused && !editorHandlesKey(e)) {
@@ -18628,6 +18701,10 @@ public class JavaSEPort extends CodenameOneImplementation {
                 return commerce.trim();
             }
             return defaultValue;
+        }
+        String listed = appPropertyHint(key, buildHint("appProperties"));
+        if (listed != null) {
+            return listed;
         }
         if(key.equalsIgnoreCase("cn1_push_prefix") 
                 || key.equalsIgnoreCase("cellId") 

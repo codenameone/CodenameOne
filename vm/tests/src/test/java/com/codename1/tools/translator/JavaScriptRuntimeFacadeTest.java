@@ -768,6 +768,9 @@ class JavaScriptRuntimeFacadeTest {
         assertEquals(-92, t.invoke(null, 40, -1, 0, 0, true));
         assertEquals(127, t.invoke(null, 46, -1, 0, 0, true), "Delete is the desktop's 127, not '.'");
         assertEquals(-0xF2, t.invoke(null, 113, -3, 0, 0, true), "F2 edits the cell (DataGrid.KEY_CODE_F2)");
+        String grid = new String(Files.readAllBytes(Paths.get("..", "..", "CodenameOne", "src", "com",
+                "codename1", "ui", "table", "DataGrid.java")), StandardCharsets.UTF_8);
+        assertTrue(grid.contains("KEY_CODE_F2 = -0xF2;"), "the adapter's grid F2 is DataGrid's");
         int f2Elsewhere = (Integer) t.invoke(null, 113, -3, 0, 0, false);
         assertTrue(f2Elsewhere < 0, "F2 is never the letter q");
         assertTrue((Integer) t.invoke(null, 116, -1, 0, 0, true) < 0, "F5 is never the letter t");
@@ -798,9 +801,45 @@ class JavaScriptRuntimeFacadeTest {
         assertEquals((int) 'U', release.invoke(pressed, 85, 0));
         assertEquals(Boolean.FALSE, down.invoke(pressed, 85));
 
+        // a key whose press opened an edit was typed into the field as the edit's first
+        // character: its release is no late key, and typed the letter a second time
+        Method forget = pressedType.getDeclaredMethod("forgetPress", int.class);
+        forget.setAccessible(true);
+        Method pressOf = pressedType.getDeclaredMethod("pressOf", int.class);
+        pressOf.setAccessible(true);
+        press.invoke(pressed, 65, (int) 'a');
+        press.invoke(pressed, 66, (int) 'b');
+        Object opener = pressOf.invoke(pressed, (int) 'a');
+        forget.invoke(pressed, opener);
+        assertEquals(Boolean.FALSE, down.invoke(pressed, 65), "the press that opened an edit is typed by it");
+        assertEquals(Boolean.TRUE, down.invoke(pressed, 66), "another key held stays a late key");
+        release.invoke(pressed, 66, 0);
+        assertEquals(0, pressOf.invoke(pressed, (int) 'a'), "a key that is up already is not there");
+        // "aa" before the edit is open: the press that opened it is up, and the second is kept
+        press.invoke(pressed, 65, (int) 'a');
+        opener = pressOf.invoke(pressed, (int) 'a');
+        press.invoke(pressed, 65, (int) 'a');
+        assertEquals(opener, pressOf.invoke(pressed, (int) 'a'), "the browser repeating a held key is no new press");
+        release.invoke(pressed, 65, 0);
+        press.invoke(pressed, 65, (int) 'a');
+        forget.invoke(pressed, opener);
+        forget.invoke(pressed, 0);
+        assertEquals(Boolean.TRUE, down.invoke(pressed, 65), "the second letter is still to come");
+        // and that second press opening one, however soon after the first, is typed only once
+        forget.invoke(pressed, pressOf.invoke(pressed, (int) 'a'));
+        assertEquals(Boolean.FALSE, down.invoke(pressed, 65), "its release is not a letter of its own");
+
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         assertTrue(html5.contains("if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {"),
                 "a session drops only the releases of keys it saw go down");
+        int starts = html5.indexOf("boolean valid = isEditingInitiatingCharacter(initiatingKeycode);");
+        assertTrue(html5.contains("final int press = keysPressedOutsideText.pressOf(kevt.getCharCode());"),
+                "the press is known by the time its character opens an edit");
+        assertTrue(html5.replaceAll("\\s+", " ").contains("openingPress = press; try { Display.getInstance().editString("
+                        + "cmp, ta.getMaxSize(), ta.getConstraint(), ta.getText(), charCode); } finally { openingPress = 0; }"),
+                "and it is handed to that edit, and to no later one");
+        assertTrue(html5.indexOf("keysPressedOutsideText.forgetPress(openingPress);", starts) > starts,
+                "the character an edit starts with is not inserted again on its release");
         assertTrue(html5.contains("public boolean isNativeKeyRepeat() {\n        return true;"),
                 "the browser repeats a held key itself, so the framework must not repeat it again");
         int declared = html5.indexOf("private static native int keyPoint(");
@@ -852,20 +891,38 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(html5.contains("if (!isPlainFamilyName(family))"), "a name goes into the CSS only as plain text");
     }
 
-    // The bold cell of a spreadsheet drew in the regular weight in a browser. Bold is derived
-    // from the regular face and keeps its name, and the weight of a named native face was
-    // answered before the style was looked at. Bold wins now unless the face is heavier.
+    // The iOS theme flags fonts bold that name native:MainRegular. A named native face is drawn in
+    // its own weight, as on iOS: honouring the flag turned titles, tabs and lists bold in every
+    // web application that uses the theme.
     @Test
-    void aFaceDerivedBoldIsDrawnBold() throws Exception {
+    void aNativeFaceIsDrawnInItsOwnWeight() throws Exception {
         String html5 = new String(Files.readAllBytes(HTML5_SOURCE), StandardCharsets.UTF_8);
         int weight = html5.indexOf("private String fontWeight() {");
-        int face = html5.indexOf("private String faceWeight() {");
-        assertTrue(weight > 0 && face > weight, "the weight asks the face, then the style");
-        String body = html5.substring(weight, face);
-        assertTrue(body.contains("(style & Font.STYLE_BOLD) != 0"), "a bold style is looked at first");
-        assertTrue(body.contains("return \"bold\";"), "and drawn bold");
-        assertFalse(html5.substring(face, html5.indexOf("public String getCSS()", face)).contains("STYLE_BOLD"),
-                "the face's own weight no longer decides alone");
+        assertTrue(weight > 0, "the weight has a method of its own");
+        // the method itself, run: it reads two fields and nothing else of the port
+        String body = html5.substring(weight, html5.indexOf("public String getCSS()", weight))
+                .replace("private String fontWeight()", "public String fontWeight()");
+        Path sourceDir = Files.createTempDirectory("js-font-weight-src");
+        Path classesDir = Files.createTempDirectory("js-font-weight-classes");
+        Path source = sourceDir.resolve("Weight.java");
+        Files.write(source, ("public class Weight { static class Font { static final int STYLE_BOLD = 1; }"
+                + " private final String fontName; private final int style;"
+                + " public Weight(String fontName, int style) { this.fontName = fontName; this.style = style; }\n"
+                + body + "}").getBytes(StandardCharsets.UTF_8));
+        CompilerHelper.CompilerConfig config = CompilerHelper.getAvailableCompilers("1.8").get(0);
+        assertEquals(0, CompilerHelper.compile(config.jdkHome, java.util.Arrays.asList("-encoding", "UTF-8",
+                "-source", config.targetVersion, "-target", config.targetVersion,
+                "-d", classesDir.toString(), source.toString())));
+        Class<?> type = new URLClassLoader(new URL[]{classesDir.toUri().toURL()}).loadClass("Weight");
+        String[][] expected = {{"native-MainThin", "100"}, {"native-MainLight", "300"}, {"native-MainRegular", "500"},
+                {"native-MainBold", "600"}, {"native-MainBlack", "800"}, {"native-ItalicRegular", "500"},
+                {"Times", "bold"}};
+        for (String[] face : expected) {
+            assertEquals(face[1], type.getMethod("fontWeight").invoke(
+                    type.getConstructor(String.class, int.class).newInstance(face[0], 1)), face[0] + ", flagged bold");
+        }
+        assertEquals("", type.getMethod("fontWeight").invoke(
+                type.getConstructor(String.class, int.class).newInstance("Times", 0)));
     }
 
     // A picked file reached the app as cn1capture-0-Budget.csv, the name an app shows as the
@@ -970,9 +1027,15 @@ class JavaScriptRuntimeFacadeTest {
                 "and the form gets the rest as a key pressed and released, its modifiers held until it has it");
         String bridge = new String(Files.readAllBytes(Paths.get("..", "ByteCodeTranslator", "src", "javascript",
                 "browser_bridge.js")), StandardCharsets.UTF_8);
-        assertTrue(bridge.contains("if (event.key === 'Tab' && !leaving && (!at || at === doc.body || at === doc.documentElement\n"
+        assertTrue(bridge.contains("if (event.key === 'Tab' && !leaving && !event.__cn1BrowserTab && (!at || at === doc.body || at === doc.documentElement\n"
                 + "          || at.tagName === 'CANVAS')) {"),
                 "Tab with nothing on the page focused is the app's: the browser took it into the accessibility tree");
+        // what is marked as the browser's never reaches the form, so nothing but a plain Tab may be
+        assertEquals(bridge.indexOf("__cn1BrowserTab = "), bridge.lastIndexOf("__cn1BrowserTab = "), "marked in one place");
+        assertTrue(bridge.contains("event.type === 'keydown' && event.key === 'Tab' && !event.isComposing\n"
+                + "          && !event.ctrlKey && !event.altKey && !event.metaKey) {\n"
+                + "        var el = event.target;\n        if (browserTakesTab(event)) {\n"
+                + "          event.__cn1BrowserTab = true;"), "only a Tab with no Control, Alt or Command held");
         // a quick chord's Control is up again before the worker hands the form the key
         assertTrue(html5.contains("return controlKeyDown || chordsPending > 0 && chordControl;"),
                 "a chord's Control is held for the form");
@@ -1019,6 +1082,8 @@ class JavaScriptRuntimeFacadeTest {
             calls.add("installBacksideHooks");
             return null;
         });
+        final boolean[] hold = new boolean[1];
+        final java.util.List<Runnable> held = new java.util.ArrayList<Runnable>();
         Object keyDispatch = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{keyDispatchClass}, (proxy, method, args) -> {
             String name = method.getName();
             String suffix = "";
@@ -1033,7 +1098,9 @@ class JavaScriptRuntimeFacadeTest {
                 }
             }
             calls.add(name + suffix);
-            if ("nativeCallSerially".equals(name) || "callSerially".equals(name)) {
+            if ("callSerially".equals(name) && hold[0]) {
+                held.add((Runnable) args[0]);
+            } else if ("nativeCallSerially".equals(name) || "callSerially".equals(name)) {
                 ((Runnable) args[0]).run();
             }
             if ("translateKeyCode".equals(name)) {
@@ -1051,6 +1118,20 @@ class JavaScriptRuntimeFacadeTest {
         assertTrue(calls.contains("preventDefault"));
         assertTrue(calls.contains("setLastCharCode:65"));
         assertTrue(calls.contains("keyPressed:123"));
+        assertTrue(calls.contains("setShiftKeyDown:false"));
+
+        calls.clear();
+        Object shiftTabEvent = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{eventViewClass}, (proxy, method, args) -> {
+            if ("getKeyCode".equals(method.getName())) return 9;
+            if ("getCharCode".equals(method.getName())) return 0;
+            if ("isShiftKey".equals(method.getName())) return true;
+            throw new UnsupportedOperationException(method.getName());
+        });
+        adapterClass.getMethod("handleKeyDown", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, editingState, backsideHooks, keyDispatch, shiftTabEvent, pressedKeys);
+        assertTrue(calls.indexOf("setShiftKeyDown:true") >= 0
+                && calls.indexOf("setShiftKeyDown:true") < calls.indexOf("keyPressed:123"),
+                "a key says itself that Shift is held");
 
         calls.clear();
         Object shiftEvent = java.lang.reflect.Proxy.newProxyInstance(loader, new Class[]{eventViewClass}, (proxy, method, args) -> {
@@ -1061,8 +1142,25 @@ class JavaScriptRuntimeFacadeTest {
         });
         adapterClass.getMethod("handleKeyUp", backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
                 .invoke(null, backsideHooks, keyDispatch, shiftEvent, pressedKeys);
-        assertTrue(calls.contains("setShiftKeyDown:false"));
+        assertTrue(calls.indexOf("callSerially:Runnable") >= 0
+                && calls.indexOf("setShiftKeyDown:false") > calls.indexOf("callSerially:Runnable"),
+                "Shift is let go of behind the keys that were pressed with it");
         assertTrue(calls.contains("keyReleased:123"));
+
+        // It is pressed again before the event thread comes to the release.
+        calls.clear();
+        held.clear();
+        hold[0] = true;
+        adapterClass.getMethod("handleKeyUp", backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, backsideHooks, keyDispatch, shiftEvent, pressedKeys);
+        adapterClass.getMethod("handleKeyDown", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass, pressedKeysClass)
+                .invoke(null, editingState, backsideHooks, keyDispatch, shiftEvent, pressedKeys);
+        while (!held.isEmpty()) {
+            held.remove(0).run();
+        }
+        hold[0] = false;
+        assertTrue(calls.contains("setShiftKeyDown:true"));
+        assertFalse(calls.contains("setShiftKeyDown:false"), "Shift is held");
 
         calls.clear();
         adapterClass.getMethod("handleKeyPress", editingStateClass, backsideHooksClass, keyDispatchClass, eventViewClass)

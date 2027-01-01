@@ -106,6 +106,9 @@ public class SettingsPanel extends Container {
     private int fitHeight;
     private int widest = -1;
     private boolean measuring;
+    // the rows with a control, which goes beside or under the title by the width there is
+    private final List<Container> controlRows = new ArrayList<Container>();
+    private final List<Component> controls = new ArrayList<Component>();
 
     /// Creates the panel in the `LIST` presentation.
     public SettingsPanel() {
@@ -124,6 +127,8 @@ public class SettingsPanel extends Container {
     ///
     /// - `p`: `LIST`, `TABS` or `NAVIGATION`
     public void setPresentation(int p) {
+        int oldPresentation = presentation;
+        String oldSection = section;
         presentation = p;
         if (p == TABS && section == null) {
             List<String> g = sections();
@@ -131,7 +136,10 @@ public class SettingsPanel extends Container {
         } else if (p == NAVIGATION) {
             section = null;
         }
-        rebuild();
+        rebuildRows();
+        if (p != oldPresentation || !(section == null ? oldSection == null : section.equals(oldSection))) {
+            fireSection();
+        }
     }
 
     /// The presentation, `LIST`, `TABS` or `NAVIGATION`.
@@ -152,7 +160,11 @@ public class SettingsPanel extends Container {
     /// - `name`: the section's name, or null for the list of sections in `NAVIGATION`
     public void setSection(String name) {
         section = name;
-        rebuild();
+        rebuildRows();
+        fireSection();
+    }
+
+    private void fireSection() {
         ActionEvent e = new ActionEvent(this);
         for (ActionListener l : new ArrayList<ActionListener>(sectionListeners)) {
             l.actionPerformed(e);
@@ -230,7 +242,21 @@ public class SettingsPanel extends Container {
     /// Rebuilds the panel from the registry, for after settings were added or the unlock
     /// state changed.
     public final void rebuild() {
+        String before = section;
+        if (presentation == NAVIGATION && section != null && !sections().contains(section)) {
+            section = null; // nothing is left in it: back to the list
+        }
+        rebuildRows();
+        // the section shown may be gone, or the first one have arrived
+        if (!(before == null ? section == null : before.equals(section))) {
+            fireSection();
+        }
+    }
+
+    private void rebuildRows() {
         widest = -1;
+        controlRows.clear();
+        controls.clear();
         list.removeAll();
         boolean searching = filter.length() > 0;
         boolean sectioned = presentation != LIST && !searching;
@@ -246,6 +272,7 @@ public class SettingsPanel extends Container {
             for (String g : sections()) {
                 list.add(sectionRow(g));
             }
+            addHideDebug();
             list.add(versionRow());
             refreshLayout();
             return;
@@ -300,7 +327,16 @@ public class SettingsPanel extends Container {
                 list.add(rowOf("Show advanced settings", null, sw));
             }
         }
-        if (Settings.isDebugUnlocked() && !searching
+        if (!searching) {
+            addHideDebug();
+        }
+        list.add(versionRow());
+        refreshLayout();
+    }
+
+    // The row that locks the debug settings again, when taps unlocked them.
+    private void addHideDebug() {
+        if (Settings.isDebugUnlocked()
                 && Settings.getDebugUnlock().getMode() == DebugUnlock.TAPS) {
             Button hide = actionButton("Hide debug settings");
             hide.addActionListener(new ActionListener() {
@@ -312,8 +348,6 @@ public class SettingsPanel extends Container {
             });
             list.add(rowOf(hide, null, null));
         }
-        list.add(versionRow());
-        refreshLayout();
     }
 
     private void refreshLayout() {
@@ -335,6 +369,8 @@ public class SettingsPanel extends Container {
     public void setFitArea(int width, int height) {
         fitWidth = width;
         fitHeight = height;
+        widest = -1;
+        placeControls();
         setShouldCalcPreferredSize(true);
     }
 
@@ -350,7 +386,7 @@ public class SettingsPanel extends Container {
         int areaH = fitHeight > 0 ? fitHeight : d.getDisplayHeight();
         // a fifth of the height, and never less than 30mm, stays for the window's title
         // bar, footer and edges: on a short screen a fraction alone leaves too little
-        int maxH = areaH - Math.max(areaH / 5, d.convertToPixels(30));
+        int maxH = Math.max(0, areaH - Math.max(areaH / 5, d.convertToPixels(30)));
         Style ls = list.getStyle();
         int w = Math.max(tabBar.getOuterPreferredW(),
                 widestSection() + ls.getHorizontalPadding() + ls.getHorizontalMargins());
@@ -395,7 +431,7 @@ public class SettingsPanel extends Container {
     private void buildTabs() {
         tabBar.removeAll();
         List<String> groups = sections();
-        if (section != null && !groups.contains(section)) {
+        if (!groups.contains(section)) {
             section = groups.isEmpty() ? null : groups.get(0);
         }
         for (final String g : groups) {
@@ -587,20 +623,17 @@ public class SettingsPanel extends Container {
             space(row, 2, 2, ROW_SIDE, ROW_SIDE);
         }
         row.add(BorderLayout.CENTER, text);
-        if (control != null && wide(control)) {
-            // a control too wide to sit beside the title (a segmented control on a phone)
-            // goes under it: beside it, the title and description were left a few
-            // characters wide and wrapped one letter to a line
-            Container under = FlowLayout.encloseIn(control);
-            space(under, 1, 0, 0, 0);
-            row.add(BorderLayout.SOUTH, under);
-            if (control instanceof Button) {
-                row.setLeadComponent(control);
-            }
-        } else if (control != null) {
+        if (control != null) {
             Container east = FlowLayout.encloseRightMiddle(control);
             space(east, 0, 0, 2, 0);
             row.add(BorderLayout.EAST, east);
+            if (wide(control)) {
+                place(row, east, true);
+            }
+            if (!measuring) {
+                controlRows.add(row);
+                controls.add(control);
+            }
             if (control instanceof Button) {
                 // The value buttons answer a tap anywhere on the row.
                 row.setLeadComponent(control);
@@ -613,9 +646,47 @@ public class SettingsPanel extends Container {
         return row;
     }
 
-    // wider than two fifths of the screen
-    private static boolean wide(Component control) {
-        return control.getPreferredW() * 5 > Display.getInstance().getDisplayWidth() * 2;
+    // A control too wide to sit beside the title (a segmented control on a phone, or in a narrow
+    // pane) goes under it: beside it, the title and description were left a few characters wide
+    // and wrapped one letter to a line. Only its box's place in the row's layout changes, so an
+    // edit in the control goes on.
+    private static void place(Container row, Container box, boolean under) {
+        BorderLayout l = (BorderLayout) row.getLayout();
+        l.removeLayoutComponent(box);
+        l.addLayoutComponent(under ? BorderLayout.SOUTH : BorderLayout.EAST, box, row);
+        box.setLayout(under ? new FlowLayout() : new FlowLayout(RIGHT, CENTER));
+        space(box, under ? 1 : 0, 0, under ? 0 : 2, 0);
+        box.setShouldCalcPreferredSize(true);
+        row.setShouldCalcPreferredSize(true);
+    }
+
+    // Places the controls again for the width there is now.
+    private void placeControls() {
+        for (int i = 0; i < controls.size(); i++) {
+            Component control = controls.get(i);
+            Container row = controlRows.get(i);
+            boolean under = wide(control);
+            if (under != (((BorderLayout) row.getLayout()).getSouth() != null)) {
+                place(row, control.getParent(), under);
+            }
+        }
+    }
+
+    /// {@inheritDoc}
+    @Override
+    public void layoutContainer() {
+        placeControls();
+        super.layoutContainer();
+    }
+
+    // Wider than two fifths of the rows. Tabs size themselves to their rows, so theirs is the
+    // width they may take; the other presentations fill what they are given.
+    private boolean wide(Component control) {
+        int w = getWidth();
+        if (w <= 0 || presentation == TABS && filter.length() == 0) {
+            w = fitWidth > 0 ? fitWidth * 9 / 10 : Display.getInstance().getDisplayWidth();
+        }
+        return control.getPreferredW() * 5 > w * 2;
     }
 
     /// The row for one setting. Private because the constructor builds the
@@ -835,7 +906,8 @@ public class SettingsPanel extends Container {
             });
             return p;
         }
-        return new EditValue(s, TextArea.NUMERIC);
+        // a number pad has no minus sign, and a numeric field refuses one typed
+        return new EditValue(s, s.getMin() < 0 ? TextArea.ANY : TextArea.NUMERIC);
     }
 
     /// A desktop number: a field to type it in and arrows beside it that step it by the
@@ -847,6 +919,8 @@ public class SettingsPanel extends Container {
     static final class Stepper extends Container {
         private final IntSetting setting;
         private final TextField field;
+        // the text the setting was last shown as, which an untouched field still holds
+        private String shown;
         private final Button up;
         private final Button down;
 
@@ -854,7 +928,12 @@ public class SettingsPanel extends Container {
             super(new BorderLayout());
             setting = s;
             setName("settingsStepper." + s.getKey());
-            field = new TextField(String.valueOf(s.get()), "", 4, TextArea.NUMERIC);
+            field = new TextField(String.valueOf(s.get()), "", 4, TextArea.NUMERIC) {
+                @Override
+                public boolean validChar(String c) {
+                    return c.charAt(0) == '-' && setting.getMin() < 0 || super.validChar(c);
+                }
+            };
             field.setName("settingsStepper." + s.getKey() + ".field");
             field.setUIID(uiid("SettingsStepperField", "TextField"));
             field.setAlignment(Component.RIGHT);
@@ -940,9 +1019,38 @@ public class SettingsPanel extends Container {
             refresh();
         }
 
+        // A window or a form that closes takes the field with it, with no Done and no loss of
+        // focus. The value is taken once the port has handed over what was typed, which it may do
+        // in a call it queues while the field goes, and not while the tree is taken down: a
+        // listener of the setting may rebuild it.
+        @Override
+        protected void deinitialize() {
+            super.deinitialize();
+            Display.getInstance().callSerially(new Runnable() {
+                @Override
+                public void run() {
+                    Display.getInstance().callSerially(new Runnable() {
+                        @Override
+                        public void run() {
+                            // a value the application set meanwhile is the later one
+                            if (String.valueOf(setting.get()).equals(shown)) {
+                                commit();
+                            }
+                        }
+                    });
+                }
+            });
+        }
+
         /// Takes the value typed into the field.
         void commit() {
             String t = field.getText().trim();
+            if (t.equals(shown)) {
+                // nothing was typed: a value off the steps is a valid one, an untouched
+                // default stays the default, and a value set elsewhere since is not undone
+                refresh();
+                return;
+            }
             long v;
             try {
                 v = Long.parseLong(t);
@@ -951,8 +1059,7 @@ public class SettingsPanel extends Container {
                 return;
             }
             if (v == setting.get()) {
-                // nothing was typed: a value off the steps is a valid one, and an untouched
-                // default stays the default
+                // the value it has, typed another way
                 refresh();
                 return;
             }
@@ -965,6 +1072,7 @@ public class SettingsPanel extends Container {
         private void refresh() {
             int v = setting.get();
             String t = String.valueOf(v);
+            shown = t;
             if (!t.equals(field.getText())) {
                 field.setText(t);
             }

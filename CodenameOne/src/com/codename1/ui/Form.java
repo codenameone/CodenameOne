@@ -4471,6 +4471,14 @@ public class Form extends Container implements TopLevelContainer {
         return true;
     }
 
+    /// Whether Tab has nowhere to go on to from the focus, or Shift-Tab for backwards. That is so
+    /// both ways when there is no more than one component. A component that names the next one
+    /// itself is at no end, wherever it stands.
+    boolean isAtTabEnd(boolean backwards) {
+        TabIterator order = buildDesktopTabIterator(this, focused);
+        return (backwards ? order.getPrevious() : order.getNext()) == null;
+    }
+
     /// Escape on an ordinary form: the back command when there is one, nothing otherwise.
     /// `Dialog` overrides this to close itself.
     boolean escapePressed() {

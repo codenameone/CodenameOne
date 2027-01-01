@@ -38,8 +38,9 @@ import com.codename1.util.SuccessCallback;
 /// Snippets for the document application section of the Desktop Integration chapter.
 public class DesktopDocumentSnippets {
 
-    public void quit(final Form form) {
+    public void quit() {
         // tag::desktop-exit-request[]
+        final Form form = Display.getInstance().getCurrent();
         Display.getInstance().addExitRequestListener(new ActionListener() {
             public void actionPerformed(ActionEvent evt) {
                 if (form.isDocumentModified()
@@ -64,8 +65,9 @@ public class DesktopDocumentSnippets {
         Log.p(quit.getCommandName());
     }
 
-    public void open(final Form form) {
+    public void open() {
         // tag::desktop-file-grants[]
+        final Form form = Display.getInstance().getCurrent();
         FileAccessGrants.restore(); // once, at startup, before reading the recent files
 
         Display.getInstance().showOpenDialog(new OpenFileRequest(),
@@ -80,8 +82,9 @@ public class DesktopDocumentSnippets {
         // end::desktop-file-grants[]
     }
 
-    public void shortcut(final Dialog settings) {
+    public void shortcut() {
         // tag::desktop-form-shortcut[]
+        final Dialog settings = new Dialog("Settings");
         Command close = new Command("Close") {
             public void actionPerformed(ActionEvent evt) {
                 settings.dispose();

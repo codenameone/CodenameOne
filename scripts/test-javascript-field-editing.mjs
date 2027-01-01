@@ -183,6 +183,17 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
     await page.mouse.click(p.x, p.y);
   };
   await run(browser, engine, { viewport: { width: 700, height: 900 } }, [
+    ['Escape and then Tab leaves the app', async page => {
+      await page.evaluate(() => {
+        const outside = document.createElement('button');
+        outside.id = 'outside';
+        document.body.appendChild(outside);
+      });
+      await press(page, 'Report fields');
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'outside');
+    }],
     ...typing(click),
     ['a press right after a letter finds the letter, however busy the worker is', async page => {
       await click(page, FIRST);
@@ -617,6 +628,39 @@ for (const engine of (process.env.CN1_JS_BROWSERS || 'chromium').split(',')) {
           await page.waitForTimeout(1500);
           assert.equal(await page.evaluate(() => document.querySelectorAll('.cn1-text-held').length), 0);
         }]] : [],
+        ['every quick tap counts beside a web view, also when the finger is up before the answer', async page => {
+          await page.goto(base.replace('fieldediting', 'quicktaps'));
+          await page.waitForFunction(() => !document.getElementById('cn1-splash') && document.querySelector('iframe'),
+            null, { timeout: 60000 });
+          await page.waitForTimeout(700);
+          const p = await boxOf(page, 'button', 1);
+          for (let i = 1; i <= 6; i++) {
+            if (i === 4) await page.evaluate(() => { window.__lag = 60; });
+            await page.touchscreen.tap(p.x, p.y);
+            await status(page, 'Taps ' + i);
+            await page.waitForTimeout(i < 4 ? 300 : 900);
+          }
+        }],
+        ...['', '&multikey=true'].map(mode => ['a letter a busy application hears of with the tap on the next field is typed once' + mode, async page => {
+          if (mode) {
+            await page.goto(base + mode);
+            await boxOf(page, 'textbox', LINES_DONE);
+            await page.waitForTimeout(700);
+          }
+          await tap(page, FIRST);
+          await editorOpen(page);
+          const next = await boxOf(page, 'textbox', LINES);
+          const pause = on => page.evaluate(on => window.__worker.postMessage({ cn1TestPause: on }), on);
+          // The worker gets busy with the first letters still on their way through it.
+          await page.keyboard.type('abc');
+          await pause(true);
+          await page.touchscreen.tap(next.x, next.y);
+          await page.waitForTimeout(200);
+          await pause(false);
+          await page.waitForTimeout(1200);
+          await press(page, 'Report fields');
+          await status(page, 'First=abc upper= lines= ');
+        }]),
         ['a tap on the next field moves to it', async page => {
           await tap(page, FIRST);
           await editorOpen(page);

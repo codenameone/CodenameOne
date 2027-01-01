@@ -1277,6 +1277,11 @@ JAVA_VOID com_codename1_impl_mac_MacNative_macWindowSetUtility___int_boolean(COD
                 other.pendingOwner = fresh;
             }
         }
+        // So does the full-screen owner: left on the old window, closing this one would keep the
+        // menu bar and the Dock hidden, and the next full screen would message a freed window.
+        if (cn1FullScreenWindow == old) {
+            cn1FullScreenWindow = fresh;
+        }
         rec.window = fresh;
         rec.utility = utility != 0;
         // addChildWindow: ORDERS THE CHILD IN -- measured, not assumed: adding a

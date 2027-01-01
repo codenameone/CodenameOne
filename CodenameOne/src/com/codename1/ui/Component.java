@@ -7915,8 +7915,9 @@ public class Component implements Animation, StyleListener, Editable {
     }
 
     private boolean keepTextInputFocusStyle(Component owner) {
+        // A field that is being edited says so after a touch as well.
         return owner instanceof TextArea && owner.hasFocus()
-                && Display.getInstance().shouldRenderSelection(this);
+                && (Display.getInstance().shouldRenderSelection(this) || owner.isEditing());
     }
 
     boolean isPressedStyle() {

@@ -24,6 +24,7 @@ package com.codename1.ui;
 
 import com.codename1.components.InteractionDialog;
 import com.codename1.io.Log;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.animations.BubbleTransition;
 import com.codename1.ui.animations.CommonTransitions;
 import com.codename1.ui.animations.Motion;
@@ -566,6 +567,22 @@ public class Toolbar extends Container {
         if (onFinish != null) {
             onFinish.run();
         }
+    }
+
+    // Closes a side menu for a screen reader, which sees nothing outside the menu to tap.
+    private AccessibilityAction dismissMenu(final boolean left) {
+        return new AccessibilityAction(AccessibilityAction.DISMISS, getUIManager().localize("close", "Close"),
+                new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component component, Object argument) {
+                        if (left) {
+                            closeLeftSideMenu();
+                        } else {
+                            closeRightSideMenu();
+                        }
+                        return true;
+                    }
+                });
     }
 
     /// Closes the right side menu
@@ -1900,6 +1917,7 @@ public class Toolbar extends Container {
                 // a tap outside closes it, so nothing under it can be reached: a screen reader
                 // is given the menu alone, not the screen it covers
                 sidemenuDialog.getSemantics().setModal(true);
+                sidemenuDialog.getSemantics().addAction(dismissMenu(true));
                 sidemenuDialog.setUIID("Container");
                 sidemenuDialog.setDialogUIID("Container");
                 sidemenuDialog.getTitleComponent().remove();
@@ -1956,6 +1974,7 @@ public class Toolbar extends Container {
 
                 rightSidemenuDialog.setFormMode(true);
                 rightSidemenuDialog.getSemantics().setModal(true);
+                rightSidemenuDialog.getSemantics().addAction(dismissMenu(false));
                 rightSidemenuDialog.setUIID("Container");
                 rightSidemenuDialog.setDialogUIID("Container");
                 rightSidemenuDialog.getTitleComponent().remove();

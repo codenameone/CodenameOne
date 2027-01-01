@@ -1344,12 +1344,27 @@ final class AppSupport {
     /// codename1.* overrides and the settings file -- its mainName and
     /// packageName pick the entry point the manifest is stamped for. As inputs,
     /// changing either reruns the compile and so the processing.
+    ///
+    /// The migration scripts are read by them as well, and compiled into
+    /// `cn1app.ClientMigrations` or `cn1app.BackendMigrations`. Without them
+    /// here, a change to nothing but a script left the compile up to date, and
+    /// the application was built with the schema of before.
     static void processingInputs(org.gradle.api.Task compile, ProjectLayout layout,
                                  Provider<Map<String, String>> userProperties) {
         compile.getInputs().property("cn1UserProperties", userProperties);
         compile.getInputs().files(layout.settingsFile()).withPropertyName("cn1Settings")
                 .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE);
+        // files(), not dir(): most projects have neither directory.
+        compile.getInputs().files(new File(layout.projectDir(), CLIENT_MIGRATIONS),
+                new File(layout.projectDir(), BACKEND_MIGRATIONS)).withPropertyName("cn1Migrations")
+                .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE);
     }
+
+    /// Where `MigrationGenerator` reads an application's scripts.
+    static final String CLIENT_MIGRATIONS = "src/main/db/migration";
+
+    /// Where `MigrationGenerator` reads a backend's scripts.
+    static final String BACKEND_MIGRATIONS = "src/main/resources/db/migration";
 
     /// The main source set's source directories, as the build really has them:
     /// Java's and, with the Kotlin plugin, Kotlin's -- including any a build

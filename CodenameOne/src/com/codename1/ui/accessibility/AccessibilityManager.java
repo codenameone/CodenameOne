@@ -40,6 +40,7 @@ import com.codename1.ui.Tabs;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.TextField;
 import com.codename1.ui.TextHolder;
+import com.codename1.ui.TextInputClient;
 import com.codename1.ui.TopLevelContainer;
 import com.codename1.ui.geom.Rectangle;
 import com.codename1.ui.table.Table;
@@ -91,7 +92,8 @@ public final class AccessibilityManager {
     /// The labels the walk found naming another node -- "Opacity" over its slider. The control
     /// says the name, so the label's own node is dropped: every labelled control of a form was
     /// read twice, "Opacity", then "Opacity, 100 percent".
-    private List<Component> captions;
+    // the labels that name something, each with what it names
+    private List<Component[]> captions;
     private int pendingChanges = CHANGE_ALL;
     /// The root the cached snapshot describes. A `Container` rather than a `Form`,
     /// because a `com.codename1.ui.Window` is a root in its own right.
@@ -526,7 +528,7 @@ public final class AccessibilityManager {
         // outer walk back an unguarded state for the rest of its own run.
         Container outerRoot = buildingRoot;
         List<BuildNode> outerModal = modalLayer;
-        List<Component> outerCaptions = captions;
+        List<Component[]> outerCaptions = captions;
         buildingRoot = form;
         modalLayer = null;
         captions = null;
@@ -534,6 +536,12 @@ public final class AccessibilityManager {
             resolveComponent(form, roots);
             if (modalLayer != null) {
                 keepModalLayer(form, roots, modalLayer);
+                for (int i = captions == null ? -1 : captions.size() - 1; i >= 0; i--) {
+                    if (!isShown(roots, captions.get(i)[1])) {
+                        // what it names is behind the layer, so nothing else says its text
+                        captions.remove(i);
+                    }
+                }
             }
             if (captions != null) {
                 dropCaptions(roots, captions);
@@ -700,6 +708,17 @@ public final class AccessibilityManager {
         return pendingChanges;
     }
 
+    // Whether another modal node than this one is on top: the last one, as the ports read it.
+    private static boolean isCoveredByModal(long id, AccessibilityTreeSnapshot tree) {
+        long top = id;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            if (n.isModal()) {
+                top = n.getId();
+            }
+        }
+        return top != id;
+    }
+
     public boolean performAction(long nodeId, String actionId, final Object argument) {
         final AccessibilityNodeSnapshot node;
         final AccessibilityAction action;
@@ -732,6 +751,11 @@ public final class AccessibilityManager {
                 // screen just as surely as a hidden window does. A form that has not
                 // been shown yet is not this: its components still answer with it.
                 if (top == null || isWithdrawnRoot(top.asContainer())) {
+                    return;
+                }
+                if (AccessibilityAction.DISMISS.equals(action.getId()) && node.isModal()
+                        && isCoveredByModal(node.getId(), getSnapshot(top))) {
+                    // another one opened over it since the port was given the tree
                     return;
                 }
                 action.perform(target, argument);
@@ -770,16 +794,17 @@ public final class AccessibilityManager {
             return;
         }
         if (captions == null) {
-            captions = new ArrayList<Component>();
+            captions = new ArrayList<Component[]>();
         }
-        captions.add(named);
+        captions.add(new Component[] {named, component});
     }
 
     // Only a caption that is text and nothing else: one that can be pressed keeps its node.
-    private static void dropCaptions(List<BuildNode> nodes, List<Component> captions) {
+    private static void dropCaptions(List<BuildNode> nodes, List<Component[]> captions) {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             BuildNode n = nodes.get(i);
-            if (n.builder.actions.isEmpty() && n.children.isEmpty() && isCaption(n.component, captions)) {
+            if (isPlainText(n.builder) && n.children.isEmpty() && isCaption(n.component, captions)
+                    && saysItsText(n)) {
                 nodes.remove(i);
             } else {
                 dropCaptions(n.children, captions);
@@ -787,9 +812,44 @@ public final class AccessibilityManager {
         }
     }
 
-    private static boolean isCaption(Component c, List<Component> captions) {
-        for (Component caption : captions) {
-            if (caption == c) { //NOPMD CompareObjectsWithEquals
+    // Text with nothing else said about it: a heading, a live region or a hint is lost with
+    // the node, and is not on the field the caption names.
+    private static boolean isPlainText(AccessibilityNodeSnapshot.Builder b) {
+        return b.actions.isEmpty() && b.headingLevel < 0
+                && (b.role == AccessibilityRole.STATIC_TEXT || b.role == AccessibilityRole.GENERIC)
+                && b.liveRegion == AccessibilityLiveRegion.OFF && isEmpty(b.hint) && isEmpty(b.description)
+                && isEmpty(b.validationError);
+    }
+
+    // The field is named by the caption's text. One an application gave words of its own, "Date of
+    // birth" for "DOB", says more than that and is still read.
+    private static boolean saysItsText(BuildNode n) {
+        return isEmpty(n.builder.value) && n.component instanceof Label
+                && (isEmpty(n.builder.label) || n.builder.label.equals(((Label) n.component).getText()));
+    }
+
+    private static boolean isCaption(Component c, List<Component[]> captions) {
+        for (Component[] caption : captions) {
+            if (caption[0] == c) { //NOPMD CompareObjectsWithEquals
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // whether a component has a node in the tree, itself or as part of one that merges it
+    private boolean isShown(List<BuildNode> nodes, Component component) {
+        for (Component c = component; c != null && c != buildingRoot; c = c.getParent()) { //NOPMD CompareObjectsWithEquals
+            if (hasNode(nodes, c)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasNode(List<BuildNode> nodes, Component c) {
+        for (BuildNode n : nodes) {
+            if (n.component == c || hasNode(n.children, c)) { //NOPMD CompareObjectsWithEquals
                 return true;
             }
         }
@@ -809,13 +869,31 @@ public final class AccessibilityManager {
 
     private void resolveComponent(Component component, List<BuildNode> destination) {
         int start = destination.size();
+        List<BuildNode> before = modalLayer;
         resolveComponentInto(component, destination);
         // the last one met is the one on top: a layer paints over the components before it.
+        // A layer met inside this one is over it, and stays, unless this one's node took its place:
+        // merged into one, they are the layer together, whichever of them is modal.
         // Asked only of what produced nodes, so a hidden component is not given semantics.
-        if (destination.size() > start && component != buildingRoot //NOPMD CompareObjectsWithEquals
-                && component.getSemantics().isModal()) {
-            modalLayer = new ArrayList<BuildNode>(destination.subList(start, destination.size()));
+        List<BuildNode> made = destination.subList(start, destination.size());
+        boolean met = modalLayer != before; //NOPMD CompareObjectsWithEquals
+        boolean gone = met && !holds(made, modalLayer.get(0));
+        if (component == buildingRoot) { //NOPMD CompareObjectsWithEquals
+            if (gone) {
+                modalLayer = before;
+            }
+        } else if (gone && !made.isEmpty() || !met && !made.isEmpty() && component.getSemantics().isModal()) {
+            modalLayer = new ArrayList<BuildNode>(made);
         }
+    }
+
+    private static boolean holds(List<BuildNode> nodes, BuildNode node) {
+        for (BuildNode n : nodes) {
+            if (n == node || holds(n.children, node)) { //NOPMD CompareObjectsWithEquals
+                return true;
+            }
+        }
+        return false;
     }
 
     private void resolveComponentInto(Component component, List<BuildNode> destination) {
@@ -901,13 +979,13 @@ public final class AccessibilityManager {
         }
     }
 
-    // Top to bottom, then left to right: the order the text is seen in, which is not the order
-    // a component keeps its parts in (a MultiButton holds its second line first).
-    private static void sortInReadingOrder(List<BuildNode> nodes) {
+    // Top to bottom, then left to right, or right to left: the order the text is seen in, which is
+    // not the order a component keeps its parts in (a MultiButton holds its second line first).
+    private static void sortInReadingOrder(List<BuildNode> nodes, boolean rtl) {
         for (int i = 1; i < nodes.size(); i++) {
             BuildNode moving = nodes.get(i);
             int j = i - 1;
-            while (j >= 0 && readsAfter(nodes.get(j), moving)) {
+            while (j >= 0 && readsAfter(nodes.get(j), moving, rtl)) {
                 nodes.set(j + 1, nodes.get(j));
                 j--;
             }
@@ -915,7 +993,7 @@ public final class AccessibilityManager {
         }
     }
 
-    private static boolean readsAfter(BuildNode a, BuildNode b) {
+    private static boolean readsAfter(BuildNode a, BuildNode b, boolean rtl) {
         Rectangle ra = a.builder.bounds;
         Rectangle rb = b.builder.bounds;
         if (ra == null || rb == null) {
@@ -924,7 +1002,7 @@ public final class AccessibilityManager {
         if (ra.getY() != rb.getY()) {
             return ra.getY() > rb.getY();
         }
-        return ra.getX() > rb.getX();
+        return rtl ? ra.getX() + ra.getWidth() < rb.getX() + rb.getWidth() : ra.getX() > rb.getX();
     }
 
     // A label or button named by another label -- "Where" beside the place a file is in -- is
@@ -932,7 +1010,7 @@ public final class AccessibilityManager {
     // "Where" and nothing after it. The text is its value, read after the name.
     private static void applyLabelledText(Component component, AccessibilityNodeSnapshot.Builder builder) {
         Label named = component.getLabelForComponent();
-        if (builder.value != null || named == null || !(component instanceof TextHolder)) {
+        if (builder.value != null || Boolean.TRUE.equals(builder.obscured) || named == null || !(component instanceof TextHolder)) {
             return;
         }
         String own = ((TextHolder) component).getText();
@@ -967,7 +1045,7 @@ public final class AccessibilityManager {
         }
         // in the order the text is seen, which is not the order a component keeps its parts
         // in: a MultiButton holds its second line first
-        sortInReadingOrder(merging);
+        sortInReadingOrder(merging, owner.isRTL());
         String merged = collectLabels(merging);
         // The lead names the control when it says something a reader would: an accessibility
         // text of its own, or text on screen -- "New Document" on a card, "Budget.xlsx" on a
@@ -982,17 +1060,30 @@ public final class AccessibilityManager {
         // A name the container was given is kept. One it only reads off itself is not a name:
         // a MultiButton's text is its first line, and the control is read line by line.
         String ownerText = owner instanceof TextHolder ? ((TextHolder) owner).getText() : null;
-        boolean ownerNamed = !isEmpty(node.builder.label) && !node.builder.label.equals(ownerText)
+        boolean given = !isEmpty(config.getLabel());
+        boolean ownerNamed = given || !isEmpty(node.builder.label) && !node.builder.label.equals(ownerText)
                 && !(named != null && node.builder.label.equals(named.getText()));
         if (ownerNamed) {
+            if (given && config.getLabel().equals(ownerText)) {
+                // the line it is named by is not read a second time
+                for (int i = merging.size() - 1; i >= 0; i--) {
+                    if (ownerText.equals(merging.get(i).builder.label) && merging.get(i).children.isEmpty()) {
+                        merging.remove(i);
+                    }
+                }
+                merged = collectLabels(merging);
+            }
             if (!isEmpty(merged) && !merged.equals(node.builder.label)) {
                 node.builder.description = join(node.builder.description, merged);
             }
-        } else if (derived && named != null && !isEmpty(named.getText()) && node.builder.value == null) {
+        } else if (derived && named != null && !isEmpty(named.getText())) {
             // Named by a label beside it -- Where, beside a pop-up of folders. That is its
-            // name, and what it shows is its value, read after the name as a native pop-up's is.
+            // name, and what it shows is its value, read after the name as a native pop-up's is,
+            // unless the application gave it one.
             node.builder.label = named.getText();
-            node.builder.value = join(isEmpty(leadName) ? null : leadName, merged);
+            if (node.builder.value == null) {
+                node.builder.value = join(isEmpty(leadName) ? null : leadName, merged);
+            }
         } else if (!isEmpty(leadName)) {
             node.builder.label = leadName;
             if (!isEmpty(merged) && !merged.equals(leadName)) {
@@ -1425,11 +1516,26 @@ public final class AccessibilityManager {
         return null;
     }
 
+    // Whether the application gave a component its name, itself or with a label beside it. Without
+    // one a component is named by its text, but a name given can say the same as the text.
+    private static boolean isNamed(Component component) {
+        Label beside = component.getLabelForComponent();
+        return !isEmpty(component.getSemantics().getLabel()) || beside != null && !isEmpty(beside.getText());
+    }
+
     private void applyInferredTextStates(Component component, AccessibilityNodeSnapshot.Builder builder) {
+        // a field that is drawn says what is typed in it as it does to the keyboard; what the
+        // application said of it stands
+        if (builder.obscured == null && component instanceof TextInputClient
+                && (((TextInputClient) component).getConfig().getConstraint() & TextArea.PASSWORD) != 0) {
+            builder.obscured = Boolean.TRUE;
+        }
         if (isDrawnField(component, builder)) {
             // read as a field is, by its name and then what is typed in it
             String content = ((TextHolder) component).getText();
-            if (builder.value == null && !isEmpty(content) && !content.equals(builder.label)) {
+            // a secret stays one: the value reaches every reader of the tree
+            if (builder.value == null && !Boolean.TRUE.equals(builder.obscured) && !isEmpty(content)
+                    && (isNamed(component) || !content.equals(builder.label))) {
                 builder.value = content;
             }
             return;
@@ -1467,7 +1573,7 @@ public final class AccessibilityManager {
             // associated Label, or its hint -- is read by both, "Name, Logo", as a native field
             // is: the name is its label and the text its value. A field with no name is read by
             // its text alone, and a secret one never publishes it.
-            if (!content.equals(builder.label)) {
+            if (isNamed(component) || !content.equals(builder.label)) {
                 if (!isEmpty(builder.label)) {
                     builder.value = content;
                 }
@@ -1835,7 +1941,8 @@ public final class AccessibilityManager {
 
         @Override
         public boolean perform(Component source, Object argument) {
-            if (!(argument instanceof String)) {
+            // asked again: the field may have become read-only since the action was offered
+            if (!(argument instanceof String) || !text.isEditable()) {
                 return false;
             }
             text.setText((String) argument);
@@ -1852,7 +1959,7 @@ public final class AccessibilityManager {
 
         @Override
         public boolean perform(Component source, Object argument) {
-            if (!(argument instanceof String)) {
+            if (!(argument instanceof String) || Boolean.TRUE.equals(source.getSemantics().getReadOnly())) {
                 return false;
             }
             text.setText((String) argument);

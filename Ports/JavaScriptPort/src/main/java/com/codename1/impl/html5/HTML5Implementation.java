@@ -76,6 +76,8 @@ import com.codename1.html5.js.browser.MediaQueryList;
 import com.codename1.teavm.jso.util.JSDateFormat;
 import com.codename1.teavm.jso.util.JSNumberFormat;
 import com.codename1.ui.Accessor;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityTreeSnapshot;
 import com.codename1.ui.AccessibilityColorVisionDeficiency;
 import com.codename1.ui.BrowserComponent;
 import com.codename1.ui.BrowserWindow;
@@ -255,6 +257,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     // The code each held key went down with, which its keyup is reported with:
     // JavaScriptKeyboardInteractionAdapter.PressedKeys says why lastCharCode cannot be used.
     private final JavaScriptKeyboardInteractionAdapter.PressedKeys pressedKeys =
+            new JavaScriptKeyboardInteractionAdapter.PressedKeys();
+    // The keys held down whose press a field took, and that the framework never heard of.
+    private final JavaScriptKeyboardInteractionAdapter.PressedKeys keysPressedInField =
             new JavaScriptKeyboardInteractionAdapter.PressedKeys();
     // The typed keys held down that went down on the page rather than in a field, with the code
     // each went down with; see insertLateKey.
@@ -1594,6 +1599,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
     /// and every key was then typed twice.
     @JSBody(params={"evt"}, script="return evt.cn1TakesText === true;")
     private static native boolean aimsAtTextEntry(KeyEvent evt);
+
+    /// Whether a key was typed into the editor of a field, which has it already. The framework must not
+    /// hear of the press: it looks at the key later, and when the field was left in between it takes
+    /// the letter for the start of a new edit and types it a second time.
+    @JSBody(params={"evt"}, script="return evt.cn1TypedInField === true;")
+    private static native boolean isTypedInField(KeyEvent evt);
 
     /// Whether `c` is the editor a text input session is bound to, or holds it, or is held by it:
     /// a `CodeEditor` is announced as one node while the `EditorView` inside it takes the keys.
@@ -3546,15 +3557,14 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 if (touchDecision.shouldCancelMouseTracking()) {
                     debugLog("[touchStart] mouseIsDown");
                     pointerState.setMouseDown(false);
-                    pointerState.setTouchDown(false);
                 }
-                // Cancelled while this handler was suspended above: the touchcancel handler has
-                // already ended the touch, and setting touchDown again would leave it stuck.
                 if (press != null && press.cancelled) {
                     completePressInFlight(press);
                     return;
                 }
-                pointerState.setTouchDown(true);
+                // touchDown is not set again here. The touchend of a quick tap has run while this
+                // handler was suspended above, and nothing would clear it: the next tap would be
+                // taken for a second finger, and every other tap was lost.
                 
                 
                 pointerState.setTouches(x, y);
@@ -3565,12 +3575,13 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
                 if (touchDecision.shouldFirePointerPressed()) {
                     installBacksideHooksInUserInteraction();
-                    applyTouchMetadata();
                     dispatchPress(sessionAtPress, press, new Runnable() {
 
                         @Override
                         public void run() {
                             try {
+                                // Right before the press, or a mouse that moves meanwhile gives it its own.
+                                applyTouchMetadata();
                                 // Cancelled after it was queued: the finger is gone and no
                                 // release will follow, so the press is dropped too.
                                 if (press == null || !press.cancelled) {
@@ -4070,6 +4081,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     }
                     return;
                 }
+                if (isTypedInField(kevt)) {
+                    // A repeat is of a press that may have been passed on before the field had the
+                    // focus. That one still needs its release.
+                    if (!kevt.isRepeat()) {
+                        keysPressedInField.pressed(kevt.getKeyCode(), 0);
+                    }
+                    return;
+                }
+                keysPressedInField.released(kevt.getKeyCode(), 0);
                 if (editorConsumedEnter && (kevt.getKeyCode() == 10 || kevt.getKeyCode() == 13)) {
                     // The Enter that ends an edit. Its keyup is dropped below, so the framework took
                     // the key for one that is held down and repeated it: a DataGrid, which has the
@@ -4129,6 +4149,11 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         HTML5Implementation.this.keyPressed(code);
                         if (held) {
                             releaseChord();
+                        }
+                        if (kevt.getKeyCode() == 9 && semanticOverlay != null) {
+                            // At once, behind the key: the next Tab may come before the tree
+                            // of the screen is brought up to date.
+                            Display.getInstance().callSerially(tabOrderRefresh);
                         }
                     }
 
@@ -4192,6 +4217,15 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 // a key typed as a cell opened ("=SU" at a typist's pace) came back once the
                 // edit ended as "UUUUUU..." filling the cell.
                 if (lightweightTextInputClient != null && !pressedKeys.isDown(kevt.getKeyCode())) {
+                    return;
+                }
+                // The press of a letter that a field took was not passed on, so its release is not
+                // either: with multi-key mode on, a release without a press reaches the focused
+                // component, and a text area would open again and type the letter twice. What counts
+                // is where the press went, not where the focus is by now: a press that was passed on
+                // may still be queued, and without its release the key would stay held.
+                if (keysPressedInField.isDown(kevt.getKeyCode())) {
+                    keysPressedInField.released(kevt.getKeyCode(), 0);
                     return;
                 }
                 JavaScriptKeyboardInteractionAdapter.handleKeyUp(new JavaScriptKeyboardInteractionAdapter.BacksideHooks() {
@@ -4270,6 +4304,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     return;
                 }
                 final KeyEvent kevt = (KeyEvent) evt;
+                if (isTypedInField(kevt)) {
+                    return;
+                }
+                final int press = keysPressedOutsideText.pressOf(kevt.getCharCode());
                 JavaScriptKeyboardInteractionAdapter.handleKeyPress(new JavaScriptKeyboardInteractionAdapter.EditingState() {
                     @Override
                     public boolean isEditing() {
@@ -4373,7 +4411,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
                                     return;
                                 }
                                 if (ta.isEditable() && ta.isEnabled()) {
-                                    Display.getInstance().editString(cmp, ta.getMaxSize(), ta.getConstraint(), ta.getText(), charCode);
+                                    openingPress = press;
+                                    try {
+                                        Display.getInstance().editString(cmp, ta.getMaxSize(), ta.getConstraint(), ta.getText(), charCode);
+                                    } finally {
+                                        openingPress = 0;
+                                    }
                                 }
                                 
                             } 
@@ -5779,6 +5822,19 @@ public class HTML5Implementation extends CodenameOneImplementation {
                         @Override
                         public void performAction(long nodeId, String actionId, Object argument) {
                             performAccessibilityAction(nodeId, actionId, argument);
+                            if (AccessibilityAction.FOCUS.equals(actionId) && isDesktop()) {
+                                // The action waits for its turn, so this has to wait behind it.
+                                Display.getInstance().callSerially(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        Form shown = Display.getInstance().getCurrent();
+                                        if (shown != null) {
+                                            Accessor.focusedByKeyboard(shown);
+                                            publishTabOrder();
+                                        }
+                                    }
+                                });
+                            }
                         }
                     });
         }
@@ -5789,8 +5845,44 @@ public class HTML5Implementation extends CodenameOneImplementation {
         if (deferSemanticsWhileAnimating()) {
             return;
         }
-        semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+        updateSemantics();
     }
+
+    private void updateSemantics() {
+        semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+        publishTabOrder();
+    }
+
+    private String tabOrder;
+
+    /**
+     * Tells the page where in the order of Tab the focus is. The form moves the focus on Tab, and
+     * the bridge keeps the browser from moving it too, except at the ends: there the browser
+     * takes over, or nobody could leave the application with a keyboard.
+     *
+     * <p>Worked out anew every time: enabling a component changes the order and nothing else.</p>
+     */
+    private void publishTabOrder() {
+        if (accessibilityContainer == null || !isDesktop()) {
+            return;
+        }
+        Form form = Display.getInstance().getCurrent();
+        boolean first = form == null || Accessor.isAtTabEnd(form, true);
+        boolean last = form == null || Accessor.isAtTabEnd(form, false);
+        String order = first ? last ? "only" : "first" : last ? "last" : "inside";
+        if (!order.equals(tabOrder)) {
+            tabOrder = order;
+            accessibilityContainer.setAttribute("data-cn1-tab-order", order);
+        }
+    }
+
+    // One for every key, not a new one for each.
+    private final Runnable tabOrderRefresh = new Runnable() {
+        @Override
+        public void run() {
+            publishTabOrder();
+        }
+    };
 
     /**
      * Holds the semantic tree still while an animation runs.
@@ -5834,7 +5926,7 @@ public class HTML5Implementation extends CodenameOneImplementation {
                 }
                 semanticRefreshPending = false;
                 if (semanticOverlay != null && accessibilityContainer != null) {
-                    semanticOverlay.update(getAccessibilityTreeSnapshot(), devicePixelRatioValue());
+                    updateSemantics();
                 }
             }
         });
@@ -7820,14 +7912,17 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private native static void _fieldSwitched(HTMLInputElement editor);
 
     /**
-     * The component Tab moves to from a field that was edited. After the last field that is,
-     * on a desktop, the next component of any kind, and then the first one again.
+     * The component Tab moves to from a field that was edited. On a desktop that is the next
+     * component of any kind, as it is from a button. On a phone it is the next field: the
+     * keyboard on the screen has a key for that.
      */
     private Component tabFrom(Form form, Component field, boolean backwards) {
-        Component next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
-        if (next == null && isDesktop()) {
+        Component next;
+        if (isDesktop()) {
             Accessor.moveFocusByTab(form, backwards);
             next = form.getFocused();
+        } else {
+            next = backwards ? form.getPreviousComponent(field) : form.getNextComponent(field);
         }
         return next == field ? null : next;
     }
@@ -8170,6 +8265,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
     private String text;
     // Where the next late key of this edit goes, or -1 outside an edit; see insertLateKey.
     private int lateKeyAt = -1;
+
+    // The press whose character is opening an edit, by its number in keysPressedOutsideText, or 0.
+    private int openingPress;
 
     // A key that went down on the page and came up with an edit open. The click that opens an
     // edit focuses its input a moment later, so a key typed straight after it goes to the page,
@@ -8588,6 +8686,24 @@ public class HTML5Implementation extends CodenameOneImplementation {
                     
                 });
                 
+                // Tab left the application from here. The text is kept, and the focus stays where
+                // the browser takes it.
+                inputEl.addEventListener("cn1-leave", new EventListener() {
+                    @Override
+                    public void handleEvent(Event evt) {
+                        callSerially(new Runnable() {
+                            @Override
+                            public void run() {
+                                doneEventFired = true;
+                                if (currentEditingField != null) {
+                                    pendingTextChanges = currentEditingField.getText();
+                                }
+                                finishTextEditing();
+                            }
+                        });
+                    }
+                });
+
                 if (isIOS()) {
                     // The keyboard of a phone comes and goes with the focus of its editor.
                     inputEl.addEventListener("focus", new EventListener() {
@@ -8664,6 +8780,12 @@ public class HTML5Implementation extends CodenameOneImplementation {
 
 
             boolean valid = isEditingInitiatingCharacter(initiatingKeycode);
+            if (valid) {
+                // Typed into the field below. When its press is what opened the edit the key can
+                // still be down, and its release is no late key: it would be typed a second time.
+                // An edit that a release opened has no such press: one down now is the next letter.
+                keysPressedOutsideText.forgetPress(openingPress);
+            }
 
             switch (initiatingKeycode) {
                 case 8 : { // backspace 
@@ -15113,17 +15235,9 @@ public class HTML5Implementation extends CodenameOneImplementation {
         }
         
         private String fontWeight() {
-            String weight = faceWeight();
-            // A face derived bold -- a spreadsheet cell, a bold run in a document -- keeps the
-            // name of the face it came from, and that name answered first: the text of a bold
-            // cell was drawn in the regular weight.
-            if ((style & Font.STYLE_BOLD) != 0 && (weight.length() == 0 || weight.charAt(0) < '6')) {
-                return "bold";
-            }
-            return weight;
-        }
-
-        private String faceWeight() {
+            // A native: face carries its weight in its name, and the bold flag of a font derived
+            // from one is ignored, as on iOS (see Font.derive). The iOS theme relies on it: it
+            // flags fonts bold that name native:MainRegular and are drawn regular.
             
             if ("native-MainThin".equals(fontName)) {
                 /*font-weight:100; 
@@ -15176,6 +15290,10 @@ public class HTML5Implementation extends CodenameOneImplementation {
     
             if ("native-ItalicBold".equals(fontName)) {
                 return "600";
+            }
+    
+            if ((style & Font.STYLE_BOLD) != 0) {
+                return "bold";
             }
             
             return "";

@@ -74,6 +74,20 @@ public class Accessor {
         form.moveFocusByTab(backwards);
     }
 
+    /** Whether Tab, or Shift and Tab for backwards, has no further component to go to. */
+    public static boolean isAtTabEnd(Form form, boolean backwards) {
+        return form.isAtTabEnd(backwards);
+    }
+
+    /** Shows the focus of a pure touch interface too, after the browser's own Tab moved it. */
+    public static void focusedByKeyboard(Form form) {
+        Display.getInstance().focusedByKeyboard();
+        Component focused = form.getFocused();
+        if (focused != null) {
+            focused.repaint();
+        }
+    }
+
     /** Reserved width from the actual CN1 row layout. */
     public static int getNativeTextWrappingGap(TextArea ta) {
         ta.getLines(); // Ensure the cached row layout and its reserved width are current.

@@ -359,6 +359,16 @@ public final class TreeRows extends GridRows {
     }
 
     @Override
+    boolean isEditableOf(Object key, int modelColumn) {
+        return model.isCellEditable(key, modelColumn);
+    }
+
+    @Override
+    void setValueOf(Object key, int modelColumn, Object value) {
+        model.setValueAt(key, modelColumn, value);
+    }
+
+    @Override
     Object node(int row) {
         return nodes[row];
     }

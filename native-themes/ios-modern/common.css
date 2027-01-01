@@ -954,6 +954,20 @@ SideCommand.pressed { background-color: #e5e5ea; }
 List { background-color: #ffffff; padding: 0; margin: 0; }
 
 ListRenderer { cn1-derive: Label; padding: 2mm 3mm 2mm 3mm; }
+/* The focus, which a TV always shows. Without a style of its own it is an
+   opaque white box: in dark mode, white text on white. */
+ListRenderer.selected { background-color: #e5e5ea; }
+/* What a list and a MultiList paint over the row that has the focus, on a TV or
+   after a key press. Undefined it is an opaque white box, and hides the row,
+   whose selected style is what shows the focus. */
+ListRendererFocus, MultiButtonFocus { background-color: transparent; }
+/* The two below set up their own look only while a theme says nothing of them,
+   so the focus alone would leave them on a white box without it. The focus is a
+   shade darker than their track, which has to stay in sight. */
+RangeSlider { color: var(--text-color, #000000); background-color: transparent; }
+RangeSlider.selected { background-color: #d1d1d6; }
+CircularProgress { color: var(--text-color, #000000); background-color: transparent; }
+CircularProgress.selected { background-color: #d1d1d6; }
 
 /* iOS Settings-style list row: translucent white surface, generous
    vertical padding, bold primary line, lighter secondary lines.
@@ -978,6 +992,7 @@ MultiButton {
     icon-gap: 3mm;
     border-radius: 3mm;
 }
+MultiButton.selected { background-color: #e5e5ea; border: 0.25mm solid rgba(0,0,0,0.08); border-radius: 3mm; }
 MultiButton.pressed { background-color: #e5e5ea; border: 0.25mm solid rgba(0,0,0,0.08); border-radius: 3mm; backdrop-filter: blur(0); cn1-background-type: cn1-round-border; }
 
 MultiLine1 {
@@ -1538,6 +1553,12 @@ PickerMaterialTab.pressed { color: var(--accent-color, #007aff); background-colo
 
     List { background-color: #000000; }
     ListRenderer { color: #ffffff; background-color: transparent; }
+    ListRenderer.selected { color: #ffffff; background-color: #3a3a3c; }
+    ListRendererFocus, MultiButtonFocus { background-color: transparent; }
+    RangeSlider { color: var(--text-color-dark, #ffffff); background-color: transparent; }
+    RangeSlider.selected { color: #ffffff; background-color: #545456; }
+    CircularProgress { color: var(--text-color-dark, #ffffff); background-color: transparent; }
+    CircularProgress.selected { color: #ffffff; background-color: #545456; }
     /* Dark grouped-list cell: ONE STEP LIGHTER than the #1c1c1e form (tertiary
        SystemGroupedBackground) so the white/light row text reads. Pure #000000
        (the old value) is darker than the form and, with the light MultiButton
@@ -1549,6 +1570,7 @@ PickerMaterialTab.pressed { color: var(--accent-color, #007aff); background-colo
        emits a plain rectangular border and the dark cell renders square while
        light stays rounded (pinned by NativeThemeLightDarkConsistencyTest). */
     MultiButton { background-color: #2c2c2e; border: 0.25mm solid rgba(255,255,255,0.08); border-radius: 3mm; color: #ffffff; }
+    MultiButton.selected { background-color: #3a3a3c; border: 0.25mm solid rgba(255,255,255,0.08); border-radius: 3mm; color: #ffffff; }
     MultiButton.pressed { background-color: #3a3a3c; border: 0.25mm solid rgba(255,255,255,0.08); border-radius: 3mm; cn1-background-type: cn1-round-border; }
     MultiLine1 { color: #ffffff; }
     MultiLine2 { color: #ebebf5; }

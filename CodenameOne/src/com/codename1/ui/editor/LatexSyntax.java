@@ -51,7 +51,13 @@ public final class LatexSyntax implements SyntaxHighlighter {
 
     private static final int NORMAL = 0;
     private static final int MATH = 1;
-    private static final int VERBATIM = 2;
+    // a formula opened with two dollar signs, which only two close
+    private static final int DISPLAY = 2;
+    // plus the index in CODE_ENVIRONMENTS, so only the end of the one that is open closes it
+    private static final int VERBATIM = 3;
+
+    // the environments whose body is shown as written
+    private static final String[] CODE_ENVIRONMENTS = {"verbatim", "verbatim*", "lstlisting", "verbatimtab"};
 
     private LatexSyntax() {
     }
@@ -75,14 +81,15 @@ public final class LatexSyntax implements SyntaxHighlighter {
     @Override
     public SyntaxHighlightResult tokenize(String line, int startState) {
         List<SyntaxToken> out = new ArrayList<SyntaxToken>();
-        boolean math = startState == MATH;
+        boolean display = startState == DISPLAY;
+        boolean math = display || startState == MATH;
         int mathStart = 0;
         int i = 0;
         int n = line.length();
-        if (startState == VERBATIM) {
-            i = codeEnd(line, 0);
+        if (startState >= VERBATIM) {
+            i = line.indexOf(codeEnd(startState - VERBATIM));
             if (i < 0) {
-                return new SyntaxHighlightResult(out, VERBATIM);
+                return new SyntaxHighlightResult(out, startState);
             }
         }
         while (i < n) {
@@ -90,14 +97,15 @@ public final class LatexSyntax implements SyntaxHighlighter {
             if (c == '%' && !escaped(line, i)) {
                 closeMath(out, math, mathStart, i);
                 out.add(new SyntaxToken(i, n - i, SyntaxToken.COMMENT));
-                return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
+                return new SyntaxHighlightResult(out, display ? DISPLAY : math ? MATH : NORMAL);
             }
             if (c == '\\' && i + 1 < n && (line.charAt(i + 1) == '[' || line.charAt(i + 1) == ']')) {
+                display = false;
                 if (line.charAt(i + 1) == '[') {
                     math = true;
                     mathStart = i;
                 } else {
-                    closeMath(out, true, mathStart, i + 2);
+                    closeMath(out, math, mathStart, i + 2);
                     math = false;
                 }
                 i += 2;
@@ -105,11 +113,20 @@ public final class LatexSyntax implements SyntaxHighlighter {
             }
             if (c == '$') {
                 int len = i + 1 < n && line.charAt(i + 1) == '$' ? 2 : 1;
+                if (display && len == 1) {
+                    // a formula in the text of this one
+                    i++;
+                    continue;
+                }
                 if (math) {
+                    // $x$$y$ is two formulas
+                    len = display ? 2 : 1;
                     closeMath(out, true, mathStart, i + len);
                     math = false;
+                    display = false;
                 } else {
                     math = true;
+                    display = len == 2;
                     mathStart = i;
                 }
                 i += len;
@@ -120,13 +137,35 @@ public final class LatexSyntax implements SyntaxHighlighter {
                 continue;
             }
             if (c == '\\') {
-                boolean code = line.startsWith("\\begin{verbatim", i) || line.startsWith("\\begin{lstlisting}", i);
+                int verb = verbEnd(line, i);
+                if (verb > 0) {
+                    // \verb|...|: shown as written, whatever stands between the bars
+                    out.add(new SyntaxToken(i, verb - i, SyntaxToken.STRING));
+                    i = verb;
+                    continue;
+                }
+                int address = addressEnd(line, i);
+                if (address > 0) {
+                    // the address is shown as written: a % in it starts no comment
+                    int open = line.indexOf('{', i);
+                    out.add(new SyntaxToken(i, open - i, SyntaxToken.KEYWORD));
+                    out.add(new SyntaxToken(open, 1, SyntaxToken.PROPERTY));
+                    out.add(new SyntaxToken(address - 1, 1, SyntaxToken.PROPERTY));
+                    i = address;
+                    continue;
+                }
+                int code = -1;
+                for (int k = 0; k < CODE_ENVIRONMENTS.length; k++) {
+                    if (line.startsWith("\\begin{" + CODE_ENVIRONMENTS[k] + "}", i)) {
+                        code = k;
+                    }
+                }
                 i = command(line, i, out);
-                if (code) {
+                if (code >= 0) {
                     // shown as written: a dollar sign in it starts no formula
-                    i = codeEnd(line, i);
+                    i = line.indexOf(codeEnd(code), i);
                     if (i < 0) {
-                        return new SyntaxHighlightResult(out, VERBATIM);
+                        return new SyntaxHighlightResult(out, VERBATIM + code);
                     }
                 }
                 continue;
@@ -137,14 +176,112 @@ public final class LatexSyntax implements SyntaxHighlighter {
             i++;
         }
         closeMath(out, math, mathStart, n);
-        return new SyntaxHighlightResult(out, math ? MATH : NORMAL);
+        return new SyntaxHighlightResult(out, display ? DISPLAY : math ? MATH : NORMAL);
     }
 
-    // where the code of a verbatim or lstlisting environment ends on the line, or -1
-    private static int codeEnd(String line, int from) {
-        int verbatim = line.indexOf("\\end{verbatim", from);
-        int listing = line.indexOf("\\end{lstlisting}", from);
-        return verbatim < 0 || listing >= 0 && listing < verbatim ? listing : verbatim;
+    // the command that ends one of CODE_ENVIRONMENTS
+    private static String codeEnd(int environment) {
+        return "\\end{" + CODE_ENVIRONMENTS[environment] + "}";
+    }
+
+    private static boolean isCodeEnvironment(String name) {
+        for (String e : CODE_ENVIRONMENTS) {
+            if (e.equals(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Past the closing delimiter of a \verb or \verb* at `at`, or -1 when there is none
+    // there or it is not closed on its line.
+    private static int verbEnd(String text, int at) {
+        if (!text.startsWith("\\verb", at)) {
+            return -1;
+        }
+        int n = text.length();
+        int i = at + 5;
+        if (i < n && text.charAt(i) == '*') {
+            i++;
+        }
+        if (i >= n || isLetter(text.charAt(i)) || text.charAt(i) == ' ' || text.charAt(i) == '\n') {
+            return -1;
+        }
+        char delimiter = text.charAt(i);
+        for (i++; i < n && text.charAt(i) != '\n'; i++) {
+            if (text.charAt(i) == delimiter) {
+                return i + 1;
+            }
+        }
+        return -1;
+    }
+
+    // Past the braced address of a url or href command at `at`, or -1 when there is none there or
+    // it is not closed on its line.
+    private static int addressEnd(String text, int at) {
+        int i = text.startsWith("\\url", at) ? at + 4 : text.startsWith("\\href", at) ? at + 5 : -1;
+        int n = text.length();
+        if (i < 0 || i >= n || text.charAt(i) != '{') {
+            return -1;
+        }
+        int depth = 0;
+        for (; i < n && text.charAt(i) != '\n'; i++) {
+            char c = text.charAt(i);
+            if (c == '\\') {
+                i++;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i + 1;
+                }
+            }
+        }
+        return -1;
+    }
+
+    // Where the braced argument that opens at `open` closes, or -1 when it does not on its
+    // line. It stops at a second brace: the names it is read for hold none.
+    private static int argumentEnd(String text, int open) {
+        for (int i = open + 1; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '}') {
+                return i;
+            }
+            if (c == '\n' || c == '{') {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
+    // Past the star, the spaces and the optional arguments between a citation command and
+    // its keys: \cite[p. 2]{key}
+    private static int pastOptional(String text, int from) {
+        int n = text.length();
+        int i = from;
+        if (i < n && text.charAt(i) == '*') {
+            i++;
+        }
+        while (i < n) {
+            char c = text.charAt(i);
+            if (c == '[') {
+                int close = i + 1;
+                while (close < n && text.charAt(close) != ']' && text.charAt(close) != '\n') {
+                    close++;
+                }
+                if (close >= n || text.charAt(close) != ']') {
+                    return from;
+                }
+                i = close + 1;
+            } else if (c == ' ') {
+                i++;
+            } else {
+                break;
+            }
+        }
+        return i;
     }
 
     // a command at i, and the environment name after begin or end; answers where it ends
@@ -233,17 +370,26 @@ public final class LatexSyntax implements SyntaxHighlighter {
                     i += i + 1 < n && text.charAt(i + 1) != '\n' ? 2 : 1;
                     continue;
                 }
+                int verb = Math.max(verbEnd(text, i), addressEnd(text, i));
+                if (verb > 0) {
+                    i = verb;
+                    continue;
+                }
                 String name = text.substring(i + 1, e);
-                int close = e < n && text.charAt(e) == '{' ? text.indexOf('}', e) : -1;
-                int nl = text.indexOf('\n', e);
-                String arg = close > 0 && (nl < 0 || nl > close) ? text.substring(e + 1, close).trim() : null;
+                int open = name.startsWith("cite") ? pastOptional(text, e) : e;
+                int close = open < n && text.charAt(open) == '{' ? argumentEnd(text, open) : -1;
+                String arg = close > 0 ? text.substring(open + 1, close).trim() : null;
                 if (arg != null && ("begin".equals(name) || "end".equals(name))) {
                     environment(name, arg, at, envs, envAt, out);
                     i = close + 1;
-                    if ("begin".equals(name) && (arg.startsWith("verbatim") || "lstlisting".equals(arg))) {
+                    if ("begin".equals(name) && isCodeEnvironment(arg)) {
                         // code, shown as written: its braces and backslashes mean nothing
                         int end = text.indexOf("\\end{" + arg + "}", i);
                         end = end < 0 ? n : end;
+                        String listed = "lstlisting".equals(arg) ? listingLabel(text, i, end) : null;
+                        if (listed != null) {
+                            labels.add(listed);
+                        }
                         for (; i < end; i++) {
                             if (text.charAt(i) == '\n') {
                                 line++;
@@ -259,7 +405,7 @@ public final class LatexSyntax implements SyntaxHighlighter {
                     } else if ("ref".equals(name) || "eqref".equals(name) || "pageref".equals(name)) {
                         refAt.add(at);
                         refs.add(arg);
-                    } else if (name.startsWith("cite") && bibKeys != null) {
+                    } else if (name.startsWith("cite") && !"citestyle".equals(name) && bibKeys != null) {
                         citations(arg, at, bibKeys, out);
                     }
                 }
@@ -280,6 +426,39 @@ public final class LatexSyntax implements SyntaxHighlighter {
             }
         }
         return out;
+    }
+
+    // The label= of a listing's options, [language=C,label={lst:x}], or null.
+    private static String listingLabel(String text, int from, int to) {
+        if (from >= to || text.charAt(from) != '[') {
+            return null;
+        }
+        String label = null;
+        int depth = 0;
+        int start = from + 1;
+        for (int i = start; i < to; i++) {
+            char c = text.charAt(i);
+            if (c == '\\') {
+                // an escaped brace groups nothing
+                i++;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+            } else if (depth == 0 && (c == ',' || c == ']')) {
+                String option = text.substring(start, i).trim();
+                int eq = option.indexOf('=');
+                if (eq > 0 && "label".equals(option.substring(0, eq).trim())) {
+                    String value = option.substring(eq + 1).trim();
+                    label = value.startsWith("{") && value.endsWith("}") ? value.substring(1, value.length() - 1).trim() : value;
+                }
+                if (c == ']') {
+                    return label;
+                }
+                start = i + 1;
+            }
+        }
+        return null;
     }
 
     private static void environment(String name, String env, int[] at, List<String> envs, List<int[]> envAt,

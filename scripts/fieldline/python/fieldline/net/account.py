@@ -100,8 +100,8 @@ def _fetch(done):
             return
 
         def got(described):
-            if _signedInAs(owner):
-                if described is not None and _isUnsent(_UNSENT_PROFILE, owner):
+            if not _s.profileLoaded and _signedInAs(owner) and described is not None and described.name() is not None:
+                if _isUnsent(_UNSENT_PROFILE, owner):
                     # The device has a change the server never took: the
                     # server's name and phone are kept, the rest is the
                     # device's, and is sent.
@@ -111,7 +111,7 @@ def _fetch(done):
                     _schedule(_SETTLE_MILLIS)
                 else:
                     _applyProfile(described)
-                    _s.profileLoaded = described is not None
+                    _s.profileLoaded = True
             done()
 
         api.account().profile(Net.to(got, lambda status, message: done()))
@@ -121,15 +121,18 @@ def _fetch(done):
         return
 
     def gotPreferences(preferences):
-        if _signedInAs(owner):
-            if preferences is not None and _isUnsent(_UNSENT_PREFERENCES, owner):
+        # Asked for twice, only the first answer counts: what was chosen since
+        # must not go back to what the second says.
+        if not _s.preferencesLoaded and _signedInAs(owner) and _isAnswer(preferences):
+            if _isUnsent(_UNSENT_PREFERENCES, owner) or _s.preferencesChanged and prefs.isAccountSeen():
                 # As for the profile: the device's are newer.
                 _s.preferencesLoaded = True
                 _s.preferencesChanged = True
                 _schedule(_SETTLE_MILLIS)
             else:
                 _applyPreferences(preferences)
-                _s.preferencesLoaded = preferences is not None
+                _s.preferencesLoaded = True
+                prefs.setAccountSeen()
         thenProfile()
 
     api.account().preferences(Net.to(gotPreferences, lambda status, message: thenProfile()))
@@ -159,6 +162,9 @@ def saveProfile(name, phone, done, failed):
     def saved(user):
         # The answer is about the account that asked; see _send().
         if _signedInAs(owner):
+            if not session.isSomebody(user):
+                failed(0, "Could not reach the server. Check your connection.")
+                return
             _s.profile = wanted
             session.setUser(user)
         done()
@@ -210,10 +216,22 @@ def _send():
         # their place is not known to be this account's: sent, it would
         # replace on the server what was never seen here. They are asked for
         # again instead, and the change that brought this about gives way to
-        # them. A later change is saved as usual once they are in.
+        # them. A later change is saved as usual once they are in. Only where
+        # an earlier session brought them are the device's known to be the
+        # newer.
+        asked = session.owner()
+        kept = _s.preferencesChanged and not _s.preferencesLoaded and prefs.isAccountSeen()
+        if kept:
+            Preferences.set(_UNSENT_PREFERENCES, asked)
         _s.preferencesChanged = _s.preferencesChanged and _s.preferencesLoaded
         _s.profileChanged = _s.profileChanged and _s.profileLoaded
-        _fetch(lambda: None)
+
+        def fetched():
+            if kept and not _s.preferencesLoaded and _signedInAs(asked):
+                _s.preferencesChanged = True
+                _schedule(_RETRY_MILLIS)
+
+        _fetch(fetched)
     owner = session.owner()
     if _s.preferencesChanged:
         _s.preferencesChanged = False
@@ -225,7 +243,9 @@ def _send():
         send = _s.preferencesSends
 
         def prefsSaved(saved):
-            if send == _s.preferencesSends:
+            if not _isAnswer(saved):
+                prefsFailed(0, "")
+            elif send == _s.preferencesSends:
                 _sentFor(_UNSENT_PREFERENCES, owner)
 
         def prefsFailed(status, message):
@@ -246,6 +266,9 @@ def _send():
         psend = _s.profileSends
 
         def profileSaved(user):
+            if not session.isSomebody(user):
+                profileFailed(0, "")
+                return
             if psend == _s.profileSends:
                 _sentFor(_UNSENT_PROFILE, owner)
             # Signing out sends what is waiting and does not wait for the
@@ -264,6 +287,21 @@ def _send():
                 _schedule(_RETRY_MILLIS)
 
         api.account().saveProfile(wanted, Net.to(profileSaved, profileFailed))
+
+
+def _isAnswer(described):
+    # Whether these are an account's. The page of a network that wants a
+    # password first reads as an answer with nothing in it.
+    return described is not None and described.theme() is not None
+
+
+def forget(owner):
+    """The account ``owner`` was closed: nothing of it is sent any more."""
+    _sentFor(_UNSENT_PREFERENCES, owner)
+    _sentFor(_UNSENT_PROFILE, owner)
+    if _signedInAs(owner):
+        _s.preferencesChanged = False
+        _s.profileChanged = False
 
 
 def _refused(status):

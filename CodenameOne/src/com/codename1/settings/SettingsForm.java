@@ -42,6 +42,8 @@ import com.codename1.ui.layouts.BorderLayout;
 public class SettingsForm extends Form {
     private final Form previous;
     private final SettingsPanel panel;
+    // back to the list of sections, while one is open and there is no form to go back to
+    private Command sectionBack;
 
     /// Creates the screen.
     ///
@@ -79,8 +81,29 @@ public class SettingsForm extends Form {
             public void actionPerformed(ActionEvent evt) {
                 String s = panel.getPresentation() == SettingsPanel.NAVIGATION ? panel.getSection() : null;
                 setTitle(s == null ? Settings.getTitle() : s);
+                updateSectionBack(s != null);
             }
         });
+    }
+
+    private void updateSectionBack(boolean open) {
+        if (previous != null || open == (sectionBack != null)) {
+            return;
+        }
+        if (open) {
+            sectionBack = new Command("") {
+                @Override
+                public void actionPerformed(ActionEvent evt) {
+                    back();
+                }
+            };
+            getToolbar().setBackCommand(sectionBack);
+        } else {
+            getToolbar().removeCommand(sectionBack);
+            setBackCommand(null);
+            sectionBack = null;
+        }
+        getToolbar().revalidateLater();
     }
 
     // a section's page goes back to the list of sections, the list to the previous form

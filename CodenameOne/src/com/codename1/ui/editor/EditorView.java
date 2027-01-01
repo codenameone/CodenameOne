@@ -43,6 +43,7 @@ import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.events.WheelEvent;
 import com.codename1.ui.geom.Dimension;
 import com.codename1.ui.TopLevelContainer;
+import com.codename1.ui.accessibility.AccessibilityAction;
 import com.codename1.ui.accessibility.AccessibilityManager;
 import com.codename1.ui.accessibility.AccessibilityRole;
 
@@ -114,6 +115,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         // The text is drawn, so a screen reader is told this is a field to type into; what it
         // holds is its value (getText). Without it an editor had no node at all.
         getSemantics().setRole(AccessibilityRole.TEXT_FIELD);
+        getSemantics().addAction(new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextAsUser()));
         // own the arrow / enter / tab keys so the form's focus traversal does not steal them
         setHandlesInput(true);
         // handle the mouse wheel / trackpad (shift = horizontal) ourselves so scrolling works without a
@@ -261,6 +263,58 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         onDocumentChanged();
     }
 
+    // A screen reader's or voice control's replacement of the text is the user's edit, not the
+    // application's setText: it can be undone, and changes nothing that may not be edited.
+    private static final class SetTextAsUser implements AccessibilityAction.Handler {
+        @Override
+        public boolean perform(Component source, Object argument) {
+            return argument instanceof String && source instanceof EditorView
+                    && ((EditorView) source).replaceAllAsUser((String) argument);
+        }
+    }
+
+    private boolean replaceAllAsUser(String text) {
+        if (!isEditableState()) {
+            return false;
+        }
+        finishComposing();
+        String now = getText();
+        String value = EditorDocument.normalizeText(text);
+        // only what differs, so that text around it that is locked is no obstacle
+        int max = Math.min(now.length(), value.length());
+        int start = 0;
+        while (start < max && now.charAt(start) == value.charAt(start)) {
+            start++;
+        }
+        int tail = 0;
+        while (tail < max - start && now.charAt(now.length() - 1 - tail) == value.charAt(value.length() - 1 - tail)) {
+            tail++;
+        }
+        int end = now.length() - tail;
+        int stop = value.length() - tail;
+        if (start == end && start == stop) {
+            return true;
+        }
+        // The same change can often be made a little earlier: a line added above a locked region is
+        // a break at the end of the line before it as well as one at the region's start.
+        while (!mayEdit(start, end) && start > 0 && now.charAt(start - 1) == now.charAt(end - 1)
+                && value.charAt(start - 1) == value.charAt(stop - 1)) {
+            start--;
+            end--;
+            stop--;
+        }
+        if (!isEditAllowed(start, end)) {
+            return false;
+        }
+        replaceRange(start, end, value.substring(start, stop), true);
+        return true;
+    }
+
+    // What isEditAllowed answers, asked without the host being told of a refusal.
+    boolean mayEdit(int start, int end) {
+        return true;
+    }
+
     /// Returns the whole document text.
     @Override
     public String getText() {
@@ -274,6 +328,11 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         this.editable = editable;
         getSemantics().setReadOnly(editable ? null : Boolean.TRUE);
+        if (editable) {
+            getSemantics().addAction(new AccessibilityAction(AccessibilityAction.SET_TEXT, null, new SetTextAsUser()));
+        } else {
+            getSemantics().removeAction(AccessibilityAction.SET_TEXT);
+        }
         // keep the platform session in step: a read-only editor must not hold the soft
         // keyboard open, and re-enabling while focused should bring it back
         if (!editable) {
@@ -789,8 +848,20 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             y = bottom - contentHeight() + margin;
         }
         y = clampInt(y, 0, maxScroll());
-        if (y != scrollY) {
+        String line = doc.getLineText(cl);
+        int col = Math.min(line.length(), doc.clamp(offset) - doc.getLineStart(cl));
+        int at = lineContentOffsetX(cl) + measureColumnX(cl, line, col, getEditorFont());
+        int side = Math.min(getEditorFont().charWidth('m') * 2, contentWidth() / 4);
+        int x = scrollX;
+        if (at < scrollX) {
+            x = at - side;
+        } else if (at + caretWidth(getEditorFont()) > scrollX + contentWidth()) {
+            x = at - contentWidth() + side;
+        }
+        x = clampInt(x, 0, Math.max(maxScrollX(), scrollX));
+        if (y != scrollY || x != scrollX) {
             scrollY = y;
+            scrollX = x;
             repaint();
         }
     }
@@ -937,9 +1008,12 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         }
         int cx = originX + lineContentOffsetX(cl) + measureColumnX(cl, line, col, f);
         int cy = originY + lineTopContent(cl);
-        int cw = Math.max(1, f.getHeight() / 16);
         g.setColor(fgColor);
-        g.fillRect(cx, cy, cw, lineHeightAt(cl));
+        g.fillRect(cx, cy, caretWidth(f), lineHeightAt(cl));
+    }
+
+    private static int caretWidth(Font f) {
+        return Math.max(1, f.getHeight() / 16);
     }
 
     private static int clampInt(int v, int lo, int hi) {
@@ -1736,6 +1810,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             loupeOffset = caret;
             resetBlink();
             scrollCaretVisible();
+            reportCaret();
             repaint();
             return;
         }
@@ -1745,6 +1820,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
             loupeOffset = caret;
             resetBlink();
             scrollCaretVisible();
+            reportCaret();
             repaint();
             return;
         }
@@ -1756,6 +1832,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 touchScrolling = true;
                 caret = pointerPressCaret;
                 anchor = pointerPressAnchor;
+                reportCaret();
                 scrollX = clampInt(pointerPressScrollX - dx, 0, maxScrollX());
                 scrollY = clampInt(pointerPressScrollY - dy, 0, maxScroll());
                 clickCount = 0;
@@ -1770,6 +1847,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         caret = offsetAtPoint(x, y);
         resetBlink();
         scrollCaretVisible();
+        reportCaret();
         repaint();
     }
 
@@ -2197,6 +2275,7 @@ public class EditorView extends Component implements TextInputClient, TextInputC
                 host.editorChanged();
             }
             pushInputState();
+            accessibilityChanged(AccessibilityManager.CHANGE_VALUE | AccessibilityManager.CHANGE_CONTENT);
             repaint();
         }
     }
@@ -2611,6 +2690,8 @@ public class EditorView extends Component implements TextInputClient, TextInputC
         resetBlink();
         scrollCaretVisible();
         repaint();
+        // the platform chose it, so it is told the application and not the platform
+        reportCaret();
     }
 
     @Override

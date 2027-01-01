@@ -418,7 +418,7 @@ public final class LaunchpadPublisher {
         return null;
     }
 
-    private static JSONObject answer(StoreMetadata.HttpResult r, String what) throws BuildException {
+    static JSONObject answer(StoreMetadata.HttpResult r, String what) throws BuildException {
         JSONObject o;
         try {
             o = r.body == null || r.body.trim().isEmpty() ? new JSONObject() : new JSONObject(r.body);

@@ -234,7 +234,7 @@ SoftKey, Touch, Bar, Title, Right, Native
 |Minimum size to give to command buttons in the dialog
 
 |dlgDesktopButtonsBool
-|On by default. On a desktop, the commands of a dialog are a row of separate buttons at the trailing edge with the default one accented, whatever `dlgCommandGridBool` and `dlgInvisibleButtons` say. Set it to `false` to keep the layout those constants describe
+|On by default. On a desktop, the commands of a dialog are a row of separate buttons at the trailing edge with the default one accented, whatever `dlgCommandGridBool` and `dlgInvisibleButtons` say. Set it to `false` to keep the layout those constants describe. A dialog shown as an `InteractionDialog`, as with `Dialog.setDefaultInteractionDialogMode(true)`, ignores this constant
 
 |dlgCommandGridBool
 |Places the dialog commands in a grid for uniform sizes
@@ -457,7 +457,7 @@ SoftKey, Touch, Bar, Title, Right, Native
 |The arrow image used to draw the `pullToRefresh` animation
 
 |pureTouchBool
-|Indicates the pure touch mode
+|Hides the focus, meaning the selected style, after a touch. A mouse click or a key press shows it. Defaults to `true`. With `false` the focus always shows. See <<focus-and-selected-style>>
 
 |radioOppositeSideBool
 |Indicates the radio button should be drawn on the opposite side to the text and not next to the text

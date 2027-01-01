@@ -29,6 +29,7 @@ import com.codename1.ui.Command;
 import com.codename1.ui.Form;
 import com.codename1.ui.TextArea;
 import com.codename1.ui.events.ActionEvent;
+import com.codename1.ui.events.ActionListener;
 
 /**
  * Helper method for textfield onscreen keyboard (editStringAt)
@@ -65,7 +66,9 @@ public class TextEditUtil {
         Runnable task = new Runnable() {
 
             public void run() {
-                moveFocus(getNextEditComponent());
+                if (!tabTaken(false)) {
+                    moveFocus(getNextEditComponent());
+                }
             }
         };
         Display.getInstance().callSerially(task);
@@ -79,10 +82,31 @@ public class TextEditUtil {
         Runnable task = new Runnable() {
 
             public void run() {
-                moveFocus(getPrevEditComponent());
+                if (!tabTaken(true)) {
+                    moveFocus(getPrevEditComponent());
+                }
             }
         };
         Display.getInstance().callSerially(task);
+    }
+
+    /**
+     * Tab in a field whose owner has its own next place, such as the editor of a grid's cell:
+     * the edit ends, which gives the component its text, and the owner moves on.
+     */
+    private static boolean tabTaken(final boolean backwards) {
+        final Component current = curEditedComponent;
+        Object owner = current == null ? null : current.getClientProperty("cn1$tab");
+        if (!(owner instanceof ActionListener)) {
+            return false;
+        }
+        final ActionListener listener = (ActionListener) owner;
+        Display.getInstance().stopEditing(current, new Runnable() {
+            public void run() {
+                listener.actionPerformed(new ActionEvent(current, backwards ? -1 : 1));
+            }
+        });
+        return true;
     }
 
     /**

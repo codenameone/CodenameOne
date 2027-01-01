@@ -106,9 +106,12 @@ class AccessibilitySemanticsTest extends UITestBase {
                     assertEquals(2, list.getSelectedIndex());
                     assertEquals(2, changes[0]);
                 }
+                // off its last choice, where adjusting changes nothing even when enabled
+                list.setSelectedIndex(1);
                 int previousChanges = changes[0];
                 list.setEnabled(false);
                 assertFalse(choose.perform(list, null));
+                assertEquals(1, list.getSelectedIndex());
                 assertEquals(previousChanges, changes[0]);
                 list.remove();
             }
@@ -483,11 +486,14 @@ class AccessibilitySemanticsTest extends UITestBase {
         assertEquals(1, removed[0]);
         chip.setRemovable(false);
         AccessibilityTreeSnapshot fixed = AccessibilityInspector.snapshot(form);
+        AccessibilityNodeSnapshot fixedChip = null;
         for (AccessibilityNodeSnapshot n : fixed.getNodes().values()) {
             if ("Draft".equals(n.getLabel())) {
-                assertNull(n.getAction(AccessibilityAction.DISMISS), "a chip that cannot be removed says so");
+                fixedChip = n;
             }
         }
+        assertNotNull(fixedChip, "it is still there to be read");
+        assertNull(fixedChip.getAction(AccessibilityAction.DISMISS), "a chip that cannot be removed says so");
     }
 
     @FormTest
@@ -557,8 +563,9 @@ class AccessibilitySemanticsTest extends UITestBase {
         Thread showThread = new Thread(() -> Dialog.show("Error", "That e-mail is taken.", "OK", null));
         showThread.start();
         CN.invokeAndBlock(() -> {
+            // until the thread is done, which it is once the dialog was closed, however late it came
             long deadline = System.currentTimeMillis() + 3000L;
-            while (System.currentTimeMillis() < deadline && !shown[0]) {
+            while (System.currentTimeMillis() < deadline && showThread.isAlive()) {
                 CN.callSeriallyAndWait(() -> {
                     if (CN.getCurrentForm() instanceof Dialog) {
                         shown[0] = true;
@@ -572,15 +579,13 @@ class AccessibilitySemanticsTest extends UITestBase {
                         ((Dialog) CN.getCurrentForm()).dispose();
                     }
                 });
-                if (!shown[0]) {
-                    try {
-                        Thread.sleep(20L);
-                    } catch (InterruptedException ignored) {
-                    }
+                try {
+                    showThread.join(20L);
+                } catch (InterruptedException ignored) {
                 }
             }
         });
-        showThread.join(1500L);
+        assertFalse(showThread.isAlive(), "the dialog was shown and closed");
         assertNotNull(message[0], "the message is in the tree");
         assertEquals(AccessibilityRole.STATIC_TEXT, message[0].getRole(), "and read as text");
         assertEquals("That e-mail is taken.", message[0].getLabel(), "by its words");
@@ -919,5 +924,323 @@ class AccessibilitySemanticsTest extends UITestBase {
     private boolean hasIssue(List<AccessibilityIssue> issues, String code) {
         for (AccessibilityIssue issue : issues) if (code.equals(issue.getCode())) return true;
         return false;
+    }
+
+    @FormTest
+    void aHeadingThatNamesAFieldIsStillAHeading() {
+        Form form = form();
+        Label heading = new Label("Address");
+        heading.getSemantics().setRole(AccessibilityRole.HEADING).setHeadingLevel(2);
+        com.codename1.ui.TextField street = new com.codename1.ui.TextField();
+        street.setLabelForComponent(heading);
+        Label plain = new Label("City");
+        com.codename1.ui.TextField city = new com.codename1.ui.TextField();
+        city.setLabelForComponent(plain);
+        form.addAll(heading, street, plain, city);
+        form.show();
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertEquals(AccessibilityRole.HEADING, find(tree, heading).getRole());
+        boolean said = false;
+        for (AccessibilityNodeSnapshot n : tree.getNodes().values()) {
+            said |= n.getComponent() == plain;
+        }
+        assertFalse(said, "a plain caption is said with its field alone");
+    }
+
+    @FormTest
+    void theSideMenuCanBeDismissed() {
+        Form form = form();
+        boolean top = com.codename1.ui.Toolbar.isOnTopSideMenu();
+        com.codename1.ui.Toolbar.setOnTopSideMenu(true);
+        try {
+            com.codename1.ui.Toolbar tb = new com.codename1.ui.Toolbar();
+            form.setToolbar(tb);
+            tb.addCommandToSideMenu("Home", null, e -> { });
+            form.show();
+            tb.openSideMenu();
+            flushSerialCalls();
+            AccessibilityAction close = null;
+            for (AccessibilityNodeSnapshot n : AccessibilityInspector.snapshot(form).getNodes().values()) {
+                if (n.isModal() && n.getAction(AccessibilityAction.DISMISS) != null) {
+                    close = n.getAction(AccessibilityAction.DISMISS);
+                }
+            }
+            assertNotNull(close);
+            assertTrue(close.perform(form, null));
+        } finally {
+            com.codename1.ui.Toolbar.setOnTopSideMenu(top);
+        }
+    }
+
+    @FormTest
+    void anObscuredDrawnFieldKeepsItsTextToItself() {
+        class Drawn extends Component implements com.codename1.ui.TextHolder {
+            public String getText() {
+                return "hunter2";
+            }
+
+            public void setText(String text) {
+            }
+        }
+        Form form = form();
+        Drawn open = new Drawn();
+        open.getSemantics().setRole(AccessibilityRole.TEXT_FIELD).setLabel("Name");
+        Drawn secret = new Drawn();
+        secret.getSemantics().setRole(AccessibilityRole.TEXT_FIELD).setLabel("PIN").setObscured(Boolean.TRUE);
+        form.addAll(open, secret);
+        form.show();
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertEquals("hunter2", find(tree, open).getValue());
+        assertNull(find(tree, secret).getValue());
+    }
+
+    @FormTest
+    void aModalInsideAModalStaysTheOneOnTop() {
+        Form form = form();
+        Container outer = place(form, new Container(), 0, 0, 300, 300);
+        outer.getSemantics().setModal(true).setLabel("Outer");
+        Button under = place(outer, new Button("Under"), 0, 0, 100, 40);
+        Container inner = place(outer, new Container(), 0, 50, 200, 200);
+        inner.getSemantics().setModal(true).setLabel("Inner");
+        Button over = place(inner, new Button("Over"), 0, 0, 100, 40);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertNotNull(findOrNull(tree, over));
+        assertNull(findOrNull(tree, under), "covered by the inner one");
+        Container later = place(form, new Container(), 0, 310, 200, 100);
+        later.getSemantics().setModal(true).setLabel("Later");
+        Button last = place(later, new Button("Last"), 0, 0, 100, 40);
+        tree = AccessibilityInspector.snapshot(form);
+        assertNotNull(findOrNull(tree, last));
+        assertNull(findOrNull(tree, over), "a later one is over both");
+    }
+
+    @FormTest
+    void textIsNotSetInAFieldThatBecameReadOnly() {
+        class Drawn extends Component implements com.codename1.ui.TextHolder {
+            private String text = "before";
+
+            public String getText() {
+                return text;
+            }
+
+            public void setText(String text) {
+                this.text = text;
+            }
+        }
+        Form form = form();
+        Drawn drawn = place(form, new Drawn(), 0, 0, 200, 40);
+        drawn.getSemantics().setRole(AccessibilityRole.TEXT_FIELD).setLabel("Name");
+        TextArea area = place(form, new TextArea("before"), 0, 50, 200, 40);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        AccessibilityAction setDrawn = find(tree, drawn).getAction(AccessibilityAction.SET_TEXT);
+        AccessibilityAction setArea = find(tree, area).getAction(AccessibilityAction.SET_TEXT);
+        drawn.getSemantics().setReadOnly(Boolean.TRUE);
+        area.setEditable(false);
+        assertFalse(setDrawn.perform(drawn, "after"));
+        assertFalse(setArea.perform(area, "after"));
+        assertEquals("before", drawn.getText());
+        assertEquals("before", area.getText());
+    }
+
+    @FormTest
+    void aModalThatMergesItsContentsIsTheNodeThatStays() {
+        Form form = form();
+        Container outer = place(form, new Container(), 0, 0, 300, 300);
+        outer.getSemantics().setModal(true).setLabel("Outer").setGrouping(AccessibilityGrouping.MERGE_DESCENDANTS);
+        Container inner = place(outer, new Container(), 0, 50, 200, 200);
+        inner.getSemantics().setModal(true).setLabel("Inner");
+        assertNotNull(findOrNull(AccessibilityInspector.snapshot(form), outer));
+    }
+
+    @FormTest
+    void aCaptionWithWordsOfItsOwnIsStillRead() {
+        Form form = form();
+        Label caption = place(form, new Label("DOB"), 10, 10, 200, 35);
+        caption.setAccessibilityText("Date of birth");
+        TextField born = place(form, new TextField("1990"), 10, 50, 200, 35);
+        born.setLabelForComponent(caption);
+        assertEquals("Date of birth", find(AccessibilityInspector.snapshot(form), caption).getLabel());
+    }
+
+    @FormTest
+    void anObscuredTextIsNotPublishedAsAValue() {
+        Form form = form();
+        Label caption = place(form, new Label("Card"), 10, 10, 200, 35);
+        Button card = place(form, new Button("4242 4242"), 10, 50, 200, 35);
+        card.setLabelForComponent(caption);
+        card.getSemantics().setObscured(true);
+        assertNull(find(AccessibilityInspector.snapshot(form), card).getValue());
+    }
+
+    @FormTest
+    void aNameGivenStaysWhenTheTextSaysTheSame() {
+        Form form = form();
+        TextField find = place(form, new TextField("Find"), 10, 10, 200, 35);
+        find.setHint("Search files");
+        find.getSemantics().setLabel("Find");
+        TextField bare = place(form, new TextField("Find"), 10, 50, 200, 35);
+        bare.setHint("Search files");
+        Label folderLabel = place(form, new Label("Where"), 10, 90, 200, 35);
+        Button folder = new Button("Documents");
+        folder.addActionListener(e -> { });
+        Container popup = new Container(new com.codename1.ui.layouts.BorderLayout());
+        popup.add(com.codename1.ui.layouts.BorderLayout.CENTER, folder);
+        popup.setLeadComponent(folder);
+        popup.setLabelForComponent(folderLabel);
+        popup.getSemantics().setValue("Documents");
+        place(form, popup, 10, 130, 200, 35);
+
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertEquals("Find", find(tree, find).getLabel(), "typing its name renamed the field");
+        assertEquals("Find", find(tree, find).getValue());
+        assertEquals("Search files", find(tree, bare).getLabel(), "without one the hint names it");
+        assertEquals("Where", find(tree, popup).getLabel(), "a value of its own took the name away");
+        assertEquals("Documents", find(tree, popup).getValue());
+    }
+
+    @FormTest
+    void aCaptionInAModalOfAFieldBehindItIsStillRead() {
+        Form form = form();
+        TextField behind = place(form, new TextField("Main"), 0, 0, 200, 40);
+        Container modal = place(form, new Container(), 0, 100, 300, 300);
+        modal.getSemantics().setModal(true).setLabel("Layer");
+        Label account = place(modal, new Label("Account"), 0, 0, 200, 40);
+        behind.setLabelForComponent(account);
+        Label name = place(modal, new Label("Name"), 0, 50, 200, 40);
+        TextField field = place(modal, new TextField("Ann"), 0, 100, 200, 40);
+        field.setLabelForComponent(name);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertNull(findOrNull(tree, behind));
+        assertNotNull(findOrNull(tree, account), "nothing else says it");
+        assertNull(findOrNull(tree, name), "said as the name of its field");
+        assertEquals("Name", find(tree, field).getLabel());
+    }
+
+    @FormTest
+    void aPopupClosedByATapOutsideCanBeDismissed() {
+        Form form = form();
+        Button behind = place(form, new Button("Behind"), 0, 0, 100, 40);
+        form.show();
+        com.codename1.components.InteractionDialog d = new com.codename1.components.InteractionDialog("Note");
+        d.setDisposeWhenPointerOutOfBounds(true);
+        d.setAnimateShow(false);
+        d.add(new Label("Only text"));
+        d.show(100, 100, 50, 50);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertNull(findOrNull(tree, behind));
+        AccessibilityAction close = find(tree, d).getAction(AccessibilityAction.DISMISS);
+        assertNotNull(close);
+        assertTrue(close.perform(d, null));
+        flushSerialCalls();
+        assertFalse(d.isShowing());
+        assertNotNull(findOrNull(AccessibilityInspector.snapshot(form), behind), "what it covered is back");
+        d.setDisposeWhenPointerOutOfBounds(false);
+        assertTrue(d.getSemantics().getActions().isEmpty());
+        AccessibilityAction own = new AccessibilityAction(AccessibilityAction.DISMISS, "Mine", (c, a) -> true);
+        d.getSemantics().addAction(own);
+        d.setDisposeWhenPointerOutOfBounds(true);
+        d.setDisposeWhenPointerOutOfBounds(false);
+        assertSame(own, d.getSemantics().getActions().get(0), "the application's own stays");
+    }
+
+    @FormTest
+    void aDialogCoveredSinceIsNotDismissed() {
+        Form form = form();
+        final int[] closed = new int[1];
+        Container under = place(form, new Container(), 0, 0, 300, 300);
+        under.getSemantics().setModal(true).setLabel("Under")
+                .addAction(new AccessibilityAction(AccessibilityAction.DISMISS, "Close", (c, a) -> {
+                    closed[0]++;
+                    return true;
+                }));
+        long id = find(AccessibilityInspector.snapshot(form), under).getId();
+        Container over = place(under, new Container(), 0, 0, 200, 100);
+        over.getSemantics().setModal(true).setLabel("Over");
+        AccessibilityManager.getInstance().performAction(id, AccessibilityAction.DISMISS, null);
+        flushSerialCalls();
+        assertEquals(0, closed[0]);
+        over.remove();
+        AccessibilityInspector.snapshot(form);
+        AccessibilityManager.getInstance().performAction(id, AccessibilityAction.DISMISS, null);
+        flushSerialCalls();
+        assertEquals(1, closed[0]);
+    }
+
+    @FormTest
+    void aPasswordIsNeverPublished() {
+        Form form = form();
+        com.codename1.ui.EditField field = new com.codename1.ui.EditField("hunter2", "", TextArea.PASSWORD);
+        field.getSemantics().setLabel("Password");
+        place(form, field, 0, 0, 200, 40);
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), field);
+        assertNull(node.getValue());
+        assertEquals(Boolean.TRUE, node.getObscured());
+        field.setConstraint(TextArea.ANY);
+        assertEquals("hunter2", find(AccessibilityInspector.snapshot(form), field).getValue());
+        field.setConstraint(TextArea.PASSWORD);
+        assertNull(find(AccessibilityInspector.snapshot(form), field).getValue());
+    }
+
+    @FormTest
+    void aNameTheControlWasGivenIsKeptWhenItIsItsFirstLine() {
+        Form form = form();
+        com.codename1.components.MultiButton b = new com.codename1.components.MultiButton("Open");
+        b.setTextLine2("Details");
+        b.setAccessibilityText("Open");
+        form.add(b);
+        form.revalidate();
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), b);
+        assertEquals("Open", node.getLabel());
+        assertEquals("Details", node.getDescription());
+    }
+
+    @FormTest
+    void mergedTextIsReadFromTheRightInRightToLeft() {
+        Form form = form();
+        for (int i = 0; i < 2; i++) {
+            Container row = place(form, new Container(), 0, 50 * i, 300, 40);
+            row.setRTL(i == 1);
+            Button lead = place(row, new Button(), 200, 0, 50, 40);
+            place(row, new Label("right"), 100, 0, 100, 40);
+            place(row, new Label("left"), 0, 0, 100, 40);
+            row.setLeadComponent(lead);
+            assertEquals(i == 0 ? "left, right" : "right, left",
+                    find(AccessibilityInspector.snapshot(form), row).getLabel());
+        }
+    }
+
+    @FormTest
+    void aControlThatMergesAModalKeepsItsNameAndActions() {
+        Form form = form();
+        Container card = place(form, new Container(), 0, 0, 300, 300);
+        card.getSemantics().setLabel("Card").setGrouping(AccessibilityGrouping.MERGE_DESCENDANTS)
+                .addAction(new AccessibilityAction("archive", "Archive", new AccessibilityAction.Handler() {
+                    @Override
+                    public boolean perform(Component source, Object argument) {
+                        return true;
+                    }
+                }));
+        Container inner = place(card, new Container(), 0, 50, 200, 200);
+        inner.getSemantics().setModal(true).setLabel("Inner");
+        Label behind = place(form, new Label("Behind"), 0, 310, 200, 30);
+        AccessibilityTreeSnapshot tree = AccessibilityInspector.snapshot(form);
+        assertNull(findOrNull(tree, inner), "it is part of the card");
+        AccessibilityNodeSnapshot node = findOrNull(tree, card);
+        assertNotNull(node);
+        assertEquals("Card", node.getLabel());
+        assertNotNull(node.getAction("archive"));
+        assertNull(findOrNull(tree, behind), "still behind the modal");
+    }
+
+    @FormTest
+    void aFieldTheApplicationObscuredStaysObscured() {
+        Form form = form();
+        com.codename1.ui.EditField field = new com.codename1.ui.EditField("hunter2", "", TextArea.PASSWORD);
+        field.getSemantics().setLabel("Token").setObscured(Boolean.TRUE);
+        place(form, field, 0, 0, 200, 40);
+        field.setConstraint(TextArea.ANY);
+        AccessibilityNodeSnapshot node = find(AccessibilityInspector.snapshot(form), field);
+        assertEquals(Boolean.TRUE, node.getObscured());
+        assertNull(node.getValue());
     }
 }

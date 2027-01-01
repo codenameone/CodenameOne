@@ -30,6 +30,7 @@ import com.codename1.ui.Container;
 import com.codename1.ui.Dialog;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
+import com.codename1.ui.RadioButton;
 import com.codename1.ui.events.ActionEvent;
 import com.codename1.ui.events.ActionListener;
 import com.codename1.ui.layouts.BorderLayout;
@@ -44,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /// The Material date and time pickers, by themselves and as what a `Picker`
@@ -659,5 +661,43 @@ class MaterialPickerTest extends UITestBase {
             Display.getInstance().setDarkMode(was);
             UIManager.getInstance().setThemeProps(new Hashtable<String, Object>());
         }
+    }
+
+    @FormTest
+    void theChosenTimeFieldLooksChosenWithTheFocusToo() {
+        Display display = Display.getInstance();
+        boolean pureTouch = display.isPureTouch();
+        try {
+            display.setPureTouch(false);
+            MaterialTimePicker picker = new MaterialTimePicker();
+            Form form = new Form(new BorderLayout());
+            form.add(BorderLayout.CENTER, picker);
+            form.show();
+            RadioButton hour = timeField(picker, true);
+            RadioButton minute = timeField(picker, false);
+            form.setFocused(hour);
+            assertTrue(hour.hasFocus());
+            assertSame(hour.getPressedStyle(), hour.getStyle(), "chosen, with the focus");
+            form.setFocused(minute);
+            assertSame(hour.getPressedStyle(), hour.getStyle(), "chosen, without the focus");
+            assertSame(minute.getSelectedStyle(), minute.getStyle(), "the focus alone is not the choice");
+        } finally {
+            display.setPureTouch(pureTouch);
+        }
+    }
+
+    private static RadioButton timeField(Container root, boolean chosen) {
+        for (int i = 0; i < root.getComponentCount(); i++) {
+            Component c = root.getComponentAt(i);
+            if (c instanceof RadioButton && "PickerMaterialTimeField".equals(c.getUIID())
+                    && ((RadioButton) c).isSelected() == chosen) {
+                return (RadioButton) c;
+            }
+            RadioButton inside = c instanceof Container ? timeField((Container) c, chosen) : null;
+            if (inside != null) {
+                return inside;
+            }
+        }
+        return null;
     }
 }
