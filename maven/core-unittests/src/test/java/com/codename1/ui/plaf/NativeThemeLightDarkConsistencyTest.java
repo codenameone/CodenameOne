@@ -23,10 +23,13 @@
 package com.codename1.ui.plaf;
 
 import com.codename1.components.CircularProgress;
+import com.codename1.components.MultiButton;
 import com.codename1.components.RangeSlider;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Component;
 import com.codename1.ui.Display;
+import com.codename1.ui.list.GenericListCellRenderer;
+import com.codename1.ui.list.MultiList;
 import com.codename1.ui.util.Resources;
 import org.junit.jupiter.api.Test;
 
@@ -132,6 +135,60 @@ public class NativeThemeLightDarkConsistencyTest extends UITestBase {
             }
         } finally {
             Display.getInstance().setDarkMode(dark);
+        }
+    }
+
+    /// A list paints a focus component over the row that has the focus. It has to let the row show
+    /// through, and the row's selected state, which is what shows a focus, has to look different
+    /// from an idle row, in whatever way the theme chooses, and keep its text readable. On a TV,
+    /// which always shows the focus, the row was white on white.
+    @Test
+    public void theFocusedRowOfAListCanBeRead() throws Exception {
+        Boolean dark = Display.getInstance().isDarkMode();
+        try {
+            for (String name : new String[] {"iOSModernTheme.res", "iOSModern27Theme.res", "AndroidMaterialTheme.res"}) {
+                InputStream stream = new FileInputStream(locateNativeTheme(name));
+                try {
+                    Resources res = Resources.open(stream);
+                    UIManager.getInstance().setThemeProps(res.getTheme(res.getThemeResourceNames()[0]));
+                } finally {
+                    stream.close();
+                }
+                for (boolean mode : new boolean[] {false, true}) {
+                    Display.getInstance().setDarkMode(mode);
+                    UIManager.getInstance().refreshTheme();
+                    String what = name + " dark " + mode;
+                    com.codename1.ui.List list = new com.codename1.ui.List(new Object[] {"One", "Two"});
+                    Component row = list.getRenderer().getListCellRendererComponent(list, "One", 0, true);
+                    assertFocusShows(what, list.getRenderer().getListFocusComponent(list), row,
+                            row.getSelectedStyle().getFgColor());
+                    // the renderer a MultiList installs once it is on a form
+                    MultiList multi = new MultiList();
+                    MultiButton button = multi.getSelectedButton();
+                    Component focus = new GenericListCellRenderer(button, multi.getUnselectedButton())
+                            .getListFocusComponent(multi);
+                    assertEquals("MultiButtonFocus", focus.getUIID(), what);
+                    assertFocusShows(what, focus, button,
+                            UIManager.getInstance().getComponentSelectedStyle("MultiLine1").getFgColor());
+                }
+            }
+        } finally {
+            Display.getInstance().setDarkMode(dark);
+        }
+    }
+
+    private static void assertFocusShows(String what, Component focus, Component row, int text) {
+        what += " " + row.getUIID();
+        assertEquals(0, focus.getSelectedStyle().getBgTransparency(), what + " is covered");
+        Style selected = row.getSelectedStyle();
+        Style idle = row.getUnselectedStyle();
+        boolean fill = selected.getBgTransparency() != 0
+                && (idle.getBgTransparency() == 0 || idle.getBgColor() != selected.getBgColor());
+        boolean border = selected.getBorder() == null ? idle.getBorder() != null
+                : !selected.getBorder().equals(idle.getBorder());
+        assertTrue(fill || border || idle.getFgColor() != selected.getFgColor(), what + " looks idle with the focus");
+        if (selected.getBgTransparency() != 0) {
+            assertNotEquals(text, selected.getBgColor(), what + " text on itself");
         }
     }
 
