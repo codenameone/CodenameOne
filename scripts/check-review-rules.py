@@ -137,7 +137,7 @@ def judge(home, lines, threads):
     with tempfile.TemporaryDirectory() as d:
         with open(d + "/list", "w") as f:
             f.write("\n".join(lines) + "\n")
-        r = subprocess.run([home + "/bin/java", *EXPORTS, "-Xmx12g", "-XX:-OmitStackTraceInFastThrow", "-Xss16m", "-cp", CLASSES, "reviewrules.Main", d + "/list", d + "/out", str(threads),
+        r = subprocess.run([home + "/bin/java", *EXPORTS, "-Xmx6g", "-XX:-OmitStackTraceInFastThrow", "-Xss16m", "-cp", CLASSES, "reviewrules.Main", d + "/list", d + "/out", str(threads),
                             TOP + "/scripts/copyright-header-exclusions.txt"], capture_output=True, text=True)
         if r.returncode:
             sys.exit(r.stderr[-3000:])
