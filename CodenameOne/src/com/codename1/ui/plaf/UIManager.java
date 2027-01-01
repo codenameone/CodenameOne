@@ -1735,6 +1735,11 @@ public class UIManager {
         if (installedTheme == null || !installedTheme.containsKey("Tab.derive")) {
             themeProps.put("Tab.margin", "1,1,1,1");
         }
+        // A chosen tab is painted as a pressed one, and has to stay in line with the others.
+        if (installedTheme == null || !installedTheme.containsKey("Tab.derive")
+                && !installedTheme.containsKey("Tab.press#derive")) {
+            themeProps.put("Tab.press#margin", "1,1,1,1");
+        }
 
         if (installedTheme == null || !installedTheme.containsKey("Tab.sel#derive")) {
             themeProps.put("Tab.sel#derive", "Tab");
