@@ -66,7 +66,7 @@ class OpenAiClient extends LlmClient {
         }
         final byte[] body;
         try {
-            body = OpenAiProtocol.chatBody(req, defaultModel, OpenAiProtocol.isOfficialOpenAi(getBaseUrl()), false);
+            body = OpenAiProtocol.chatBody(req, defaultModel, getBaseUrl(), false);
         } catch (IOException ioe) {
             result.error(ioe);
             return result;
@@ -173,7 +173,7 @@ class OpenAiClient extends LlmClient {
         }
         final byte[] body;
         try {
-            body = OpenAiProtocol.chatBody(req, defaultModel, OpenAiProtocol.isOfficialOpenAi(getBaseUrl()), true);
+            body = OpenAiProtocol.chatBody(req, defaultModel, getBaseUrl(), true);
         } catch (IOException ioe) {
             result.error(ioe);
             return result;

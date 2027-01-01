@@ -36,5 +36,7 @@ public enum SystemLlmFeature {
     /// [SystemLlmClient#describeImage(byte[])].
     DESCRIBE_IMAGE,
     /// [ImagePart] inside chat messages.
-    IMAGE_INPUT
+    IMAGE_INPUT,
+    /// Chat answers held to [ChatRequest#getResponseJsonSchema()].
+    RESPONSE_SCHEMA
 }

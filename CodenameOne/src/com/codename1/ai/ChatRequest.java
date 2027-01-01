@@ -45,6 +45,7 @@ public final class ChatRequest {
     private final List<String> stopSequences;
     private final Long seed;
     private final ResponseFormat responseFormat;
+    private final String responseJsonSchema;
     private final List<Tool> tools;
     private final ToolChoice toolChoice;
     private final Map<String, String> metadata;
@@ -60,6 +61,7 @@ public final class ChatRequest {
                 : Collections.unmodifiableList(new ArrayList<String>(b.stopSequences));
         this.seed = b.seed;
         this.responseFormat = b.responseFormat;
+        this.responseJsonSchema = b.responseJsonSchema;
         this.tools = b.tools == null ? Collections.<Tool>emptyList()
                 : Collections.unmodifiableList(new ArrayList<Tool>(b.tools));
         this.toolChoice = b.toolChoice;
@@ -114,6 +116,11 @@ public final class ChatRequest {
         return responseFormat;
     }
 
+    /// @return the JSON Schema the answer has to follow, or {@code null}
+    public String getResponseJsonSchema() {
+        return responseJsonSchema;
+    }
+
     /// @return immutable tools offered to the model
     public List<Tool> getTools() {
         return tools;
@@ -146,6 +153,7 @@ public final class ChatRequest {
         b.stopSequences = new ArrayList<String>(stopSequences);
         b.seed = seed;
         b.responseFormat = responseFormat;
+        b.responseJsonSchema = responseJsonSchema;
         b.tools = new ArrayList<Tool>(tools);
         b.toolChoice = toolChoice;
         b.metadata = new HashMap<String, String>(metadata);
@@ -164,6 +172,7 @@ public final class ChatRequest {
         private List<String> stopSequences;
         private Long seed;
         private ResponseFormat responseFormat;
+        private String responseJsonSchema;
         private List<Tool> tools;
         private ToolChoice toolChoice;
         private Map<String, String> metadata;
@@ -242,6 +251,43 @@ public final class ChatRequest {
         /// @return this builder
         public Builder responseFormat(ResponseFormat f) {
             this.responseFormat = f;
+            return this;
+        }
+
+        /// Holds the answer to a JSON Schema: the model can only write a JSON
+        /// object of that shape, which is far more reliable than describing
+        /// the shape in the prompt, above all with a small on-device model.
+        /// It replaces [#responseFormat(ResponseFormat)].
+        ///
+        /// The schema is an object like the one a [Tool] takes for its
+        /// parameters. To work with every provider, keep to `object`, `array`,
+        /// `string`, `number`, `integer`, `boolean` and `enum`, name every
+        /// property in `required` and set `additionalProperties` to `false`:
+        ///
+        /// ```java
+        /// String schema = "{\"type\":\"object\",\"properties\":{"
+        ///         + "\"city\":{\"type\":\"string\"},"
+        ///         + "\"size\":{\"type\":\"string\",\"enum\":[\"small\",\"large\"]}},"
+        ///         + "\"required\":[\"city\",\"size\"],\"additionalProperties\":false}";
+        /// ChatRequest request = ChatRequest.builder()
+        ///         .addMessage(ChatMessage.user("Somewhere small in Spain"))
+        ///         .responseJsonSchema(schema)
+        ///         .build();
+        /// ```
+        ///
+        /// Check [ChatResponse#getFinishReason()]: an answer that
+        /// [#maxTokens(Integer)] cut short, with `length`, is not valid JSON,
+        /// and a model that declines answers in plain words.
+        ///
+        /// Supported by OpenAI, Anthropic, Gemini, servers with OpenAI's
+        /// `json_schema` format such as Ollama, and `SystemLlmClient` where
+        /// `SystemLlmFeature.RESPONSE_SCHEMA` is available. `LocalLlmClient`
+        /// fails such a request with [LlmException.ErrorType#INVALID_REQUEST].
+        ///
+        /// @param jsonSchema a JSON Schema object, or {@code null} for none
+        /// @return this builder
+        public Builder responseJsonSchema(String jsonSchema) {
+            this.responseJsonSchema = jsonSchema;
             return this;
         }
 

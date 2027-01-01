@@ -383,6 +383,9 @@ public final class LocalLlmClient extends LlmClient {
         if (req.getTools() != null && !req.getTools().isEmpty()) {
             return "Tools are not supported by local models";
         }
+        if (req.getResponseJsonSchema() != null) {
+            return "A response schema is not supported by local models; use ResponseFormat.JSON_OBJECT";
+        }
         List<ChatMessage> messages = req.getMessages();
         for (ChatMessage m : messages) {
             if (m.getRole() == Role.TOOL) {

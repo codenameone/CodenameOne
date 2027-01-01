@@ -46,6 +46,9 @@ class SystemLlmClientTest extends UITestBase {
         int lastFeature = -1;
         int lastOption = -1;
         String lastText;
+        String lastSchema;
+        int starts;
+        boolean schemas = true;
         private String[] pending;
         private int index;
 
@@ -56,7 +59,8 @@ class SystemLlmClientTest extends UITestBase {
 
         @Override
         public int getStatus(int feature) {
-            return feature == FEATURE_DESCRIBE_IMAGE ? STATUS_UNSUPPORTED : status;
+            return feature == FEATURE_DESCRIBE_IMAGE || feature == FEATURE_RESPONSE_SCHEMA && !schemas
+                    ? STATUS_UNSUPPORTED : status;
         }
 
         @Override
@@ -71,7 +75,9 @@ class SystemLlmClientTest extends UITestBase {
 
         @Override
         public synchronized int start(int feature, String[] roles, String[] contents, byte[] image,
-                int option, int maxTokens, float temperature, int seed) {
+                int option, int maxTokens, float temperature, int seed, String schema) {
+            lastSchema = schema;
+            starts++;
             lastFeature = feature;
             lastOption = option;
             lastText = contents.length == 0 ? null : contents[contents.length - 1];
@@ -146,6 +152,56 @@ class SystemLlmClientTest extends UITestBase {
             assertEquals(SystemLlmImpl.FEATURE_REWRITE, impl.lastFeature);
             assertEquals(RewriteStyle.SHORTEN.ordinal(), impl.lastOption);
             assertEquals("make it short", impl.lastText);
+        } finally {
+            c.close();
+        }
+    }
+
+    private static ChatRequest held(ResponseFormat f) {
+        return ChatRequest.builder().addMessage(ChatMessage.user("hi")).responseFormat(f)
+                .responseJsonSchema("{\"type\":\"object\"}").build();
+    }
+
+    private Throwable errorOf(SystemLlmClient c, ChatRequest r) {
+        final AsyncResource<String> text = new AsyncResource<String>();
+        c.chat(r).ready(new SuccessCallback<ChatResponse>() {
+            public void onSucess(ChatResponse v) {
+                text.complete(v.getText());
+            }
+        }).except(new SuccessCallback<Throwable>() {
+            public void onSucess(Throwable t) {
+                text.error(t);
+            }
+        });
+        return await(text).error;
+    }
+
+    @Test
+    void aSchemaReachesAModelThatFollowsIt() {
+        FakeImpl impl = new FakeImpl();
+        implementation.setSystemLlmImpl(impl);
+        SystemLlmClient c = LlmClient.system();
+        try {
+            assertNull(errorOf(c, held(ResponseFormat.JSON_OBJECT)));
+            assertEquals("{\"type\":\"object\"}", impl.lastSchema);
+            assertNull(await(c.summarize("text", 1)).error);
+            assertNull(impl.lastSchema);
+        } finally {
+            c.close();
+        }
+    }
+
+    @Test
+    void aSchemaIsRefusedWhereTheModelWouldIgnoreIt() {
+        FakeImpl impl = new FakeImpl();
+        impl.schemas = false;
+        implementation.setSystemLlmImpl(impl);
+        SystemLlmClient c = LlmClient.system();
+        try {
+            Throwable err = errorOf(c, held(null));
+            assertTrue(err instanceof LlmException, String.valueOf(err));
+            assertEquals(LlmException.ErrorType.INVALID_REQUEST, ((LlmException) err).getType());
+            assertEquals(0, impl.starts);
         } finally {
             c.close();
         }
