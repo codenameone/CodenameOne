@@ -97,6 +97,11 @@ final class OpenAiSseDecoder implements StreamingChatRequest.SseDecoder {
             }
         }
         String contentDelta = JSONParser.getString(delta, "content");
+        if (contentDelta == null) {
+            // A model that declines a request with a schema says why here, and
+            // leaves the content out, as in OpenAiProtocol.parseChat().
+            contentDelta = JSONParser.getString(delta, "refusal");
+        }
         if (contentDelta != null && contentDelta.length() > 0) {
             content.append(contentDelta);
             final String emit = contentDelta;

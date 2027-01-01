@@ -261,8 +261,9 @@ public final class ChatRequest {
         ///
         /// The schema is an object like the one a [Tool] takes for its
         /// parameters. To work with every provider, keep to `object`, `array`,
-        /// `string`, `number`, `integer`, `boolean` and `enum`, name every
-        /// property in `required` and set `additionalProperties` to `false`:
+        /// `string`, `number`, `integer`, `boolean` and an `enum` of strings,
+        /// name every property in `required` and set `additionalProperties` to
+        /// `false`:
         ///
         /// ```java
         /// String schema = "{\"type\":\"object\",\"properties\":{"

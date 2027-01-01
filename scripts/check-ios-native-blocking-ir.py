@@ -392,6 +392,9 @@ SDK_NONBLOCKING_SELECTORS = {
         "caller's buffer; text conversion in memory, which never looks at the file",
     "characterIsMember:": "NSCharacterSet: a test of a set in memory",
     "setLength:": "NSMutableData: resizes a buffer in memory",
+    "startFeature:roles:contents:image:option:maxTokens:temperature:seed:schema:":
+        "our CN1SystemLanguageModel: reads the schema in memory and hands the generation to a "
+        "detached task; the lock it takes guards a map and its holders never wait",
 }
 # The unclassified SDK selectors sent while active when the ratchet was set, one per
 # line. Never add to it: classify a new selector in SDK_BLOCKING_SELECTORS or

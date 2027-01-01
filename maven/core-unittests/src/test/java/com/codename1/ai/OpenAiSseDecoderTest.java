@@ -62,6 +62,17 @@ class OpenAiSseDecoderTest {
     }
 
     @Test
+    void aStreamedRefusalIsTheText() throws Exception {
+        OpenAiSseDecoder dec = new OpenAiSseDecoder("gpt-6-luna");
+        RecordingListener listener = new RecordingListener();
+        dec.consume("{\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"\",\"refusal\":null}}]}", listener);
+        dec.consume("{\"choices\":[{\"delta\":{\"refusal\":\"I can't \"}}]}", listener);
+        dec.consume("{\"choices\":[{\"delta\":{\"refusal\":\"help.\"}}]}", listener);
+        dec.consume("{\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}", listener);
+        assertEquals("I can't help.", dec.finish().getText());
+    }
+
+    @Test
     void reassemblesStreamedToolCallArguments() throws Exception {
         // OpenAI sends tool_calls in pieces: the first chunk has
         // name + id + the opening `{`; subsequent chunks each ship a
