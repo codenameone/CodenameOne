@@ -831,10 +831,15 @@ public class DumpForm {
         for (int ms = 0; ms <= LONGEST_MS; ms += FRAME_MS) {
             if (ms > 0) step();
             film.ms = ms;
-            java.awt.image.BufferedImage picture = film.look();
+            java.awt.image.BufferedImage picture;
+            boolean waiting;
             // Time stands still while the action waits for something else, such as its data: how long that takes
             // is another every time, and what comes of it is to be in the same frame.
-            while (picture != null && !film.moving && film.goesOn(checksum(picture))) picture = film.look();
+            // Asked before the look: an action that came back since then may not be in the picture.
+            do {
+                waiting = done.getCount() > 0;
+                picture = film.look();
+            } while (waiting && picture != null && !film.moving && film.goesOn(checksum(picture)));
             if (film.failed != null) return "the screen cannot be filmed: " + film.failed;
             if (picture == null) return "the screen cannot be filmed: its EDT does not answer" + whereTheEdtIs();
             long sum = checksum(picture);
@@ -1414,7 +1419,7 @@ public class DumpForm {
                 waited += System.currentTimeMillis() - from;
                 if (now == null || moving || checksum(now) != shows) return true;
             }
-            return false;
+            return done.getCount() == 0;
         }
 
         void begin() { watch.begin(Display.getInstance().getCurrent()); }
