@@ -2596,12 +2596,12 @@ public class ConnectionRequest implements IOProgressListener {
 
     /// Whether the code that receives the response also receives its status, so that an error status
     /// nobody handles needs no dialog. Asked after the response code listeners and the global error
-    /// handler.
+    /// handler, which can ask it too: the one of `com.codename1.system.Lifecycle` shows nothing then.
     ///
     /// #### Returns
     ///
     /// false, unless a subclass passes the status on
-    protected boolean isErrorCodeInResponse() {
+    public boolean isErrorCodeInResponse() {
         return false;
     }
 

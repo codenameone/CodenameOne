@@ -1600,7 +1600,7 @@ public class RequestBuilder {
         /// With the `modernDefaults` build hint every callback gets an error status, and with it the
         /// body as far as its type can hold it.
         @Override
-        protected boolean isErrorCodeInResponse() {
+        public boolean isErrorCodeInResponse() {
             return "true".equals(CN.getProperty("modernDefaults", "false"));
         }
 

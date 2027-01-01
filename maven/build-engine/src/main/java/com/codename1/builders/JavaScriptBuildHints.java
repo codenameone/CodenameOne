@@ -134,6 +134,10 @@ public final class JavaScriptBuildHints {
             if (value == null) {
                 continue;
             }
+            if ("modernDefaults".equals(hint)) {
+                // The framework compares with "true", and the other targets read " TRUE " as that.
+                value = String.valueOf("true".equalsIgnoreCase(value.trim()));
+            }
             out.append("        Display.getInstance().setProperty(\"")
                     .append(hint).append("\", \"").append(javaString(value)).append("\");\n");
         }

@@ -128,6 +128,9 @@ public class Container extends Component implements Iterable<Component> {
     /// Counts the calls of `#layoutRequested()`.
     private static int layoutRequests;
 
+    /// What `layoutRequests` was when the last layout of this container started.
+    private int requestsBeforeLayout;
+
     /// What `layoutRequests` was when this top level was laid out by `#layoutIfPending()`.
     private int laidOutRequests;
     private Vector cmpTransitions;
@@ -1658,6 +1661,7 @@ public class Container extends Component implements Iterable<Component> {
     /// - `fromRoot`
     void revalidateInternal(boolean fromRoot) {
         setShouldCalcPreferredSize(true);
+        requestsBeforeLayout = layoutRequests;
         Container root = TopLevelSupport.rootOf(this);
 
         if (root != null && root != this) { //NOPMD CompareObjectsWithEquals
@@ -2077,8 +2081,13 @@ public class Container extends Component implements Iterable<Component> {
         revalidateWithAnimationSafetyInternal(false);
         AnimationManager mgr = getAnimationManager();
         if (mgr == null || !mgr.isAnimating()) {
-            // A layout that asks for another one while it runs would otherwise be laid out,
-            // and painted, on every cycle of the EDT from here on.
+            if (requestsBeforeLayout != layoutRequests) {
+                // A component asked for another layout while this one ran, as a text does whose
+                // height follows from the width it was just given. It gets one.
+                revalidateWithAnimationSafetyInternal(false);
+            }
+            // One that asks every time would otherwise be laid out, and painted, on every cycle
+            // of the EDT from here on. The next change is noticed by the count.
             shouldLayout = false;
             laidOutRequests = layoutRequests;
         }

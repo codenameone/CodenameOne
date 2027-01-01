@@ -53,4 +53,17 @@ class ModernDefaultsStubPropertyTest {
         assertTrue(JavaScriptBuildHints.launcherProperties(with("true")).contains("\"modernDefaults\", \"true\""));
         assertEquals("", JavaScriptBuildHints.launcherProperties(new BuildRequest()));
     }
+
+    @Test
+    void theWebReadsTheHintAsTheOthersDo() {
+        assertTrue(JavaScriptBuildHints.launcherProperties(with(" TRUE ")).contains("\"modernDefaults\", \"true\""));
+        assertTrue(JavaScriptBuildHints.launcherProperties(with("no")).contains("\"modernDefaults\", \"false\""));
+    }
+
+    @Test
+    void theAndroidManifestHasItOnlyWhenItIsOn() {
+        assertTrue(Executor.modernDefaultsMetaData(with("true")).contains("android:name=\"codename1.modernDefaults\""));
+        assertEquals("", Executor.modernDefaultsMetaData(with("false")));
+        assertEquals("", Executor.modernDefaultsMetaData(new BuildRequest()));
+    }
 }

@@ -2976,7 +2976,7 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
                     + "com.codename1.impl.ios.IOSAppClipHandoff(\""
                     + inviteAppClipGroup + "\"));\n";
         }
-        String dbLegacy = databaseLegacyStubProperty(request, usesDatabase) + modernDefaultsStubProperty(request);
+        String dbLegacy = databaseLegacyStubProperty(request, usesDatabase);
         // The desktop title-bar mode, for the macOS target this builder also produces.
         // IOSImplementation.getConfiguredDesktopTitleBarMode() reads it back out of this exact
         // Display property and its comment already said the stub surfaced it -- nothing did, so
@@ -3185,6 +3185,8 @@ public class IPhoneBuilder extends ApplePermissionDecisions {
 
                     + "        if(!initialized) {\n"
                     + "            initialized = true;\n"
+                    // Once: run() is also the return to the foreground.
+                    + modernDefaultsStubProperty(request)
                     + firebaseRegisterInstall
                     + inviteAppClipRegister
                     + svgRegistryInstall

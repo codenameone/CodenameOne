@@ -137,6 +137,10 @@ public class GenerateDesktopAppWrapperMojo extends AbstractCN1Mojo {
     void generateThemeConfiguration() throws MojoExecutionException {
         Properties theme = new Properties();
         theme.setProperty("desktop.themeMode", arg("desktop.themeMode", sharedThemeModeDefault()));
+        // Here and not in the stub, because the stub of the archetype is a custom one.
+        if (Boolean.parseBoolean(arg("modernDefaults", "false").trim())) {
+            theme.setProperty("modernDefaults", "true");
+        }
         File output = new File(outputDirectory(), "codenameone-desktop.properties");
         try {
             Files.createDirectories(output.toPath().getParent());
@@ -289,8 +293,6 @@ public class GenerateDesktopAppWrapperMojo extends AbstractCN1Mojo {
         // the hint is only carried through when it was set explicitly.
         result = result.replace("__DB_LEGACY__", sanitizeBoolean(
                 properties.getProperty("codename1.arg.db.legacy"), false));
-        result = result.replace("__MODERN_DEFAULTS__", sanitizeBoolean(
-                properties.getProperty("codename1.arg.modernDefaults"), false));
         return result;
     }
 

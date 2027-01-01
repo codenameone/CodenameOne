@@ -4507,6 +4507,30 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         return v;
     }
 
+    /** The modernDefaults build hint as the manifest has it, null before it was read. */
+    private static Boolean modernDefaults;
+
+    /**
+     * The manifest and not the stub carries this hint, because a service can start the framework
+     * before there is an activity. Only an answer is kept: a failure to read is tried again.
+     */
+    private static boolean isModernDefaults() {
+        if (modernDefaults == null) {
+            Context context = getContext();
+            if (context == null) {
+                return false;
+            }
+            try {
+                Bundle data = context.getPackageManager().getApplicationInfo(context.getPackageName(),
+                        PackageManager.GET_META_DATA).metaData;
+                modernDefaults = Boolean.valueOf(data != null && data.getBoolean("codename1.modernDefaults", false));
+            } catch (PackageManager.NameNotFoundException e) {
+                return false;
+            }
+        }
+        return modernDefaults.booleanValue();
+    }
+
     public String getProperty(String key, String defaultValue) {
         if(key.equalsIgnoreCase("cn1_push_prefix")) {
             /*if(!checkForPermission(Manifest.permission.READ_PHONE_STATE, "This is required to get notifications")){
@@ -4519,6 +4543,9 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
         }
         if ("OS".equals(key)) {
             return "Android";
+        }
+        if ("modernDefaults".equals(key)) {
+            return isModernDefaults() ? "true" : defaultValue;
         }
         if ("AppInstaller".equals(key)) {
             // The package that installed this app (com.android.vending for Play); AppUpdates

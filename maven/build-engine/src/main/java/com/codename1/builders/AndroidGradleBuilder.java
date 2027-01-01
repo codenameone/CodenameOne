@@ -4713,7 +4713,6 @@ public class AndroidGradleBuilder extends AndroidPermissionDecisions {
                     + pushTransportList(useFCM, useHMS, useUnifiedPush) + "\");\n";
         }
         nativeThemeStubProps += databaseLegacyStubProperty(request, usesDatabase);
-        nativeThemeStubProps += modernDefaultsStubProperty(request);
 
         String gcmSenderId = request.getArg("gcm.sender_id", null);
         if (gcmSenderId != null) {
@@ -5256,6 +5255,7 @@ public class AndroidGradleBuilder extends AndroidPermissionDecisions {
                 + usesLibrary
                 + googlePlayAdsMetaData
                 + playIntegrityMetaData
+                + modernDefaultsMetaData(request)
                 + "        <activity android:name=\"" + request.getMainClass() + "Stub\"\n"
                 + xActivity
                 + "                  android:theme=\""+activityTheme+"\"\n"

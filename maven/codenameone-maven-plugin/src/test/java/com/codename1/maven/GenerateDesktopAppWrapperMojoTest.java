@@ -172,6 +172,14 @@ class GenerateDesktopAppWrapperMojoTest {
                 packaged.load(in);
             }
             assertEquals("native", packaged.getProperty("desktop.themeMode"), hint);
+            assertEquals(null, packaged.getProperty("modernDefaults"));
+            mojo.properties.setProperty("codename1.arg.modernDefaults", " TRUE ");
+            mojo.generateThemeConfiguration();
+            try (InputStream in = Files.newInputStream(root.resolve("codenameone-desktop.properties"))) {
+                packaged.load(in);
+            }
+            assertEquals("true", packaged.getProperty("modernDefaults"));
+            mojo.properties.remove("codename1.arg.modernDefaults");
 
             // An explicit desktop hint outranks it.
             mojo.properties.setProperty("codename1.arg.desktop.themeMode", "legacy");

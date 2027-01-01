@@ -299,6 +299,74 @@ class ModernDefaultsTest extends UITestBase {
         }
     }
 
+    /// Every generated application has the error handler of `Lifecycle`, which hears a status first.
+    @FormTest
+    void theErrorHandlerOfAnApplicationLeavesTheStatusToTheCallback() {
+        final Heard app = new Heard();
+        com.codename1.ui.events.ActionListener<com.codename1.io.NetworkEvent> l = app::handleNetworkError;
+        CN.addNetworkErrorListener(l);
+        try {
+            modern();
+            Form f = shown("Search");
+            List<Integer> codes = new ArrayList<Integer>();
+            Rest.get(mocked("handled", "{}")).fetchAsJsonMap(r -> codes.add(r.getResponseCode()));
+            for (int i = 0; i < 100 && codes.isEmpty(); i++) {
+                TestUtils.waitFor(20);
+            }
+            assertEquals(java.util.Arrays.asList(404), codes);
+            assertEquals(1, app.heard, "the handler is still told");
+            assertSame(f, Display.getInstance().getCurrent());
+        } finally {
+            CN.removeNetworkErrorListener(l);
+        }
+    }
+
+    private static class Heard extends com.codename1.system.Lifecycle {
+        private int heard;
+
+        @Override
+        protected void handleNetworkError(com.codename1.io.NetworkEvent err) {
+            heard++;
+            super.handleNetworkError(err);
+        }
+    }
+
+    /// A text can only tell its height when it knows its width, so it asks again during the layout.
+    @FormTest
+    void aLayoutThatAsksForOneMoreGetsIt() {
+        modern();
+        final int[] asked = new int[1];
+        final int[] count = new int[1];
+        Form f = new Form("Once", new Layout() {
+            @Override
+            public void layoutContainer(Container parent) {
+                count[0]++;
+                if (asked[0] > 0) {
+                    asked[0]--;
+                    parent.setShouldCalcPreferredSize(true);
+                }
+            }
+
+            @Override
+            public Dimension getPreferredSize(Container parent) {
+                return new Dimension(10, 10);
+            }
+        });
+        Label changing = new Label("before");
+        f.add(changing);
+        f.show();
+        TestUtils.waitFor(50);
+        count[0] = 0;
+        asked[0] = 1;
+        changing.setText("after");
+        TestUtils.waitFor(50);
+        assertEquals(2, count[0]);
+        count[0] = 0;
+        changing.setText("once more");
+        TestUtils.waitFor(50);
+        assertEquals(1, count[0], "a layout that asks for nothing is done once");
+    }
+
     private String mocked(String name, String body) {
         String url = URL + "/" + name + "/" + body.length();
         implementation.addNetworkMockResponse(url, 404, "Not Found", body.getBytes());
@@ -339,6 +407,30 @@ class ModernDefaultsTest extends UITestBase {
         guide.text("Alma");
         guide.getField().fireActionEvent();
         assertEquals("", ((Label) guide.getErrorMessage()).getText());
+    }
+
+    @FormTest
+    void theMessageFollowsTheConstraintThatFails() {
+        modern();
+        TextComponent mail = new TextComponent().label("Mail").onTopMode(false);
+        new Validator().addConstraint(mail, new LengthConstraint(3, "Too short"),
+                com.codename1.ui.validation.RegexConstraint.validEmail("Not an address"));
+        shown("Group").add(mail);
+        mail.text("Al");
+        mail.getField().fireActionEvent();
+        assertEquals("Too short", ((Label) mail.getErrorMessage()).getText());
+        mail.text("Alma");
+        mail.getField().fireActionEvent();
+        assertEquals("Not an address", ((Label) mail.getErrorMessage()).getText());
+    }
+
+    @FormTest
+    void theThemeCanTurnTheMessageOff() {
+        modern();
+        java.util.Hashtable<String, Object> off = new java.util.Hashtable<String, Object>();
+        off.put("@showValidationErrorsIfNotOnTopMode", "false");
+        com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(off);
+        assertEquals("", ((Label) invalid().getErrorMessage()).getText());
     }
 
     @FormTest

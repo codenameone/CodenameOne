@@ -3211,20 +3211,34 @@ public class JavaSEPort extends CodenameOneImplementation {
         });
     }
 
+    /**
+     * What generate-desktop-app-wrapper wrote for the packaged application, which has no settings
+     * file of its own. Empty in the simulator.
+     */
+    private static synchronized Properties packagedDesktopSettings() {
+        if (packagedDesktopSettings == null) {
+            Properties settings = new Properties();
+            try (InputStream in = JavaSEPort.class.getResourceAsStream("/codenameone-desktop.properties")) {
+                if (in != null) {
+                    settings.load(in);
+                }
+            } catch (IOException ex) {
+                throw new IllegalStateException("Cannot read the packaged desktop configuration", ex);
+            }
+            packagedDesktopSettings = settings;
+        }
+        return packagedDesktopSettings;
+    }
+
+    private static Properties packagedDesktopSettings;
+
     public static void setNativeTheme(String resFile) {
         // Existing generated and archetype stubs pass this fallback. Resolve their packaged
         // hint here too; simulator-only resolution cannot change a shipped application's theme.
         // An explicitly named custom resource remains an override, even with a theme hint.
         if ("/NativeTheme.res".equals(resFile)) {
-            Properties theme = new Properties();
-            try (InputStream in = JavaSEPort.class.getResourceAsStream("/codenameone-desktop.properties")) {
-                if (in != null) {
-                    theme.load(in);
-                }
-            } catch (IOException ex) {
-                throw new IllegalStateException("Cannot read packaged desktop theme configuration", ex);
-            }
-            resFile = resolvePackagedDesktopNativeTheme(IS_MAC ? "mac" : (IS_LINUX ? "linux" : "win"), theme);
+            resFile = resolvePackagedDesktopNativeTheme(IS_MAC ? "mac" : (IS_LINUX ? "linux" : "win"),
+                    packagedDesktopSettings());
         }
         nativeTheme = resFile;
         configureNativeThemeFonts(resFile);
@@ -18386,7 +18400,10 @@ public class JavaSEPort extends CodenameOneImplementation {
         if ("modernDefaults".equals(key)) {
             // As above: the simulator has no builder to pass the hint on.
             String modern = buildHint("modernDefaults");
-            return modern == null ? defaultValue : modern.trim();
+            if (modern == null) {
+                modern = packagedDesktopSettings().getProperty("modernDefaults");
+            }
+            return modern == null ? defaultValue : String.valueOf("true".equalsIgnoreCase(modern.trim()));
         }
         if ("commerce.cloud.enabled".equals(key) || "commerce.cloud.endpoint".equals(key)
                 || "commerce.cloud.publicKey".equals(key)) {

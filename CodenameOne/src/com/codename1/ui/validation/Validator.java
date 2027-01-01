@@ -726,9 +726,20 @@ public class Validator {
         return "true".equals(CN.getProperty("modernDefaults", "false"));
     }
 
+    /// Whether the field shows its message under it. Where the label is beside the field, the theme
+    /// constant `showValidationErrorsIfNotOnTopMode` turns the message off.
+    private static boolean isMessageShown(Component cmp) {
+        return cmp instanceof InputComponent && (((InputComponent) cmp).isOnTopMode()
+                || isMessageKept() && UIManager.getInstance().isThemeConstant("showValidationErrorsIfNotOnTopMode", true));
+    }
+
     void setValid(Component cmp, boolean v) {
         Boolean b = (Boolean) cmp.getClientProperty(VALID_MARKER);
         if (b != null && b.booleanValue() == v) {
+            if (!v && isMessageShown(cmp) && isMessageKept()) {
+                // Still wrong, but it can be another constraint of the field that says so now.
+                ((InputComponent) cmp).errorMessage(getErrorMessage(cmp));
+            }
             return;
         }
         cmp.putClientProperty(VALID_MARKER, v);
@@ -747,7 +758,7 @@ public class Validator {
             }
         }
 
-        if (cmp instanceof InputComponent && (((InputComponent) cmp).isOnTopMode() || isMessageKept())) {
+        if (isMessageShown(cmp)) {
             InputComponent tc = (InputComponent) cmp;
             if (v) {
                 tc.errorMessage(null);
