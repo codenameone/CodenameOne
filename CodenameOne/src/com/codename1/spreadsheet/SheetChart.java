@@ -507,6 +507,8 @@ public final class SheetChart {
             if (c == null) {
                 return null;
             }
+        } else if (xlsxSource != null) {
+            c = withShiftedSource(own, byRows, at, delta);
         }
         int anchor = byRows ? row : column;
         int place = anchor < at ? anchor : (delta < 0 && anchor < at - delta ? at : anchor + delta);
@@ -516,14 +518,25 @@ public final class SheetChart {
 
     // the chart after rows or columns move on the sheet `edited`, another than its own
     SheetChart dataShifted(String edited, boolean byRows, int at, int delta) {
-        return dataSheet == null || !dataSheet.equalsIgnoreCase(edited) ? this
-                : withShiftedData(edited, byRows, at, delta);
+        if (dataSheet != null && dataSheet.equalsIgnoreCase(edited)) {
+            return withShiftedData(edited, byRows, at, delta);
+        }
+        return xlsxSource == null ? this : withShiftedSource(edited, byRows, at, delta);
+    }
+
+    // the chart with the formulas of the part it is kept as following the edit, its own block
+    // being on a sheet that was not edited
+    private SheetChart withShiftedSource(String edited, boolean byRows, int at, int delta) {
+        String next = rewritten(null, edited, null, byRows, at, delta);
+        return next.equals(xlsxSource) ? this : sourced(withDataSheet(dataSheet), next);
     }
 
     private SheetChart withShiftedData(String edited, boolean byRows, int at, int delta) {
         int[] moved = byRows ? shiftSpan(firstRow, lastRow, at, delta) : shiftSpan(firstColumn, lastColumn, at, delta);
         if (moved == null) {
-            return null;
+            // its block went; a chart kept as written may have series elsewhere
+            return xlsxSource == null ? null : XlsxReader.chartOfSource(sourced(withDataSheet(dataSheet),
+                    rewritten(null, edited, null, byRows, at, delta)));
         }
         if (moved[0] == (byRows ? firstRow : firstColumn) && moved[1] == (byRows ? lastRow : lastColumn)) {
             return this;
@@ -538,7 +551,7 @@ public final class SheetChart {
         return sourced(withDataSheet(null), xlsxSource);
     }
 
-    private SheetChart sourced(SheetChart c, String source) {
+    SheetChart sourced(SheetChart c, String source) {
         c.xlsxSource = source;
         c.xlsxAnchorKind = xlsxAnchorKind;
         c.xlsxAnchorHead = xlsxAnchorHead;

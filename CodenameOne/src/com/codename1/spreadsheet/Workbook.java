@@ -1219,6 +1219,7 @@ public final class Workbook {
         if (n == null) {
             return null; //NOPMD ReturnEmptyCollectionRatherThanNull - no source is not an empty one
         }
+        settleSpills();
         n = FormulaParser.shift(n, row - d.getFirstRow(), col - d.getFirstColumn());
         if (calcNesting == 0) {
             evaluator.resetBudget();
@@ -1613,11 +1614,24 @@ public final class Workbook {
         }
         List<Object[]> each = new ArrayList<Object[]>();
         for (Sheet s : sheets) {
-            each.add(new Object[] {s, new ArrayList<String>(s.localNames), new HashMap<String, Node>(s.localNodes),
-                new HashMap<String, String>(s.localFormulas), s.placed()});
+            s.savedNames = savedNames(s.savedNames, s.localNames, s.localNodes, s.localFormulas);
+            each.add(new Object[] {s, s.savedNames[0], s.savedNames[1], s.savedNames[2], s.placed()});
         }
-        return new Object[] {new ArrayList<String>(names), new HashMap<String, Node>(nameNodes),
-            new HashMap<String, String>(nameFormulas), each};
+        savedNames = savedNames(savedNames, names, nameNodes, nameFormulas);
+        return new Object[] {savedNames[0], savedNames[1], savedNames[2], each};
+    }
+
+    // copies of the three, or the last ones while nothing in them has changed: a step for each
+    // row put into a book of ten thousand names is not ten thousand entries
+    private Object[] savedNames;
+
+    private static Object[] savedNames(Object[] last, List<String> list, java.util.Map<String, Node> nodes,
+            java.util.Map<String, String> formulas) {
+        if (last != null && list.equals(last[0]) && nodes.equals(last[1]) && formulas.equals(last[2])) {
+            return last;
+        }
+        return new Object[] {new ArrayList<String>(list), new HashMap<String, Node>(nodes),
+            new HashMap<String, String>(formulas)};
     }
 
     @SuppressWarnings("unchecked")

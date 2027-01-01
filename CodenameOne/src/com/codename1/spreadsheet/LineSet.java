@@ -63,47 +63,72 @@ final class LineSet {
     }
 
     void set(int first, int last, boolean in) {
-        if (in && !runs.isEmpty()) {
-            // a file names its lines in order, each one past the last
-            int[] end = runs.get(runs.size() - 1);
-            if (first > end[1]) {
-                if (first == end[1] + 1) {
-                    end[1] = last;
-                } else {
-                    runs.add(new int[] {first, last});
-                }
+        // the first run that reaches this far; one that only touches it is joined, not cut
+        int lo = 0;
+        int hi = runs.size();
+        int reach = in ? first - 1 : first;
+        while (lo < hi) {
+            int mid = (lo + hi) >>> 1;
+            if (runs.get(mid)[1] < reach) {
+                lo = mid + 1;
+            } else {
+                hi = mid;
+            }
+        }
+        if (in) {
+            int from = first;
+            int to = last;
+            int end = lo;
+            while (end < runs.size() && runs.get(end)[0] <= last + 1) {
+                from = Math.min(from, runs.get(end)[0]);
+                to = Math.max(to, runs.get(end)[1]);
+                end++;
+            }
+            if (end == lo) {
+                runs.add(lo, new int[] {from, to});
                 return;
             }
+            runs.set(lo, new int[] {from, to});
+            dropRuns(lo + 1, end);
+            return;
         }
-        ArrayList<int[]> next = new ArrayList<int[]>(runs.size() + 1);
-        int from = first;
-        int to = last;
-        boolean placed = !in;
-        for (int[] r : runs) {
-            if (in && r[1] >= first - 1 && r[0] <= last + 1) {
-                from = Math.min(from, r[0]);
-                to = Math.max(to, r[1]);
-                continue;
+        int end = lo;
+        int[] before = null;
+        int[] after = null;
+        while (end < runs.size() && runs.get(end)[0] <= last) {
+            int[] r = runs.get(end);
+            if (r[0] < first) {
+                before = new int[] {r[0], first - 1};
             }
-            if (!placed && r[0] > last) {
-                next.add(new int[] {from, to});
-                placed = true;
+            if (r[1] > last) {
+                after = new int[] {last + 1, r[1]};
             }
-            if (!in && r[1] >= first && r[0] <= last) {
-                if (r[0] < first) {
-                    next.add(new int[] {r[0], first - 1});
-                }
-                if (r[1] > last) {
-                    next.add(new int[] {last + 1, r[1]});
-                }
+            end++;
+        }
+        int at = lo;
+        if (before != null) {
+            runs.set(at++, before);
+        }
+        if (after != null) {
+            if (at < end) {
+                runs.set(at++, after);
             } else {
-                next.add(r);
+                runs.add(at++, after);
+                end++;
             }
         }
-        if (!placed) {
-            next.add(new int[] {from, to});
+        dropRuns(at, end);
+    }
+
+    private void dropRuns(int from, int to) {
+        if (to - from == 1) {
+            runs.remove(from);
+        } else if (to > from) {
+            ArrayList<int[]> kept = new ArrayList<int[]>(runs.size() - (to - from));
+            kept.addAll(runs.subList(0, from));
+            kept.addAll(runs.subList(to, runs.size()));
+            runs = kept;
         }
-        runs = next;
     }
 
     /// Moves the lines for `delta` lines put in at `at`, or -`delta` of them taken out.
@@ -111,11 +136,11 @@ final class LineSet {
         if (runs.isEmpty()) {
             return;
         }
-        ArrayList<int[]> old = runs;
+        boolean toTheEnd = contains(max);
         if (delta < 0) {
             set(at, at - delta - 1, false);
-            old = runs;
         }
+        ArrayList<int[]> old = runs;
         runs = new ArrayList<int[]>(old.size() + 1);
         for (int[] r : old) {
             if (r[0] < at && r[1] >= at) {
@@ -127,6 +152,10 @@ final class LineSet {
             } else {
                 set(r[0], r[1], true);
             }
+        }
+        if (toTheEnd && delta < 0) {
+            // lines hidden to the very last stay so: what comes in at the end is hidden too
+            set(max + delta + 1, max, true);
         }
     }
 

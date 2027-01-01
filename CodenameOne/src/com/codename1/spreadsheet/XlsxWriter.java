@@ -1780,7 +1780,12 @@ final class XlsxWriter {
         if (sheet.hiddenRowExtent() == Node.MAX_ROW + 1) {
             hiddenFrom = Math.max(hiddenRows.get(hiddenRows.size() - 1)[0], Math.max(Math.max(sheet.usedRows(),
                     sheet.outlineExtent()), Math.max(sheet.rowHeightExtent(), sheet.rowStyleExtent())));
-            rows = hiddenFrom;
+            if (hiddenFrom > (Node.MAX_ROW + 1) / 2) {
+                // fewer rows are hidden than would have to be named as shown
+                hiddenFrom = -1;
+            } else {
+                rows = hiddenFrom;
+            }
         }
         int columns = Math.max(Math.max(sheet.usedColumns(), sheet.widthExtent()), sheet.hiddenColumnExtent());
         boolean outline = false;

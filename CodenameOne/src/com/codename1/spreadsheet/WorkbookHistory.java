@@ -256,6 +256,11 @@ public final class WorkbookHistory {
 
     // ---- hooks, called by Sheet before it changes anything
 
+    // whether a step is being undone or redone: what it changed beside the edit comes back by itself
+    boolean isReplaying() {
+        return undoing || redoing;
+    }
+
     /// Opens a step for one public call; nested calls join it. Answers whether
     /// this call opened it and must close it with `leave`.
     boolean enter() {

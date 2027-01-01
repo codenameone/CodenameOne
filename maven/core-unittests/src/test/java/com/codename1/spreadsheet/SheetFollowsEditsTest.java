@@ -331,4 +331,100 @@ class SheetFollowsEditsTest extends UITestBase {
         SheetPdfExport.toPdf(book, PdfPageSize.A4).save(out);
         return out.size();
     }
+
+    @Test
+    void linesAreKeptAsRuns() {
+        java.util.Random random = new java.util.Random(7);
+        for (int round = 0; round < 300; round++) {
+            LineSet set = new LineSet();
+            boolean[] plain = new boolean[40];
+            for (int step = 0; step < 40; step++) {
+                int a = random.nextInt(40);
+                int b = Math.min(39, a + random.nextInt(6));
+                int kind = random.nextInt(4);
+                if (kind < 2) {
+                    set.set(a, b, kind == 0);
+                    java.util.Arrays.fill(plain, a, b + 1, kind == 0);
+                } else {
+                    int n = b - a + 1;
+                    boolean end = plain[39];
+                    boolean[] next = new boolean[40];
+                    System.arraycopy(plain, 0, next, 0, a);
+                    if (kind == 2) {
+                        System.arraycopy(plain, a, next, b + 1, 39 - b);
+                    } else {
+                        System.arraycopy(plain, b + 1, next, a, 39 - b);
+                        java.util.Arrays.fill(next, 40 - n, 40, end);
+                    }
+                    plain = next;
+                    set.shift(a, kind == 2 ? n : -n, 39);
+                }
+                int last = -2;
+                for (int[] r : set.runs()) {
+                    assertTrue(r[0] > last + 1 && r[1] >= r[0]);
+                    last = r[1];
+                }
+                for (int i = 0; i < 40; i++) {
+                    assertEquals(plain[i], set.contains(i), "line " + i + " of round " + round);
+                }
+            }
+        }
+    }
+
+    @Test
+    void aListRuleReadsASpillNobodyAskedFor() {
+        s.setCellFormula("D1", "SEQUENCE(3)");
+        s.addDataValidation(DataValidation.list(0, 0, 0, 0, "=$D$1:$D$3"));
+        assertNull(s.refusal(0, 0, "3"));
+    }
+
+    @Test
+    void aTableAtTheEdgeOfTheSheetStays() {
+        s.setTables(java.util.Collections.singletonList(new TableDefinition("T", 0, 16380, 2, 16383)));
+        s.insertColumns(16382, 1);
+        assertEquals(16383, s.getTables().get(0).getLastColumn());
+    }
+
+    @Test
+    void aColumnPutIntoATableIsNamed() {
+        s.addRow("Column1", "B");
+        s.setTables(java.util.Collections.singletonList(new TableDefinition("T", 0, 0, 2, 1)));
+        book.getHistory();
+        s.insertColumns(1, 1);
+        assertEquals("Column2", s.getCellText(0, 1));
+        book.getHistory().undo();
+        assertEquals("B", s.getCellText(0, 1));
+        book.getHistory().redo();
+        assertEquals("Column2", s.getCellText(0, 1));
+        s.setCellValue(0, 1, null);
+        s.removeColumns(1, 1);
+        book.getHistory().undo();
+        assertEquals("", s.getCellText(0, 1));
+    }
+
+    @Test
+    void savingATableKeepsARuleOfSomebodyElse() {
+        s.addRow("Name", "Qty");
+        s.addRow("x", n(1));
+        s.addRow("y", n(2));
+        SheetTable t = SheetTable.infer("T", s, 0, 0, 2, 1);
+        DataValidation mine = DataValidation.between(DataValidation.WHOLE, 1, 1, 2, 1, 1, 10);
+        s.addDataValidation(mine);
+        t.save(book);
+        t.save(book);
+        assertTrue(s.getDataValidations().contains(mine));
+    }
+
+    @Test
+    void aCalledParameterIsWrittenAsOne() {
+        Node f = FormulaParser.parse("LET(f,LAMBDA(a,a+1),f(2))", false);
+        String file = FormulaParser.print(f, false);
+        assertTrue(file.endsWith("_xlpm.F(2))"), file);
+        assertEquals(FormulaParser.display(f), FormulaParser.display(FormulaParser.parse(file, false)));
+        s.setCellValue("A1", n(2));
+        s.setCellValue("A2", n(1));
+        s.setCellFormula("B1", "SUM(SEQUENCE(3))");
+        s.sortRows(0, 1, 0, true);
+        assertEquals("=SUM(SEQUENCE(3))", s.getCellFormula(1, 1));
+    }
 }

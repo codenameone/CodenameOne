@@ -37,7 +37,7 @@ final class FormulaParser {
         "#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"
     };
     private static final String[] PREFIXES = {
-        "_XLFN._XLWS.", "_XLFN.", "_XLWS.", "COM.MICROSOFT.", "ORG.LIBREOFFICE.", "ORG.OPENOFFICE."
+        "_XLFN._XLWS.", "_XLFN.", "_XLPM.", "_XLWS.", "COM.MICROSOFT.", "ORG.LIBREOFFICE.", "ORG.OPENOFFICE."
     };
 
     private final String s;
@@ -1025,7 +1025,11 @@ final class FormulaParser {
                 break;
             case Node.FUNC: {
                 ArrayList<String> inner = withParams(scope, n);
-                sb.append(!prefixes ? n.name() : ods ? Functions.toOds(n.name())
+                if (prefixes && !ods && inScope(scope, n.name())) {
+                    // a parameter that is a function, called
+                    sb.append("_xlpm.");
+                }
+                sb.append(!prefixes || inScope(scope, n.name()) ? n.name() : ods ? Functions.toOds(n.name())
                         : Functions.filePrefix(n.name(), false) + n.name()).append('(');
                 for (int i = 0; i < n.args.length; i++) {
                     if (i > 0) {

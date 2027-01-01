@@ -295,7 +295,9 @@ public final class TableDefinition {
             f = first < at ? first : first < end ? at : first + delta;
             l = last < at ? last : last < end ? at - 1 : last + delta;
         }
-        if (l < f || l > (byRows ? Node.MAX_ROW : Node.MAX_COL)) {
+        // the part pushed past the edge of the sheet goes, and the rest stays a table
+        l = Math.min(l, byRows ? Node.MAX_ROW : Node.MAX_COL);
+        if (l < f) {
             return null;
         }
         if (f == first && l == last) {
@@ -338,6 +340,10 @@ public final class TableDefinition {
             k.totalFunction = c.totalFunction;
             // one that names cells by place and not by column would name others now
             k.totalFormula = c.totalFormula != null && c.totalFormula.indexOf('[') >= 0 ? c.totalFormula : null;
+            if (k.totalFormula == null && "custom".equals(k.totalFunction)) {
+                // which is to say that the formula is the total
+                k.totalFunction = null;
+            }
             k.formula = c.formula != null && c.formula.indexOf('[') >= 0 ? c.formula : null;
             k.filter = c.filter;
             t.columns.add(k);

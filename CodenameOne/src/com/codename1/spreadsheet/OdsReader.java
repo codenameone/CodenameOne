@@ -994,11 +994,15 @@ final class OdsReader {
             if (boxes == null) {
                 continue;
             }
-            int[] base = ruleBase(validationBases.get(en.getKey()));
+            int[] base = rule.sourceMoves() ? ruleBase(validationBases.get(en.getKey())) : null;
             for (int[] b : boxes) {
                 DataValidation d = rule.moved(b[0], b[1], b[2], b[3]);
-                // its relative references are written for the base cell
-                out.add(base == null ? d : d.withSource(d.sourceMoved(b[0] - base[0], b[1] - base[1])));
+                if (base != null) {
+                    // its relative references are written for the base cell
+                    book.allocated(1 + d.getSource().length() / 16);
+                    d = d.withSource(d.sourceMoved(b[0] - base[0], b[1] - base[1]));
+                }
+                out.add(d);
             }
         }
         validationBoxes.clear();

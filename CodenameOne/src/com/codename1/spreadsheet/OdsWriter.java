@@ -701,15 +701,20 @@ final class OdsWriter {
         for (DataValidation d : sheet.getDataValidations()) {
             end = Math.max(end, Math.min(d.getLastRow(), Node.MAX_ROW) + 1);
         }
+        List<int[]> hidden = sheet.hiddenRuns(true);
+        int run = 0;
         for (int r = from; r < end;) {
             int next = end;
             for (DataValidation d : sheet.getDataValidations()) {
                 next = nearer(next, r, d.getFirstRow());
                 next = nearer(next, r, d.getLastRow() + 1);
             }
-            for (int[] h : sheet.hiddenRuns(true)) {
-                next = nearer(next, r, h[0]);
-                next = nearer(next, r, h[1] + 1);
+            while (run < hidden.size() && hidden.get(run)[1] < r) {
+                run++;
+            }
+            if (run < hidden.size()) {
+                next = nearer(next, r, hidden.get(run)[0]);
+                next = nearer(next, r, hidden.get(run)[1] + 1);
             }
             x.raw("<table:table-row");
             if (next - r > 1) {

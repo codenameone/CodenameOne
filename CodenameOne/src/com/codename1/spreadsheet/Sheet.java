@@ -78,6 +78,8 @@ public final class Sheet extends AbstractTableModel {
     private final LineSet hiddenColumns = new LineSet();
     /// "hidden" or "veryHidden" as the file had the whole sheet, null for one shown.
     String fileState;
+    // what the history last copied of the sheet's own names: see Workbook.bookState
+    Object[] savedNames;
     private final HashMap<Integer, Integer> outlineLevels = new HashMap<Integer, Integer>();
     private int usedColumns;
     private List<SheetChart> charts = new ArrayList<SheetChart>();
@@ -1502,7 +1504,7 @@ public final class Sheet extends AbstractTableModel {
         try {
             if (f != null) {
                 Node moved = FormulaParser.shift(f, toRow - fromRow, toColumn - fromColumn);
-                putFormula(toRow, toColumn, FormulaParser.print(moved, false), moved);
+                putFormula(toRow, toColumn, FormulaParser.display(moved), moved);
             } else {
                 setCellValue(toRow, toColumn, value);
             }
@@ -1663,6 +1665,32 @@ public final class Sheet extends AbstractTableModel {
     // a reader's tables: no step to undo and nobody told, as for the cells it reads
     void loadTables(List<TableDefinition> list) {
         tables = new ArrayList<TableDefinition>(list);
+    }
+
+    // a column put into a table gets a name in its header, as in Excel: the file states each
+    // name twice, and the two have to agree
+    private void nameNewColumns(int column, int count) {
+        for (TableDefinition t : getTables()) {
+            if (!t.hasHeaderRow() || column <= t.getFirstColumn() || column > t.getLastColumn()) {
+                continue;
+            }
+            for (int c = column; c < column + count && c <= t.getLastColumn(); c++) {
+                int n = 1;
+                while (hasHeader(t, "Column" + n)) {
+                    n++;
+                }
+                setCellValue(t.getFirstRow(), c, "Column" + n);
+            }
+        }
+    }
+
+    private boolean hasHeader(TableDefinition t, String text) {
+        for (int c = t.getFirstColumn(); c <= t.getLastColumn(); c++) {
+            if (text.equalsIgnoreCase(getCellText(t.getFirstRow(), c))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // rows or columns moved under the tables; the history recorded them before
@@ -2399,7 +2427,7 @@ public final class Sheet extends AbstractTableModel {
                     Node f = formulas[src][c];
                     if (f != null) {
                         Node moved = FormulaParser.shift(f, i - src, 0);
-                        putFormula(row, c, FormulaParser.print(moved, false), moved);
+                        putFormula(row, c, FormulaParser.display(moved), moved);
                     } else {
                         setCellValue(row, c, values[src][c]);
                     }
@@ -2594,6 +2622,9 @@ public final class Sheet extends AbstractTableModel {
                 }
             }
             workbook.restructured(this, false, column, count);
+            if (history == null || !history.isReplaying()) {
+                nameNewColumns(column, count);
+            }
         } finally {
             if (history != null) {
                 history.leave(opened);

@@ -2032,14 +2032,17 @@ final class XlsxReader {
     // mean nothing once anything is edited and need the root to call them ignorable, and with
     // the root's declarations when a name in it has a prefix
     private static String standalone(String raw, CharSequence ns) {
-        String s = raw;
-        for (int at = s.indexOf(" xr:uid=\""); at >= 0; at = s.indexOf(" xr:uid=\"", at)) {
-            int end = s.indexOf('"', at + 9);
+        StringBuilder b = new StringBuilder(raw.length());
+        int done = 0;
+        for (int at = raw.indexOf(" xr:uid=\""); at >= 0; at = raw.indexOf(" xr:uid=\"", done)) {
+            int end = raw.indexOf('"', at + 9);
             if (end < 0) {
                 break;
             }
-            s = s.substring(0, at) + s.substring(end + 1);
+            b.append(raw.substring(done, at));
+            done = end + 1;
         }
+        String s = b.append(raw.substring(done)).toString();
         return hasPrefix(s) ? withNamespaces(s, ns) : s;
     }
 
@@ -2064,7 +2067,7 @@ final class XlsxReader {
         return false;
     }
 
-    private static void readValidations(XmlScanner x, Sheet sheet) throws IOException {
+    private void readValidations(XmlScanner x, Sheet sheet) throws IOException {
         ArrayList<DataValidation> out = new ArrayList<DataValidation>();
         String type = null;
         String sqref = null;
@@ -2098,7 +2101,7 @@ final class XlsxReader {
         sheet.loadDataValidations(out);
     }
 
-    private static void validation(String type, String op, String sqref, String error, List<String> formulas,
+    private void validation(String type, String op, String sqref, String error, List<String> formulas,
             List<DataValidation> out) {
         if (formulas.isEmpty()) {
             return;
@@ -2120,8 +2123,14 @@ final class XlsxReader {
             }
         }
         String source = formulas.get(0).trim();
+        if (kind == DataValidation.LIST && !source.startsWith("\"")
+                && !DataValidation.list(0, 0, 0, 0, source).isRangeSource()) {
+            // a name, a cell or a function: the file writes every formula bare
+            source = "=" + source;
+        }
         int start = 0;
         DataValidation first = null;
+        boolean moves = false;
         for (int i = 0; i <= sqref.length(); i++) {
             if (i == sqref.length() || sqref.charAt(i) == ' ') {
                 int[] r = i > start ? range(sqref.substring(start, i)) : null;
@@ -2129,15 +2138,17 @@ final class XlsxReader {
                     DataValidation d = kind == DataValidation.LIST
                             ? DataValidation.list(r[0], r[1], r[2], r[3], source)
                             : DataValidation.between(kind, r[0], r[1], r[2], r[3], lo, hi);
-                    if (kind == DataValidation.LIST && !source.startsWith("\"") && !d.isRangeSource()) {
-                        // a name, a cell or a function: the file writes every formula bare
-                        d = d.withSource("=" + source);
-                    }
                     if (first == null) {
                         first = d;
+                        moves = d.sourceMoves();
                     } else {
                         // the references are written for the first range and follow to the others
-                        d = d.withSource(d.sourceMoved(r[0] - first.getFirstRow(), r[1] - first.getFirstColumn()));
+                        if (moves) {
+                            book.allocated(1 + source.length() / 16);
+                            d = d.withSource(d.sourceMoved(r[0] - first.getFirstRow(), r[1] - first.getFirstColumn()));
+                        } else {
+                            d = d.withSource(first.getSource());
+                        }
                     }
                     out.add(d.withMessage(error));
                 }
@@ -3315,14 +3326,6 @@ final class XlsxReader {
         part.legend = space.isLegend();
         part.labels = space.isValues();
         part.title = space.getTitle();
-        // a series name may be a literal or a defined name rather than a cell; it names no
-        // data, so the chart keeps its place in the model
-        for (String f : space.getNameFormulas()) {
-            int[] r = chartRange(f);
-            if (r != null) {
-                part.block = grow(part.block, r);
-            }
-        }
         ArrayList<int[]> data = new ArrayList<int[]>();
         boolean oneSheet = true;
         for (String f : space.getDataFormulas()) {
@@ -3337,13 +3340,46 @@ final class XlsxReader {
                 oneSheet &= on == null ? part.dataSheet == null : on.equalsIgnoreCase(part.dataSheet);
             }
             data.add(r);
-            part.block = grow(part.block, r);
+            if (on == null ? part.dataSheet == null : on.equalsIgnoreCase(part.dataSheet)) {
+                part.block = grow(part.block, r);
+            }
+        }
+        // a series name may be a literal or a defined name rather than a cell; it names no
+        // data, so the chart keeps its place in the model
+        for (String f : space.getNameFormulas()) {
+            int[] r = chartRange(f);
+            if (r != null && (sheetOf(f) == null ? part.dataSheet == null : sheetOf(f).equalsIgnoreCase(part.dataSheet))) {
+                part.block = grow(part.block, r);
+            }
         }
         if (part.type != SheetChart.HISTOGRAM && !(oneSheet && columnsOfOneBlock(data, part.block))
-                && raw.indexOf(" r:id=") < 0) {
+                && raw.indexOf(" r:") < 0) {
+            // (one that names other parts, a picture it is filled with, cannot go without them)
             part.source = raw;
         }
         return part;
+    }
+
+    // the chart with its block where the first series left in the part it is kept as is; null
+    // when none is left
+    static SheetChart chartOfSource(SheetChart c) {
+        int[] block = null;
+        String on = null;
+        String s = c.xlsxSource;
+        for (int at = s.indexOf("f>"); at >= 0; at = s.indexOf("f>", at + 2)) {
+            int end = s.indexOf('<', at);
+            if (end <= at + 2) {
+                continue;
+            }
+            String f = unescapeXml(s.substring(at + 2, end));
+            int[] r = f.indexOf('!') < 0 ? null : chartRange(f);
+            if (r != null && (on == null || on.equalsIgnoreCase(sheetOf(f)))) {
+                on = sheetOf(f);
+                block = grow(block, r);
+            }
+        }
+        return block == null ? null
+                : c.sourced(c.withDataSheet(on).withData(block[0], block[1], block[2], block[3]), s);
     }
 
     // whether the ranges are columns side by side over the same rows, which is all a chart here

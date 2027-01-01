@@ -181,6 +181,41 @@ class SheetFileFidelityTest {
     }
 
     @Test
+    void aChartOfTwoSheetsFollowsBoth() throws Exception {
+        Workbook book = chart("Dash!$A$2:$A$5", "Data!$D$2:$D$5");
+        book.getSheet("Data").insertRows(0, 3);
+        has("<c:f>Data!$D$5:$D$8</c:f>", written(book, Workbook.Format.XLSX).get("xl/charts/chart1.xml"));
+        book.getSheet("Dash").removeRows(1, 4);
+        SheetChart c = book.getSheet("Dash").getCharts().get(0);
+        assertEquals("Data", c.getDataSheet());
+        assertEquals(4, c.getFirstRow());
+        book.getSheet("Data").removeRows(4, 4);
+        assertTrue(book.getSheet("Dash").getCharts().isEmpty());
+    }
+
+    @Test
+    void aChartNamingAPictureIsNotKeptWithoutIt() throws Exception {
+        chart("Data!$A$2:$A$5", "Data!$D$2:$D$5");
+        parts.put("xl/charts/chart1.xml", parts.get("xl/charts/chart1.xml").replace("</c:ser>",
+                "<a:blip xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:embed=\"rId1\"/></c:ser>"));
+        Workbook book = Workbook.read(new ByteArrayInputStream(SheetChartXlsxTest.zip(parts)), Workbook.Format.XLSX);
+        assertFalse(written(book, Workbook.Format.XLSX).get("xl/charts/chart1.xml").contains("r:embed"));
+    }
+
+    @Test
+    void hiddenToTheEndStaysShortToWrite() throws Exception {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("S");
+        s.loadHidden(true, 3, 1048575);
+        s.removeRows(1, 1);
+        assertTrue(s.isRowHidden(1048575));
+        assertTrue(sheet(book, 1).length() < 2000);
+        Sheet one = book.addSheet("T");
+        one.setRowHidden(1048575, true);
+        assertTrue(sheet(book, 2).length() < 2000);
+    }
+
+    @Test
     void aSplitWindowInTwipsIsNoCount() throws Exception {
         Workbook book = xlsx("<sheetViews><sheetView workbookViewId=\"0\"><pane xSplit=\"18000\" ySplit=\"1830.5\""
                 + " topLeftCell=\"B2\"/></sheetView></sheetViews>" + CELL);

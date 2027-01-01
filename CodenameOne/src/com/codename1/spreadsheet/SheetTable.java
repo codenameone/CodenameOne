@@ -1021,7 +1021,17 @@ public final class SheetTable {
     // open a file with more.
     private static final int MAX_LISTED = 255;
 
+    // whether `d`, over a column's records, is the kind of rule a save writes for the column
+    private static boolean writes(Column c, DataValidation d) {
+        return c.type == CHOICE ? d.getType() == DataValidation.LIST && d.getSource().startsWith("\"")
+                : d.getType() == DataValidation.DECIMAL;
+    }
+
     private void store(Workbook book) {
+        boolean saved = false;
+        for (String item : book.getDefinedNames()) {
+            saved |= startsWithIgnoreCase(item, META + name + ".");
+        }
         int last = headerRow + Math.max(1, getRowCount());
         int lastCol = firstColumn + columns.size() - 1;
         String ref = quoteSheet(sheet.getName()) + "!$" + columnLetters(firstColumn) + "$" + (headerRow + 1)
@@ -1073,13 +1083,15 @@ public final class SheetTable {
                         c.minimum == null ? -1e300 : c.minimum.doubleValue(),
                         c.maximum == null ? 1e300 : c.maximum.doubleValue());
             }
-            if (rule != null || c.type == CHOICE || c.type == NUMBER) {
-                // a rule an earlier save wrote goes, whether or not another takes its place
+            if (rule != null || saved && (c.type == CHOICE || c.type == NUMBER)) {
+                // a rule an earlier save wrote goes, whether or not another takes its place;
+                // one from elsewhere goes only for another
                 List<DataValidation> keep = new ArrayList<DataValidation>();
                 List<DataValidation> old = sheet.getDataValidations();
                 for (DataValidation item : old) {
                     DataValidation d = item;
-                    if (!(d.getFirstColumn() == col && d.getLastColumn() == col && d.getFirstRow() == headerRow + 1)) {
+                    if (!(d.getFirstColumn() == col && d.getLastColumn() == col && d.getFirstRow() == headerRow + 1
+                            && (rule != null || writes(c, d)))) {
                         keep.add(d);
                     }
                 }
