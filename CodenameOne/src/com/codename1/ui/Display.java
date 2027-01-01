@@ -8652,7 +8652,7 @@ public final class Display extends CN1Constants {
     ///
     /// true if encrypted databases are supported
     public boolean isDatabaseEncryptionSupported() {
-        return impl.isDatabaseEncryptionSupported();
+        return databasePort().isDatabaseEncryptionSupported();
     }
 
     /// Opens a plaintext database through an engine able to encrypt it in place.
@@ -8716,7 +8716,7 @@ public final class Display extends CN1Constants {
     ///
     /// the key it is registered under
     public String databaseRegistryIdentity(String databaseName) {
-        return impl.databaseRegistryIdentity(databaseName);
+        return databasePort().databaseRegistryIdentity(databaseName);
     }
 
     /// See `com.codename1.impl.CodenameOneImplementation#isRelativeAttachmentNameResolvable()`.
@@ -8725,7 +8725,7 @@ public final class Display extends CN1Constants {
     ///
     /// whether a relative attachment name resolves to the database this port would open
     public boolean isRelativeAttachmentNameResolvable() {
-        return impl.isRelativeAttachmentNameResolvable();
+        return databasePort().isRelativeAttachmentNameResolvable();
     }
 
     /// See `com.codename1.impl.CodenameOneImplementation#databaseIdentityForEngineFile(String)`.
@@ -8738,7 +8738,7 @@ public final class Display extends CN1Constants {
     ///
     /// the registry identity for it
     public String databaseIdentityForEngineFile(String engineFile) {
-        return impl.databaseIdentityForEngineFile(engineFile);
+        return databasePort().databaseIdentityForEngineFile(engineFile);
     }
 
     /// See `com.codename1.impl.CodenameOneImplementation#openDatabaseConnections(String)`.
@@ -8751,11 +8751,11 @@ public final class Display extends CN1Constants {
     ///
     /// the number of connections the port has open on it
     public int openDatabaseConnections(String databaseName) {
-        return impl.openDatabaseConnections(databaseName);
+        return databasePort().openDatabaseConnections(databaseName);
     }
 
     public int isDatabaseFileEncrypted(String databaseName) {
-        return impl.isDatabaseFileEncrypted(databaseName);
+        return databasePort().isDatabaseFileEncrypted(databaseName);
     }
 
     /// Indicates whether `byte[]` values may be used as query parameters.
@@ -8773,7 +8773,7 @@ public final class Display extends CN1Constants {
     ///
     /// true if custom database paths are supported
     public boolean isDatabaseCustomPathSupported() {
-        return impl.isDatabaseCustomPathSupported();
+        return databasePort().isDatabaseCustomPathSupported();
     }
 
     /// Deletes database

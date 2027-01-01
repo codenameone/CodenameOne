@@ -26,6 +26,7 @@ import com.codename1.db.Database;
 import com.codename1.ui.Display;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import org.junit.jupiter.api.Test;
 
@@ -62,8 +63,39 @@ public class InMemoryDatabaseWithoutTheAppTest {
                 check(first.query("SELECT title FROM trail", row -> row.getString(0)).size() == 1, "one row");
                 check(second.query("SELECT name FROM sqlite_master", row -> row.getString(0)).isEmpty(), "its own");
             }
+            File file = File.createTempFile("attached", ".db");
+            try (Database memory = Database.openInMemory()) {
+                memory.execute("ATTACH DATABASE '" + file.getPath() + "' AS other");
+                memory.execute("CREATE TABLE other.kept (id INTEGER)");
+                memory.execute("DETACH DATABASE other");
+                try {
+                    memory.execute("ATTACH DATABASE 'relative.db' AS other");
+                    memory.execute("DETACH DATABASE other");
+                } catch (IOException refused) {
+                    // also right: the name has no folder to be in
+                }
+            } finally {
+                file.delete();
+                new File("relative.db").delete();
+            }
+            theFirstFailureIsTheOneReported();
             check(!Display.isInitialized(), "no app after it either");
             System.exit(0);
+        }
+
+        /** The cleanup fails as well, and there is no app whose log could take that. */
+        private static void theFirstFailureIsTheOneReported() throws Exception {
+            try (Database db = Database.openInMemory()) {
+                try {
+                    db.transaction(() -> {
+                        db.close();
+                        throw new IOException("the work");
+                    });
+                    check(false, "it has to fail");
+                } catch (IOException err) {
+                    check("the work".equals(err.getMessage()), "not the first failure: " + err);
+                }
+            }
         }
 
         private static void check(boolean ok, String what) {

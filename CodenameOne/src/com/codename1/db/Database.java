@@ -2949,9 +2949,20 @@ public abstract class Database implements AutoCloseable {
                     rollbackTransaction();
                 } catch (IOException err) {
                     // What went wrong first is what the caller has to see.
-                    Log.e(err);
+                    logCleanup(err);
                 }
             }
+        }
+    }
+
+    /// Notes a failure to clean up after another one, which the caller is about to get. The log needs
+    /// the app, and a database in memory works without it, as in a unit test: an exception from here
+    /// would take the place of the one that matters.
+    private static void logCleanup(IOException err) {
+        if (Display.isInitialized()) {
+            Log.e(err);
+        } else {
+            err.printStackTrace();
         }
     }
 
@@ -3207,7 +3218,7 @@ public abstract class Database implements AutoCloseable {
                     throw err;
                 }
                 // What went wrong first is what the caller has to see.
-                Log.e(err);
+                logCleanup(err);
             }
         }
         return found;
