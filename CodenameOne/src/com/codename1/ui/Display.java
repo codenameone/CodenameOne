@@ -9133,7 +9133,7 @@ public final class Display extends CN1Constants {
     ///
     /// true if blobs are accepted as query parameters
     public boolean isBlobQueryParameterSupported() {
-        return impl.isBlobQueryParameterSupported();
+        return databasePort().isBlobQueryParameterSupported();
     }
 
     /// Indicates whether this platform accepts a file path as a database name.
