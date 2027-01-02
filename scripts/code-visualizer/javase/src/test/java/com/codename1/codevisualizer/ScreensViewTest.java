@@ -347,6 +347,27 @@ class ScreensViewTest {
         VisualizerToolsTest.write(dir.resolve("film.tsv"), list.toString());
     }
 
+    /// The id of the one broken animation in the report.
+    private static String brokenId() throws IOException {
+        org.json.JSONArray screens = new org.json.JSONObject(new String(Files.readAllBytes(out.resolve("report/report.json")),
+                StandardCharsets.UTF_8)).getJSONArray("screens");
+        for (int i = 0; i < screens.length(); i++) {
+            org.json.JSONArray changes = screens.getJSONObject(i).optJSONArray("changes");
+            for (int j = 0; changes != null && j < changes.length(); j++) {
+                if ("broken".equals(changes.getJSONObject(j).optString("kind"))) {
+                    return changes.getJSONObject(j).getString("id");
+                }
+            }
+        }
+        throw new AssertionError("nothing is broken");
+    }
+
+    private static void deleteFilm(Path side) throws IOException {
+        try (java.util.stream.Stream<Path> all = Files.walk(side.resolve("phone-light/CartForm.film"))) {
+            all.sorted(java.util.Comparator.reverseOrder()).map(Path::toFile).forEach(File::delete);
+        }
+    }
+
     private static void box(Path file, int y) throws IOException {
         BufferedImage img = new BufferedImage(W, H, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
@@ -473,6 +494,24 @@ class ScreensViewTest {
             assertTrue(strip.isPlaying());
             until("it ends at rest", () -> !strip.isPlaying() && strip.getTime() == -1);
             assertEquals(-1, boxAt(true));
+
+            // A change that is opened by its id shows its moment, as its Show button does.
+            String broken = brokenId();
+            show("AboutForm");
+            show(broken);
+            assertEquals(64, ((FilmStrip) named("Animation")).getTime());
+            until("the flash shows", () -> boxAt(true) > 560);
+
+            // The screen at rest stands for a side that was not filmed.
+            deleteFilm(before);
+            compare(before, after);
+            show("AboutForm");
+            show("CartForm");
+            assertEquals(-1, ((FilmStrip) named("Animation")).getTime());
+            assertTrue(((Button) named(ScreenCompare.DIFFERENCE)).isEnabled());
+            press("Problem at 64");
+            press(ScreenCompare.DIFFERENCE);
+            until("what differs from the screen at rest", () -> colored(compare(), 0xff2d55) > 0);
         } finally {
             press(ScreenCompare.SIDE);
             compareWith(out.resolve("current"));

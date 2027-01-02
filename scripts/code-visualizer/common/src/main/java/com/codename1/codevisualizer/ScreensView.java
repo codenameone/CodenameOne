@@ -847,7 +847,7 @@ final class ScreensView {
         compare(s, shown, images, marks, details, stage, on, modes);
         for (Map<String, Object> c : Data.maps(s, "changes")) {
             if (target.equals(Data.s(c, "id"))) {
-                on[0].pick(target);
+                details.onPick.picked(target);
                 details.show(target);
             }
         }
@@ -902,8 +902,9 @@ final class ScreensView {
         if (film == null) {
             return null;
         }
-        if (images[2] == null && Data.map(film, "before") != null && Data.map(film, "after") != null) {
-            // The same at rest, and its frames can differ all the same.
+        if (images[2] == null && images[0] != null && images[1] != null) {
+            // The same at rest, and its frames can differ all the same: also from the screen at rest, which
+            // stands for a side that was not filmed.
             images[2] = faded(images[1]);
         }
         return new FilmFrames(s, shown, film, images, on);
