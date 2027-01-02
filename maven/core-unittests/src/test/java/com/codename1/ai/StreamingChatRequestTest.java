@@ -179,6 +179,14 @@ class StreamingChatRequestTest extends UITestBase {
     }
 
     @Test
+    void readsTheLinesAsUtf8() {
+        RecordingDecoder d = new RecordingDecoder();
+        // Two, three and four bytes a character
+        run(200, "data: caf\u00e9 \u05d9\u05d5\u05d2\u05d4 \u20ac \ud83d\ude00\n\n", d);
+        assertEquals(Collections.singletonList("caf\u00e9 \u05d9\u05d5\u05d2\u05d4 \u20ac \ud83d\ude00"), d.events);
+    }
+
+    @Test
     void handlesCrlfLineEndings() {
         RecordingDecoder d = new RecordingDecoder();
         run(200, "data: crlf\r\n\r\n", d);

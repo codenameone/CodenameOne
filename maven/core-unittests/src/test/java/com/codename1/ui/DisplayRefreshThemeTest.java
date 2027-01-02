@@ -24,6 +24,7 @@ package com.codename1.ui;
 
 import com.codename1.junit.FormTest;
 import com.codename1.junit.UITestBase;
+import com.codename1.ui.plaf.UIManager;
 import org.junit.jupiter.api.Assertions;
 
 /// `Display.refreshTheme` restyles the form under a dialog too, and keeps the dialog's backdrop.
@@ -60,6 +61,34 @@ class DisplayRefreshThemeTest extends UITestBase {
         Painter p = top.getStyle().getBgPainter();
         Assertions.assertTrue(p instanceof Component.BGPainter, "the backdrop painter was lost");
         Assertions.assertSame(middle, ((Component.BGPainter) p).getPreviousForm());
+    }
+
+    /// The same when the system switches to dark mode while a dialog is open.
+    @FormTest
+    void aSystemDarkModeChangeRefreshesTheFormUnderADialog() {
+        Boolean wasDark = Display.getInstance().isDarkMode();
+        try {
+            CountingForm bottom = new CountingForm();
+            bottom.show();
+            CountingForm top = new CountingForm();
+            top.setPreviousForm(bottom);
+            top.show();
+            UIManager.getInstance().refreshNativeThemeSettings();
+            bottom.refreshes = 0;
+            top.refreshes = 0;
+
+            Display.getInstance().setDarkMode(Boolean.valueOf(!Boolean.TRUE.equals(wasDark)));
+            UIManager.getInstance().refreshNativeThemeSettings();
+
+            Assertions.assertEquals(1, top.refreshes);
+            Assertions.assertEquals(1, bottom.refreshes);
+            Painter p = top.getStyle().getBgPainter();
+            Assertions.assertTrue(p instanceof Component.BGPainter, "the backdrop painter was lost");
+            Assertions.assertSame(bottom, ((Component.BGPainter) p).getPreviousForm());
+        } finally {
+            Display.getInstance().setDarkMode(wasDark);
+            UIManager.getInstance().refreshNativeThemeSettings();
+        }
     }
 
     @FormTest

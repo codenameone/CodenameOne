@@ -130,4 +130,42 @@ class ChatRequestBuilderTest {
         assertArrayEquals(new float[] {0.25f, 0.75f},
                 embedding.getVector());
     }
+
+    private static String body(ChatRequest r, String url) throws Exception {
+        return new String(OpenAiProtocol.chatBody(r, "m", url, false), "UTF-8");
+    }
+
+    @Test
+    void aResponseSchemaIsSentStrictAndKeptByToBuilder() throws Exception {
+        ChatRequest r = ChatRequest.builder().addMessage(ChatMessage.user("hi"))
+                .responseFormat(ResponseFormat.JSON_OBJECT)
+                .responseJsonSchema("{\"type\":\"object\",\"required\":[\"a\"]}").build().toBuilder().build();
+        assertEquals("{\"type\":\"object\",\"required\":[\"a\"]}", r.getResponseJsonSchema());
+        java.util.Map<String, Object> root = com.codename1.io.JSONParser.parseJSON(body(r, "https://api.openai.com/v1"));
+        java.util.Map<?, ?> format = (java.util.Map<?, ?>) root.get("response_format");
+        assertEquals("json_schema", format.get("type"));
+        java.util.Map<?, ?> schema = (java.util.Map<?, ?>) format.get("json_schema");
+        assertEquals("true", String.valueOf(schema.get("strict")));
+        assertEquals("object", ((java.util.Map<?, ?>) schema.get("schema")).get("type"));
+        assertNotNull(LocalLlmClient.unsupportedFeature(r));
+    }
+
+    @Test
+    void anthropicIsToldToAnswerInJsonBecauseItRefusesJsonObject() throws Exception {
+        ChatRequest r = ChatRequest.builder().addMessage(ChatMessage.user("hi"))
+                .responseFormat(ResponseFormat.JSON_OBJECT).build();
+        String claude = body(r, "https://api.anthropic.com/v1");
+        assertFalse(claude.contains("response_format"), claude);
+        assertTrue(claude.contains("one valid JSON object"), claude);
+        String openai = body(r, "https://api.openai.com/v1");
+        assertTrue(openai.contains("json_object"), openai);
+        assertFalse(openai.contains("one valid JSON object"), openai);
+    }
+
+    @Test
+    void aRefusalIsNotAnEmptyAnswer() throws Exception {
+        ChatResponse r = OpenAiProtocol.parseChat(("{\"choices\":[{\"finish_reason\":\"stop\",\"message\":"
+                + "{\"content\":null,\"refusal\":\"I cannot help with that\"}}]}").getBytes("UTF-8"));
+        assertEquals("I cannot help with that", r.getText());
+    }
 }
