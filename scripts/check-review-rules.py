@@ -24,6 +24,7 @@
 """Mistakes that reviews keep finding, looked for in every Java file with javac's types and one call graph.
 
   scripts/check-review-rules.py                the whole tree, about a minute; fails on a finding nobody excused
+  scripts/check-review-rules.py --explain RULE what one rule means: the bug, an example, when to excuse it
   scripts/check-review-rules.py --list RULE    what one rule says, excused or not ("all" for every rule)
   scripts/check-review-rules.py --count        how often each rule speaks, and how often that is excused
   scripts/check-review-rules.py --self-test    the fixtures, seconds
@@ -33,7 +34,7 @@ A finding is fixed, or excused where it is, with the reason why the code is righ
   n = in.read(b); // cn1-rule: ReadsOnce - any part will do, the caller comes back for the rest
 
 The comment stands at the end of the line or on a line of its own above it. One that excuses nothing fails too,
-so it goes when the code does.
+so it goes when the code does. What each rule means is in scripts/review-rules/RULES.md.
 
 Not read: test resources, sources that must not compile, and the files of other projects, which are those that
 scripts/copyright-header-exclusions.txt names. The last line of a run says how many that were.
@@ -43,6 +44,7 @@ that ends in "// BAD Rule" must be found by that rule, and nothing else in any f
 """
 import argparse
 import collections
+import difflib
 import os
 import re
 import shutil
@@ -53,6 +55,7 @@ import tempfile
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RULES = os.path.join(TOP, "scripts/review-rules")
 THIRD_PARTY = os.path.join(TOP, "scripts/copyright-header-exclusions.txt")
+MEANINGS = os.path.join(RULES, "RULES.md")
 CLASSES = os.path.join(RULES, "target/classes")
 EXPORTS = ["--add-exports=jdk.compiler/com.sun.tools.javac.%s=ALL-UNNAMED" % p for p in ("api", "tree", "code", "util")]
 COMMON = ["CodenameOne/src", "vm/backend/src", "vm/backend/impl/javase"]
@@ -71,6 +74,68 @@ SilentAndUnanswered SizeFromInput SkipsPastTheEnd SumOverflows TimerPastDeadline
 WrapperMissesThis
 """.split()
 EXCUSE = re.compile(r"//\s*cn1-rule:\s*(\w+)(?:\s+-\s+(\S.*))?")
+
+
+PARTS = ["**Finds:**", "**Why it is a bug:**", "// bad", "// good", "**Excuse it when:**"]
+
+
+def meanings(text):
+    """What each rule means, {rule: entry}, and what is wrong with the entries."""
+    found, wrong, rule, code = {}, [], None, False
+    for l in text.splitlines():
+        code ^= l.startswith("```")
+        m = None if code else re.match(r"## (\S+)\s*$", l)
+        if m:
+            rule = m.group(1)
+            if rule in found:
+                wrong.append(rule + " is there twice")
+            found[rule] = []
+        if rule:
+            found[rule].append(l)
+    entries = {r: "\n".join(ls).strip() for r, ls in found.items()}
+    for r in sorted(set(GATE) - set(entries)):
+        wrong.append(r + " has no entry")
+    for r in sorted(set(entries) - set(GATE)):
+        wrong.append(r + " is no rule")
+    for r, entry in entries.items():
+        at = [entry.find(p) for p in PARTS]
+        if -1 in at or at != sorted(at):
+            wrong.append("%s needs, in this order: %s" % (r, ", ".join(PARTS)))
+    if list(entries) != sorted(entries):
+        wrong.append("the rules are not in alphabetical order")
+    return entries, wrong
+
+
+def read_meanings():
+    with open(MEANINGS) as f:
+        return meanings(f.read())
+
+
+def explain(rule):
+    entries, _ = read_meanings()
+    if rule not in entries:
+        near = difflib.get_close_matches(rule.lower(), {r.lower(): r for r in entries}, 3, 0.5)
+        names = [r for r in entries if r.lower() in near]
+        print("no rule is called %s%s" % (rule, "; did you mean " + " or ".join(names) + "?" if names else ""))
+        return 1
+    print(entries[rule])
+    return 0
+
+
+def meanings_test():
+    """The entries themselves, and that one which is missing, left over, twice or not whole is seen."""
+    _, wrong = read_meanings()
+    for w in wrong:
+        print("RULES.md: " + w)
+    whole = "".join("## %s\n%s\n" % (r, "\n".join(PARTS)) for r in sorted(GATE))
+    one = "## %s\n%s\n" % (GATE[0], "\n".join(PARTS))
+    cases = [(whole, 0), (whole.replace("\n", "\r\n"), 0), (whole + "```\n## NoSuchRule\n```\n", 0), ("", len(GATE)),
+             (whole.replace(one, ""), 1), (whole + "## ZNoSuchRule\n" + "\n".join(PARTS), 1), (whole.replace(one, one + one), 1),
+             (whole.replace(one, one.replace("// good\n", "")), 1)]
+    bad = [i for i, (text, n) in enumerate(cases) if len(meanings(text)[1]) != n]
+    if bad:
+        print("FAILED  the check of RULES.md, cases %s" % bad)
+    return not wrong and not bad
 
 
 def jdk():
@@ -185,10 +250,11 @@ def self_test(home):
     for w in sorted(got - want):
         print("EXTRA   %s:%d %s" % w)
     comments = excuse_test()
+    explained = meanings_test()
     missing = sorted(set(GATE) ^ rules)
     if missing:
         print("not both in GATE and in a fixture: " + " ".join(missing))
-    good = want and got == want and comments and not missing
+    good = want and got == want and comments and explained and not missing
     print("%d rules, %d places%s" % (len(rules), len(want), "" if good else ": FAILED"))
     return 0 if good else 1
 
@@ -260,10 +326,13 @@ def sort_out(top, files, found):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--explain", metavar="RULE")
     p.add_argument("--list", metavar="RULE")
     p.add_argument("--count", action="store_true")
     p.add_argument("--self-test", action="store_true")
     a = p.parse_args()
+    if a.explain:
+        return explain(a.explain)
     home = jdk()
     build(home)
     if a.self_test:
@@ -283,6 +352,11 @@ def main():
         return 0
     for x in sorted(left + wrong):
         print("%s:%d: %s: %s" % x)
+    entries, _ = read_meanings()
+    for rule in sorted({x[2] for x in left}):
+        print("\n" + entries[rule])
+    if left:
+        print("\nThese and all other rules: scripts/review-rules/RULES.md\n")
     with open(THIRD_PARTY) as f:
         others = {l.split(" | ")[0] for l in f if " | " in l and not l.startswith("#")}
     read = {f for _, _, fs in modules for f in fs}

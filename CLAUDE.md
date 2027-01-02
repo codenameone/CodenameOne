@@ -204,15 +204,17 @@ own above it, why it is right:
 n = in.read(b); // cn1-rule: ReadsOnce - any part will do, the caller comes back for the rest
 ```
 
+`scripts/review-rules/RULES.md` says what each rule means, with an example and when an excuse is right.
 There is no list of exceptions elsewhere, and a comment that excuses nothing fails too. Files of other projects
 (`scripts/copyright-header-exclusions.txt`) and test resources are not read. When you fix a
 review finding that is right, ask which rule would have found it. Widen that rule or add one in
 `scripts/review-rules/src`, put the code as it was into a fixture with `// BAD <Rule>` on the line, name
-the rule in `GATE`, and fix or excuse whatever else it finds.
+the rule in `GATE`, give it an entry in `RULES.md`, and fix or excuse whatever else it finds.
 
 ```bash
 scripts/check-review-rules.py --self-test   # the fixtures, seconds
 scripts/check-review-rules.py               # the whole tree, about a minute; JDK 17
+scripts/check-review-rules.py --explain RULE   # what it means; needs no JDK
 scripts/check-review-rules.py --list RULE   # all that one rule says
 ```
 
