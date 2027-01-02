@@ -118,6 +118,20 @@ returns a string the runtime can hand to `JSONParser`:
 include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/AiAndSpeechJava019Snippet.java[tag=ai-and-speech-java-019,indent=0]
 ----
 
+To decide the shape of the answer, pass a JSON Schema with
+`responseJsonSchema`. The model can then only write an object of that
+shape, which matters most with small models on a device:
+[source,java]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/snippets/generated/AiAndSpeechResponseSchemaSnippet.java[tag=ai-and-speech-response-schema,indent=0]
+----
+
+To run with every provider, name each property in `required` and set
+`additionalProperties` to `false`. OpenAI, Anthropic, Gemini and Ollama
+support schemas, and so does the operating system's model on iOS and
+macOS. Leave enough `maxTokens`: an answer that's cut short isn't
+valid JSON.
+
 
 ==== Multi-modal messages
 
@@ -823,8 +837,11 @@ Besides chat and streaming chat, the client has task methods:
 `describeImage(image)`. On Android each maps to ML Kit's dedicated task
 API, which has its own model and its own status; on Apple targets
 summarize, proofread and rewrite are prompts to the same model, and image
-description reports `UNSUPPORTED`. Embeddings, tool calling and JSON mode
-aren't offered by these models and fail with `INVALID_REQUEST`.
+description reports `UNSUPPORTED`. Embeddings, tool calling and
+`ResponseFormat.JSON_OBJECT` aren't offered by these models and fail with
+`INVALID_REQUEST`. On iOS and macOS, chat takes a `responseJsonSchema`
+instead; `getStatus(SystemLlmFeature.RESPONSE_SCHEMA)` tells whether the
+device does.
 
 The builders add this only to apps that call `LlmClient.system()`; an
 app that only checks the status gets

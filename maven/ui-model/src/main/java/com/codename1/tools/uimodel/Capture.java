@@ -202,6 +202,11 @@ final class Capture {
         return file(screen, variant, ".png").isFile() && file(screen, variant, ".tsv").isFile();
     }
 
+    /// What was filmed on the way to the screen, or null.
+    Film film(String screen, String variant) throws IOException {
+        return Film.read(file(screen, variant, ".film"));
+    }
+
     File picture(String screen, String variant) {
         return file(screen, variant, ".png");
     }

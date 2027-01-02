@@ -19,7 +19,7 @@ java $S find "Email"            # ui_find by label
 java $S tap "Sign In"           # ui_activate, by label or node id
 java $S settle                  # run the transition/animations to rest, then read the screen
 java $S advance 300             # or look 300 ms into an animation, or make a timer fire
-java $S film target/anim.png 600 50   # right after a tap: the animation as a contact sheet
+java $S film target/anim.png 600 50   # right after a tap: the animation as a contact sheet, and what is broken about it
 java $S type "Email" alice@example.com   # ui_set_text
 java $S screenshot target/s.png # the current form as a PNG -- open it and look
 java $S record-start target/flow.mp4 ; java $S caption "Sign in" ; java $S record-stop

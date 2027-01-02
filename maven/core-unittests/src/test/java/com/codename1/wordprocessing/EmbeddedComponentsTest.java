@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.EdtTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Component;
 import com.codename1.ui.Form;
@@ -124,7 +125,8 @@ class EmbeddedComponentsTest extends UITestBase {
         assertEquals(first(d), first(RichTextDocuments.fromHtml(stripped)));
     }
 
-    @Test
+    // On the EDT, as an application: a paint beside it can store a layout of the document before.
+    @EdtTest
     void editorHostsLiveComponentsAndCommitsState() {
         DocumentModel m = new DocumentModel(withSlider("30"));
         DocumentEditor editor = new DocumentEditor(m);

@@ -812,7 +812,8 @@ public class IOSNative {
     native String cn1SystemLlmStatusReason(int feature);
     native boolean cn1SystemLlmDownload(int feature);
     native int cn1SystemLlmStart(int feature, String[] roles, String[] contents, byte[] image,
-                                 int option, int maxTokens, float temperature, int seed);
+                                 int option, int maxTokens, float temperature, int seed,
+                                 String schema);
     native String cn1SystemLlmNext(int handle);
     native String cn1SystemLlmLastError(int handle);
     native void cn1SystemLlmClose(int handle);

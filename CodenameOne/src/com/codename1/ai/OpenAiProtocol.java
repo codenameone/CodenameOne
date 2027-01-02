@@ -139,6 +139,11 @@ final class OpenAiProtocol {
         return baseUrl != null && baseUrl.regionMatches(true, 0, host, 0, host.length());
     }
 
+    private static boolean isAnthropic(String baseUrl) {
+        String host = "https://api.anthropic.com/";
+        return baseUrl != null && baseUrl.regionMatches(true, 0, host, 0, host.length());
+    }
+
     // GPT-6 family IDs. They reach us through api.openai.com, but also
     // through a proxy or gateway with its own base URL, so the model name
     // is checked as well as the endpoint.
@@ -152,11 +157,12 @@ final class OpenAiProtocol {
     }
 
     @SuppressWarnings("unchecked")
-    static byte[] chatBody(ChatRequest req, String defaultModel, boolean officialOpenAi, boolean stream) throws IOException {
+    static byte[] chatBody(ChatRequest req, String defaultModel, String baseUrl, boolean stream) throws IOException {
         Map<String, Object> root = new HashMap<String, Object>();
         String model = req.getModel() != null ? req.getModel() : defaultModel;
         root.put("model", model);
-        root.put("messages", encodeMessages(req));
+        List<Object> messages = encodeMessages(req);
+        root.put("messages", messages);
         root.put("stream", stream ? Boolean.TRUE : Boolean.FALSE);
         if (stream) {
             // Ask for usage in the final SSE chunk; modern OpenAI
@@ -173,7 +179,7 @@ final class OpenAiProtocol {
             // take max_completion_tokens. The compatible servers this class
             // also drives (Ollama, vLLM, llama.cpp, Gemini) do not all know
             // the new name, so they keep max_tokens.
-            root.put(officialOpenAi || isGpt6(model) ? "max_completion_tokens" : "max_tokens",
+            root.put(isOfficialOpenAi(baseUrl) || isGpt6(model) ? "max_completion_tokens" : "max_tokens",
                     req.getMaxTokens());
         }
         if (req.getTopP() != null) {
@@ -185,7 +191,26 @@ final class OpenAiProtocol {
         if (!req.getStopSequences().isEmpty()) {
             root.put("stop", req.getStopSequences());
         }
-        if (req.getResponseFormat() == ResponseFormat.JSON_OBJECT) {
+        if (req.getResponseJsonSchema() != null) {
+            // OpenAI, Anthropic and Gemini all take this shape. Anthropic
+            // accepts it with strict only, and without strict the others
+            // treat the schema as a suggestion.
+            Map<String, Object> js = new HashMap<String, Object>();
+            js.put("name", "response");
+            js.put("strict", Boolean.TRUE);
+            js.put("schema", JSONParser.rawJson(req.getResponseJsonSchema()));
+            Map<String, Object> rf = new HashMap<String, Object>();
+            rf.put("type", "json_schema");
+            rf.put("json_schema", js);
+            root.put("response_format", rf);
+        } else if (req.getResponseFormat() == ResponseFormat.JSON_OBJECT && isAnthropic(baseUrl)) {
+            // Its endpoint answers 400 to json_object, so the model is told.
+            Map<String, Object> rule = new HashMap<String, Object>();
+            rule.put("role", "system");
+            rule.put("content", "Answer with one valid JSON object and nothing else: no "
+                    + "explanation and no code fence.");
+            messages.add(0, rule);
+        } else if (req.getResponseFormat() == ResponseFormat.JSON_OBJECT) {
             Map<String, Object> rf = new HashMap<String, Object>();
             rf.put("type", "json_object");
             root.put("response_format", rf);
@@ -378,6 +403,11 @@ final class OpenAiProtocol {
             Map msg = JSONParser.asMap(choice.get("message"));
             if (msg != null) {
                 String c = JSONParser.getString(msg, "content");
+                if (c == null) {
+                    // A model that declines a request with a schema says why
+                    // here, and leaves the content out.
+                    c = JSONParser.getString(msg, "refusal");
+                }
                 if (c != null) {
                     content.append(c);
                 }

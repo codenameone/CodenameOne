@@ -2125,6 +2125,9 @@ public class AndroidImplementation extends CodenameOneImplementation implements 
                 Form cur = Display.getInstance().getCurrent();
                 if (cur != null) {
                     cur.forceRevalidate();
+                    // A switch to dark mode recreates the activity. Its onResume() says so
+                    // while the display is still down, where that is dropped.
+                    Display.getInstance().nativeThemeSettingsChanged();
                 }
             }
 

@@ -42,6 +42,10 @@ final class Change {
     static final String RESTYLED = "restyled";
     static final String REWORDED = "reworded";
     static final String PAINTED = "painted";
+    /// How a film of the screen moves.
+    static final String ANIMATED = "animated";
+    /// Something that is wrong with an animation now and was not at the base.
+    static final String BROKEN = "broken";
     private static final String SCREEN = "screen";
     /// Every kind but `ADDED`.
     static final List<String> OF_WHAT_WAS_THERE = Collections.unmodifiableList(
@@ -200,6 +204,8 @@ final class Change {
     final Set<String> aliases = new HashSet<String>();
     /// A move that put the component on the other side of one it stood beside.
     boolean reordered;
+    /// Of `BROKEN`, what was found.
+    Film.Problem problem;
     /// Nodes of this pass, for finding what a layout change follows from and what is behind it; not kept.
     Node beforeNode;
     Node afterNode;
@@ -213,6 +219,15 @@ final class Change {
     /// A screen that is there on one side only; `root` is its form.
     static Change ofScreen(String kind, Node root) {
         return new Change(kind, SCREEN, "the screen", root);
+    }
+
+    /// What is different in a film; `component` is what it says of, in words.
+    static Change ofFilm(String kind, String key, String component, Node root) {
+        return new Change(kind, "film " + key, component, root);
+    }
+
+    boolean isOfFilm() {
+        return ANIMATED.equals(kind) || BROKEN.equals(kind);
     }
 
     boolean isOfScreen() {

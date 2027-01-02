@@ -1163,13 +1163,14 @@ public final class Display extends CN1Constants {
         // and a blurred backdrop is a snapshot, so that one must already be restyled
         for (int i = stack.size() - 1; i >= 0; i--) {
             Form form = stack.get(i);
+            // Invalidate the tree once: Form.refreshTheme performs its root layout.
+            form.setShouldCalcPreferredSize(true);
             form.refreshTheme();
             Form under = form.getPreviousForm();
             if (under != null) {
                 // restyling replaced the style that carried the backdrop painter
                 form.initDialogBgPainter(form.getStyle().getBgPainter(), under);
             }
-            form.revalidate();
             form.repaint();
         }
     }
@@ -9133,7 +9134,7 @@ public final class Display extends CN1Constants {
     ///
     /// true if blobs are accepted as query parameters
     public boolean isBlobQueryParameterSupported() {
-        return impl.isBlobQueryParameterSupported();
+        return databasePort().isBlobQueryParameterSupported();
     }
 
     /// Indicates whether this platform accepts a file path as a database name.

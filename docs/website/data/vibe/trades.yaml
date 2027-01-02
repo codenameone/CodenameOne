@@ -1,0 +1,122 @@
+# One page per trade at /vibe/for/<slug>/, made by content/vibe-for/_content.gotmpl.
+# `start` is the name of the example in Vibe. Say only what that example does when it opens.
+- slug: yoga-studio
+  name: Yoga and pilates studios
+  start: Yoga studio
+  img: yoga-studio
+  title: "Your own app for your yoga studio"
+  card: "Classes with a waitlist, and cards of 10."
+  sub: "Students see the week, book a class and buy a card of 10. You see who is coming and check them in."
+  does:
+  - ["Classes that never overfill", "Each class has its places. When it's full, people join the waitlist."]
+  - ["Cards of 10, paid online", "A student buys a card in the app and uses it to book. You see who has paid."]
+  - ["Fewer empty mats", "Everybody is reminded the evening before, and can cancel until the hour you choose."]
+  day: "Open the day and see every class with its names. Mark who came and who did not."
+- slug: hair-salon
+  name: Hair salons, barbers and spas
+  start: Hair salon or spa
+  img: hair-salon-or-spa
+  title: "Your own booking app for your salon"
+  card: "Appointments with each stylist, at any hour."
+  sub: "Clients choose what they want, who does it and when. You cut hair instead of answering the phone."
+  does:
+  - ["A calendar for each stylist", "Two people can't take the same time with the same stylist, and nobody books on a day you're closed."]
+  - ["Your services and prices", "Each with its price and how long it takes. Change one and it's new everywhere."]
+  - ["Reminders the evening before", "A client who can't come cancels in the app, and the time is free again."]
+  day: "Each stylist sees the day's clients, with what they want and their phone number."
+- slug: clinic
+  name: Therapists and small clinics
+  start: Clinic or therapist
+  img: clinic-or-therapist
+  title: "Your own appointment app for your practice"
+  card: "Visits with the right person, and reminders."
+  sub: "People book the practitioner and the time that suit them, and are reminded the day before."
+  does:
+  - ["The right person at the right time", "Each practitioner has their own calendar. A time that's taken is gone."]
+  - ["Your hours, kept by the app", "Nobody can book in the evening, at the weekend or on a holiday you close for."]
+  - ["Fewer missed visits", "A reminder goes out the evening before, and people can cancel in the app until the day before."]
+  day: "Each practitioner sees their own visits for the day and marks them as done."
+- slug: tutor
+  name: Tutors and music teachers
+  start: Tutor or music teacher
+  img: tutor-or-music-teacher
+  title: "Your own app for your lessons"
+  card: "Lessons by the hour, paid by card."
+  sub: "Students book a lesson in the hours you teach and pay by card when they book."
+  does:
+  - ["Booked and paid in one go", "Connect your own Stripe account and the money goes straight to you."]
+  - ["Only the hours you teach", "You say when, and the app offers nothing else."]
+  - ["No forgotten lessons", "A reminder goes out the evening before."]
+  day: "See the day's lessons, with who comes and for what."
+- slug: cleaning
+  name: Cleaners and home services
+  start: Cleaning or home service
+  img: cleaning-or-home-service
+  title: "Your own booking app for your cleaning business"
+  card: "Visits, addresses and the jobs of the day."
+  sub: "Customers see the price, choose a day and leave their address. Your team sees where to go."
+  does:
+  - ["The price before they book", "Your services with their prices, so there's no back and forth."]
+  - ["Nobody in two places", "A person on your team gets one visit at a time."]
+  - ["Paid when you come", "Customers pay you in person and you mark the visit as paid."]
+  day: "Everybody on the team sees their own visits for the day and ticks them off."
+- slug: restaurant
+  name: Restaurants and cafes
+  start: Restaurant or cafe
+  img: restaurant-or-cafe
+  title: "Your own app for your restaurant"
+  card: "Table bookings and the menu."
+  sub: "Guests read the menu and book a table. You see tonight at a glance."
+  does:
+  - ["Every table once", "A table that's booked for an hour can't be booked again for it."]
+  - ["The menu, always up to date", "Change a dish or a price and it's new on the website and in the app."]
+  - ["Different hours on different days", "Closed on Monday, lunch on Sunday: bookings follow your hours."]
+  day: "Your waiters see tonight's tables and mark who is seated and who didn't come."
+- slug: shop
+  name: Small shops
+  start: Shop
+  img: shop
+  title: "Your own app for your shop"
+  card: "Products and orders, paid by card."
+  sub: "Customers order from your products and pay by card. You hear about it at once and get it ready."
+  does:
+  - ["Orders, paid online", "Connect your own Stripe account. We take no cut of what you sell."]
+  - ["Customers know when it's ready", "Mark an order as ready and the customer is told."]
+  - ["Your products in a table", "Names, prices and photos, edited like a spreadsheet."]
+  day: "See what was ordered, what's ready and what was handed over."
+- slug: bakery
+  name: Bakeries
+  start: Bakery
+  img: bakery
+  title: "Your own ordering app for your bakery"
+  card: "Cakes and bread to collect, paid online."
+  sub: "Customers order for the day and time they'll collect. In the morning you know what to bake."
+  does:
+  - ["Orders for a day and a time", "People choose when they collect, within your opening hours."]
+  - ["Paid before you bake", "Connect your own Stripe account and the order is paid when it arrives."]
+  - ["From baking to collected", "Move an order along, and the customer hears when it's ready."]
+  day: "See what to bake for each day and who collects it."
+- slug: dog-groomer
+  name: Dog groomers
+  start: Dog groomer
+  img: dog-groomer
+  title: "Your own booking app for your grooming salon"
+  card: "Grooms, services and reminders."
+  sub: "Owners book their dog in by themselves, and nobody is booked twice."
+  does:
+  - ["One dog at a time", "Each groomer has their own calendar, and a time that's taken is gone."]
+  - ["Reminders with the dog's name", "They go out the evening before, and a thank you when the dog is done."]
+  - ["Your services and prices", "Change them whenever you like."]
+  day: "See the day's dogs, mark the ones that are in and the ones that are done."
+- slug: plumber
+  name: Plumbers, electricians and repairs
+  start: Plumber
+  img: plumber
+  title: "Your own job book for your trade"
+  card: "Jobs with a photo, from first message to paid."
+  sub: "Customers send the job with a photo. You answer with a time and a price, and everything stays in one place."
+  does:
+  - ["See it before you drive", "A job comes with a photo, the address and a phone number."]
+  - ["A time and a price, in writing", "Set them, and the customer is told at once and reminded the evening before."]
+  - ["Nothing forgotten", "Asked, booked, done, paid: each job shows where it stands."]
+  day: "See today's jobs with their addresses, and mark them as done and as paid."

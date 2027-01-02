@@ -112,7 +112,7 @@ public class LlmEndpoint {
                 throw new LlmException(reason);
             }
         }
-        byte[] body = OpenAiProtocol.chatBody(req, model, OpenAiProtocol.isOfficialOpenAi(baseUrl), false);
+        byte[] body = OpenAiProtocol.chatBody(req, model, baseUrl, false);
         byte[] reply = send("/chat/completions", body);
         try {
             Map root = JSONParser.parseJSON(new String(reply, "UTF-8"));

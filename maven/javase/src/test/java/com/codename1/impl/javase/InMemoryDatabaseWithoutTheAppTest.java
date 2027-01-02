@@ -29,6 +29,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -38,10 +39,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 public class InMemoryDatabaseWithoutTheAppTest {
     @Test
-    public void itOpensAndEachIsItsOwn() throws Exception {
+    public void itOpensAndEachIsItsOwn(@TempDir File folder) throws Exception {
         Process p = new ProcessBuilder(System.getProperty("java.home") + File.separator + "bin" + File.separator + "java",
                 "-Djava.awt.headless=true", "-cp", System.getProperty("java.class.path"), WithoutTheApp.class.getName())
-                .redirectErrorStream(true).start();
+                .directory(folder).redirectErrorStream(true).start();
         ByteArrayOutputStream said = new ByteArrayOutputStream();
         byte[] part = new byte[4096];
         try (InputStream in = p.getInputStream()) {
@@ -57,15 +58,17 @@ public class InMemoryDatabaseWithoutTheAppTest {
         public static void main(String[] args) throws Exception {
             check(!Display.isInitialized(), "no app yet");
             check(Database.isInMemorySupported(), "supported");
+            check(Database.isBlobQueryParameterSupported(), "blobs as parameters");
             try (Database first = Database.openInMemory(); Database second = Database.openInMemory()) {
                 first.execute("CREATE TABLE trail (title TEXT)");
                 first.execute("INSERT INTO trail VALUES ('Ridge')");
                 check(first.query("SELECT title FROM trail", row -> row.getString(0)).size() == 1, "one row");
                 check(second.query("SELECT name FROM sqlite_master", row -> row.getString(0)).isEmpty(), "its own");
             }
-            File file = File.createTempFile("attached", ".db");
+            // The folder of this JVM is a temporary one that the test deletes.
+            String path = new File("attached.db").getAbsolutePath().replace("'", "''");
             try (Database memory = Database.openInMemory()) {
-                memory.execute("ATTACH DATABASE '" + file.getPath() + "' AS other");
+                memory.execute("ATTACH DATABASE '" + path + "' AS other");
                 memory.execute("CREATE TABLE other.kept (id INTEGER)");
                 memory.execute("DETACH DATABASE other");
                 try {
@@ -74,9 +77,6 @@ public class InMemoryDatabaseWithoutTheAppTest {
                 } catch (IOException refused) {
                     // also right: the name has no folder to be in
                 }
-            } finally {
-                file.delete();
-                new File("relative.db").delete();
             }
             theFirstFailureIsTheOneReported();
             check(!Display.isInitialized(), "no app after it either");

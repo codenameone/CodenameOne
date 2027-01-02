@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.EdtTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.ui.Form;
 import com.codename1.ui.Image;
@@ -135,7 +136,8 @@ class ReviewTest extends UITestBase {
         assertFalse(m.removeComment("nope"));
     }
 
-    @Test
+    // On the EDT, as an application: a paint beside it can store a layout of the document before.
+    @EdtTest
     void viewPaintsReviewAndCommentsSelection() {
         DocumentModel m = model("Hello world");
         DocumentView v = new DocumentView(m);

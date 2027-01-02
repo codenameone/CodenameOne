@@ -51,7 +51,7 @@ final class PlaygroundProjectExporter {
     private static final String TEMPLATE_APP_NAME = "MyAppName";
     private static final String TEMPLATE_APP_NAME_LOWER = "myappname";
     private static final String TEMPLATE_PACKAGE_PATH = TEMPLATE_PACKAGE.replace('.', '/');
-    private static final String CN1_PLUGIN_VERSION = "7.0.294";
+    private static final String CN1_PLUGIN_VERSION = "7.0.295";
 
     private static final String[] HELPERS = {"GameScripting", "GpuScripting"};
 

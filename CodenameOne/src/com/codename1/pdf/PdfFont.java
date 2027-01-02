@@ -154,11 +154,18 @@ public abstract class PdfFont {
         return this instanceof StandardFont && ((StandardFont) this).isSymbolic();
     }
 
+    /// The most accents on a letter that Unicode's stream-safe text format allows.
+    private static final int MAX_ACCENTS = 30;
+
     private static boolean isAccent(char c) {
         return c >= 0x300 && c < 0x370;
     }
 
     private String composedLetter(String letter) {
+        if (letter.length() > MAX_ACCENTS + 1) {
+            // no writing has this many: the time to put them in order grows with their square
+            return letter;
+        }
         String one = Normalizer.normalize(letter, Normalizer.Form.NFC);
         for (int i = 0; i < one.length(); i++) {
             char c = one.charAt(i);

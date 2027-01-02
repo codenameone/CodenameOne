@@ -27,6 +27,7 @@ import com.codename1.io.Log;
 import com.codename1.ui.Display;
 import com.codename1.util.AsyncResource;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -88,13 +89,14 @@ abstract class StreamingChatRequest extends ConnectionRequest {
             return;
         }
 
-        StringBuilder lineBuf = new StringBuilder(256);
+        // Bytes, as a character can take several: a line is decoded once it is whole.
+        ByteArrayOutputStream lineBuf = new ByteArrayOutputStream(256);
         StringBuilder dataBuf = new StringBuilder(1024);
         int b;
         while (!isKilled() && (b = input.read()) != -1) {
             if (b == '\n') {
-                String line = lineBuf.toString();
-                lineBuf.setLength(0);
+                String line = new String(lineBuf.toByteArray(), "UTF-8");
+                lineBuf.reset();
                 if (line.length() > 0 && line.charAt(line.length() - 1) == '\r') {
                     line = line.substring(0, line.length() - 1);
                 }
@@ -116,7 +118,7 @@ abstract class StreamingChatRequest extends ConnectionRequest {
                 }
                 // Ignore other line types (event:, id:, retry:, comments).
             } else {
-                lineBuf.append((char) b);
+                lineBuf.write(b);
             }
         }
         // Final dispatch for any trailing event without a blank-line

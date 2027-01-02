@@ -17,6 +17,17 @@ Use this page to quickly navigate the most important parts of the Codename One w
 - [Developing in Codename One](/developing-in-codename-one/)
 - [Codename One Vibe: describe an app and get a real one](/vibe/)
 - [Vibe pricing](/vibe/pricing/)
+- [What Vibe promises](/vibe/promises/)
+- [Vibe: your own app for your yoga studio](/vibe/for/yoga-studio/)
+- [Vibe: your own booking app for your salon](/vibe/for/hair-salon/)
+- [Vibe: your own appointment app for your practice](/vibe/for/clinic/)
+- [Vibe: your own app for your lessons](/vibe/for/tutor/)
+- [Vibe: your own booking app for your cleaning business](/vibe/for/cleaning/)
+- [Vibe: your own app for your restaurant](/vibe/for/restaurant/)
+- [Vibe: your own app for your shop](/vibe/for/shop/)
+- [Vibe: your own ordering app for your bakery](/vibe/for/bakery/)
+- [Vibe: your own booking app for your grooming salon](/vibe/for/dog-groomer/)
+- [Vibe: your own job book for your trade](/vibe/for/plumber/)
 
 ## Documentation
 

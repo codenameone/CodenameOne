@@ -22,6 +22,7 @@
  */
 package com.codename1.wordprocessing;
 
+import com.codename1.junit.EdtTest;
 import com.codename1.junit.UITestBase;
 import com.codename1.spellcheck.GrammarChecker;
 import com.codename1.spellcheck.HunspellDictionary;
@@ -47,7 +48,8 @@ class ProofingViewTest extends UITestBase {
                 ("3\nhello/S\nworld/S\nsee\n").getBytes("UTF-8"));
     }
 
-    @Test
+    // On the EDT, as an application: a paint beside it can store a layout of the document before.
+    @EdtTest
     void viewUnderlinesAndFixes() throws Exception {
         Paragraph p = DocumentLayoutTest.para("a", "Helo world");
         DocumentModel m = new DocumentModel(new Document(

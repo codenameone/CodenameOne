@@ -23,6 +23,7 @@ figure { margin: 0; flex: 1 1 300px; min-width: 0; } figcaption { color: var(--s
 .shot img { max-width: 100%; max-height: 80vh; display: block; }
 .shot .top { position: absolute; inset: 0; }
 .box { position: absolute; border: 2px solid #ff2d55; border-radius: 3px; pointer-events: none; }
+[hidden] { display: none !important; }
 input[type=range] { width: 100%; max-width: 520px; }
 ul { list-style: none; margin: 12px 0 0; padding: 0; } li { padding: 6px 0; border-top: 1px solid var(--line); }
 li.follows { padding-left: 20px; } code { font: 12px ui-monospace, monospace; color: var(--soft); overflow-wrap: anywhere; }
@@ -85,13 +86,64 @@ function view(screen, variant, mode, picked) {
   return pair;
 }
 
+// The film of an action: both sides at the same millisecond, or at rest, which is the screen itself.
+function timeline(film, place) {
+  const sides = ["before", "after"].filter(s => film[s]);
+  const times = [...new Set(sides.flatMap(s => film[s].frames.map(f => f.ms)))].sort((a, b) => a - b);
+  const at = (side, ms) => film[side].frames.filter((f, i) => !i || f.ms <= ms).pop().picture;
+  let index = times.length, timer = null, slow = false;
+  const box = $("div"), pair = $("div", { className: "pair" }), time = $("code");
+  const range = $("input", { type: "range", min: 0, max: times.length, value: index, ariaLabel: "Frame of the animation" });
+  const images = {};
+  for (const s of sides) {
+    images[s] = $("img", { alt: s });
+    pair.append($("figure", {}, $("figcaption", { textContent: (s === "before" ? "Before, " : "After, ") + film[s].length }),
+      $("div", { className: "shot" }, images[s])));
+  }
+  const stop = () => { clearTimeout(timer); timer = null; play.textContent = "Play"; };
+  const go = i => {
+    index = Math.max(0, Math.min(times.length, i));
+    range.value = index;
+    const rest = index === times.length;
+    time.textContent = rest ? "at rest" : times[index] + " ms";
+    pair.hidden = rest;
+    if (!rest) for (const s of sides) images[s].src = at(s, times[index]);
+    place.hidden = !rest;
+  };
+  const tick = () => {
+    if (index >= times.length) return stop();
+    const now = times[index];
+    timer = setTimeout(() => { go(index + 1); tick(); }, ((times[index + 1] ?? now + 48) - now) * (slow ? 6 : 1));
+  };
+  const play = $("button", { textContent: "Play", onclick: () => {
+    if (timer) return stop();
+    if (index >= times.length) go(0);
+    play.textContent = "Pause";
+    tick();
+  } });
+  const slower = $("button", { textContent: "Slow", ariaPressed: "false", onclick: () => { slow = !slow; slower.ariaPressed = String(slow); } });
+  range.oninput = () => { stop(); go(Number(range.value)); };
+  const step = by => () => { stop(); go(index + by); };
+  const bar = $("div", { className: "bar" }, play, slower, $("button", { textContent: "Back a frame", onclick: step(-1) }),
+    $("button", { textContent: "On a frame", onclick: step(1) }), time);
+  for (const p of film.problems.filter(p => !p.hint)) {
+    bar.append($("button", { className: "state rejected", textContent: `${p.ms} ms: ${p.component}${p.known ? " (at the base too)" : ""}`,
+      title: p.what, onclick: () => { stop(); go(times.filter(t => t <= p.ms).length - 1); } }));
+  }
+  box.append(bar, range, pair);
+  go(index);
+  return box;
+}
+
 for (const screen of shown) {
   const section = $("section", { id: "s-" + screen.name });
   let variant = screen.variants.find(v => screen.shots[v].fraction > 0) || screen.variants[0];
   let mode = "side by side", picked = null;
   const stage = $("div"), bar = $("div", { className: "bar" });
   const draw = () => {
-    stage.replaceChildren(variant ? view(screen, variant, mode, picked) : "");
+    const now = variant ? view(screen, variant, mode, picked) : "";
+    const film = variant && screen.shots[variant].film;
+    stage.replaceChildren(...(film ? [timeline(film, now), now] : [now]));
     for (const b of bar.children) b.ariaPressed = String(b.value === variant || b.value === mode);
   };
   for (const v of screen.variants) bar.append($("button", { value: v, textContent: v.replace(/-(?=[^-]*$)/, ", "), onclick: () => { variant = v; draw(); } }));

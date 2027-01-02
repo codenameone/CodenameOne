@@ -142,6 +142,9 @@ final class Report {
             path(o, "before", shot.before);
             path(o, "after", shot.after);
             path(o, "diff", shot.diff);
+            if (shot.filmBefore != null || shot.filmAfter != null) {
+                o.put("film", film(shot));
+            }
             if (e.getKey().endsWith(DARK)) {
                 ScreenDiff.Shot light = d.shots.get(e.getKey().substring(0, e.getKey().length() - DARK.length())
                         + LIGHT);
@@ -170,6 +173,53 @@ final class Report {
         return s.put("variants", order).put("shots", shots).put("changes", changes);
     }
 
+    /// Both films of a shot: their frames, and all that is wrong with the one there is now.
+    private static JSONObject film(ScreenDiff.Shot shot) {
+        JSONObject o = new JSONObject();
+        path(o, "sheet", shot.sheet);
+        if (shot.filmNote.length() > 0) {
+            o.put("note", shot.filmNote);
+        }
+        Film[] films = {shot.filmBefore, shot.filmAfter};
+        for (int i = 0; i < films.length; i++) {
+            Film f = films[i];
+            if (f == null) {
+                continue;
+            }
+            // With what showed for a moment in the middle, and after it what showed before it again.
+            java.util.TreeMap<Integer, File> shown = new java.util.TreeMap<Integer, File>();
+            for (Integer ms : f.frames) {
+                shown.put(ms, f.picture(ms.intValue()));
+            }
+            for (Film.Problem p : f.problems) {
+                File flash = f.flash(p);
+                if (flash != null) {
+                    if (!shown.containsKey(Integer.valueOf(p.ms + Film.STEP))) {
+                        shown.put(Integer.valueOf(p.ms + Film.STEP), f.picture(f.at(p.ms)));
+                    }
+                    shown.put(Integer.valueOf(p.ms), flash);
+                }
+            }
+            JSONArray frames = new JSONArray();
+            for (Map.Entry<Integer, File> e : shown.entrySet()) {
+                JSONObject frame = new JSONObject().put("ms", e.getKey());
+                path(frame, "picture", e.getValue());
+                frames.put(frame);
+            }
+            o.put(i == 0 ? "before" : "after", new JSONObject().put("end", f.end).put("cut", f.cut)
+                    .put("trace", f.trace).put("length", f.length()).put("frames", frames));
+        }
+        JSONArray problems = new JSONArray();
+        for (Film.Problem p : shot.filmAfter == null ? new ArrayList<Film.Problem>() : shot.filmAfter.problems) {
+            JSONObject one = new JSONObject().put("kind", p.kind).put("ms", p.ms).put("component", p.component)
+                    .put("class", p.cls).put("file", p.file).put("line", p.line).put("what", p.what)
+                    .put("hint", p.isHint()).put("known", shot.known.contains(p.key()));
+            path(one, "picture", shot.filmAfter.flash(p));
+            problems.put(one);
+        }
+        return o.put("problems", problems);
+    }
+
     private static void path(JSONObject o, String key, File f) {
         if (f != null) {
             o.put(key, f.getAbsolutePath());
@@ -187,6 +237,9 @@ final class Report {
     private static JSONObject change(ScreenDiff d, Change c, Map<String, JSONObject> causes) {
         JSONObject o = new JSONObject().put("id", id(d, c)).put("kind", c.kind).put("component", c.component)
                 .put("class", c.cls).put("uiid", c.uiid).put("unstable", c.unstable);
+        if (c.isOfFilm()) {
+            o.put("ms", c.problem == null ? 0 : c.problem.ms);
+        }
         String values = c.values();
         o.put("summary", c.kind + " " + c.component + (values.length() == 0 ? "" : ": " + values));
         Change of = d.find(c.follows);
@@ -457,8 +510,22 @@ final class Report {
         List<JSONObject> out = new ArrayList<JSONObject>();
         for (JSONObject s : screens()) {
             if (ScreenDiff.UNCOMPARED.equals(s.getString("state")) || s.has("gaps")
-                    || isDifferent(s) && !named.contains(s.getString("name"))) {
+                    || isDifferent(s) && !named.contains(s.getString("name")) || !broken(s).isEmpty()) {
                 out.add(s);
+            }
+        }
+        return out;
+    }
+
+    /// The animations a change broke, on a screen that was meant to change too: nobody means that. Not
+    /// those somebody approved all the same, in a report that has the verdicts.
+    static List<JSONObject> broken(JSONObject screen) {
+        List<JSONObject> out = new ArrayList<JSONObject>();
+        for (JSONObject c : changes(screen)) {
+            JSONObject review = c.optJSONObject("review");
+            if (Change.BROKEN.equals(c.getString("kind")) && !c.getBoolean("unstable")
+                    && (review == null || !Review.APPROVED.equals(review.optString("state")))) {
+                out.add(c);
             }
         }
         return out;
@@ -629,6 +696,7 @@ final class Report {
                         pictures.add(new File(path));
                     }
                 }
+                embed(shot.optJSONObject("film"), isDifferent(s), pictures);
             }
         }
         // An application's own text can hold "</script>", which ends the script element, or
@@ -645,6 +713,27 @@ final class Report {
                     StandardCopyOption.ATOMIC_MOVE);
         } finally {
             Files.deleteIfExists(part.toPath());
+        }
+    }
+
+    private static void embed(JSONObject film, boolean shown, List<File> pictures) {
+        if (film == null) {
+            return;
+        }
+        film.remove("sheet");
+        List<JSONObject> of = objects(film.getJSONArray("problems"));
+        for (String side : new String[]{"before", "after"}) {
+            if (film.has(side)) {
+                of.addAll(objects(film.getJSONObject(side).getJSONArray("frames")));
+            }
+        }
+        for (JSONObject o : of) {
+            String path = o.optString("picture");
+            o.remove("picture");
+            if (shown && path.length() > 0 && new File(path).isFile()) {
+                o.put("picture", PICTURE + pictures.size());
+                pictures.add(new File(path));
+            }
         }
     }
 

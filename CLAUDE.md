@@ -1920,6 +1920,18 @@ and share one review file, `ui-review.jsonl`.
 - **A capture sets the look of the simulated system, not only the application's** (`DumpForm.systemLook`):
   one that follows the system calls `setDarkMode(null)` at its start and was captured light twice. Dark
   pictures that are the light ones are said to be (`Report.AS_LIGHT`, and a note when all are).
+- **A film may never lay anything out.** `DumpForm.capture()` revalidates, which ends a layout animation and is one
+  of the faults looked for; `film` paints the form as it is on a clock it moves 16 ms at a time. A form transition
+  runs no `callSerially`, so its frames are painted once the EDT was seen to begin another pass (`Film.isDrawn`).
+- **`AnimationWatch` finds the broken animations**, in the JavaSE port and, as the same text, within `DumpForm.java`,
+  which also runs against older releases. Edit both: `AnimationWatchTest` compares them. It reads
+  `Container.MorphAnimation`'s fields by name, and learns who laid something out from `Container.layoutTrace`.
+- **A fault of an animation is one that somebody sees.** What a `UITimer` lays out is put back before the next paint,
+  and what is scrolled out of view or grows below its visible part jumps for nobody. Below the innermost
+  `edtLoopImpl` of a stack is what waits (`animateLayoutAndWait`), not what lays out. Animations run one after the
+  other: a queued one does not put its components back. `MotionForm` in `maven/integration-tests/ui-diff` has each.
+- **A problem of an animation is known by its kind, component and class**, never its line, which moves. New, it fails
+  `expect` on a named screen too; at the base as well, it is listed and no change. A hint is neither.
 - **What could not be compared is said**, never read as "no difference": a missing
   screen, a missing size (`gaps`), an unknown base revision, an unchecked rejection. A new
   form that crashes is `added`, never `uncovered`: the change did that.
