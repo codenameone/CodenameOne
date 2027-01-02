@@ -258,11 +258,14 @@ public class JavaScriptSelectionApp extends Lifecycle {
             Button soon = new Button("Open and stop");
             soon.addActionListener(e -> {
                 first.startEditingAsync();
-                com.codename1.ui.util.UITimer.timer(400, false, form, () -> {
+                // Both timers start behind what was queued before them, the opening and the end of
+                // the edit. On a busy machine a timer is due before the queue has its turn, and a
+                // stop that runs before the field opened has nothing to stop.
+                CN.callSerially(() -> com.codename1.ui.util.UITimer.timer(400, false, form, () -> {
                     first.stopEditing();
-                    com.codename1.ui.util.UITimer.timer(200, false, form,
-                            () -> status.setText("Stopped editing=" + first.isEditing() + " ended=" + ended[0]));
-                });
+                    CN.callSerially(() -> com.codename1.ui.util.UITimer.timer(200, false, form,
+                            () -> status.setText("Stopped editing=" + first.isEditing() + " ended=" + ended[0])));
+                }));
             });
             form.addAll(new Button("Initial focus"), first, upper, lines, report, soon, linesDone, status);
         } else if (query.indexOf("review=quicktaps") >= 0) {
