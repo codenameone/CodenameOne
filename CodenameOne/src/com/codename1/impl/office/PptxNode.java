@@ -20,7 +20,7 @@
  * Please contact Codename One through http://www.codenameone.com/ if you
  * need additional information or have any questions.
  */
-package com.codename1.presentation;
+package com.codename1.impl.office;
 
 import com.codename1.impl.xml.XmlScanner;
 
@@ -33,12 +33,12 @@ import java.util.List;
 /// attributes of an element, so a fixed set of the names the reader asks for is copied into
 /// each node; prefixes are cut from element names, and an attribute is kept under the name it
 /// is asked for (`r:id`, `r:embed`, `r:link` keep their prefix).
-final class PptxNode {
+public final class PptxNode {
     /// The deepest element kept; anything deeper is skipped.
-    static final int MAX_DEPTH = 256;
+    public static final int MAX_DEPTH = 256;
 
     /// The most elements one part may have.
-    static final int MAX_NODES = 400000;
+    public static final int MAX_NODES = 400000;
 
     private static final String[] ATTRS = {"id", "name", "descr", "type", "idx", "x", "y", "cx", "cy",
         "rot", "flipH", "flipV", "prst", "fmla", "val", "sz", "b", "i", "u", "strike", "algn",
@@ -49,9 +49,9 @@ final class PptxNode {
         "TargetMode", "lastClr", "ang", "pos", "startAt", "char", "baseline", "firstRow",
         "delay", "uri", "Requires", "len"};
 
-    final String name;
+    public final String name;
     private final String[] values = new String[ATTRS.length];
-    final List<PptxNode> children = new ArrayList<PptxNode>();
+    public final List<PptxNode> children = new ArrayList<PptxNode>();
     private StringBuilder text; //NOPMD AvoidStringBufferField - one buffer per element while it is parsed
 
     private PptxNode(String name) {
@@ -59,7 +59,7 @@ final class PptxNode {
     }
 
     /// Parses a part, null when it is not well formed enough to give a root.
-    static PptxNode parse(byte[] data, long[] budget, List<String> warnings) throws IOException {
+    public static PptxNode parse(byte[] data, long[] budget, List<String> warnings) throws IOException {
         if (data == null) {
             return null;
         }
@@ -119,7 +119,7 @@ final class PptxNode {
     }
 
     /// An attribute, null when absent or not one of the names kept.
-    String attr(String n) {
+    public String attr(String n) {
         for (int i = 0; i < ATTRS.length; i++) {
             if (ATTRS[i].equals(n)) {
                 return values[i];
@@ -129,11 +129,11 @@ final class PptxNode {
     }
 
     /// A finite number attribute clamped to a sane range, or the fallback.
-    double num(String n, double fallback) {
+    public double num(String n, double fallback) {
         return number(attr(n), fallback);
     }
 
-    static double number(String v, double fallback) {
+    public static double number(String v, double fallback) {
         if (v == null) {
             return fallback;
         }
@@ -149,7 +149,7 @@ final class PptxNode {
     }
 
     /// True for "1" or "true".
-    boolean flag(String n, boolean fallback) {
+    public boolean flag(String n, boolean fallback) {
         String v = attr(n);
         if (v == null) {
             return fallback;
@@ -158,12 +158,12 @@ final class PptxNode {
     }
 
     /// The text directly inside this element.
-    String text() {
+    public String text() {
         return text == null ? "" : text.toString();
     }
 
     /// The first direct child of that name, or null.
-    PptxNode child(String n) {
+    public PptxNode child(String n) {
         for (PptxNode c : children) {
             if (c.name.equals(n)) {
                 return c;
@@ -173,7 +173,7 @@ final class PptxNode {
     }
 
     /// Follows a path of direct children.
-    PptxNode path(String... names) {
+    public PptxNode path(String... names) {
         PptxNode n = this;
         for (int i = 0; i < names.length && n != null; i++) {
             n = n.child(names[i]);
@@ -182,7 +182,7 @@ final class PptxNode {
     }
 
     /// Every direct child of that name.
-    List<PptxNode> all(String n) {
+    public List<PptxNode> all(String n) {
         List<PptxNode> out = new ArrayList<PptxNode>();
         for (PptxNode c : children) {
             if (c.name.equals(n)) {
@@ -193,7 +193,7 @@ final class PptxNode {
     }
 
     /// The first descendant of that name, depth first, skipping extension lists.
-    PptxNode find(String n) {
+    public PptxNode find(String n) {
         return find(this, n, 0);
     }
 
@@ -216,7 +216,7 @@ final class PptxNode {
     }
 
     /// The text of every descendant `t` element, concatenated.
-    String allText() {
+    public String allText() {
         StringBuilder sb = new StringBuilder();
         collect(this, sb, 0);
         return sb.toString();

@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.PptxNode;
 import com.codename1.wordprocessing.Block;
 import com.codename1.wordprocessing.Paragraph;
 import com.codename1.wordprocessing.Picture;

@@ -29,6 +29,10 @@ import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
 import com.codename1.ui.Form;
+import com.codename1.ui.accessibility.AccessibilityAction;
+import com.codename1.ui.accessibility.AccessibilityInspector;
+import com.codename1.ui.accessibility.AccessibilityNodeSnapshot;
+import com.codename1.ui.accessibility.AccessibilityRole;
 import com.codename1.ui.layouts.BorderLayout;
 import com.codename1.ui.table.DataGrid;
 import org.junit.jupiter.api.Test;
@@ -128,6 +132,32 @@ class FormulaEditingTest extends UITestBase {
         form.add(BorderLayout.CENTER, grid);
         form.revalidate();
         grid.refreshLayout();
+    }
+
+    @FormTest
+    void theTextHasRoomUnderAThemeWithTallTextFields() {
+        java.util.Hashtable<String, Object> theme = new java.util.Hashtable<String, Object>();
+        theme.put("TextField.padding", "30,30,30,30");
+        theme.put("TextField.padUnit", new byte[] {0, 0, 0, 0});
+        com.codename1.ui.plaf.UIManager.getInstance().addThemeProps(theme);
+        open();
+        FormulaEditing.CellEditor ed = edit(0, 3);
+        Display.getInstance().getCurrent().revalidate();
+        assertTrue(ed.getStyle().getPaddingTop() < 30);
+        Component inner = ed.getComponentAt(0);
+        assertTrue(inner.getHeight() > 0, "no room for the text");
+        assertTrue(inner.getWidth() > ed.getWidth() / 2);
+    }
+
+    @FormTest
+    void plainBlackTextTakesTheColorOfTheTheme() {
+        open();
+        int normal = new SheetCells.Styler(sheet).getTextColor(grid, 0, grid.getColumn(0));
+        sheet.setCellStyle(1, 0, CellStyle.DEFAULT.withTextColor(0));
+        assertEquals(-1, normal);
+        assertEquals(-1, new SheetCells.Styler(sheet).getTextColor(grid, 0, grid.getColumn(0)));
+        sheet.setCellStyle(1, 0, CellStyle.DEFAULT.withTextColor(0xc62828));
+        assertEquals(0xc62828, new SheetCells.Styler(sheet).getTextColor(grid, 0, grid.getColumn(0)));
     }
 
     private FormulaEditing.CellEditor edit(int row, int column) {
@@ -253,6 +283,48 @@ class FormulaEditingTest extends UITestBase {
         // two taps in a row on one cell would read as a double tap
         grid.pointerPressed(-1, -1);
         grid.pointerReleased(-1, -1);
+    }
+
+    // The bar draws its own text, and was nowhere in the tree: a screen reader found an "fx"
+    // and nothing to type into.
+    @FormTest
+    void aScreenReaderReadsTheBarAsAFieldNamedByItsCell() {
+        open();
+        FormulaBar bar = new FormulaBar(sheet, grid);
+        Form form = Display.getInstance().getCurrent();
+        form.add(BorderLayout.NORTH, bar);
+        form.revalidate();
+        flushSerialCalls();
+        tap(0, 3);
+        AccessibilityNodeSnapshot field = null;
+        StringBuilder seen = new StringBuilder();
+        for (AccessibilityNodeSnapshot n : AccessibilityInspector.snapshot(form).getNodes().values()) {
+            if (n.getComponent() != null && isInside(n.getComponent(), bar)) {
+                seen.append(n.getRole()).append(' ').append(n.getLabel()).append("; ");
+                if (n.getRole() == AccessibilityRole.TEXT_FIELD) {
+                    field = n;
+                }
+            }
+        }
+        assertNotNull(field, "the bar is a field: " + seen);
+        assertEquals("D2", field.getLabel(), "named by the cell it shows");
+        assertEquals("=B2+C2", field.getValue(), "and read by what is in it");
+        assertEquals(1, seen.toString().split("; ").length, "the address and fx are not read again: " + seen);
+        AccessibilityAction set = field.getAction(AccessibilityAction.SET_TEXT);
+        assertNotNull(set, "a screen reader can type into it");
+        assertTrue(set.perform(field.getComponent(), "=B2*2"));
+        assertEquals("=B2*2", bar.getText());
+        assertTrue(bar.enter());
+        assertEquals("=B2*2", sheet.getCellFormula(1, 3));
+    }
+
+    private static boolean isInside(Component c, Container owner) {
+        for (Component p = c; p != null; p = p.getParent()) {
+            if (p == owner) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @FormTest

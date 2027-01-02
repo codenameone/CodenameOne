@@ -80,7 +80,21 @@ final class CellFormat {
         char condition;
         boolean conditionOrEqual;
         double conditionValue;
+        // the colour the section names, [Red] or [Color10], as 0xRRGGBB; -1 for none
+        int color = -1;
     }
+
+    // the colours a code names in words, and the first of the 56 the programs number
+    private static final String[] COLOR_NAMES = {"black", "white", "red", "green", "blue", "yellow",
+        "magenta", "cyan"};
+    private static final int[] NAMED_COLORS = {0x000000, 0xffffff, 0xff0000, 0x00ff00, 0x0000ff, 0xffff00,
+        0xff00ff, 0x00ffff};
+    private static final int[] PALETTE = {0x000000, 0xffffff, 0xff0000, 0x00ff00, 0x0000ff, 0xffff00,
+        0xff00ff, 0x00ffff, 0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080, 0xc0c0c0, 0x808080,
+        0x9999ff, 0x993366, 0xffffcc, 0xccffff, 0x660066, 0xff8080, 0x0066cc, 0xccccff, 0x000080, 0xff00ff,
+        0xffff00, 0x00ffff, 0x800080, 0x800000, 0x008080, 0x0000ff, 0x00ccff, 0xccffff, 0xccffcc, 0xffff99,
+        0x99ccff, 0xff99cc, 0xcc99ff, 0xffcc99, 0x3366ff, 0x33cccc, 0x99cc00, 0xffcc00, 0xff9900, 0xff6600,
+        0x666699, 0x969696, 0x003366, 0x339966, 0x003300, 0x333300, 0x993300, 0x993366, 0x333399, 0x333333};
 
     static final int MAX_CODE = 1024;
     private final String code;
@@ -550,7 +564,36 @@ final class CellFormat {
                 sec.date = true;
             }
         }
-        // anything else is a colour or a locale, which change nothing in the text
+        // a colour changes nothing in the text, only how it is drawn; anything else is a locale
+        for (int i = 0; i < COLOR_NAMES.length; i++) {
+            if (COLOR_NAMES[i].equals(lower)) {
+                sec.color = NAMED_COLORS[i];
+                return;
+            }
+        }
+        if (lower.startsWith("color") && isDigits(lower.substring(5))) {
+            int n = lower.length() > 7 ? 0 : Integer.parseInt(lower.substring(5));
+            if (n >= 1 && n <= PALETTE.length) {
+                sec.color = PALETTE[n - 1];
+            }
+        }
+    }
+
+    /// The colour the format draws a value in -- `[Red]` in the section the value falls
+    /// in -- as 0xRRGGBB, or -1 where the section names none.
+    int color(Object value) {
+        if (value instanceof String) {
+            if (sections.length >= 4) {
+                return sections[3].color;
+            }
+            Section last = sections[sections.length - 1];
+            return last.hasText ? last.color : -1;
+        }
+        if (!(value instanceof Double)) {
+            return -1;
+        }
+        double v = ((Double) value).doubleValue();
+        return Double.isNaN(v) || Double.isInfinite(v) ? -1 : pick(v).color;
     }
 
     private static boolean isDigits(String s) {

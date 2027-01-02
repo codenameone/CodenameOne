@@ -93,22 +93,9 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
         int padL = st.getPaddingLeftNoRTL();
         int avail = width - padL - st.getPaddingRightNoRTL();
         int bits = styler.getTextStyle(grid, cell.getRow(), c);
-        int color = styler.getTextColor(grid, cell.getRow(), c);
-        if (cell.shownSelected) {
-            int fill = styler.getFillColor(grid, cell.getRow(), c);
-            if (fill >= 0) {
-                // a filled cell keeps its fill under the selection's wash, so its text
-                // reads against that, not against the selection colour
-                if (color < 0) {
-                    color = textOverSelectedFill(fill);
-                }
-            } else {
-                color = -1;
-            }
-        }
         Font f = styledFont(font(cell), bits);
         g.setFont(f);
-        g.setColor(color >= 0 ? color : textColor(cell, st.getFgColor()));
+        g.setColor(shownTextColor(cell));
         int lineH = Math.max(1, f.getHeight());
         String[] lines;
         if ((bits & GridCellStyler.WRAP) != 0) {
@@ -226,6 +213,26 @@ public class DefaultGridCellRenderer implements GridCellRenderer {
     /// The text a cell shows; by default its column's format of the value.
     protected String text(GridCell cell) {
         return cell.getColumn().format(cell.getValue());
+    }
+
+    /// The colour a cell's text is painted in, selected or not: what its column's styler gives it
+    /// where that reads on what is behind it, and the row style's otherwise.
+    protected final int shownTextColor(GridCell cell) {
+        DataGrid grid = cell.getGrid();
+        GridColumn c = cell.getColumn();
+        GridCellStyler styler = c == null ? null : c.getStyler();
+        int color = styler == null ? -1 : styler.getTextColor(grid, cell.getRow(), c);
+        if (styler != null && cell.shownSelected) {
+            int fill = styler.getFillColor(grid, cell.getRow(), c);
+            if (fill < 0) {
+                color = -1;
+            } else if (color < 0) {
+                // a filled cell keeps its fill under the selection's wash, so its text
+                // reads against that, not against the selection colour
+                color = textOverSelectedFill(fill);
+            }
+        }
+        return color >= 0 ? color : textColor(cell, cell.getStyle().getFgColor());
     }
 
     /// The colour of a cell's text, given the row style's.

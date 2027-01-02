@@ -93,6 +93,35 @@ class SpreadsheetModelTest extends UITestBase {
     }
 
     @FormTest
+    void aBlankSheetsColumnsFollowItsMinimumSizeAndFitAWord() {
+        Sheet s = new Workbook().addSheet("Blank");
+        s.setMinimumSize(10, 6);
+        GridColumn[] columns = s.createColumns();
+        assertEquals(6, columns.length, "a column for every one the model shows");
+        // an unsized column is the spreadsheet default, eight and a bit digits wide
+        assertTrue(columns[0].getWidthMM() > 0);
+        assertEquals(columns[0].getWidthMM(), columns[5].getWidthMM(), 0.001f);
+
+        // automatic text on a fill reads against the fill, whatever the theme
+        s.setCellValue(0, 0, "Title");
+        s.setCellStyle(0, 0, CellStyle.DEFAULT.withFillColor(0xfde68a));
+        s.setCellValue(1, 0, "Dark");
+        s.setCellStyle(1, 0, CellStyle.DEFAULT.withFillColor(0x1e3a8a));
+        DataGrid grid = new DataGrid(s);
+        columns = s.createColumns();
+        grid.setColumns(columns);
+        assertEquals(0x1f2328, columns[0].getStyler().getTextColor(grid, 0, columns[0]));
+        assertEquals(0xffffff, columns[0].getStyler().getTextColor(grid, 1, columns[0]));
+        s.setCellStyle(0, 0, CellStyle.DEFAULT.withFillColor(0xfde68a).withTextColor(0xff0000));
+        assertEquals(0xff0000, columns[0].getStyler().getTextColor(grid, 0, columns[0]), "a colour the cell names wins");
+
+        // a width given in millimetres is kept in characters and comes back
+        s.setColumnWidthMM(2, 37f);
+        assertEquals(37f, s.createColumns()[2].getWidthMM(), 0.01f);
+        assertEquals(37 / Sheet.MM_PER_CHARACTER, s.getColumnWidth(2), 0.001);
+    }
+
+    @FormTest
     void aWorkbookSurvivesXlsx() throws IOException {
         assertSample(sample(), "as built");
         assertSample(copy(sample(), Workbook.Format.XLSX), "xlsx");
@@ -459,5 +488,28 @@ class SpreadsheetModelTest extends UITestBase {
         shows("TRUE", "0.00", Boolean.TRUE);
         shows("big", "[>100]\"big\";0", Double.valueOf(500));
         shows("50", "[>100]\"big\";0", Double.valueOf(50));
+    }
+
+    @FormTest
+    void aMinimumSizeShowsEmptyCellsAndWritesNone() throws IOException {
+        Workbook book = new Workbook();
+        Sheet s = book.addSheet("Sheet1");
+        assertEquals(0, s.getRowCount());
+        s.setMinimumSize(100, 26);
+        assertEquals(100, s.getRowCount());
+        assertEquals(26, s.getColumnCount());
+        assertEquals(null, s.getValueAt(99, 25));
+        // typing into the shown range is an ordinary edit
+        s.setCellValue(3, 2, "x");
+        assertEquals("x", s.getCellValue(3, 2));
+        assertEquals(100, s.getRowCount());
+        assertEquals(4, s.getUsedRowCount());
+        assertEquals(3, s.getUsedColumnCount());
+        // the file holds the one cell, not the empty page around it
+        for (Workbook.Format f : new Workbook.Format[] {Workbook.Format.XLSX, Workbook.Format.CSV}) {
+            Sheet back = copy(book, f).getSheet(0);
+            assertEquals(4, back.getRowCount(), f.name());
+            assertEquals(3, back.getColumnCount(), f.name());
+        }
     }
 }

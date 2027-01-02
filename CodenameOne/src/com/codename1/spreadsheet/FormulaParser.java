@@ -34,10 +34,10 @@ import java.util.ArrayList;
 /// so `-2^2` is 4, and the power associates to the left.
 final class FormulaParser {
     private static final String[] ERRORS = {
-        "#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"
+        "#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!", "#SPILL!", "#CALC!"
     };
     private static final String[] PREFIXES = {
-        "_XLFN._XLWS.", "_XLFN.", "_XLWS.", "COM.MICROSOFT.", "ORG.LIBREOFFICE.", "ORG.OPENOFFICE."
+        "_XLFN._XLWS.", "_XLFN.", "_XLPM.", "_XLWS.", "COM.MICROSOFT.", "ORG.LIBREOFFICE.", "ORG.OPENOFFICE."
     };
 
     private final String s;
@@ -458,6 +458,10 @@ final class FormulaParser {
         if (id.indexOf('$') >= 0) {
             throw fail();
         }
+        if (id.length() > 6 && id.regionMatches(true, 0, "_xlpm.", 0, 6)) {
+            // an Excel file names the parameters of LET and LAMBDA with this prefix
+            return new Node(Node.NAME, id.substring(6));
+        }
         return new Node(Node.NAME, id);
     }
 
@@ -681,23 +685,41 @@ final class FormulaParser {
         if (ods) {
             name = Functions.fromOds(name);
         }
+        int opened = 0;
         functions++;
         if (functions > MAX_FUNCTIONS) {
             functions--;
             throw fail();
         }
         try {
-            return functionArgs(name);
+            Node n = counted(name, callArgs());
+            while (p < len && s.charAt(p) == '(') {
+                // what a function gives called in its turn: LAMBDA(x,x+1)(5)
+                p++;
+                functions++;
+                opened++;
+                if (functions > MAX_FUNCTIONS) {
+                    throw fail();
+                }
+                Node[] given = callArgs();
+                Node[] all = new Node[given.length + 1];
+                all[0] = n;
+                System.arraycopy(given, 0, all, 1, given.length);
+                n = new Node(Node.CALL, null, all);
+            }
+            return n;
         } finally {
+            functions -= opened;
             functions--;
         }
     }
 
-    private Node functionArgs(String name) {
+    // the arguments of a call, past its opening parenthesis
+    private Node[] callArgs() {
         ArrayList<Node> args = new ArrayList<Node>();
         ws();
         if (eat(')')) {
-            return counted(name, new Node[0]);
+            return new Node[0];
         }
         for (;;) {
             ws();
@@ -714,7 +736,7 @@ final class FormulaParser {
         }
         Node[] array = new Node[args.size()];
         args.toArray(array);
-        return counted(name, array);
+        return array;
     }
 
     /// A call, once its arguments are counted against what the function takes. A name this
@@ -968,6 +990,35 @@ final class FormulaParser {
     }
 
     private static void print(StringBuilder sb, Node n, boolean ods, boolean prefixes) {
+        print(sb, n, ods, prefixes, null);
+    }
+
+    // before a name in a scope: what it is bound to is a function
+    private static final String FUNCTION = "(";
+
+    private static boolean makesFunction(Node n) {
+        return n.kind == Node.FUNC && "LAMBDA".equalsIgnoreCase(n.name());
+    }
+
+    // Whether a call of `name` calls what a LET or a LAMBDA around it named so. One named as a
+    // built-in function, LET(sum,1,SUM(sum,2)), leaves that function its calls unless it is
+    // seen to hold a function itself.
+    private static boolean calledLocal(ArrayList<String> scope, String name) {
+        for (int i = scope == null ? -1 : scope.size() - 1; i >= 0; i--) {
+            if (scope.get(i).equalsIgnoreCase(FUNCTION + name)) {
+                return true;
+            }
+            if (scope.get(i).equalsIgnoreCase(name)) {
+                return Functions.info(asciiUpper(name)) < 0;
+            }
+        }
+        return false;
+    }
+
+    // `scope` holds the LET and LAMBDA parameter names around `n`, which an Excel file
+    // writes with the `_xlpm.` prefix
+    private static void print(StringBuilder sb, Node n, boolean ods, boolean prefixes,
+            ArrayList<String> scope) {
         switch (n.kind) {
             case Node.NUM:
                 sb.append(numberText(((Double) n.value).doubleValue()));
@@ -989,23 +1040,58 @@ final class FormulaParser {
                 printReference(sb, n, ods);
                 break;
             case Node.NAME:
+                if (prefixes && !ods && inScope(scope, n.name())) {
+                    sb.append("_xlpm.");
+                }
                 sb.append(n.name());
                 break;
-            case Node.FUNC:
-                sb.append(!prefixes ? n.name() : ods ? Functions.toOds(n.name())
+            case Node.FUNC: {
+                boolean let = "LET".equalsIgnoreCase(n.name());
+                ArrayList<String> inner = let ? scope == null ? new ArrayList<String>()
+                        : new ArrayList<String>(scope) : withParams(scope, n);
+                boolean local = calledLocal(scope, n.name());
+                if (prefixes && !ods && local) {
+                    // a parameter that is a function, called
+                    sb.append("_xlpm.");
+                }
+                sb.append(!prefixes || local ? n.name() : ods ? Functions.toOds(n.name())
                         : Functions.filePrefix(n.name(), false) + n.name()).append('(');
                 for (int i = 0; i < n.args.length; i++) {
                     if (i > 0) {
                         sb.append(ods ? ';' : ',');
                     }
-                    print(sb, n.args[i], ods, prefixes);
+                    boolean binds = let && i % 2 == 0 && i + 1 < n.args.length && n.args[i].kind == Node.NAME;
+                    if (binds && prefixes && !ods) {
+                        sb.append("_xlpm.").append(n.args[i].name());
+                    } else {
+                        print(sb, n.args[i], ods, prefixes, inner);
+                    }
+                    if (let && i % 2 != 0 && n.args[i - 1].kind == Node.NAME) {
+                        // a name is known after its own value, and not in it
+                        inner.add(n.args[i - 1].name());
+                        if (i < n.args.length - 1 && makesFunction(n.args[i])) {
+                            inner.add(FUNCTION + n.args[i - 1].name());
+                        }
+                    }
+                }
+                sb.append(')');
+                break;
+            }
+            case Node.CALL:
+                print(sb, n.args[0], ods, prefixes, scope);
+                sb.append('(');
+                for (int i = 1; i < n.args.length; i++) {
+                    if (i > 1) {
+                        sb.append(ods ? ';' : ',');
+                    }
+                    print(sb, n.args[i], ods, prefixes, scope);
                 }
                 sb.append(')');
                 break;
             case Node.BINARY:
                 // a chain of operators is walked and not recursed into: see Node.spine
                 Node[] spine = Node.spine(n);
-                print(sb, spine[0].args[0], ods, prefixes);
+                print(sb, spine[0].args[0], ods, prefixes, scope);
                 for (Node link : spine) {
                     String op = link.name();
                     if (ods && ",".equals(op)) {
@@ -1015,31 +1101,31 @@ final class FormulaParser {
                     } else {
                         sb.append(op);
                     }
-                    print(sb, link.args[1], ods, prefixes);
+                    print(sb, link.args[1], ods, prefixes, scope);
                 }
                 break;
             case Node.UNARY:
                 if ("@".equals(n.name()) && (ods || prefixes)) {
                     if (ods) {
                         // LibreOffice intersects a range in a formula of one cell by itself
-                        print(sb, n.args[0], ods, prefixes);
+                        print(sb, n.args[0], ods, prefixes, scope);
                     } else {
                         sb.append("_xlfn.SINGLE(");
-                        print(sb, n.args[0], ods, prefixes);
+                        print(sb, n.args[0], ods, prefixes, scope);
                         sb.append(')');
                     }
                     break;
                 }
                 sb.append(n.name());
-                print(sb, n.args[0], ods, prefixes);
+                print(sb, n.args[0], ods, prefixes, scope);
                 break;
             case Node.PERCENT:
-                print(sb, n.args[0], ods, prefixes);
+                print(sb, n.args[0], ods, prefixes, scope);
                 sb.append('%');
                 break;
             case Node.PAREN:
                 sb.append('(');
-                print(sb, n.args[0], ods, prefixes);
+                print(sb, n.args[0], ods, prefixes, scope);
                 sb.append(')');
                 break;
             case Node.ARRAY:
@@ -1069,6 +1155,33 @@ final class FormulaParser {
             default:
                 break;
         }
+    }
+
+    private static boolean inScope(ArrayList<String> scope, String name) {
+        if (scope == null) {
+            return false;
+        }
+        for (String s : scope) {
+            if (s.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // the scope inside a call: a LAMBDA's parameters added
+    private static ArrayList<String> withParams(ArrayList<String> scope, Node n) {
+        if (!"LAMBDA".equalsIgnoreCase(n.name())) {
+            return scope;
+        }
+        ArrayList<String> out = scope == null ? new ArrayList<String>()
+                : new ArrayList<String>(scope);
+        for (int i = 0; i + 1 < n.args.length; i++) {
+            if (n.args[i].kind == Node.NAME) {
+                out.add(n.args[i].name());
+            }
+        }
+        return out;
     }
 
     private static void appendString(StringBuilder sb, String text) {

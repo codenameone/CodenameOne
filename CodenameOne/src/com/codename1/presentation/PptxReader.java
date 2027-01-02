@@ -22,6 +22,7 @@
  */
 package com.codename1.presentation;
 
+import com.codename1.impl.office.PptxNode;
 import com.codename1.impl.office.ZipParts;
 import com.codename1.impl.xml.XmlScanner;
 import com.codename1.wordprocessing.Block;

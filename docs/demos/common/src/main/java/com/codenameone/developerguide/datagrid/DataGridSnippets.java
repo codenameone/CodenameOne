@@ -22,14 +22,23 @@
  */
 package com.codenameone.developerguide.datagrid;
 
+import com.codename1.components.ToastBar;
 import com.codename1.io.CSVParser;
 import com.codename1.io.CSVWriter;
 import com.codename1.io.Log;
+import com.codename1.pdf.PdfDocument;
+import com.codename1.pdf.PdfPageSize;
+import com.codename1.spreadsheet.CellStyle;
+import com.codename1.spreadsheet.ConditionalFormat;
+import com.codename1.spreadsheet.DataValidation;
 import com.codename1.spreadsheet.FormulaBar;
 import com.codename1.spreadsheet.Sheet;
+import com.codename1.spreadsheet.SheetChart;
+import com.codename1.spreadsheet.SheetPdfExport;
 import com.codename1.spreadsheet.Workbook;
 import com.codename1.l10n.L10NManager;
 import com.codename1.l10n.SimpleDateFormat;
+import com.codename1.spreadsheet.WorkbookHistory;
 import com.codename1.ui.Component;
 import com.codename1.ui.Container;
 import com.codename1.ui.Display;
@@ -768,5 +777,79 @@ public final class DataGridSnippets {
         // The schedule reads the yearly rate through the defined name Rate, which is Terms!B2.
         book.getSheet("Terms").setCellValue("B2", 0.089);
         // end::grid-sheet-name[]
+    }
+
+    public static Workbook styledWorkbook() {
+        // tag::grid-sheet-style[]
+        Workbook book = new Workbook();
+        Sheet sheet = book.addSheet("Budget");
+        // A style of a column is what the cells put into it from here on start with.
+        CellStyle amount = CellStyle.DEFAULT.withAlignment(CellStyle.ALIGN_RIGHT);
+        sheet.setColumnStyle(1, amount);
+        sheet.setColumnStyle(2, amount);
+
+        sheet.addRow("Item", "Planned", "Spent");
+        sheet.addRow("Venue", 4000.0, 4350.0);
+        sheet.addRow("Catering", 2600.0, 2410.0);
+        sheet.addRow("Printing", 500.0, 780.0);
+        sheet.addRow("Travel", 1200.0, 990.0);
+
+        sheet.setCellStyle(1, 0, CellStyle.DEFAULT.withBold(true).withFillColor(0xfff3c4));
+
+        // Anything over 1,000 in column C is drawn in red, now and after every edit.
+        sheet.addConditionalFormat(ConditionalFormat.compare(ConditionalFormat.GREATER,
+                1, 2, 4, 2, 1000, 0, CellStyle.DEFAULT.withTextColor(0xc62828)));
+        // end::grid-sheet-style[]
+        return book;
+    }
+
+    public static void validation(Sheet sheet) {
+        // tag::grid-sheet-validation[]
+        // Rows 2 to 5 of column A hold one of three names, and column B a number up to 5,000.
+        sheet.addDataValidation(DataValidation.list(1, 0, 4, 0, "Venue,Catering,Travel"));
+        sheet.addDataValidation(DataValidation.between(DataValidation.DECIMAL, 1, 1, 4, 1, 0, 5000)
+                .withMessage("Enter an amount up to 5,000"));
+        sheet.setValidationListener((s, row, column, message) ->
+                ToastBar.showErrorMessage(message));
+        // end::grid-sheet-validation[]
+    }
+
+    public static void chart(Workbook book, OutputStream output) throws IOException {
+        // tag::grid-sheet-chart[]
+        Sheet sheet = book.getSheet("Budget");
+        sheet.addChart(new SheetChart(SheetChart.COLUMN, 0, 0, 4, 2)
+                .withTitle("Planned and spent")
+                .withPlace(6, 0, 15, 6));
+        book.write(output, Workbook.Format.XLSX);
+        // end::grid-sheet-chart[]
+    }
+
+    public static void undo(Workbook book) {
+        // tag::grid-sheet-undo[]
+        WorkbookHistory history = book.getHistory();
+        Sheet sheet = book.getSheet(0);
+        history.beginGroup();
+        sheet.setCellValue("B2", 4200.0);
+        sheet.setCellValue("B3", 2500.0);
+        history.endGroup();
+
+        history.undo();    // both cells have their old values again
+        history.redo();
+        // end::grid-sheet-undo[]
+    }
+
+    public static void password(InputStream input, OutputStream output) throws IOException {
+        // tag::grid-sheet-password[]
+        Workbook book = Workbook.read(input, Workbook.Format.XLSX, "correct horse");
+        book.getSheet(0).setCellValue("B2", 4200.0);
+        book.write(output, Workbook.Format.XLSX, "correct horse");
+        // end::grid-sheet-password[]
+    }
+
+    public static void pdf(Workbook book, OutputStream output) throws IOException {
+        // tag::grid-sheet-pdf[]
+        PdfDocument pdf = SheetPdfExport.toPdf(book, PdfPageSize.A4);
+        pdf.save(output);
+        // end::grid-sheet-pdf[]
     }
 }

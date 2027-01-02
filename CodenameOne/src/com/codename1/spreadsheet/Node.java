@@ -38,6 +38,8 @@ final class Node {
     static final int ARRAY = 10;
     static final int MISSING = 11;
     static final int PAREN = 12;
+    /// A call of what an expression gives: the function first, then its arguments.
+    static final int CALL = 13;
 
     static final int MAX_ROW = 1048575;
     static final int MAX_COL = 16383;
@@ -120,11 +122,16 @@ final class Node {
 
     /// Whether evaluating this node may answer a reference, which is what the range and
     /// intersection operators take.
+    boolean isOneCell() {
+        return kind == REF && sheet2 == null && !wholeRow && !wholeCol && r1 == r2 && c1 == c2;
+    }
+
     boolean isReferenceLike() {
         switch (kind) {
             case REF:
             case NAME:
             case FUNC:
+            case CALL:
                 return true;
             case PAREN:
                 return args[0].isReferenceLike();

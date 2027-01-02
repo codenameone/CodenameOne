@@ -720,10 +720,11 @@ and the rows of a collapsed group are left out. A total over such a column count
 the aggregates as well. `Workbook.fromModel` copies a `TableModel` without a
 grid, and so copies the data alone.
 
-A workbook also keeps number formats, column widths, frozen panes, merged cells,
-outline levels and defined names between reading and writing. It doesn't keep
-charts, images, fonts, colors or conditional formatting, and it doesn't read the
-older binary `.xls` format or a file protected with a password.
+A workbook also keeps number formats, fonts, colors, borders, column widths, frozen
+panes, merged cells, outline levels, defined names, comments, tables, charts,
+pictures, sparklines, conditional formats and validation rules between reading and
+writing. What it has no model for, such as macros, pivot tables and form controls,
+isn't in the file it writes.
 
 Writing XLSX fails fast on what Excel can't open unchanged: a sheet name longer
 than 31 characters, a formula or defined name longer than 8,192 (counted as the
@@ -747,6 +748,100 @@ and `ABS(1,2)` are refused the same way: thrown when typed, kept as their stored
 value when read. OpenDocument allows a few calls Excel doesn't, such as `ROUND`
 with one argument; read from an `.ods` file, such a formula keeps its value
 rather than reaching an `.xlsx` file that Excel would refuse.
+
+==== The look of the cells
+
+A cell has a `CellStyle`: its font, colors, borders, alignment, and wrapping. A style is
+a value that never changes, so each `with` method answers a new one. A column or a row
+can have a style too, for the cells that have none of their own. A
+`ConditionalFormat` draws the cells that meet a rule in another style, and follows
+their values as they change:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-sheet-style,indent=0]
+----
+
+.Styles and a conditional format, as the grid shows them
+image::img/generated/datagrid-sheet-style.png["A grid with the columns Item, Planned and Spent; Venue is bold on a pale yellow background, the amounts are aligned to the right, and the spent amounts over 1,000 are red",scaledwidth=70%]
+
+The columns `createColumns()` builds paint these styles. Rows and columns in these
+calls count from zero, and an address such as `"B2"` counts from one, as in Excel.
+
+==== Rules for what may be typed
+
+A `DataValidation` limits what a person may type into a range: a choice from a list, a
+number between two others, or a text of a certain length. The choices a list offers for a
+cell come from `getValidationChoices()`, for an application that shows them in a menu of
+its own. The listener hears about an entry that was refused, with the message to show:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-sheet-validation,indent=0]
+----
+
+A rule stands in the way of typing only. `setCellValue` writes what the application gives it.
+
+==== Charts
+
+`SheetChart` describes a chart of a range of cells, and where it lies on the sheet.
+Excel and LibreOffice draw it when they open the file:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-sheet-chart,indent=0]
+----
+
+Charts read from a file are in `Sheet.getCharts()`. A `DataGrid` shows cells and
+doesn't draw charts. To show one in the application, take the values of its range
+to the charts package.
+
+Only XLSX files hold charts, tables, and sparklines. Save a workbook that has them as
+XLSX: an `.ods` file is written without them.
+
+==== Undo
+
+A workbook remembers its changes from the first call to `getHistory`, whether they were
+typed into a grid or made by the application. Each change is one step, and `beginGroup`
+makes one step of several:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-sheet-undo,indent=0]
+----
+
+`setLimit` sets how many steps are kept.
+
+==== Passwords and older files
+
+A password encrypts an XLSX file as Excel does, and both Excel and LibreOffice open it
+with the same password. An encrypted ODS file is encrypted as LibreOffice does, and opens
+there:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-sheet-password,indent=0]
+----
+
+Reading an encrypted file without its password throws `EncryptedFileException`, which is
+the time to ask for one. `Sheet.setProtected` is something else: it marks a sheet
+as read-only for a person, and hides nothing.
+
+The binary `.xls` files of Excel 97 to 2003 are read too, and saved as one of the other
+formats.
+
+==== Printing to PDF
+
+`SheetPdfExport` lays a workbook out in pages, as printing it from a spreadsheet
+would, and answers a `PdfDocument`:
+
+[source,java,role=cn1-no-try]
+----
+include::../demos/common/src/main/java/com/codenameone/developerguide/datagrid/DataGridSnippets.java[tag=grid-sheet-pdf,indent=0]
+----
+
+`SheetPdfExport.Options` chooses one sheet or an area of it, and fits it to a number of
+pages.
 
 ==== Separated text
 
