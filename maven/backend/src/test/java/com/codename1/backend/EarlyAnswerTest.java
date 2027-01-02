@@ -56,6 +56,24 @@ class EarlyAnswerTest {
             public HttpServer.Response handle(HttpServer.Request request) {
                 return HttpServer.Response.text(200, "ok");
             }
+        }, null, new HttpServer.WebSocketRoutes() {
+            @Override
+            public void register(HttpServer.WebSocketRegistry registry) {
+                registry.route("/socket", new WebSocket() {
+                    // No handshake of these tests gets as far as any of them.
+                    @Override
+                    public void onOpen(WebSocketSession session) {
+                    }
+
+                    @Override
+                    public void onText(WebSocketSession session, String message) {
+                    }
+
+                    @Override
+                    public void onBinary(WebSocketSession session, byte[] message, int offset, int length) {
+                    }
+                });
+            }
         });
     }
 
